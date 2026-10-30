@@ -169,7 +169,7 @@ The packing engine compares uniform and split-strip patterns; it is not Premier 
 See [deploy/README.md](deploy/README.md) for the target server, environment,
 GitHub secrets, existing Caddy integration and first-admin bootstrap. The image
 builds the frontend and runs FastAPI through Granian as a non-root user. Data is
-kept in a named volume; image deployment and cleanup do not delete this volume.
+kept in `.cpg-studio/`; image deployment and cleanup do not delete this folder.
 
 Passwords can be generated locally in the browser beneath account-creation,
 user-management and password-change fields. Generation uses Web Crypto and the

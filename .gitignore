@@ -20,3 +20,6 @@ docx_preview/
 
 .taste-skill/
 .ruff_cache/
+
+.env.vps
+.cpg-studio/

@@ -1,0 +1,31 @@
+name: cpg-studio
+
+services:
+  app:
+    image: ${CPG_IMAGE_REPOSITORY:-ghcr.io/tsiresymila1/checkpoint-configurator}:${CPG_IMAGE_TAG:-master}
+    env_file:
+      - ${CPG_ENV_FILE:-.env.vps}
+    network_mode: host
+    user: "${CPG_UID:-1000}:${CPG_GID:-1000}"
+    command:
+      - sh
+      - -c
+      - 'exec granian --interface asgi --factory --host 127.0.0.1 --port "$${CPG_PORT:-18080}" --workers 1 backend.app:create_app'
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      CHECKPOINT_DATA_DIR: /data
+      DATABASE_URL: sqlite:////data/studio.sqlite
+    volumes:
+      - ./.cpg-studio:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.getenv('CPG_PORT','18080')+'/api/ready',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
