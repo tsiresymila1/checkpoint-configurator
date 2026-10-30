@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from backend.core.database import SessionDep
+from backend.core.database import SessionDep, SettingsDep
 from backend.features.auth.dependencies import current_user
 from backend.features.projects import handler
 from backend.features.projects.schemas import (
@@ -63,3 +63,8 @@ def share(project_id: str, payload: ShareInput, session: SessionDep):
 @router.delete("/{project_id}/members/{user_id}", response_model=ProjectRead)
 def unshare(project_id: str, user_id: str, session: SessionDep):
     return handler.unshare(session, project_id, user_id)
+
+
+@router.delete("/{project_id}", status_code=204)
+def delete_workspace(project_id: str, session: SessionDep, settings: SettingsDep):
+    handler.delete(session, settings, project_id)

@@ -1,4 +1,5 @@
-import { NavLink, useLocation } from "react-router";
+import CpgBrand from "@/components/cpg-brand";
+import { Link, NavLink, useLocation } from "react-router";
 import {
   Boxes,
   CircleHelp,
@@ -45,8 +46,16 @@ export default function ToolsSidebar(p: Props) {
     );
     return (
       <TooltipProvider delayDuration={200}>
+        <Link
+          to="/workspaces"
+          className="sidebar-brand"
+          aria-label="CPG Studio workspaces"
+          onClick={() => p.onMobileOpenChange(false)}
+        >
+          <CpgBrand inverse />
+        </Link>
         <div className="tools-sidebar-heading">
-          <span className="tool-nav-label">Tools</span>
+          <span className="tool-nav-label">Navigation</span>
           <Button
             variant="ghost"
             size="icon"
@@ -71,13 +80,9 @@ export default function ToolsSidebar(p: Props) {
           </Button>
         </div>
         <nav aria-label="Tools">
+          {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
           {item("Configurator", "/configurator", <Warehouse size={18} />)}
           {item("Pallet calculator", "/pallet-calculator", <Boxes size={18} />)}
-        </nav>
-        <nav className="tool-project-nav" aria-label="Project">
-          {!compact && <div className="tool-nav-caption">Project</div>}
-          {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
-          {item("Documents", "/documents", <FolderOpen size={18} />)}
         </nav>
         <nav className="tool-utilities" aria-label="Workspace">
           {p.admin && item("Users", "/users", <Users size={18} />)}

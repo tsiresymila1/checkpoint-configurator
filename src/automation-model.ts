@@ -5,13 +5,6 @@ export type Configuration = {
   inbound: number;
   outbound: number;
 };
-export const defaults: Configuration = {
-  length: 92,
-  width: 58,
-  height: 24,
-  inbound: 100,
-  outbound: 90,
-};
 export const limits = {
   length: [30, 220],
   width: [30, 220],
@@ -19,6 +12,13 @@ export const limits = {
   inbound: [20, 2000],
   outbound: [20, 2000],
 } as const;
+export const defaults: Configuration = {
+  length: limits.length[0],
+  width: limits.width[0],
+  height: limits.height[0],
+  inbound: limits.inbound[0],
+  outbound: limits.outbound[0],
+};
 export function normalize(value: Partial<Configuration>): Configuration {
   const result = Object.fromEntries(
     Object.entries(defaults).map(([key, fallback]) => {

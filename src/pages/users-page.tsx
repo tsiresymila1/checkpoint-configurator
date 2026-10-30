@@ -1,3 +1,5 @@
+import { Select } from "@/components/ui/select";
+import { Search } from "lucide-react";
 import PasswordGenerator from "@/components/password-generator";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
@@ -25,7 +27,8 @@ export default function UsersPage() {
     [password, setPassword] = useState(""),
     [role, setRole] = useState("member"),
     [active, setActive] = useState(true),
-    [formError, setFormError] = useState("");
+    [formError, setFormError] = useState(""),
+    [query, setQuery] = useState("");
   async function load() {
     setLoading(true);
     setError("");
@@ -52,8 +55,8 @@ export default function UsersPage() {
     setOpen(true);
   }
   return (
-    <div className="main-content">
-      <div className="page-heading">
+    <div className="workspace-page users-page">
+      <div className="workspace-page-title">
         <div>
           <h1>Users</h1>
           <p>Manage accounts and workspace access.</p>
@@ -70,41 +73,79 @@ export default function UsersPage() {
           </Button>
         </div>
       )}
-      {loading ? (
-        <p role="status">Loading users…</p>
-      ) : (
-        <div className="users-table">
-          <table>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <strong>{u.name}</strong>
-                    <span>{u.email}</span>
-                  </td>
-                  <td>{u.role === "admin" ? "Administrator" : "Member"}</td>
-                  <td>{u.is_active ? "Active" : "Inactive"}</td>
-                  <td>
-                    <Button variant="outline" onClick={() => edit(u)}>
-                      Edit
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="workspace-list-toolbar">
+        <div className="workspace-search">
+          <Search size={17} />
+          <Input
+            aria-label="Search users"
+            placeholder="Search users..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
-      )}
+        <span>
+          {users.length} user{users.length === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="workspace-list user-list">
+        <div className="workspace-list-head user-list-head">
+          <span>User</span>
+          <span>Role</span>
+          <span>Status</span>
+          <span />
+        </div>
+        {loading ? (
+          <p className="list-loading" role="status">
+            Loading users...
+          </p>
+        ) : (
+          users
+            .filter((u) =>
+              (u.name + " " + u.email)
+                .toLowerCase()
+                .includes(query.toLowerCase()),
+            )
+            .map((u) => (
+              <div className="workspace-row user-list-row" key={u.id}>
+                <span className="user-list-person">
+                  <span className="person-avatar">{u.name.charAt(0)}</span>
+                  <span>
+                    <strong>{u.name}</strong>
+                    <small>{u.email}</small>
+                  </span>
+                </span>
+                <span className="user-list-role">
+                  {u.role === "admin" ? "Administrator" : "Member"}
+                </span>
+                <span
+                  className={`user-list-status ${u.is_active ? "" : "is-inactive"}`}
+                >
+                  {u.is_active ? "Active" : "Inactive"}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => edit(u)}
+                  aria-label={`Edit ${u.name}`}
+                >
+                  Edit
+                </Button>
+              </div>
+            ))
+        )}
+        {!loading &&
+          !users.some((u) =>
+            (u.name + " " + u.email)
+              .toLowerCase()
+              .includes(query.toLowerCase()),
+          ) && (
+            <div className="workspace-empty">
+              <h2>No matching users</h2>
+              <p>Try another name or email address.</p>
+            </div>
+          )}
+      </div>
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -185,14 +226,16 @@ export default function UsersPage() {
             />
             <label>
               Role
-              <select
+              <Select
+                aria-label="User role"
                 value={role}
                 disabled={editing?.id === user.id}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                <option value="member">Member</option>
-                <option value="admin">Administrator</option>
-              </select>
+                onValueChange={setRole}
+                options={[
+                  { value: "member", label: "Member" },
+                  { value: "admin", label: "Administrator" },
+                ]}
+              />
             </label>
             {editing && (
               <label className="checkbox-label">

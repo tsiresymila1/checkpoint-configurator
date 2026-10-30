@@ -1,26 +1,15 @@
 import math
 
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.documents.models import Document
 from backend.features.projects.models import Project, ProjectMember
+from backend.features.projects.permissions import owner_required, require_project
 from backend.features.projects.schemas import ProjectUpdate
 from backend.features.users.models import User
-
-
-def require_project(session: Session, project_id: str) -> Project:
-    project = session.get(Project, project_id)
-    principal = session.info.get("principal")
-    if principal is None:
-        raise ServiceError(401, "Please sign in.")
-    if project is None or (
-        project.owner_id != principal.id
-        and session.get(ProjectMember, (project_id, principal.id)) is None
-    ):
-        raise ServiceError(404, "Project not found.")
-    return project
 
 
 def get_project(session: Session, project_id: str):
@@ -74,8 +63,9 @@ def update_project(session: Session, project_id: str, payload: ProjectUpdate):
 
 
 @transactional
+@owner_required
 def load_sample(session: Session, project_id: str):
-    project = require_owner(session, project_id)
+    project = session.get(Project, project_id)
     values = [
         ("length", 48),
         ("width", 32),
@@ -116,15 +106,6 @@ def list_projects(session: Session):
     return [get_project(session, p.id) for p in projects]
 
 
-def require_owner(session, project_id):
-    project = require_project(session, project_id)
-    if project.owner_id != session.info["principal"].id:
-        raise ServiceError(
-            403, "Only the workspace owner can manage access or rename it."
-        )
-    return project
-
-
 @transactional(immediate=True)
 def save_tool(session, project_id, tool, payload):
     project = require_project(session, project_id)
@@ -143,8 +124,9 @@ def save_tool(session, project_id, tool, payload):
 
 
 @transactional
+@owner_required
 def rename(session, project_id, payload):
-    project = require_owner(session, project_id)
+    project = session.get(Project, project_id)
     project.name = payload.name
     session.add(project)
     session.flush()
@@ -152,8 +134,9 @@ def rename(session, project_id, payload):
 
 
 @transactional(immediate=True)
+@owner_required
 def share(session, project_id, payload):
-    project = require_owner(session, project_id)
+    project = session.get(Project, project_id)
     user = session.exec(
         select(User).where(
             User.email == str(payload.email).lower(), User.is_active == True
@@ -173,8 +156,8 @@ def share(session, project_id, payload):
 
 
 @transactional
+@owner_required
 def unshare(session, project_id, user_id):
-    require_owner(session, project_id)
     member = session.get(ProjectMember, (project_id, user_id))
     if member:
         session.delete(member)
@@ -268,3 +251,16 @@ def validate_tool_settings(tool, settings):
                 or not number(p["layers"], 1, 100, True)
             ):
                 raise ServiceError(422, "Invalid pallet dimensions.")
+
+
+@transactional(immediate=True)
+@owner_required
+def delete_workspace(session, project_id):
+    document_ids = session.exec(
+        select(Document.id).where(Document.project_id == project_id)
+    ).all()
+    session.exec(delete(Document).where(Document.project_id == project_id))
+    session.exec(delete(ProjectMember).where(ProjectMember.project_id == project_id))
+    session.delete(session.get(Project, project_id))
+    session.flush()
+    return document_ids

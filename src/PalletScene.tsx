@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react";
 import { Canvas } from "@react-three/fiber";
 import { Bounds, Center, Html, Line, OrbitControls } from "@react-three/drei";
 import {
@@ -168,7 +174,9 @@ function Dimensions({
   width,
   height,
   unit,
+  portal,
 }: {
+  portal: RefObject<HTMLDivElement>;
   length: number;
   width: number;
   height: number;
@@ -183,6 +191,8 @@ function Dimensions({
   const label = (at: [number, number, number], text: string) => (
     <Html
       position={at}
+      portal={portal}
+      zIndexRange={[2, 0]}
       center
       style={{ pointerEvents: "none", whiteSpace: "nowrap" }}
     >
@@ -238,69 +248,74 @@ export default function PalletScene({
   reset: number;
   unit: "mm" | "inch";
 }) {
+  const dimensionPortal = useRef<HTMLDivElement>(null!);
   const single = step === 0,
     layers = step < 3 ? 1 : p.layers;
   return (
-    <Canvas
-      key={reset}
-      camera={{ position: [2.8, 2.4, 3.2], fov: 35 }}
-      dpr={[1, 1.5]}
-      frameloop="demand"
-    >
-      <ambientLight intensity={1.2} />
-      <directionalLight position={[2, 6, 4]} intensity={2} />
-      <Bounds
-        key={[
-          step,
-          p.length,
-          p.width,
-          p.height,
-          p.palletLength,
-          p.palletWidth,
-          p.palletHeight,
-          p.layers,
-          packaging,
-        ].join("-")}
-        fit
-        clip
-        observe
-        margin={1.8}
-        maxDuration={0}
+    <div className="pallet-scene">
+      <div ref={dimensionPortal} className="pallet-dimension-overlay" />
+      <Canvas
+        key={reset}
+        camera={{ position: [2.8, 2.4, 3.2], fov: 35 }}
+        dpr={[1, 1.5]}
+        frameloop="demand"
       >
-        <Center
-          key={`${step}-${p.length}-${p.width}-${p.height}-${p.palletLength}-${p.palletWidth}-${p.layers}-${packaging}`}
+        <ambientLight intensity={1.2} />
+        <directionalLight position={[2, 6, 4]} intensity={2} />
+        <Bounds
+          key={[
+            step,
+            p.length,
+            p.width,
+            p.height,
+            p.palletLength,
+            p.palletWidth,
+            p.palletHeight,
+            p.layers,
+            packaging,
+          ].join("-")}
+          fit
+          clip
+          observe
+          margin={1.8}
+          maxDuration={0}
         >
-          {!single && <WoodenPallet p={p} />}
-          {step !== 1 && (
-            <Packages
-              p={p}
-              pattern={pattern}
-              single={single}
-              layers={layers}
-              packaging={packaging}
-              alignment={alignment}
+          <Center
+            key={`${step}-${p.length}-${p.width}-${p.height}-${p.palletLength}-${p.palletWidth}-${p.layers}-${packaging}`}
+          >
+            {!single && <WoodenPallet p={p} />}
+            {step !== 1 && (
+              <Packages
+                p={p}
+                pattern={pattern}
+                single={single}
+                layers={layers}
+                packaging={packaging}
+                alignment={alignment}
+              />
+            )}
+            <Dimensions
+              portal={dimensionPortal}
+              length={single ? p.length : p.palletLength}
+              width={single ? p.width : p.palletWidth}
+              height={
+                single
+                  ? p.height
+                  : step === 1
+                    ? p.palletHeight
+                    : p.palletHeight + layers * p.height
+              }
+              unit={unit}
             />
-          )}
-          <Dimensions
-            length={single ? p.length : p.palletLength}
-            width={single ? p.width : p.palletWidth}
-            height={
-              single
-                ? p.height
-                : step === 1
-                  ? p.palletHeight
-                  : p.palletHeight + layers * p.height
-            }
-            unit={unit}
-          />
-        </Center>
-      </Bounds>
-      <OrbitControls
-        makeDefault
-        minPolarAngle={0.1}
-        maxPolarAngle={Math.PI / 2}
-        enableDamping={false}
-      />
-    </Canvas>
+          </Center>
+        </Bounds>
+        <OrbitControls
+          makeDefault
+          minPolarAngle={0.1}
+          maxPolarAngle={Math.PI / 2}
+          enableDamping={false}
+        />
+      </Canvas>
+    </div>
   );
 }

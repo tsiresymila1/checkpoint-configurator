@@ -39,10 +39,10 @@ the warehouse viewport takes most of the desktop workspace. The 3D camera uses a
 perspective projection and fits the unscaled building geometry; the 2D plan shows
 the actual rectangular footprint without perspective.
 
-The tools sidebar starts with **Configurator**. Its toggle switches between labels
-and an icon rail; hover or keyboard focus reveals each icon's label. The preference
-is remembered in this browser. **Documents** is grouped under the current project,
-with Settings and Help below. On phones the tools open in a keyboard-accessible
+The tools sidebar starts with **Workspaces**, followed by Configurator and Pallet
+calculator. Its toggle switches between labels and an icon rail; hover or keyboard
+focus reveals each icon's label. The preference is remembered in this browser.
+Profile, Users (administrators) and Help sit below. On phones the tools open in a keyboard-accessible
 drawer. New tools can be added to `src/components/tools-sidebar.tsx` when developed.
 
 ## Run locally
@@ -75,7 +75,7 @@ and open http://127.0.0.1:8000 to serve the frontend and API together.
 ## Pages and accounts
 
 The frontend uses React Router with a shared application layout and lazy-loaded
-pages: `/configurator`, `/pallet-calculator`, `/documents`, `/users` (admin only),
+pages: `/configurator`, `/pallet-calculator`, `/users` (admin only),
 `/workspaces`, `/profile`, `/settings` (profile alias) and `/help`. Unknown routes render a 404 page; route rendering errors
 have an error page with reload/navigation actions. FastAPI serves the SPA shell
 for direct page loads while missing API paths and static assets remain 404.
@@ -177,28 +177,24 @@ result is copied only when the user requests it.
 
 ## Shared workspaces
 
-
-
 `/workspaces` lists owned and shared projects. Create or search a workspace, open it,
-
 and switch workspaces in the appbar. Both tools save automatically after edits;
-
-workspace switching and sign-out wait for pending saves. The appbar reports saving
-
-and errors. Closing the tab with unsaved changes prompts before leaving.
-
-
+workspace switching and sign-out wait for pending saves. Save failures remain
+visible with retry actions. Closing the tab with unsaved changes prompts before leaving.
 
 Owners add existing active users by email from **Share** and may revoke access.
-
-Members can edit tool settings and documents; only owners manage membership or
-
-rename a workspace. Account administrator access does not bypass workspace access.
-
+Members can edit tool settings; only owners manage membership, rename or delete a
+workspace. Account administrator access does not bypass workspace access.
 Settings use a revision check: stale writes return 409, retain the local draft,
-
 and require reloading before a new edit. This is shared persistence, not live cursors.
-
 The **My profile** page updates the display name and password. Sign-out is in the
+avatar menu and requires confirmation. The sign-in email is displayed read-only.
 
-avatar menu. The sign-in email is displayed read-only.
+Workspace and user lists share compact rows. Owners can rename or delete a
+workspace from its action menu; deletion requires confirmation. Workspace, role
+and pallet unit pickers use Radix Select. The sidebar is 256 px wide (64 px
+collapsed) and uses the CPG primary colour, including its white-logo header. The Documents interface is temporarily
+hidden; existing records and files are retained until their workspace is deleted.
+New warehouse configurations start at supported minimum dimensions and throughput.
+The pallet preview uses a dedicated label overlay so all three dimension labels
+survive scene changes and camera resets.

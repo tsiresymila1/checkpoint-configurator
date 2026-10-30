@@ -174,3 +174,66 @@ def test_tool_settings_reject_invalid_parameters(workspace):
             ).status_code
             == 200
         )
+
+
+def test_only_owner_can_delete_workspace_and_associated_data(workspace):
+    from sqlmodel import Session, select
+
+    from backend.features.documents.models import Document
+    from backend.features.projects.models import Project, ProjectMember
+
+    app, owner = workspace
+    setup(owner)
+    member = owner.post("/api/users", json=MEMBER).json()
+    first = owner.post("/api/projects").json()["id"]
+    other = owner.post("/api/projects").json()["id"]
+    doc = owner.post(
+        f"/api/projects/{first}/documents",
+        files={"file": ("first.txt", b"delete with workspace")},
+    ).json()["documents"][0]
+    other_doc = owner.post(
+        f"/api/projects/{other}/documents", files={"file": ("keep.txt", b"keep")}
+    ).json()["documents"][0]
+    owner.post(f"/api/projects/{first}/members", json={"email": MEMBER["email"]})
+    with TestClient(app, headers={"X-Requested-With": "checkpoint"}) as editor:
+        assert editor.delete(f"/api/projects/{first}").status_code == 401
+        editor.post("/api/auth/login", json=MEMBER)
+        assert editor.delete(f"/api/projects/{first}").status_code == 403
+        assert (app.state.settings.data_dir / doc["id"]).exists()
+        result = owner.delete(f"/api/projects/{first}")
+        assert result.status_code == 204 and not result.content
+        assert editor.get(f"/api/projects/{first}").status_code == 404
+    assert owner.delete(f"/api/projects/{first}").status_code == 404
+    assert not (app.state.settings.data_dir / doc["id"]).exists()
+    assert (app.state.settings.data_dir / other_doc["id"]).read_bytes() == b"keep"
+    assert owner.get(f"/api/projects/{other}").status_code == 200
+    with Session(app.state.engine) as session:
+        assert session.get(Project, first) is None
+        assert session.get(ProjectMember, (first, member["id"])) is None
+        assert (
+            session.exec(select(Document).where(Document.project_id == first)).all()
+            == []
+        )
+
+
+def test_failed_workspace_deletion_preserves_database_and_files(workspace, monkeypatch):
+    import pytest
+    from sqlmodel import Session
+
+    app, client = workspace
+    setup(client)
+    pid = client.post("/api/projects").json()["id"]
+    doc = client.post(
+        f"/api/projects/{pid}/documents",
+        files={"file": ("brief.txt", b"keep on failure")},
+    ).json()["documents"][0]
+
+    def fail_commit(session):
+        raise RuntimeError("Simulated commit failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", fail_commit)
+        with pytest.raises(RuntimeError, match="Simulated commit failure"):
+            client.delete(f"/api/projects/{pid}")
+    assert client.get(f"/api/projects/{pid}").status_code == 200
+    assert (app.state.settings.data_dir / doc["id"]).read_bytes() == b"keep on failure"

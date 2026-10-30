@@ -175,3 +175,23 @@ Router -> handler -> service remains the write path. Access checks apply to docu
 analysis, and settings as well as the workspace list. Unknown or inaccessible projects
 
 return 404; membership administration by an editor returns 403. No public sharing links.
+
+
+### Authorization decorators
+
+Protected routers declare `dependencies=[Depends(current_user)]`. The users and
+legacy analysis routers require `Depends(administrator)` instead. Public routes
+are limited to sign-in/setup/status and the readiness probe. Cookie sessions are
+validated server-side, and write requests also require the CSRF header and an
+allowed Origin.
+
+Workspace ownership is enforced by `@owner_required` in `features/projects/permissions.py`.
+Place it below `@transactional`: the transaction starts first, then the decorator
+checks ownership, then the service performs the write. Rename, sharing, sample
+replacement and deletion use this guard. Members can edit settings but cannot
+manage or delete a workspace, including through direct API calls.
+
+`DELETE /api/projects/{id}` removes membership and document rows in the same
+transaction. The handler removes associated upload files only after commit;
+failed database writes preserve those files. Unknown or inaccessible IDs return
+404, an editor attempting an owner action receives 403, and no session receives 401.

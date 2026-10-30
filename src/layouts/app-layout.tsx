@@ -1,3 +1,5 @@
+import { Select } from "@/components/ui/select";
+import ConfirmDialog from "@/components/confirm-dialog";
 import { Popover } from "radix-ui";
 import WorkspaceShare from "@/components/workspace-share";
 import CpgBrand from "@/components/cpg-brand";
@@ -66,7 +68,9 @@ function AppLayout() {
     [mobile, setMobile] = useState(false),
     [sharing, setSharing] = useState(false),
     [accountOpen, setAccountOpen] = useState(false),
-    [error, setError] = useState(""),
+    [confirmSignOut, setConfirmSignOut] = useState(false),
+    [logoutError, setLogoutError] = useState("");
+  const [error, setError] = useState(""),
     [signingOut, setSigningOut] = useState(false);
   const { user, signOut } = useAuth(),
     {
@@ -92,22 +96,20 @@ function AppLayout() {
       ? "Pallet calculator"
       : location.pathname === "/configurator"
         ? "Warehouse configurator"
-        : location.pathname === "/documents"
-          ? "Documents"
-          : location.pathname === "/users"
-            ? "User management"
-            : location.pathname === "/workspaces"
-              ? "Workspaces"
-              : "My profile";
+        : location.pathname === "/users"
+          ? "User management"
+          : location.pathname === "/workspaces"
+            ? "Workspaces"
+            : "My profile";
   async function logout() {
     setSigningOut(true);
-    setError("");
+    setLogoutError("");
     try {
       await flush();
       await signOut();
       navigate("/login", { replace: true });
     } catch (e) {
-      setError((e as Error).message);
+      setLogoutError((e as Error).message);
     } finally {
       setSigningOut(false);
     }
@@ -127,42 +129,30 @@ function AppLayout() {
           <Menu size={20} />
         </Button>
         <Link
-          className="brand"
+          className="brand mobile-app-brand"
           to="/workspaces"
           aria-label="CPG Studio workspaces"
         >
           <CpgBrand />
         </Link>
         <div className="appbar-context">
-          <span className="appbar-divider">/</span>
           <label className="workspace-switch">
             <FolderOpen size={16} />
-            <select
+            <Select
               aria-label="Current workspace"
+              className="workspace-select"
               value={project?.id ?? ""}
-              disabled={busy}
-              onChange={(e) =>
-                void select(e.target.value).catch((e) => setError(e.message))
+              disabled={busy || !projects.length}
+              placeholder="Choose a workspace"
+              onValueChange={(id) =>
+                void select(id).catch((e) => setError(e.message))
               }
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
+              options={projects.map((p) => ({ value: p.id, label: p.name }))}
+            />
           </label>
           <span className="appbar-tool">{tool}</span>
         </div>
         <div className="header-actions">
-          <span
-            className={`workspace-save-status ${saveStatus === "Changes not saved" ? "save-error" : ""}`}
-            role="status"
-          >
-            <span />
-            {saveStatus}
-          </span>
           {project && (
             <Button
               variant="outline"
@@ -198,7 +188,14 @@ function AppLayout() {
                   <FolderOpen size={16} />
                   All workspaces
                 </Link>
-                <button disabled={signingOut} onClick={() => void logout()}>
+                <button
+                  disabled={signingOut}
+                  onClick={() => {
+                    setAccountOpen(false);
+                    setLogoutError("");
+                    setConfirmSignOut(true);
+                  }}
+                >
                   <LogOut size={16} />
                   {signingOut ? "Signing out..." : "Sign out"}
                 </button>
@@ -256,6 +253,16 @@ function AppLayout() {
         </div>
       )}
       <WorkspaceShare open={sharing} onOpenChange={setSharing} />
+      <ConfirmDialog
+        open={confirmSignOut}
+        onOpenChange={setConfirmSignOut}
+        title="Sign out of CPG Studio?"
+        description="Your pending changes will be saved before you sign out."
+        confirmLabel="Sign out"
+        onConfirm={() => void logout()}
+        busy={signingOut}
+        error={logoutError}
+      />
     </div>
   );
 }

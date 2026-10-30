@@ -1,3 +1,4 @@
+import {Select} from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -168,17 +169,8 @@ export default function PalletCalculator({
               )
             }
           />
-          <select
-            aria-label={label + " unit"}
-            value={u}
-            onChange={(e) =>
-              patch({ units: { ...units, [key]: e.target.value } })
-            }
-          >
-            {(weight ? ["kg", "lbs"] : ["mm", "inch"]).map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          <Select aria-label={label+" unit"} className="pallet-unit-select" value={u} onValueChange={value=>patch({units:{...units,[key]:value}})} options={(weight?["kg","lbs"]:["mm","inch"]).map(value=>({value,label:value}))}/>
+
         </div>
       </label>
     );

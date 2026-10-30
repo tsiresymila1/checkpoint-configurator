@@ -20,6 +20,8 @@ type Projects = {
   refreshList: () => Promise<void>;
   select: (id: string) => Promise<void>;
   save: (name: string) => Promise<void>;
+  renameWorkspace: (id: string, name: string) => Promise<void>;
+  deleteWorkspace: (id: string) => Promise<void>;
   create: (name?: string) => Promise<void>;
   upload: (files: File[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -135,10 +137,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const list = await api<Project[]>("/projects");
       setProjects(list);
       const id = localStorage.getItem(key);
-      const chosen =
-        list.find((p) => p.id === id) ??
-        list[0] ??
-        (await api<Project>("/projects", json({})));
+      const chosen = list.find((p) => p.id === id) ?? list[0];
+      if (!chosen) {
+        current.current = null;
+        setProject(null);
+        return;
+      }
       const legacy = localStorage.getItem("checkpoint.pallet.v3:" + user!.id),
         marker = "checkpoint.pallet.migrated:" + user!.id;
       if (
@@ -184,6 +188,31 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       remember(
         await api<Project>("/projects/" + p.id, json({ name }, "PATCH")),
       );
+    });
+  }
+  async function renameWorkspace(id: string, name: string) {
+    await run(async () => {
+      const updated = await api<Project>(
+        "/projects/" + id,
+        json({ name }, "PATCH"),
+      );
+      if (current.current?.id === id) remember(updated);
+      else setProjects((list) => list.map((p) => (p.id === id ? updated : p)));
+    });
+  }
+  async function deleteWorkspace(id: string) {
+    await run(async () => {
+      await api<void>("/projects/" + id, { method: "DELETE" });
+      const list = await api<Project[]>("/projects");
+      setProjects(list);
+      if (current.current?.id === id) {
+        if (list.length) remember(list[0]);
+        else {
+          current.current = null;
+          setProject(null);
+          localStorage.removeItem(key);
+        }
+      }
     });
   }
   async function save(name: string) {
@@ -250,6 +279,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         refreshList,
         select,
         save,
+        renameWorkspace,
+        deleteWorkspace,
         create,
         upload,
         remove,

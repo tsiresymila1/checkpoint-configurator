@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {defaults,geometry,conveyorLayout,laneCenter,rackUprights,normalize,resizeForCapacity} from '../src/automation-model.ts'
+import {defaults,geometry,conveyorLayout,laneCenter,rackUprights,limits,normalize,resizeForCapacity} from '../src/automation-model.ts'
 test('Uprights stay clear of every carton lane, including odd lane counts and shared boundaries',()=>{
   for(const width of [30,58,61,220]){
     const c={...defaults,width},g=geometry(c),posts=rackUprights(c)
@@ -35,13 +35,13 @@ test('Conveyor count follows independent throughput targets and fits distinct st
   assert.equal(conveyorLayout({...defaults,inbound:200}).filter(p=>p.outbound).length,conveyorLayout(defaults).filter(p=>p.outbound).length)
 })
 test('Capacity resizing keeps height and throughput targets and moves footprint in the requested direction',()=>{
-  const up=resizeForCapacity(defaults,100000),down=resizeForCapacity(defaults,5000)
-  assert(geometry(up).capacity>geometry(defaults).capacity)
-  assert(geometry(down).capacity<geometry(defaults).capacity)
-  for(const c of [up,down])for(const key of ['height','inbound','outbound'])assert.equal(c[key],defaults[key])
+  const baseline={...defaults,length:92,width:58,height:24}; const up=resizeForCapacity(baseline,100000),down=resizeForCapacity(baseline,5000)
+  assert(geometry(up).capacity>geometry(baseline).capacity)
+  assert(geometry(down).capacity<geometry(baseline).capacity)
+  for(const c of [up,down])for(const key of ['height','inbound','outbound'])assert.equal(c[key],baseline[key])
 })
 test('Stored configurations reject nonnumeric values and clamp values to supported bounds',()=>{
-  assert.deepEqual(normalize({length:NaN,width:900,height:-1,inbound:'100',outbound:Infinity}),{length:92,width:220,height:10,inbound:100,outbound:90})
+  assert.deepEqual(normalize({length:NaN,width:900,height:-1,inbound:'100',outbound:Infinity}),{length:30,width:220,height:10,inbound:20,outbound:20})
 })
 
 test('Storage is continuous across its width, with internal transfer lanes deducted from capacity',()=>{
@@ -49,4 +49,9 @@ test('Storage is continuous across its width, with internal transfer lanes deduc
   for(let lane=1;lane<g.lanes;lane++)assert(Math.abs(laneCenter(lane,g.lanes)-laneCenter(lane-1,g.lanes)-1.2)<1e-6)
   assert(g.aisleBays.length>0)
   assert(g.aisleBays.every(bay=>bay>1&&bay<g.bays-2))
+})
+
+test('New warehouse configurations start at the minimum supported parameters',()=>{
+  for(const key of Object.keys(defaults))assert.equal(defaults[key],limits[key][0]);
+  assert.deepEqual(normalize(defaults),defaults);
 })
