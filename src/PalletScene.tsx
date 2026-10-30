@@ -1,0 +1,53 @@
+import {useEffect,useLayoutEffect,useMemo,useRef} from 'react'
+import {Canvas} from '@react-three/fiber'
+import {Bounds,Center,Html,Line,OrbitControls} from '@react-three/drei'
+import {BoxGeometry,InstancedMesh,MeshStandardMaterial,Object3D} from 'three'
+import {packagingTexture as texture} from './packaging-textures'
+import {createBagGeometry} from './pallet-geometry'
+import {layerBoxes,type PalletInput,type Pattern} from './pallet-engine'
+
+export type Packaging='box'|'bag'
+
+function WoodenPallet({p}:{p:PalletInput}){
+  const map=useMemo(()=>texture('wood'),[])
+  useEffect(()=>()=>map.dispose(),[map])
+  const l=p.palletLength/1000,w=p.palletWidth/1000,h=p.palletHeight/1000,t=h*.13
+  const plank=(key:string,x:number,y:number,z:number,a:number,b:number,c:number)=><mesh key={key} position={[x,y,z]}><boxGeometry args={[a,b,c]}/><meshStandardMaterial map={map} roughness={.9}/></mesh>
+  return <group>
+    {Array.from({length:7},(_,i)=>plank('deck'+i,0,h-t/2,-w/2+w/7*(i+.5),l,t,w/7*.82))}
+    {[-1,0,1].map((v,i)=>plank('bottom'+i,0,t/2,v*(w/2-w*.08),l,t,w*.16))}
+    {[-1,0,1].map((v,i)=>plank('cross'+i,v*l*.4,h-t*1.5,0,l*.15,t,w))}
+    {[-1,0,1].flatMap((x,i)=>[-1,0,1].map((z,j)=>plank(`block${i}${j}`,x*l*.4,h*.435,z*w*.4,l*.15,h*.61,w*.16)))}
+  </group>
+}
+function Packages({p,pattern,layers,packaging,alignment,single}:{p:PalletInput;pattern?:Pattern;layers:number;packaging:Packaging;alignment:string;single:boolean}){
+  const mesh=useRef<InstancedMesh>(null)
+  const resources=useMemo(()=>{
+    const maps=packaging==='box'?[texture('carton'),texture('top')]:[texture('bag')]
+    const materials=maps.map(map=>new MeshStandardMaterial({map,roughness:.9}))
+    return {geometry:packaging==='box'?new BoxGeometry(1,1,1):createBagGeometry(),materials:packaging==='box'?[materials[0],materials[0],materials[1],materials[0],materials[0],materials[0]]:materials[0],unique:materials,maps}
+  },[packaging])
+  useEffect(()=>()=>{resources.geometry.dispose();resources.unique.forEach(m=>m.dispose());resources.maps.forEach(m=>m.dispose())},[resources])
+  const items=useMemo(()=>single?[{x:0,y:0,length:p.length,width:p.width,layer:0}]:Array.from({length:layers},(_,layer)=>pattern?layerBoxes(pattern,p,layer,alignment).map(b=>({...b,layer})):[]).flat(),[single,p,pattern,layers,alignment])
+  useLayoutEffect(()=>{
+    if(!mesh.current)return
+    const dummy=new Object3D()
+    items.forEach((b,i)=>{dummy.position.set(single?0:(b.x+b.length/2-p.palletLength/2)/1000,(single?0:p.palletHeight/1000)+(b.layer+.5)*p.height/1000,single?0:(b.y+b.width/2-p.palletWidth/2)/1000);dummy.scale.set((b.length-1)/1000,(p.height-1)/1000,(b.width-1)/1000);dummy.updateMatrix();mesh.current!.setMatrixAt(i,dummy.matrix)})
+    mesh.current.instanceMatrix.needsUpdate=true;mesh.current.computeBoundingSphere()
+  },[items,p,single,resources])
+  return <instancedMesh key={packaging+items.length} ref={mesh} args={[resources.geometry,resources.materials,items.length]} dispose={null}/>
+}
+function Dimensions({length,width,height,unit}:{length:number;width:number;height:number;unit:'mm'|'inch'}){
+  const l=length/1000,w=width/1000,h=height/1000,g=Math.max(l,w)*.12
+  const format=(n:number)=>`${(unit==='inch'?n/25.4:n).toLocaleString('en',{maximumFractionDigits:1})} ${unit}`
+  const label=(at:[number,number,number],text:string)=><Html position={at} center style={{pointerEvents:'none',whiteSpace:'nowrap'}}><span className="pallet-dimension-label">{text}</span></Html>
+  return <group><Line points={[[-l/2,0,w/2+g],[l/2,0,w/2+g]]} color="#34a99f" lineWidth={1.5}/>{label([0,0,w/2+g],format(length))}<Line points={[[l/2+g,0,-w/2],[l/2+g,0,w/2]]} color="#34a99f" lineWidth={1.5}/>{label([l/2+g,0,0],format(width))}<Line points={[[l/2+g,0,-w/2],[l/2+g,h,-w/2]]} color="#34a99f" lineWidth={1.5}/>{label([l/2+g,h/2,-w/2],format(height))}</group>
+}
+export default function PalletScene({p,pattern,step,packaging,alignment,reset,unit}:{p:PalletInput;pattern?:Pattern;step:number;packaging:Packaging;alignment:string;reset:number;unit:'mm'|'inch'}){
+  const single=step===0,layers=step<3?1:p.layers
+  return <Canvas key={reset} camera={{position:[2.8,2.4,3.2],fov:35}} dpr={[1,1.5]} frameloop="demand"><ambientLight intensity={1.2}/><directionalLight position={[2,6,4]} intensity={2}/><Bounds key={[step,p.length,p.width,p.height,p.palletLength,p.palletWidth,p.palletHeight,p.layers,packaging].join('-')} fit clip observe margin={1.8} maxDuration={0}><Center key={`${step}-${p.length}-${p.width}-${p.height}-${p.palletLength}-${p.palletWidth}-${p.layers}-${packaging}`}>
+    {!single&&<WoodenPallet p={p}/>}
+    {step!==1&&<Packages p={p} pattern={pattern} single={single} layers={layers} packaging={packaging} alignment={alignment}/>}
+    <Dimensions length={single?p.length:p.palletLength} width={single?p.width:p.palletWidth} height={single?p.height:step===1?p.palletHeight:p.palletHeight+layers*p.height} unit={unit}/>
+  </Center></Bounds><OrbitControls makeDefault minPolarAngle={.1} maxPolarAngle={Math.PI/2} enableDamping={false}/></Canvas>
+}
