@@ -11,7 +11,7 @@ import {warehouseAppearance} from './warehouse-appearance'
 import {shuttlePosition,liftPosition} from './warehouse-motion'
 const Appearance=createContext<ReturnType<typeof warehouseAppearance>|null>(null)
 
-const storageKey='checkpoint.automation.v1'
+
 const fmt=(n:number)=>n.toLocaleString('en-CA')
 function NumberControl({value,min,max,onChange,id}:{value:number;min:number;max:number;onChange:(n:number)=>void;id:string}){
   const [draft,setDraft]=useState(String(value))
@@ -131,7 +131,7 @@ function RackWorld({config,reset}:{config:Configuration;reset:number}){
     <OrbitControls ref={controls} onChange={()=>{if(controls.current)setDetailed(camera.position.distanceTo(controls.current.target)<Math.max(config.width,config.length)*1.15)}} makeDefault minDistance={8} maxDistance={1200} maxPolarAngle={Math.PI/2.05}/>
   </>
 }
-export default function AutomationConfigurator(){
+export default function AutomationConfigurator({storageKey="checkpoint.automation.v1"}:{storageKey?:string}){
   const [config,setConfig]=useState<Configuration>(()=>{try{return normalize(JSON.parse(localStorage.getItem(storageKey)||'null')??defaults)}catch{return defaults}})
   const [reset,setReset]=useState(0),[plan,setPlan]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(true)
   const viewer=useRef<HTMLDivElement>(null),g=geometry(config),ports=conveyorLayout(config)

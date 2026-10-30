@@ -1,0 +1,32 @@
+name: cpg-studio
+services:
+  app:
+    image: ${APP_IMAGE:?Set APP_IMAGE to the GHCR image digest}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    mem_limit: 1g
+    tmpfs: ["/tmp:rw,nosuid,noexec,size=64m,mode=1777"]
+    environment:
+      CHECKPOINT_DATA_DIR: /data
+      DATABASE_URL: sqlite:////data/studio.sqlite
+      COOKIE_SECURE: "true"
+      CHECKPOINT_SETUP_ENABLED: "false"
+      ALLOWED_ORIGINS: https://${DOMAIN:?Set DOMAIN to the public hostname}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6.1-terra}
+      AI_MONTHLY_REQUEST_LIMIT: ${AI_MONTHLY_REQUEST_LIMIT:-100}
+    volumes: ["app_data:/data"]
+    ports: ["127.0.0.1:${APP_PORT:-18080}:8000"]
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  app_data: {name: cpg-studio-data}

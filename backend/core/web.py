@@ -1,0 +1,42 @@
+from pathlib import Path
+from fastapi import Request
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
+
+
+class SPAFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as exc:
+            if (
+                exc.status_code != 404
+                or path.replace(chr(92), "/").lstrip("/").split("/")[0]
+                in {"api", "assets", "brand", "fonts"}
+                or Path(path).suffix
+            ):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+async def protect_mutations(request: Request, call_next):
+    if request.url.path.startswith("/api/") and request.method in {
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    }:
+        origin = request.headers.get("origin")
+        if request.headers.get("x-requested-with") != "checkpoint" or (
+            origin and origin not in request.app.state.settings.allowed_origins
+        ):
+            return JSONResponse(
+                {"detail": "Request origin could not be verified."}, status_code=403
+            )
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response

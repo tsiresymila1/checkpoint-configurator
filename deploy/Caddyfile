@@ -1,0 +1,13 @@
+# Add this block to the EXISTING host Caddy configuration.
+# CPG Studio binds only to loopback; do not run a second Caddy container.
+cpg-studio.miladev.site {
+    encode zstd gzip
+    request_body {
+        max_size 12MB
+    }
+    reverse_proxy 127.0.0.1:18080
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000"
+    }
+}

@@ -1,0 +1,19 @@
+# Allow-list: never send local databases, credentials or documents to the builder.
+**
+!Dockerfile
+!requirements.txt
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!index.html
+!tsconfig.json
+!vite.config.ts
+!components.json
+!backend/
+!backend/**
+!src/
+!src/**
+!public/
+!public/**
+**/__pycache__/**
+**/*.pyc

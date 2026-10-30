@@ -9,3 +9,5 @@ Source website: https://www.checkpointgroup.ca/
 
 Checkpoint Group retains ownership of its logo. Assets are used here at the user's
 request for their Checkpoint Group application. Font families use the SIL Open Font License.
+
+- CPG symbol: CPG-Symbol.jpg supplied by the user; displayed as the CPG Studio mark.

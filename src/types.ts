@@ -1,15 +1,101 @@
-export type Key = 'length' | 'width' | 'height' | 'target' | 'aisle' | 'levels'
-export type Requirement = {key: Key; value: number | null; source: string; page: number | null; evidence: string; confirmed: boolean}
-export type Document = {id: string; name: string; kind: string; status: string; detail: string; bytes: number}
-export type Project = {id: string; name: string; brief: string; requirements: Requirement[]; documents: Document[]}
-export type Layout = {capacity: number; rows: number; bays: number; placements: {x: number; z: number; width: number; length: number}[]; rack_height: number; target_met: boolean; warnings: string[]; assumptions: string[]}
-export type Health = {ai_configured: boolean; model: string; requests: number; request_limit: number; input_tokens: number; output_tokens: number}
-export const fields: {key: Key; label: string; unit: string; min: number; max: number; step: number}[] = [
-  {key:'length', label:'Building length', unit:'m', min:1, max:300, step:.1},
-  {key:'width', label:'Building width', unit:'m', min:1, max:200, step:.1},
-  {key:'height', label:'Clear height', unit:'m', min:1, max:30, step:.1},
-  {key:'target', label:'Pallet capacity', unit:'pallets', min:1, max:100000, step:1},
-  {key:'aisle', label:'Aisle width', unit:'m', min:1, max:10, step:.1},
-  {key:'levels', label:'Storage levels', unit:'levels', min:1, max:12, step:1},
-]
-export const blank = (): Requirement[] => fields.map(f=>({key:f.key,value:null,source:'Manual entry',page:null,evidence:'',confirmed:false}))
+export type Key = "length" | "width" | "height" | "target" | "aisle" | "levels";
+export type Requirement = {
+  key: Key;
+  value: number | null;
+  source: string;
+  page: number | null;
+  evidence: string;
+  confirmed: boolean;
+};
+export type Document = {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  detail: string;
+  bytes: number;
+};
+export type Project = {
+  id: string;
+  name: string;
+  brief: string;
+  requirements: Requirement[];
+  documents: Document[];
+};
+export type Layout = {
+  capacity: number;
+  rows: number;
+  bays: number;
+  placements: { x: number; z: number; width: number; length: number }[];
+  rack_height: number;
+  target_met: boolean;
+  warnings: string[];
+  assumptions: string[];
+};
+export type Health = {
+  ai_configured: boolean;
+  model: string;
+  requests: number;
+  request_limit: number;
+  input_tokens: number;
+  output_tokens: number;
+};
+export const fields: {
+  key: Key;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+}[] = [
+  {
+    key: "length",
+    label: "Building length",
+    unit: "m",
+    min: 1,
+    max: 300,
+    step: 0.1,
+  },
+  {
+    key: "width",
+    label: "Building width",
+    unit: "m",
+    min: 1,
+    max: 200,
+    step: 0.1,
+  },
+  {
+    key: "height",
+    label: "Clear height",
+    unit: "m",
+    min: 1,
+    max: 30,
+    step: 0.1,
+  },
+  {
+    key: "target",
+    label: "Pallet capacity",
+    unit: "pallets",
+    min: 1,
+    max: 100000,
+    step: 1,
+  },
+  { key: "aisle", label: "Aisle width", unit: "m", min: 1, max: 10, step: 0.1 },
+  {
+    key: "levels",
+    label: "Storage levels",
+    unit: "levels",
+    min: 1,
+    max: 12,
+    step: 1,
+  },
+];
+export const blank = (): Requirement[] =>
+  fields.map((f) => ({
+    key: f.key,
+    value: null,
+    source: "Manual entry",
+    page: null,
+    evidence: "",
+    confirmed: false,
+  }));

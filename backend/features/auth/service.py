@@ -1,0 +1,115 @@
+import time
+import secrets
+from sqlalchemy import func, delete, update
+from sqlmodel import Session, select
+from backend.core.errors import ServiceError
+from backend.core.transactions import transactional
+from backend.features.auth.models import AuthSession, LoginAttempt
+from backend.features.auth.security import passwords, verify, digest, DUMMY_HASH
+from backend.features.users.models import User
+from backend.features.users.schemas import UserRead
+from backend.features.projects.models import Project
+
+
+def public(user):
+    return UserRead.model_validate(user.model_dump())
+
+
+def setup_required(session: Session):
+    return session.exec(select(func.count()).select_from(User)).one() == 0
+
+
+@transactional(immediate=True)
+def reserve_attempt(session: Session, email: str, ip: str):
+    now = time.time()
+    session.exec(delete(LoginAttempt).where(LoginAttempt.created_at < now - 900))
+    scopes = [("ip:" + ip, 30), ("email:" + email.strip().lower(), 10)]
+    for key, limit in scopes:
+        scope = digest(key)
+        count = session.exec(
+            select(func.count())
+            .select_from(LoginAttempt)
+            .where(LoginAttempt.scope == scope)
+        ).one()
+        if count >= limit:
+            raise ServiceError(
+                429, "Too many sign-in attempts. Try again in 15 minutes."
+            )
+        session.add(LoginAttempt(scope=scope, created_at=now))
+
+
+def issue_session(session, user_id):
+    token = secrets.token_urlsafe(32)
+    session.exec(delete(AuthSession).where(AuthSession.expires_at < time.time()))
+    session.add(
+        AuthSession(
+            digest=digest(token), user_id=user_id, expires_at=time.time() + 8 * 3600
+        )
+    )
+    return token
+
+
+@transactional(immediate=True)
+def setup(session: Session, payload, *, login_session=True):
+    if not setup_required(session):
+        raise ServiceError(409, "Workspace setup is already complete. Sign in instead.")
+    user = User(
+        email=str(payload.email).strip().lower(),
+        name=payload.name.strip(),
+        password_hash=passwords.hash(payload.password),
+        role="admin",
+    )
+    session.add(user)
+    session.flush()
+    session.exec(
+        update(Project).where(Project.owner_id == None).values(owner_id=user.id)
+    )
+    return public(user), issue_session(session, user.id) if login_session else None
+
+
+@transactional
+def login(session: Session, payload):
+    user = session.exec(
+        select(User).where(User.email == str(payload.email).strip().lower())
+    ).first()
+    valid = verify(payload.password, user.password_hash if user else DUMMY_HASH)
+    if not user or not valid or not user.is_active:
+        raise ServiceError(401, "Invalid email or password.")
+    return public(user), issue_session(session, user.id)
+
+
+def authenticate(session: Session, token: str):
+    record = session.get(AuthSession, digest(token)) if token else None
+    user = (
+        session.get(User, record.user_id)
+        if record and record.expires_at > time.time()
+        else None
+    )
+    if not user or not user.is_active:
+        raise ServiceError(401, "Your session has expired. Please sign in.")
+    result = public(user)
+    session.rollback()
+    session.info["principal"] = result
+    session.info["session_digest"] = digest(token)
+    return result
+
+
+@transactional
+def logout(session: Session, token: str):
+    session.exec(delete(AuthSession).where(AuthSession.digest == digest(token)))
+
+
+@transactional
+def change_password(session: Session, payload):
+    principal = session.info["principal"]
+    user = session.get(User, principal.id)
+    if not verify(payload.current_password, user.password_hash):
+        raise ServiceError(400, "Current password is incorrect.")
+    user.password_hash = passwords.hash(payload.new_password)
+    session.add(user)
+    session.exec(
+        delete(AuthSession).where(
+            AuthSession.user_id == user.id,
+            AuthSession.digest != session.info["session_digest"],
+        )
+    )

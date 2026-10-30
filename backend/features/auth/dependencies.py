@@ -1,0 +1,21 @@
+from typing import Annotated
+from fastapi import Depends, Request
+from backend.core.database import SessionDep
+from backend.core.errors import ServiceError
+from backend.features.auth.service import authenticate
+from backend.features.auth.security import COOKIE_NAME
+from backend.features.users.schemas import UserRead
+
+
+def current_user(request: Request, session: SessionDep) -> UserRead:
+    return authenticate(session, request.cookies.get(COOKIE_NAME, ""))
+
+
+def administrator(user: Annotated[UserRead, Depends(current_user)]):
+    if user.role != "admin":
+        raise ServiceError(403, "Administrator access is required.")
+    return user
+
+
+UserDep = Annotated[UserRead, Depends(current_user)]
+AdminDep = Annotated[UserRead, Depends(administrator)]

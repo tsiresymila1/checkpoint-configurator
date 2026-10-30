@@ -51,14 +51,14 @@ Requires Node.js 22+ with npm (or pnpm) and Python 3.11+.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
 npm install
 ```
 
 Run the backend in one terminal:
 
 ```powershell
-.venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.venv/Scripts/python.exe -m granian --interface asgi --factory --host 127.0.0.1 --port 8000 backend.app:create_app
 ```
 
 Run the frontend in a second terminal:
@@ -72,41 +72,48 @@ Open the local URL printed by Vite, usually http://127.0.0.1:5173.
 Alternatively, `npm run build` creates `dist/`. Restart the backend after building
 and open http://127.0.0.1:8000 to serve the frontend and API together.
 
-## First walkthrough
+## Pages and accounts
 
-1. On first use, the studio loads a clearly labelled sample warehouse brief.
-2. Review the six values, edit them if needed, and click **Confirm all**.
-3. Click **Generate layout**. Compare capacity against the target, inspect the
-   3D view or 2D plan, and review assumptions.
-4. **Export concept** downloads a JSON file containing project data and the
-   generated result. Save retains project inputs in the local database.
-5. Use **New project** for a blank project and upload your own documents.
+The frontend uses React Router with a shared application layout and lazy-loaded
+pages: `/configurator`, `/pallet-calculator`, `/documents`, `/users` (admin only),
+`/settings` and `/help`. Unknown routes render a 404 page; route rendering errors
+have an error page with reload/navigation actions. FastAPI serves the SPA shell
+for direct page loads while missing API paths and static assets remain 404.
 
-The browser remembers the current project ID. Older projects remain in the local
-database; a project-history screen is not part of this prototype. Generated layouts
-can be regenerated from saved confirmed inputs; they are not stored separately.
+On the first visit, `/setup` asks you to create the administrator account. No
+password is preconfigured. Existing projects are assigned to that first account.
+After setup, sign in at `/login`. Administrators add users from the Users page;
+accounts have either Administrator or Member access. Project documents remain
+private to their owner. Browser configuration storage is scoped to the user
+(and project for the configurator). Existing browser settings are migrated to
+the first administrator when setup completes in that browser.
 
-## Connect AI
+Frontend organization:
 
-```powershell
-Copy-Item .env.example .env
+```text
+src/app/router.tsx          # route tree and lazy page modules
+src/layouts/               # shared shell and protected layout
+src/pages/                 # tools, documents, auth, users, settings, 404/error
+src/features/auth/         # identity/session state
+src/features/projects/     # project operations and state
+src/components/ui/         # shared shadcn/ui primitives
 ```
 
-Edit `.env` with your own `OPENAI_API_KEY`, then restart the backend. Do not paste
-keys into the browser, commit `.env`, or use a `VITE_` variable for secrets.
-The default model is `gpt-6.1-terra`; model availability depends on your API account.
+## Current workflow
 
-Clicking **Analyse requirements** sends the brief and the project's PDF/TXT files
-to OpenAI. PDF inputs include page images for visual review; drawings are not used
-as an authoritative source of geometry. Model output must be structured and all
-values are reset to unconfirmed. Conflicting or missing data should be reviewed.
+The Configurator and Pallet calculator run manually in the browser. The Python API
+stores project metadata and uploaded reference documents. Uploads do not change
+the 3D layout automatically. Browser-local configuration can be exported as JSON.
+The earlier `/api/layout` and `/api/projects/{id}/analyze` APIs remain compatible,
+but the active interface does not call them. No AI key is needed.
 
-AI is billed by provider usage. `AI_MONTHLY_REQUEST_LIMIT` caps attempted API calls
-per UTC month, including failed attempts; it is **not a dollar budget guarantee**.
-There are no automatic provider retries. Input/output token totals are recorded
-for successful structured responses; failed calls may still incur provider charges.
-This prototype has not been tested against a live account unless separately noted.
-No live API key is needed to try the sample or manual workflow.
+## Backend architecture
+
+The backend uses FastAPI, SQLModel and Granian (ASGI). See
+[backend/README.md](backend/README.md) for folder ownership, transaction boundaries,
+existing-database compatibility, and how to add a feature. SQLModel is the ORM; Alembic manages schema revisions.
+SQLite is still the local database engine. The old database and uploaded files
+remain in `data/`.
 
 ## Documents and storage
 
@@ -119,8 +126,7 @@ No live API key is needed to try the sample or manual workflow.
   documents per AI analysis. No external reference fetching or macro execution.
 - `data/` stores SQLite records and files with generated IDs; this directory is
   ignored by Git. Set `CHECKPOINT_DATA_DIR` to change it.
-- SQLite keeps the local pilot simple. PostgreSQL, object storage, authentication,
-  project access controls and reliable background jobs are future pilot work.
+- SQLite keeps the local pilot simple. PostgreSQL, object storage and reliable background jobs are future pilot work.
 
 ## Layout assumptions and limits
 
@@ -157,3 +163,14 @@ this prototype has no user authentication, access control or hardened upload wor
 Open `http://127.0.0.1:8000/#pallet` or choose Pallet calculator in the sidebar. Five steps cover Box/Bag packaging, unit dimensions with mm/inch and kg/lbs conversion, four standard pallet formats (48×40, 54×40 inch, 1200×1000 and 1200×800 mm), custom dimensions, automatic/manual layer quantity, aligned/overhang patterns, load height/layer count, four alternating alignments and metric/imperial results. Cartons have tape and handling marks; filled bags have rounded, pinched geometry and seams; wooden pallets have deck boards, crossboards, blocks and fork openings. Packages render as instances. Each stage shows the appropriate unit, empty pallet, layer or full load. Inputs and options persist locally under checkpoint.pallet.v2; warehouse project data is separate. The report opens inside a dialog with a layer plan and a browser Print / Save PDF button.
 
 The packing engine compares uniform and split-strip patterns; it is not Premier Tech's engine and does not reproduce its proprietary pattern catalog. Overhang allowance is explicit, 0–150 mm per side; the default is not a certified safety allowance. Bags use a measured rectangular envelope: compression/overlap and physical stability are not simulated. Limits: 500 units/layer, 100 layers, 3,000 units in 3D. Tests: `node --test tests/pallet.test.mjs tests/camera.test.mjs`.
+
+## Production image and CI/CD
+
+See [deploy/README.md](deploy/README.md) for the target server, environment,
+GitHub secrets, existing Caddy integration and first-admin bootstrap. The image
+builds the frontend and runs FastAPI through Granian as a non-root user. Data is
+kept in a named volume; image deployment and cleanup do not delete this volume.
+
+Passwords can be generated locally in the browser beneath account-creation,
+user-management and password-change fields. Generation uses Web Crypto and the
+result is copied only when the user requests it.

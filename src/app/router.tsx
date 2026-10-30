@@ -1,0 +1,57 @@
+import { createBrowserRouter, Navigate, Outlet } from "react-router";
+import { AuthProvider } from "@/features/auth/auth-provider";
+import { ProtectedLayout } from "@/layouts/app-layout";
+import ErrorPage from "@/pages/error-page";
+const page = (name: string) => async () => ({
+  Component: (await pages[name]()).default,
+});
+const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
+  auth: () => import("@/pages/auth-page"),
+  configurator: () => import("@/pages/configurator-page"),
+  pallet: () => import("@/pages/pallet-page"),
+  documents: () => import("@/pages/documents-page"),
+  users: () => import("@/pages/users-page"),
+  settings: () => import("@/pages/settings-page"),
+  help: () => import("@/pages/help-page"),
+  notFound: () => import("@/pages/not-found-page"),
+};
+export const router = createBrowserRouter([
+  {
+    element: (
+      <AuthProvider>
+        <Outlet />
+      </AuthProvider>
+    ),
+    errorElement: <ErrorPage />,
+    children: [
+      { path: "/login", lazy: page("auth") },
+      { path: "/setup", lazy: page("auth") },
+      {
+        element: <ProtectedLayout />,
+        errorElement: <ErrorPage />,
+        children: [
+          {
+            index: true,
+            element: (
+              <Navigate
+                to={
+                  window.location.hash === "#pallet"
+                    ? "/pallet-calculator"
+                    : "/configurator"
+                }
+                replace
+              />
+            ),
+          },
+          { path: "/configurator", lazy: page("configurator") },
+          { path: "/pallet-calculator", lazy: page("pallet") },
+          { path: "/documents", lazy: page("documents") },
+          { path: "/users", lazy: page("users") },
+          { path: "/settings", lazy: page("settings") },
+          { path: "/help", lazy: page("help") },
+          { path: "*", lazy: page("notFound") },
+        ],
+      },
+    ],
+  },
+]);
