@@ -1,5 +1,6 @@
 from uuid import uuid4
-from sqlalchemy import Column, JSON
+
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 
@@ -13,3 +14,14 @@ class Project(SQLModel, table=True):
     )
 
     owner_id: str | None = Field(default=None, foreign_key="users.id", index=True)
+
+    tool_settings: dict = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    revision: int = 0
+
+
+class ProjectMember(SQLModel, table=True):
+    __tablename__ = "project_members"
+    project_id: str = Field(foreign_key="projects.id", primary_key=True)
+    user_id: str = Field(foreign_key="users.id", primary_key=True)

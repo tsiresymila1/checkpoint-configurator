@@ -6,6 +6,7 @@ const page = (name: string) => async () => ({
   Component: (await pages[name]()).default,
 });
 const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
+  projects: () => import("@/pages/projects-page"),
   auth: () => import("@/pages/auth-page"),
   configurator: () => import("@/pages/configurator-page"),
   pallet: () => import("@/pages/pallet-page"),
@@ -37,7 +38,7 @@ export const router = createBrowserRouter([
                 to={
                   window.location.hash === "#pallet"
                     ? "/pallet-calculator"
-                    : "/configurator"
+                    : "/workspaces"
                 }
                 replace
               />
@@ -47,6 +48,8 @@ export const router = createBrowserRouter([
           { path: "/pallet-calculator", lazy: page("pallet") },
           { path: "/documents", lazy: page("documents") },
           { path: "/users", lazy: page("users") },
+          { path: "/workspaces", lazy: page("projects") },
+          { path: "/profile", lazy: page("settings") },
           { path: "/settings", lazy: page("settings") },
           { path: "/help", lazy: page("help") },
           { path: "*", lazy: page("notFound") },

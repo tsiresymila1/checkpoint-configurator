@@ -19,7 +19,7 @@ export default function AuthPage() {
     [showPassword, setShowPassword] = useState(false);
   const next = params.get("next"),
     destination =
-      next?.startsWith("/") && !next.startsWith("//") ? next : "/configurator";
+      next?.startsWith("/") && !next.startsWith("//") ? next : "/workspaces";
   if (auth.loading)
     return (
       <div className="status-page" role="status">

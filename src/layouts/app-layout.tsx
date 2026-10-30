@@ -1,3 +1,5 @@
+import { Popover } from "radix-ui";
+import WorkspaceShare from "@/components/workspace-share";
 import CpgBrand from "@/components/cpg-brand";
 import { useEffect, useState } from "react";
 import {
@@ -8,7 +10,14 @@ import {
   useNavigate,
   useNavigation,
 } from "react-router";
-import { LogOut, Menu, Plus } from "lucide-react";
+import {
+  LogOut,
+  Menu,
+  FolderOpen,
+  ChevronDown,
+  Users,
+  UserRound,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ToolsSidebar from "@/components/tools-sidebar";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -55,21 +64,59 @@ function AppLayout() {
       () => localStorage.getItem("checkpoint.sidebar.collapsed") === "true",
     ),
     [mobile, setMobile] = useState(false),
-    [error, setError] = useState("");
+    [sharing, setSharing] = useState(false),
+    [accountOpen, setAccountOpen] = useState(false),
+    [error, setError] = useState(""),
+    [signingOut, setSigningOut] = useState(false);
   const { user, signOut } = useAuth(),
-    { busy, error: projectError, load, create } = useProject(),
-    navigate = useNavigate(),
-    navigation = useNavigation();
+    {
+      project,
+      projects,
+      busy,
+      error: projectError,
+      saveStatus,
+      select,
+      flush,
+    } = useProject();
+  const navigate = useNavigate(),
+    navigation = useNavigation(),
+    location = useLocation();
   useEffect(
     () =>
       localStorage.setItem("checkpoint.sidebar.collapsed", String(collapsed)),
     [collapsed],
   );
+  useEffect(() => setAccountOpen(false), [location.pathname]);
+  const tool =
+    location.pathname === "/pallet-calculator"
+      ? "Pallet calculator"
+      : location.pathname === "/configurator"
+        ? "Warehouse configurator"
+        : location.pathname === "/documents"
+          ? "Documents"
+          : location.pathname === "/users"
+            ? "User management"
+            : location.pathname === "/workspaces"
+              ? "Workspaces"
+              : "My profile";
+  async function logout() {
+    setSigningOut(true);
+    setError("");
+    try {
+      await flush();
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return (
     <div
       className={`app-shell tools-layout ${collapsed ? "sidebar-collapsed" : ""}`}
     >
-      <header className="app-header">
+      <header className="app-header studio-appbar">
         <Button
           variant="ghost"
           className="tools-menu-button"
@@ -79,33 +126,85 @@ function AppLayout() {
         >
           <Menu size={20} />
         </Button>
-        <Link className="brand" to="/configurator">
-          <CpgBrand inverse />
+        <Link
+          className="brand"
+          to="/workspaces"
+          aria-label="CPG Studio workspaces"
+        >
+          <CpgBrand />
         </Link>
+        <div className="appbar-context">
+          <span className="appbar-divider">/</span>
+          <label className="workspace-switch">
+            <FolderOpen size={16} />
+            <select
+              aria-label="Current workspace"
+              value={project?.id ?? ""}
+              disabled={busy}
+              onChange={(e) =>
+                void select(e.target.value).catch((e) => setError(e.message))
+              }
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <span className="appbar-tool">{tool}</span>
+        </div>
         <div className="header-actions">
-          <Button
-            variant="ghost"
-            className="header-new"
-            disabled={busy}
-            onClick={() => void create().then(() => navigate("/configurator"))}
+          <span
+            className={`workspace-save-status ${saveStatus === "Changes not saved" ? "save-error" : ""}`}
+            role="status"
           >
-            <Plus size={16} />
-            <span>New project</span>
-          </Button>
-          <Link className="account-link" to="/settings">
-            {user?.name}
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Sign out"
-            title="Sign out"
-            onClick={() =>
-              void signOut().catch((e) => setError((e as Error).message))
-            }
-          >
-            <LogOut size={17} />
-          </Button>
+            <span />
+            {saveStatus}
+          </span>
+          {project && (
+            <Button
+              variant="outline"
+              className="appbar-share"
+              onClick={() => setSharing(true)}
+            >
+              <Users size={15} />
+              <span>Share</span>
+            </Button>
+          )}
+          <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
+            <Popover.Trigger asChild>
+              <button className="account-trigger" aria-label="Account menu">
+                <span className="person-avatar">{user!.name.charAt(0)}</span>
+                <ChevronDown size={14} />
+              </button>
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                className="account-menu"
+                sideOffset={12}
+                align="end"
+              >
+                <div className="account-menu-identity">
+                  <strong>{user!.name}</strong>
+                  <span>{user!.email}</span>
+                </div>
+                <Link to="/profile">
+                  <UserRound size={16} />
+                  My profile
+                </Link>
+                <Link to="/workspaces">
+                  <FolderOpen size={16} />
+                  All workspaces
+                </Link>
+                <button disabled={signingOut} onClick={() => void logout()}>
+                  <LogOut size={16} />
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
         </div>
       </header>
       <ToolsSidebar
@@ -116,17 +215,36 @@ function AppLayout() {
         admin={user?.role === "admin"}
       />
       <main>
+        {saveStatus !== "All changes saved" && (
+          <div className="mobile-save-status" role="status">
+            {saveStatus}
+          </div>
+        )}
         {(error || projectError) && (
           <div className="message error" role="alert">
             <span>{error || projectError}</span>
             <Button
               variant="ghost"
+              onClick={() =>
+                void flush()
+                  .then(() => setError(""))
+                  .catch((e) => setError(e.message))
+              }
+            >
+              Retry save
+            </Button>
+            <Button
+              variant="ghost"
               onClick={() => {
-                setError("");
-                void load();
+                if (
+                  window.confirm(
+                    "Reload this workspace? Unsaved changes will be discarded.",
+                  )
+                )
+                  window.location.reload();
               }}
             >
-              Retry
+              Reload workspace
             </Button>
           </div>
         )}
@@ -134,9 +252,10 @@ function AppLayout() {
       </main>
       {(busy || navigation.state !== "idle") && (
         <div className="operation-status" role="status">
-          Loading…
+          Loading...
         </div>
       )}
+      <WorkspaceShare open={sharing} onOpenChange={setSharing} />
     </div>
   );
 }

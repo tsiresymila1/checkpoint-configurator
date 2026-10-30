@@ -1,9 +1,11 @@
+import { useAuth } from "@/features/auth/auth-provider";
 import { useEffect, useRef, useState } from "react";
 import { FileText, Save, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useProject } from "@/features/projects/project-provider";
 export default function DocumentsPage() {
+  const { user } = useAuth();
   const { project, busy, save, upload, remove } = useProject(),
     [name, setName] = useState(""),
     file = useRef<HTMLInputElement>(null);
@@ -19,14 +21,20 @@ export default function DocumentsPage() {
           <Input
             id="project-name"
             maxLength={120}
+            disabled={project?.owner_id !== user!.id}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
         <Button
           variant="outline"
-          disabled={busy || !name.trim() || name === project?.name}
-          onClick={() => void save(name.trim())}
+          disabled={
+            busy ||
+            !name.trim() ||
+            name === project?.name ||
+            project?.owner_id !== user!.id
+          }
+          onClick={() => void save(name.trim()).catch(() => {})}
         >
           <Save size={16} /> Save
         </Button>
@@ -59,7 +67,7 @@ export default function DocumentsPage() {
               variant="ghost"
               disabled={busy}
               aria-label={"Remove " + d.name}
-              onClick={() => void remove(d.id)}
+              onClick={() => void remove(d.id).catch(() => {})}
             >
               <Trash2 size={16} />
             </Button>
@@ -79,7 +87,7 @@ export default function DocumentsPage() {
         multiple
         hidden
         onChange={(e) => {
-          void upload(Array.from(e.target.files ?? []));
+          void upload(Array.from(e.target.files ?? [])).catch(() => {});
           e.target.value = "";
         }}
       />

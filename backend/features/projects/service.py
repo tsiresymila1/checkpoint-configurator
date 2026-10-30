@@ -1,10 +1,13 @@
 import math
+
 from sqlmodel import Session, select
+
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
-from backend.features.projects.models import Project
-from backend.features.projects.schemas import ProjectUpdate
 from backend.features.documents.models import Document
+from backend.features.projects.models import Project, ProjectMember
+from backend.features.projects.schemas import ProjectUpdate
+from backend.features.users.models import User
 
 
 def require_project(session: Session, project_id: str) -> Project:
@@ -12,7 +15,10 @@ def require_project(session: Session, project_id: str) -> Project:
     principal = session.info.get("principal")
     if principal is None:
         raise ServiceError(401, "Please sign in.")
-    if project is None or project.owner_id != principal.id:
+    if project is None or (
+        project.owner_id != principal.id
+        and session.get(ProjectMember, (project_id, principal.id)) is None
+    ):
         raise ServiceError(404, "Project not found.")
     return project
 
@@ -23,6 +29,14 @@ def get_project(session: Session, project_id: str):
     return {
         **project.model_dump(),
         "documents": [d.model_dump(exclude={"project_id", "extracted"}) for d in docs],
+        "members": [
+            {"id": u.id, "name": u.name, "email": u.email}
+            for u in session.exec(
+                select(User)
+                .join(ProjectMember, ProjectMember.user_id == User.id)
+                .where(ProjectMember.project_id == project_id)
+            ).all()
+        ],
     }
 
 
@@ -37,6 +51,13 @@ def create_project(session: Session):
 @transactional
 def update_project(session: Session, project_id: str, payload: ProjectUpdate):
     project = require_project(session, project_id)
+    if (
+        payload.name != project.name
+        and project.owner_id != session.info["principal"].id
+    ):
+        raise ServiceError(403, "Only the owner can rename this workspace.")
+    if not payload.name.strip():
+        raise ServiceError(422, "Workspace name must not be blank.")
     keys = [r.key for r in payload.requirements]
     if len(keys) != len(set(keys)):
         raise ServiceError(422, "Each requirement must have a unique key.")
@@ -45,7 +66,7 @@ def update_project(session: Session, project_id: str, payload: ProjectUpdate):
         for r in payload.requirements
     ):
         raise ServiceError(422, "Requirement values must be positive finite numbers.")
-    project.name, project.brief = payload.name, payload.brief
+    project.name, project.brief = payload.name.strip(), payload.brief
     project.requirements = [r.model_dump() for r in payload.requirements]
     session.add(project)
     session.flush()
@@ -54,7 +75,7 @@ def update_project(session: Session, project_id: str, payload: ProjectUpdate):
 
 @transactional
 def load_sample(session: Session, project_id: str):
-    project = require_project(session, project_id)
+    project = require_owner(session, project_id)
     values = [
         ("length", 48),
         ("width", 32),
@@ -66,14 +87,14 @@ def load_sample(session: Session, project_id: str):
     project.name = "North Logistics Hub"
     project.brief = "Design a pallet-racking layout for a 48 m long × 32 m wide warehouse with 9 m clear height. Target 1,500 pallet positions, 3.2 m aisles and 4 storage levels. Keep access clear at both ends. Confirm columns and doors before engineering review."
     project.requirements = [
-        dict(
-            key=k,
-            value=v,
-            source="Sample brief",
-            page=None,
-            evidence=f"Sample project assumption: {k} = {v}",
-            confirmed=False,
-        )
+        {
+            "key": k,
+            "value": v,
+            "source": "Sample brief",
+            "page": None,
+            "evidence": f"Sample project assumption: {k} = {v}",
+            "confirmed": False,
+        }
         for k, v in values
     ]
     session.add(project)
@@ -83,6 +104,167 @@ def load_sample(session: Session, project_id: str):
 
 def list_projects(session: Session):
     projects = session.exec(
-        select(Project).where(Project.owner_id == session.info["principal"].id)
+        select(Project).where(
+            (Project.owner_id == session.info["principal"].id)
+            | Project.id.in_(
+                select(ProjectMember.project_id).where(
+                    ProjectMember.user_id == session.info["principal"].id
+                )
+            )
+        )
     ).all()
     return [get_project(session, p.id) for p in projects]
+
+
+def require_owner(session, project_id):
+    project = require_project(session, project_id)
+    if project.owner_id != session.info["principal"].id:
+        raise ServiceError(
+            403, "Only the workspace owner can manage access or rename it."
+        )
+    return project
+
+
+@transactional(immediate=True)
+def save_tool(session, project_id, tool, payload):
+    project = require_project(session, project_id)
+    if tool not in {"configurator", "pallet"}:
+        raise ServiceError(404, "Tool not found.")
+    validate_tool_settings(tool, payload.settings)
+    if project.revision != payload.revision:
+        raise ServiceError(
+            409, "This workspace changed in another session. Reload it before saving."
+        )
+    project.tool_settings = {**project.tool_settings, tool: payload.settings}
+    project.revision += 1
+    session.add(project)
+    session.flush()
+    return get_project(session, project_id)
+
+
+@transactional
+def rename(session, project_id, payload):
+    project = require_owner(session, project_id)
+    project.name = payload.name
+    session.add(project)
+    session.flush()
+    return get_project(session, project_id)
+
+
+@transactional(immediate=True)
+def share(session, project_id, payload):
+    project = require_owner(session, project_id)
+    user = session.exec(
+        select(User).where(
+            User.email == str(payload.email).lower(), User.is_active == True
+        )
+    ).first()
+    if not user:
+        raise ServiceError(
+            404,
+            "No active user has this email address. Ask an administrator to create their account.",
+        )
+    if user.id != project.owner_id and not session.get(
+        ProjectMember, (project_id, user.id)
+    ):
+        session.add(ProjectMember(project_id=project_id, user_id=user.id))
+        session.flush()
+    return get_project(session, project_id)
+
+
+@transactional
+def unshare(session, project_id, user_id):
+    require_owner(session, project_id)
+    member = session.get(ProjectMember, (project_id, user_id))
+    if member:
+        session.delete(member)
+        session.flush()
+    return get_project(session, project_id)
+
+
+def validate_tool_settings(tool, settings):
+    def number(value, low, high, integer=False):
+        return (
+            type(value) in (int, float)
+            and math.isfinite(value)
+            and low <= value <= high
+            and (not integer or value == int(value))
+        )
+
+    if tool == "configurator":
+        limits = {
+            "length": (30, 220),
+            "width": (30, 220),
+            "height": (10, 45),
+            "inbound": (20, 2000),
+            "outbound": (20, 2000),
+        }
+        if any(
+            key not in limits or not number(value, *limits[key])
+            for key, value in settings.items()
+        ):
+            raise ServiceError(422, "Invalid warehouse parameters.")
+    else:
+        allowed = {
+            "p",
+            "packaging",
+            "alignment",
+            "quantityMode",
+            "quantity",
+            "overhang",
+            "allowance",
+            "selected",
+            "units",
+            "heightMode",
+        }
+        if set(settings) - allowed:
+            raise ServiceError(422, "Unknown pallet parameter.")
+        for key, values in {
+            "packaging": {"box", "bag"},
+            "alignment": {"parallel", "mirror-x", "mirror-y", "rotate"},
+            "quantityMode": {"auto", "manual"},
+            "heightMode": {"layers", "height"},
+        }.items():
+            if key in settings and (
+                not isinstance(settings[key], str) or settings[key] not in values
+            ):
+                raise ServiceError(422, "Invalid pallet option.")
+        for key, low, high, integer in [
+            ("quantity", 1, 500, True),
+            ("allowance", 0, 150, False),
+            ("selected", 0, 100, True),
+        ]:
+            if key in settings and not number(settings[key], low, high, integer):
+                raise ServiceError(422, "Invalid pallet quantity or allowance.")
+        if "overhang" in settings and type(settings["overhang"]) is not bool:
+            raise ServiceError(422, "Invalid overhang option.")
+        if "units" in settings and (
+            not isinstance(settings["units"], dict)
+            or any(
+                not isinstance(v, str) or v not in {"mm", "inch", "kg", "lbs"}
+                for v in settings["units"].values()
+            )
+        ):
+            raise ServiceError(422, "Invalid measurement units.")
+        if "p" in settings:
+            p = settings["p"]
+            keys = {
+                "length",
+                "width",
+                "height",
+                "weight",
+                "palletLength",
+                "palletWidth",
+                "palletHeight",
+                "palletWeight",
+                "maxHeight",
+                "maxWeight",
+                "layers",
+            }
+            if (
+                not isinstance(p, dict)
+                or set(p) != keys
+                or any(not number(v, 0.01, 1e9) for v in p.values())
+                or not number(p["layers"], 1, 100, True)
+            ):
+                raise ServiceError(422, "Invalid pallet dimensions.")

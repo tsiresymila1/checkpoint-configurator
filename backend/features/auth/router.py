@@ -1,9 +1,15 @@
 from fastapi import APIRouter, Request, Response
-from backend.core.errors import ServiceError
+
 from backend.core.database import SessionDep, SettingsDep
-from backend.features.auth import service, handler
-from backend.features.auth.schemas import LoginInput, SetupInput, PasswordChange
+from backend.core.errors import ServiceError
+from backend.features.auth import handler, service
 from backend.features.auth.dependencies import UserDep
+from backend.features.auth.schemas import (
+    LoginInput,
+    PasswordChange,
+    ProfileUpdate,
+    SetupInput,
+)
 from backend.features.auth.security import COOKIE_NAME
 from backend.features.users.schemas import UserRead
 
@@ -73,3 +79,8 @@ def logout(request: Request, response: Response, session: SessionDep):
 def password(payload: PasswordChange, user: UserDep, session: SessionDep):
     service.change_password(session, payload)
     return {"ok": True}
+
+
+@router.patch("/me", response_model=UserRead)
+def update_profile(payload: ProfileUpdate, user: UserDep, session: SessionDep):
+    return handler.update_profile(session, payload)

@@ -45,9 +45,13 @@ const defaults = {
   units: {} as Record<string, string>,
   heightMode: "layers",
 };
-function read(storageKey: string): typeof defaults {
+function read(
+  storageKey: string,
+  initialSettings?: typeof defaults,
+): typeof defaults {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    const saved =
+      initialSettings ?? JSON.parse(localStorage.getItem(storageKey) ?? "null");
     if (
       saved &&
       Object.keys(example).every((k) => typeof saved.p?.[k] === "number") &&
@@ -82,10 +86,14 @@ function PackagingIcon({ bag = false }: { bag?: boolean }) {
 }
 export default function PalletCalculator({
   storageKey = "checkpoint.pallet.v2",
+  initialSettings,
+  onSettingsChange,
 }: {
   storageKey?: string;
+  initialSettings?: typeof defaults;
+  onSettingsChange?: (value: typeof defaults) => void;
 }) {
-  const [state, setState] = useState(() => read(storageKey)),
+  const [state, setState] = useState(() => read(storageKey, initialSettings)),
     [step, setStep] = useState(0),
     [mode, setMode] = useState("3d"),
     [reset, setReset] = useState(0),
@@ -128,8 +136,12 @@ export default function PalletCalculator({
         ? "Overhang allowance must be between 0 and 150 mm per side."
         : "";
   useEffect(() => {
-    if (!error && !configError)
-      localStorage.setItem(storageKey, JSON.stringify(state));
+    if (!error && !configError) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(state));
+      } catch {}
+      onSettingsChange?.(state);
+    }
   }, [state, error, configError]);
   const lengthUnit = (units.length ?? "mm") as "mm" | "inch";
   const dimension = (key: keyof PalletInput, label: string, weight = false) => {

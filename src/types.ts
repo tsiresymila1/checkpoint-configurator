@@ -21,6 +21,10 @@ export type Project = {
   brief: string;
   requirements: Requirement[];
   documents: Document[];
+  owner_id: string | null;
+  members: {id: string; name: string; email: string}[];
+  tool_settings: Record<string, any>;
+  revision: number;
 };
 export type Layout = {
   capacity: number;

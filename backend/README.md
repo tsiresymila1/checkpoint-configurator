@@ -104,7 +104,7 @@ changes revoke other sessions; admin access changes revoke the affected user's
 other sessions. Authentication reads the current user status and role on every
 request. Persistent login-attempt limits apply per email and client IP.
 
-Every project lookup enforces ownership in the service, including document
+Every project lookup enforces owner or workspace membership access in the service, including document
 uploads/deletions and the legacy analysis endpoint. Administrator status does
 not grant access to another user's private projects. Public API responses never
 include password hashes, session digests or extracted document text.
@@ -145,3 +145,33 @@ Initialize the first administrator interactively using
 Passwords are read with getpass, never passed on the command line. Existing proxy
 hostnames/IPs can be configured with `TRUSTED_PROXIES`; client IP headers from
 other peers are ignored. See `deploy/README.md` for the production setup.
+
+### Workspace settings and sharing
+
+
+
+Migration `0002_workspaces` retains existing records and adds `projects.tool_settings`,
+
+`projects.revision`, and the composite-key `project_members` table. Tool writes are
+
+serialized on SQLite and require the current revision to prevent silent lost updates.
+
+
+
+- `PUT /api/projects/{id}/tools/{configurator|pallet}`: `{revision, settings}`; returns the updated workspace.
+
+- `PATCH /api/projects/{id}`: rename (owner only).
+
+- `POST /api/projects/{id}/members`: `{email}` adds an existing active user (owner only).
+
+- `DELETE /api/projects/{id}/members/{user_id}`: revoke access (owner only).
+
+- `PATCH /api/auth/me`: update the current user's display name.
+
+
+
+Router -> handler -> service remains the write path. Access checks apply to documents,
+
+analysis, and settings as well as the workspace list. Unknown or inaccessible projects
+
+return 404; membership administration by an editor returns 403. No public sharing links.

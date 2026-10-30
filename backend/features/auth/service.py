@@ -1,14 +1,16 @@
-import time
 import secrets
-from sqlalchemy import func, delete, update
+import time
+
+from sqlalchemy import delete, func, update
 from sqlmodel import Session, select
+
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.auth.models import AuthSession, LoginAttempt
-from backend.features.auth.security import passwords, verify, digest, DUMMY_HASH
+from backend.features.auth.security import DUMMY_HASH, digest, passwords, verify
+from backend.features.projects.models import Project
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
-from backend.features.projects.models import Project
 
 
 def public(user):
@@ -113,3 +115,12 @@ def change_password(session: Session, payload):
             AuthSession.digest != session.info["session_digest"],
         )
     )
+
+
+@transactional
+def update_profile(session, payload):
+    user = session.get(User, session.info["principal"].id)
+    user.name = payload.name
+    session.add(user)
+    session.flush()
+    return public(user)

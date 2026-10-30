@@ -1,5 +1,6 @@
 import ipaddress
 import socket
+
 from backend.features.auth import service
 from backend.features.auth.security import COOKIE_NAME
 
@@ -40,3 +41,7 @@ def client_ip(request, settings):
         except ValueError:
             pass
     return peer
+
+
+def update_profile(session, payload):
+    return service.update_profile(session, payload)

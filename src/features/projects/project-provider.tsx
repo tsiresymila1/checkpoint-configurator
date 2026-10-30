@@ -6,99 +6,203 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, ApiError, json } from "@/api";
+import { api, json } from "@/api";
 import type { Project } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
+type Tool = "configurator" | "pallet";
 type Projects = {
   project: Project | null;
+  projects: Project[];
   busy: boolean;
   error: string;
+  saveStatus: string;
   load: () => Promise<void>;
+  refreshList: () => Promise<void>;
+  select: (id: string) => Promise<void>;
   save: (name: string) => Promise<void>;
+  create: (name?: string) => Promise<void>;
   upload: (files: File[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  create: () => Promise<void>;
+  updateTool: (tool: Tool, settings: any) => void;
+  flush: () => Promise<void>;
+  share: (email: string) => Promise<void>;
+  unshare: (id: string) => Promise<void>;
 };
 const Context = createContext<Projects | null>(null);
 export function ProjectProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth(),
-    [project, setProject] = useState<Project | null>(null),
-    [busy, setBusy] = useState(false),
+  const { user } = useAuth();
+  const [project, setProject] = useState<Project | null>(null),
+    [projects, setProjects] = useState<Project[]>([]);
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    operation = useRef(false);
+    [saveStatus, setSaveStatus] = useState("All changes saved");
+  const current = useRef<Project | null>(null),
+    pending = useRef<Partial<Record<Tool, any>>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    saving = useRef<Promise<void> | null>(null);
   const key = "checkpoint.project.v2:" + user!.id;
-  const initial = useRef<Promise<Project> | null>(null);
+  const initialized = useRef(false);
   function remember(p: Project) {
-    localStorage.setItem(key, p.id);
+    p = { ...p, tool_settings: { ...p.tool_settings, ...pending.current } };
+    current.current = p;
     setProject(p);
+    try {
+      localStorage.setItem(key, p.id);
+    } catch {
+      /* Server persistence remains available without browser storage. */
+    }
+    setProjects((list) =>
+      list.some((v) => v.id === p.id)
+        ? list.map((v) => (v.id === p.id ? p : v))
+        : [p, ...list],
+    );
+  }
+  async function flush(): Promise<void> {
+    clearTimeout(timer.current);
+    if (saving.current) {
+      await saving.current;
+      if (Object.keys(pending.current).length) return flush();
+      return;
+    }
+    const work = async () => {
+      while (Object.keys(pending.current).length && current.current) {
+        const tool = Object.keys(pending.current)[0] as Tool,
+          settings = pending.current[tool],
+          p = current.current;
+        setSaveStatus("Saving...");
+        try {
+          const saved = await api<Project>(
+            `/projects/${p.id}/tools/${tool}`,
+            json({ settings, revision: p.revision }, "PUT"),
+          );
+          if (pending.current[tool] === settings) delete pending.current[tool];
+          remember(saved);
+        } catch (e) {
+          setError((e as Error).message);
+          setSaveStatus("Changes not saved");
+          throw e;
+        }
+      }
+      setSaveStatus("All changes saved");
+      setError("");
+    };
+    saving.current = work();
+    try {
+      await saving.current;
+    } finally {
+      saving.current = null;
+    }
+  }
+  function updateTool(tool: Tool, settings: any) {
+    if (
+      JSON.stringify(current.current?.tool_settings[tool]) ===
+        JSON.stringify(settings) &&
+      !pending.current[tool]
+    )
+      return;
+    pending.current[tool] = settings;
+    if (current.current) {
+      current.current = {
+        ...current.current,
+        tool_settings: { ...current.current.tool_settings, [tool]: settings },
+      };
+      setProject(current.current);
+    }
+    setSaveStatus("Unsaved changes");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush().catch(() => {}), 500);
   }
   async function run(action: () => Promise<void>) {
-    if (operation.current) return;
-    operation.current = true;
     setBusy(true);
     setError("");
     try {
+      await flush();
       await action();
+    } catch (e) {
+      setError((e as Error).message);
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function refreshList() {
+    setProjects(await api<Project[]>("/projects"));
+  }
+  async function load() {
+    setBusy(true);
+    setError("");
+    try {
+      const list = await api<Project[]>("/projects");
+      setProjects(list);
+      const id = localStorage.getItem(key);
+      const chosen =
+        list.find((p) => p.id === id) ??
+        list[0] ??
+        (await api<Project>("/projects", json({})));
+      const legacy = localStorage.getItem("checkpoint.pallet.v3:" + user!.id),
+        marker = "checkpoint.pallet.migrated:" + user!.id;
+      if (
+        chosen.owner_id === user!.id &&
+        !chosen.tool_settings.pallet &&
+        legacy &&
+        !localStorage.getItem(marker)
+      ) {
+        const target = `checkpoint.pallet.v4:${user!.id}:${chosen.id}`;
+        if (!localStorage.getItem(target)) localStorage.setItem(target, legacy);
+        localStorage.setItem(marker, chosen.id);
+      }
+      remember(chosen);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
-      operation.current = false;
     }
   }
-  async function load() {
+  useEffect(() => {
+    if (!initialized.current) {
+      initialized.current = true;
+      void load();
+    }
+    const before = (e: BeforeUnloadEvent) => {
+      if (Object.keys(pending.current).length) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", before);
+    return () => {
+      clearTimeout(timer.current);
+      window.removeEventListener("beforeunload", before);
+    };
+  }, []);
+  async function select(id: string) {
+    await run(async () => remember(await api<Project>("/projects/" + id)));
+  }
+  async function create(name = "Untitled workspace") {
     await run(async () => {
-      if (!initial.current)
-        initial.current = (async () => {
-          const id = localStorage.getItem(key);
-          if (id) {
-            try {
-              return await api<Project>("/projects/" + id);
-            } catch (e) {
-              if (!(e instanceof ApiError) || e.status !== 404) throw e;
-            }
-          }
-          const projects = await api<Project[]>("/projects");
-          return projects[0] ?? (await api<Project>("/projects", json({})));
-        })().catch((e) => {
-          initial.current = null;
-          throw e;
-        });
-      remember(await initial.current);
+      const p = await api<Project>("/projects", json({}));
+      remember(
+        await api<Project>("/projects/" + p.id, json({ name }, "PATCH")),
+      );
     });
   }
-  useEffect(() => {
-    void load();
-  }, []);
   async function save(name: string) {
-    if (!project) return;
     await run(async () =>
       remember(
         await api<Project>(
-          "/projects/" + project.id,
-          json(
-            { name, brief: project.brief, requirements: project.requirements },
-            "PUT",
-          ),
+          "/projects/" + current.current!.id,
+          json({ name }, "PATCH"),
         ),
       ),
     );
   }
-  async function create() {
-    await run(async () => {
-      const p = await api<Project>("/projects", json({}));
-      initial.current = Promise.resolve(p);
-      remember(p);
-    });
-  }
   async function upload(files: File[]) {
-    if (!project) return;
     await run(async () => {
       for (const file of files) {
         const form = new FormData();
         form.append("file", file);
         remember(
-          await api<Project>(`/projects/${project.id}/documents`, {
+          await api<Project>(`/projects/${current.current!.id}/documents`, {
             method: "POST",
             body: form,
           }),
@@ -107,10 +211,28 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     });
   }
   async function remove(id: string) {
-    if (!project) return;
     await run(async () =>
       remember(
-        await api<Project>(`/projects/${project.id}/documents/${id}`, {
+        await api<Project>(`/projects/${current.current!.id}/documents/${id}`, {
+          method: "DELETE",
+        }),
+      ),
+    );
+  }
+  async function share(email: string) {
+    await run(async () =>
+      remember(
+        await api<Project>(
+          `/projects/${current.current!.id}/members`,
+          json({ email }),
+        ),
+      ),
+    );
+  }
+  async function unshare(id: string) {
+    await run(async () =>
+      remember(
+        await api<Project>(`/projects/${current.current!.id}/members/${id}`, {
           method: "DELETE",
         }),
       ),
@@ -118,7 +240,24 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }
   return (
     <Context.Provider
-      value={{ project, busy, error, load, save, upload, remove, create }}
+      value={{
+        project,
+        projects,
+        busy,
+        error,
+        saveStatus,
+        load,
+        refreshList,
+        select,
+        save,
+        create,
+        upload,
+        remove,
+        updateTool,
+        flush,
+        share,
+        unshare,
+      }}
     >
       {children}
     </Context.Provider>

@@ -5,7 +5,7 @@
 The active Configurator is a manual automated-storage concept viewer inspired by
 the Moffett marketing configurator. It uses live capacity and racking-dimension
 sliders, editable inbound/outbound targets, orbit/zoom/pan, fullscreen, a 2D plan,
-browser persistence and JSON export. It makes no AI requests. Project documents
+workspace persistence and JSON export. It makes no AI requests. Project documents
 remain on the local backend; uploads do not configure the layout automatically.
 
 `src/automation-model.ts` defines illustrative geometry: a continuous pallet grid
@@ -20,7 +20,7 @@ per conveyor, limited by available lane positions. Incoming/outgoing groups are
 independent. Conveyor decks align with the first storage level. Animation is an
 accelerated visual preview, not a logistics simulation. Geometry, equipment rules
 and achievable performance still require Checkpoint engineering validation.
-Configurations persist in this browser and export to JSON. Legacy static-racking
+Configurations persist in the workspace database and export to JSON. Legacy static-racking
 and AI backend endpoints are not invoked by the active configurator.
 
 Validation: `node --test tests/automation.test.mjs tests/camera.test.mjs`.
@@ -76,7 +76,7 @@ and open http://127.0.0.1:8000 to serve the frontend and API together.
 
 The frontend uses React Router with a shared application layout and lazy-loaded
 pages: `/configurator`, `/pallet-calculator`, `/documents`, `/users` (admin only),
-`/settings` and `/help`. Unknown routes render a 404 page; route rendering errors
+`/workspaces`, `/profile`, `/settings` (profile alias) and `/help`. Unknown routes render a 404 page; route rendering errors
 have an error page with reload/navigation actions. FastAPI serves the SPA shell
 for direct page loads while missing API paths and static assets remain 404.
 
@@ -84,8 +84,8 @@ On the first visit, `/setup` asks you to create the administrator account. No
 password is preconfigured. Existing projects are assigned to that first account.
 After setup, sign in at `/login`. Administrators add users from the Users page;
 accounts have either Administrator or Member access. Project documents remain
-private to their owner. Browser configuration storage is scoped to the user
-(and project for the configurator). Existing browser settings are migrated to
+private until the owner shares the workspace with an existing user. Warehouse
+and pallet parameters are stored per workspace in SQLite, with a browser cache. Existing browser settings are migrated to
 the first administrator when setup completes in that browser.
 
 Frontend organization:
@@ -160,7 +160,7 @@ this prototype has no user authentication, access control or hardened upload wor
 
 
 ## Pallet calculator
-Open `http://127.0.0.1:8000/#pallet` or choose Pallet calculator in the sidebar. Five steps cover Box/Bag packaging, unit dimensions with mm/inch and kg/lbs conversion, four standard pallet formats (48×40, 54×40 inch, 1200×1000 and 1200×800 mm), custom dimensions, automatic/manual layer quantity, aligned/overhang patterns, load height/layer count, four alternating alignments and metric/imperial results. Cartons have tape and handling marks; filled bags have rounded, pinched geometry and seams; wooden pallets have deck boards, crossboards, blocks and fork openings. Packages render as instances. Each stage shows the appropriate unit, empty pallet, layer or full load. Inputs and options persist locally under checkpoint.pallet.v2; warehouse project data is separate. The report opens inside a dialog with a layer plan and a browser Print / Save PDF button.
+Open `http://127.0.0.1:8000/#pallet` or choose Pallet calculator in the sidebar. Five steps cover Box/Bag packaging, unit dimensions with mm/inch and kg/lbs conversion, four standard pallet formats (48×40, 54×40 inch, 1200×1000 and 1200×800 mm), custom dimensions, automatic/manual layer quantity, aligned/overhang patterns, load height/layer count, four alternating alignments and metric/imperial results. Cartons have tape and handling marks; filled bags have rounded, pinched geometry and seams; wooden pallets have deck boards, crossboards, blocks and fork openings. Packages render as instances. Each stage shows the appropriate unit, empty pallet, layer or full load. Inputs and options persist per workspace in the database. Older browser settings are carried into the current owned workspace on first use. The report opens inside a dialog with a layer plan and a browser Print / Save PDF button.
 
 The packing engine compares uniform and split-strip patterns; it is not Premier Tech's engine and does not reproduce its proprietary pattern catalog. Overhang allowance is explicit, 0–150 mm per side; the default is not a certified safety allowance. Bags use a measured rectangular envelope: compression/overlap and physical stability are not simulated. Limits: 500 units/layer, 100 layers, 3,000 units in 3D. Tests: `node --test tests/pallet.test.mjs tests/camera.test.mjs`.
 
@@ -174,3 +174,31 @@ kept in `.cpg-studio/`; image deployment and cleanup do not delete this folder.
 Passwords can be generated locally in the browser beneath account-creation,
 user-management and password-change fields. Generation uses Web Crypto and the
 result is copied only when the user requests it.
+
+## Shared workspaces
+
+
+
+`/workspaces` lists owned and shared projects. Create or search a workspace, open it,
+
+and switch workspaces in the appbar. Both tools save automatically after edits;
+
+workspace switching and sign-out wait for pending saves. The appbar reports saving
+
+and errors. Closing the tab with unsaved changes prompts before leaving.
+
+
+
+Owners add existing active users by email from **Share** and may revoke access.
+
+Members can edit tool settings and documents; only owners manage membership or
+
+rename a workspace. Account administrator access does not bypass workspace access.
+
+Settings use a revision check: stale writes return 409, retain the local draft,
+
+and require reloading before a new edit. This is shared persistence, not live cursors.
+
+The **My profile** page updates the display name and password. Sign-out is in the
+
+avatar menu. The sign-in email is displayed read-only.

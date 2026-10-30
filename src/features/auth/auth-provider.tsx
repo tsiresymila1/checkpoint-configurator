@@ -23,6 +23,7 @@ type Auth = {
   signIn: (email: string, password: string) => Promise<void>;
   setup: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  updateProfile: (name: string) => Promise<void>;
 };
 const Context = createContext<Auth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -84,6 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(created);
     setSetup(false);
   }
+  async function updateProfile(name: string) {
+    setUser(await api<User>("/auth/me", json({ name }, "PATCH")));
+  }
   async function signOut() {
     await api("/auth/logout", json({}));
     setUser(null);
@@ -100,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signIn,
         setup,
         signOut,
+        updateProfile,
       }}
     >
       {children}

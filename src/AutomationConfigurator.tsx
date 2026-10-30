@@ -131,11 +131,11 @@ function RackWorld({config,reset}:{config:Configuration;reset:number}){
     <OrbitControls ref={controls} onChange={()=>{if(controls.current)setDetailed(camera.position.distanceTo(controls.current.target)<Math.max(config.width,config.length)*1.15)}} makeDefault minDistance={8} maxDistance={1200} maxPolarAngle={Math.PI/2.05}/>
   </>
 }
-export default function AutomationConfigurator({storageKey="checkpoint.automation.v1"}:{storageKey?:string}){
-  const [config,setConfig]=useState<Configuration>(()=>{try{return normalize(JSON.parse(localStorage.getItem(storageKey)||'null')??defaults)}catch{return defaults}})
+export default function AutomationConfigurator({storageKey="checkpoint.automation.v1",initialSettings,onSettingsChange}:{storageKey?:string;initialSettings?:any;onSettingsChange?:(value:any)=>void}){
+  const [config,setConfig]=useState<Configuration>(()=>{try{return normalize(initialSettings??JSON.parse(localStorage.getItem(storageKey)||'null')??defaults)}catch{return defaults}})
   const [reset,setReset]=useState(0),[plan,setPlan]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(true)
   const viewer=useRef<HTMLDivElement>(null),g=geometry(config),ports=conveyorLayout(config)
-  useEffect(()=>{try{localStorage.setItem(storageKey,JSON.stringify(config));setSaved(true)}catch{setSaved(false)}},[config])
+  useEffect(()=>{try{localStorage.setItem(storageKey,JSON.stringify(config));setSaved(true)}catch{setSaved(false)};onSettingsChange?.(config)},[config])
   function change(key:keyof Configuration,value:number){setConfig(c=>normalize({...c,[key]:value}))}
   function control(key:keyof Configuration,label:string,unit:string){const max=key==='inbound'||key==='outbound'?conveyorLayout({...config,inbound:2000,outbound:2000}).filter(p=>p.outbound===(key==='outbound')).length*40:limits[key][1];return <div className="automation-control" key={key}><label htmlFor={'auto-'+key}>{label}</label><div className="automation-value"><NumberControl id={'auto-'+key} min={limits[key][0]} max={max} value={config[key]} onChange={n=>change(key,n)}/><span>{unit}</span></div><input aria-label={label+' slider'} type="range" min={limits[key][0]} max={max} value={config[key]} onChange={e=>change(key,Number(e.target.value))}/></div>}
   function exportConfig(){const blob=new Blob([JSON.stringify({configuration:config,concept:g,classification:'Illustrative automation concept; capacity uses unvalidated geometry assumptions; throughput values are targets, not calculated performance.'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='checkpoint-automation-concept.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -152,7 +152,7 @@ export default function AutomationConfigurator({storageKey="checkpoint.automatio
         <section><h2>Throughput targets</h2>{control('inbound','Pallets in','/ hour')}{control('outbound','Pallets out','/ hour')}<p className="automation-note">Conveyor quantity adapts to the target (concept allowance: 40 pallets/h per conveyor). Transfers align with the first storage level. Equipment sizing requires validation.</p></section>
         <section><h2>Racking dimensions</h2>{control('length','Length','m')}{control('width','Width','m')}{control('height','Height','m')}</section>
         <details className="automation-assumptions"><summary>Concept assumptions</summary><p>Continuous storage grid with internal shuttle transfer lanes. Illustrative spacing: 1.2 m lanes, 1.35 m pallet pitch, 2 m levels and regularly spaced shuttle transfer lanes. Capacity counts the resulting conceptual positions. Conveyor openings are deducted from capacity. Equipment selection, loading, clearances and fire compliance require Checkpoint approval.</p></details>
-        <Button variant="ghost" className="automation-reset" onClick={()=>setConfig({...defaults})}><RotateCcw size={14}/> Reset configuration</Button><p className="automation-note">{saved?'Saved on this browser':'Browser storage unavailable — export to keep this configuration.'}</p>
+        <Button variant="ghost" className="automation-reset" onClick={()=>setConfig({...defaults})}><RotateCcw size={14}/> Reset configuration</Button>{!onSettingsChange&&<p className="automation-note">{saved?'Saved on this browser':'Browser storage unavailable - export to keep this configuration.'}</p>}
       </aside>
     </div><p className="automation-disclaimer">Illustrative layout only. Dimensions describe the racking, not the building. This is not an engineered design or a quotation.</p>{error&&<p role="alert">{error}</p>}
   </div>

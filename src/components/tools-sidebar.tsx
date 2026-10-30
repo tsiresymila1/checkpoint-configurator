@@ -76,11 +76,12 @@ export default function ToolsSidebar(p: Props) {
         </nav>
         <nav className="tool-project-nav" aria-label="Project">
           {!compact && <div className="tool-nav-caption">Project</div>}
+          {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
           {item("Documents", "/documents", <FolderOpen size={18} />)}
         </nav>
         <nav className="tool-utilities" aria-label="Workspace">
           {p.admin && item("Users", "/users", <Users size={18} />)}
-          {item("Settings", "/settings", <Settings2 size={18} />)}
+          {item("My profile", "/profile", <Settings2 size={18} />)}
           {item("Help", "/help", <CircleHelp size={18} />)}
         </nav>
       </TooltipProvider>
