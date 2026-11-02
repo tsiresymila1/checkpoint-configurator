@@ -321,6 +321,12 @@ body:has(.tools-layout) {
   border-radius: 12px;
   overflow: hidden;
 }
+.workspace-pagination{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:20px;font-size:13px;color:#536973}
+.workspace-page-size,.workspace-page-controls{display:flex;align-items:center;gap:10px}
+.workspace-page-size{margin-left:auto}
+.workspace-page-size .ui-select-trigger{width:76px}
+.workspace-page-controls>span{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.workspace-pagination{gap:14px}.workspace-page-controls{width:100%;justify-content:space-between}.workspace-page-controls button{font-size:12px}}
 .workspace-list-head,
 .workspace-row {
   display: grid;

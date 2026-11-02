@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useProject } from "@/features/projects/project-provider";
 import { useAuth } from "@/features/auth/auth-provider";
 export default function ProjectsPage() {
@@ -38,7 +39,9 @@ export default function ProjectsPage() {
   const [query, setQuery] = useState(""),
     [name, setName] = useState(""),
     [adding, setAdding] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(10);
   const [renaming, setRenaming] = useState<Project | null>(null),
     [deleting, setDeleting] = useState<Project | null>(null),
     [newName, setNewName] = useState(""),
@@ -49,6 +52,11 @@ export default function ProjectsPage() {
   const filtered = projects.filter((p) =>
     p.name.toLowerCase().includes(query.toLowerCase()),
   );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)),
+    currentPage = Math.min(page, pageCount),
+    start = (currentPage - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
+  useEffect(() => setPage((p) => Math.min(p, pageCount)), [pageCount]);
   async function open(id: string) {
     try {
       await select(id);
@@ -78,7 +86,10 @@ export default function ProjectsPage() {
             aria-label="Search workspaces"
             placeholder="Search workspaces..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
         <span>
@@ -131,7 +142,7 @@ export default function ProjectsPage() {
           <span>Access</span>
           <span />
         </div>
-        {filtered.map((p) => (
+        {visible.map((p) => (
           <div className="workspace-row" key={p.id}>
             <button
               className="workspace-open"
@@ -246,6 +257,48 @@ export default function ProjectsPage() {
           </div>
         )}
       </div>
+      {filtered.length > 0 && (
+        <nav className="workspace-pagination" aria-label="Workspace pagination">
+          <span aria-live="polite">
+            {start + 1}–{Math.min(start + pageSize, filtered.length)} of{" "}
+            {filtered.length}
+          </span>
+          <div className="workspace-page-size">
+            <span>Per page</span>
+            <Select
+              aria-label="Workspaces per page"
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                setPageSize(Number(value));
+                setPage(1);
+              }}
+              options={[10, 25, 50].map((n) => ({
+                value: String(n),
+                label: String(n),
+              }))}
+            />
+          </div>
+          <div className="workspace-page-controls">
+            <Button
+              variant="outline"
+              disabled={busy || currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Previous
+            </Button>
+            <span aria-live="polite">
+              Page {currentPage} of {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              disabled={busy || currentPage === pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
+      )}
       <Dialog
         open={!!renaming}
         onOpenChange={(value) => {
