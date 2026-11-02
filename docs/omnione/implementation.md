@@ -4,6 +4,8 @@
 
 Le configurateur propose **Warehouse study** pour décrire un bâtiment et **Automation concept** pour retrouver le concept automatisé existant. Les sauvegardes existantes restent indépendantes. Aucun Register n'a été ajouté.
 
+Sur ordinateur, l'étude occupe la hauteur disponible : la vue 3D n'a aucun bloc en dessous. Les indicateurs sont au-dessus, les avertissements et comparatifs s'ouvrent à la demande, et le menu Display regroupe les options et la légende. Les formulaires longs défilent verticalement dans le panneau ; les boutons de grille s'adaptent à sa largeur. Sur mobile, les saisies précèdent la vue pour conserver cette même séparation.
+
 ## Commits fonctionnels
 
 | Commit    | Livraison                                                                                                                     |

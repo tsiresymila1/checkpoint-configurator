@@ -34,6 +34,7 @@ import WarehouseBudget from "./WarehouseBudget";
 import { budgetResult, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
 import { storageRules } from "./warehouse-systems";
+import { Popover } from "radix-ui";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
@@ -62,7 +63,10 @@ export default function WarehouseStudy({
     [showPallets, setShowPallets] = useState(true),
     [showClearances, setShowClearances] = useState(true),
     [error, setError] = useState(""),
-    [summaryOpen, setSummaryOpen] = useState(false);
+    [summaryOpen, setSummaryOpen] = useState(false),
+    [details, setDetails] = useState<"summary" | "storage" | "review">(
+      "summary",
+    );
   const summaryTrigger = useRef<HTMLButtonElement>(null);
   const viewer = useRef<HTMLDivElement>(null),
     b = study.building,
@@ -89,6 +93,11 @@ export default function WarehouseStudy({
   const operations = activity(study),
     truck = trucks.find((t) => t.id === study.truck)!,
     handling = fleet(operations.peak, truck);
+  function openDetails(kind: typeof details, trigger: HTMLButtonElement) {
+    summaryTrigger.current = trigger;
+    setDetails(kind);
+    setSummaryOpen(true);
+  }
   function updateProduct(id: string, values: Partial<Product>) {
     setStudy((s) => ({
       ...s,
@@ -155,7 +164,7 @@ export default function WarehouseStudy({
           <Button
             ref={summaryTrigger}
             variant="outline"
-            onClick={() => setSummaryOpen(true)}
+            onClick={(e) => openDetails("summary", e.currentTarget)}
           >
             Study summary
           </Button>
@@ -175,6 +184,37 @@ export default function WarehouseStudy({
           </button>
         ))}
       </nav>
+      <div className="study-statusbar">
+        <div className="study-metrics" aria-live="polite">
+          <div>
+            <span>Demand</span>
+            <strong>{fmt(result.demand)}</strong>
+          </div>
+          <div>
+            <span>Capacity</span>
+            <strong>{fmt(result.capacity)}</strong>
+          </div>
+          <div>
+            <span>Allocated</span>
+            <strong>{fmt(result.allocated)}</strong>
+          </div>
+          <div data-warning={result.deficit > 0}>
+            <span>Missing positions</span>
+            <strong>{fmt(result.deficit)}</strong>
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          className="study-review-button"
+          data-warning={result.warnings.length > 0}
+          onClick={(e) => openDetails("review", e.currentTarget)}
+        >
+          {result.warnings.length
+            ? `${result.warnings.length} points to review`
+            : "Assumptions"}
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
       <div className="study-workspace">
         <section className="study-visual">
           <div className="study-viewer" ref={viewer}>
@@ -188,6 +228,57 @@ export default function WarehouseStudy({
                 </button>
               </div>
               <div>
+                <Popover.Root>
+                  <Popover.Trigger asChild>
+                    <Button variant="ghost">Display</Button>
+                  </Popover.Trigger>
+                  <Popover.Content
+                    className="study-display-options"
+                    align="end"
+                    sideOffset={8}
+                    aria-label="Display options"
+                  >
+                    <div className="study-view-options">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={showPallets}
+                          onChange={(e) => setShowPallets(e.target.checked)}
+                        />{" "}
+                        Pallets
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={showClearances}
+                          onChange={(e) => setShowClearances(e.target.checked)}
+                        />{" "}
+                        Clearances
+                      </label>
+                    </div>
+                    <p>
+                      {fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft
+                    </p>
+                    <div className="study-legend">
+                      {study.products.map((p, i) => (
+                        <span key={p.id}>
+                          <i style={{ background: productColors[i % 4] }} />
+                          {p.name}
+                        </span>
+                      ))}
+                      <span>
+                        <i style={{ background: "#78878d" }} />
+                        Columns
+                      </span>
+                    </div>
+                    {!plan && showPallets && result.allocated > 20000 && (
+                      <p className="study-note">
+                        Pallet detail hidden above 20,000 allocated positions.
+                        All generated racks remain visible.
+                      </p>
+                    )}
+                  </Popover.Content>
+                </Popover.Root>
                 <Select
                   aria-label="Camera view"
                   value={view}
@@ -228,83 +319,28 @@ export default function WarehouseStudy({
                 {...{ study, plan, view, reset, showPallets, showClearances }}
               />
             </div>
-            <div className="study-view-options">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showPallets}
-                  onChange={(e) => setShowPallets(e.target.checked)}
-                />{" "}
-                Pallets
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showClearances}
-                  onChange={(e) => setShowClearances(e.target.checked)}
-                />{" "}
-                Clearances
-              </label>
-              <span>
-                {fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft
-              </span>
-            </div>
           </div>
-          <div className="study-metrics" aria-live="polite">
-            <div>
-              <span>Demand</span>
-              <strong>{fmt(result.demand)}</strong>
-            </div>
-            <div>
-              <span>Physical capacity</span>
-              <strong>{fmt(result.capacity)}</strong>
-            </div>
-            <div>
-              <span>Allocated</span>
-              <strong>{fmt(result.allocated)}</strong>
-            </div>
-            <div data-warning={result.deficit > 0}>
-              <span>Missing positions</span>
-              <strong>{fmt(result.deficit)}</strong>
-            </div>
-          </div>
-          <div className="study-legend">
-            {study.products.map((p, i) => (
-              <span key={p.id}>
-                <i style={{ background: productColors[i % 4] }} />
-                {p.name}
-              </span>
-            ))}
-            <span>
-              <i style={{ background: "#78878d" }} />
-              Columns
-            </span>
-          </div>
-          {!plan && showPallets && result.allocated > 20000 && (
-            <p className="study-note">
-              Pallet detail hidden above 20,000 allocated positions to keep
-              navigation responsive. All generated racks remain visible.
-            </p>
-          )}
-          <details className="study-warnings" open={result.warnings.length > 0}>
-            <summary>
-              {result.warnings.length
-                ? `${result.warnings.length} points to review`
-                : "Concept assumptions"}
-            </summary>
-            <ul>
-              {result.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-            <p>
-              Candidate height and rack allowances require engineering approval.
-              Loads, doors, fire routes and sprinklers are not checked.
-            </p>
-          </details>
         </section>
         <aside className="study-panel" aria-label="Study inputs">
           <h2>{steps[step]}</h2>
+          {step === 4 && (
+            <Button
+              variant="outline"
+              className="study-compare-button"
+              onClick={(e) => openDetails("storage", e.currentTarget)}
+            >
+              Compare storage systems
+            </Button>
+          )}
+          {step === 3 && (
+            <Button
+              variant="outline"
+              className="study-compare-button"
+              onClick={(e) => openDetails("summary", e.currentTarget)}
+            >
+              Compare handling
+            </Button>
+          )}
           {step === 0 && (
             <>
               <p className="study-note">
@@ -865,56 +901,6 @@ export default function WarehouseStudy({
           </div>
         </aside>
       </div>
-      {step === 4 && (
-        <section className="study-report">
-          <h2>Storage concept comparison</h2>
-          <p>
-            Same building, products and selected {truck.name}. An incompatible
-            truck blocks the layout for that system.
-          </p>
-          <div className="study-table-wrap">
-            <table className="study-table">
-              <thead>
-                <tr>
-                  <th>System</th>
-                  <th>Depth (pallets)</th>
-                  <th>Access</th>
-                  <th>Capacity</th>
-                  <th>Missing</th>
-                  <th>Truck compatibility</th>
-                </tr>
-              </thead>
-              <tbody>
-                {systems.map((system) => {
-                  const r = layout({ ...study, system }),
-                    rules = storageRules[system],
-                    compatible = rules?.trucks.includes(study.truck);
-                  return (
-                    <tr key={system} data-selected={system === study.system}>
-                      <td>
-                        <button
-                          onClick={() => setStudy((s) => ({ ...s, system }))}
-                        >
-                          {system}
-                        </button>
-                      </td>
-                      <td>{rules?.palletsDeep}</td>
-                      <td>{rules?.rotation}</td>
-                      <td>{compatible ? fmt(r.capacity) : "—"}</td>
-                      <td>{compatible ? fmt(r.deficit) : "—"}</td>
-                      <td>
-                        {compatible
-                          ? "Concept compatible"
-                          : `Requires ${rules?.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" / ")}`}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
       <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>
         <DialogContent
           className="study-report study-summary-modal"
@@ -923,88 +909,167 @@ export default function WarehouseStudy({
             summaryTrigger.current?.focus();
           }}
         >
-          <DialogTitle>Study summary</DialogTitle>
+          <DialogTitle>
+            {details === "storage"
+              ? "Storage concept comparison"
+              : details === "review"
+                ? "Points to review and assumptions"
+                : "Study summary"}
+          </DialogTitle>
           <DialogDescription>
             {name} · {study.system} · Current configuration and concept
             assumptions.
           </DialogDescription>
-          <h3>Handling comparison</h3>
-          <div className="study-table-wrap">
-            <table className="study-table">
-              <thead>
-                <tr>
-                  <th>Truck</th>
-                  <th>Aisle (ft)</th>
-                  <th>Cycle (s)</th>
-                  <th>Pallets/h</th>
-                  <th>Fleet</th>
-                  <th>Utilization</th>
-                  <th>Layout capacity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trucks.map((t) => {
-                  const f = fleet(operations.peak, t);
-                  return (
-                    <tr key={t.id} data-selected={t.id === study.truck}>
-                      <td>{t.name}</td>
-                      <td>{t.aisle}</td>
-                      <td>{t.cycle}</td>
-                      <td>{f.rate}</td>
-                      <td>{f.count}</td>
-                      <td>
-                        {f.utilization === null
-                          ? "—"
-                          : fmt(f.utilization) + "%"}
-                      </td>
-                      <td>{fmt(layout({ ...study, truck: t.id }).capacity)}</td>
+          {details === "review" && (
+            <>
+              <ul className="study-review-list">
+                {result.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+              <h3>Rules and assumptions</h3>
+              {clientReport(study, name).assumptions.map((a) => (
+                <p key={a}>{a}</p>
+              ))}
+            </>
+          )}
+          {details === "storage" && (
+            <section className="study-report">
+              <p>
+                Same building, products and selected {truck.name}. An
+                incompatible truck blocks the layout for that system.
+              </p>
+              <div className="study-table-wrap">
+                <table className="study-table">
+                  <thead>
+                    <tr>
+                      <th>System</th>
+                      <th>Depth (pallets)</th>
+                      <th>Access</th>
+                      <th>Capacity</th>
+                      <th>Missing</th>
+                      <th>Truck compatibility</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <>
-            <h3>Product allocation</h3>
-            <div className="study-table-wrap">
-              <table className="study-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Demand</th>
-                    <th>Allocated</th>
-                    <th>Missing</th>
-                    <th>Available levels</th>
-                    <th>Bays</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.allocations.map((a) => (
-                    <tr key={a.id}>
-                      <td>{a.name}</td>
-                      <td>{fmt(a.demand)}</td>
-                      <td>{fmt(a.allocated)}</td>
-                      <td>{fmt(a.demand - a.allocated)}</td>
-                      <td>{a.possible}</td>
-                      <td>
-                        {
-                          result.bays.filter((bay) => bay.productId === a.id)
-                            .length
-                        }
-                      </td>
+                  </thead>
+                  <tbody>
+                    {systems.map((system) => {
+                      const r = layout({ ...study, system }),
+                        rules = storageRules[system],
+                        compatible = rules?.trucks.includes(study.truck);
+                      return (
+                        <tr
+                          key={system}
+                          data-selected={system === study.system}
+                        >
+                          <td>
+                            <button
+                              onClick={() =>
+                                setStudy((s) => ({ ...s, system }))
+                              }
+                            >
+                              {system}
+                            </button>
+                          </td>
+                          <td>{rules?.palletsDeep}</td>
+                          <td>{rules?.rotation}</td>
+                          <td>{compatible ? fmt(r.capacity) : "—"}</td>
+                          <td>{compatible ? fmt(r.deficit) : "—"}</td>
+                          <td>
+                            {compatible
+                              ? "Concept compatible"
+                              : `Requires ${rules?.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" / ")}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {details === "summary" && (
+            <>
+              <h3>Handling comparison</h3>
+              <div className="study-table-wrap">
+                <table className="study-table">
+                  <thead>
+                    <tr>
+                      <th>Truck</th>
+                      <th>Aisle (ft)</th>
+                      <th>Cycle (s)</th>
+                      <th>Pallets/h</th>
+                      <th>Fleet</th>
+                      <th>Utilization</th>
+                      <th>Layout capacity</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <h3>Rules and assumptions</h3>
-            {clientReport(study, name).assumptions.map((a) => (
-              <p key={a}>{a}</p>
-            ))}
-          </>
+                  </thead>
+                  <tbody>
+                    {trucks.map((t) => {
+                      const f = fleet(operations.peak, t);
+                      return (
+                        <tr key={t.id} data-selected={t.id === study.truck}>
+                          <td>{t.name}</td>
+                          <td>{t.aisle}</td>
+                          <td>{t.cycle}</td>
+                          <td>{f.rate}</td>
+                          <td>{f.count}</td>
+                          <td>
+                            {f.utilization === null
+                              ? "—"
+                              : fmt(f.utilization) + "%"}
+                          </td>
+                          <td>
+                            {fmt(layout({ ...study, truck: t.id }).capacity)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <>
+                <h3>Product allocation</h3>
+                <div className="study-table-wrap">
+                  <table className="study-table">
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Demand</th>
+                        <th>Allocated</th>
+                        <th>Missing</th>
+                        <th>Available levels</th>
+                        <th>Bays</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.allocations.map((a) => (
+                        <tr key={a.id}>
+                          <td>{a.name}</td>
+                          <td>{fmt(a.demand)}</td>
+                          <td>{fmt(a.allocated)}</td>
+                          <td>{fmt(a.demand - a.allocated)}</td>
+                          <td>{a.possible}</td>
+                          <td>
+                            {
+                              result.bays.filter(
+                                (bay) => bay.productId === a.id,
+                              ).length
+                            }
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <h3>Rules and assumptions</h3>
+                {clientReport(study, name).assumptions.map((a) => (
+                  <p key={a}>{a}</p>
+                ))}
+              </>
+            </>
+          )}
         </DialogContent>
       </Dialog>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
