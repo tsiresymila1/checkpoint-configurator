@@ -1,17 +1,20 @@
 import { Link } from "react-router";
 import AutomationConfigurator from "@/AutomationConfigurator";
+import WarehouseStudy from "@/WarehouseStudy";
+import {useState} from 'react';
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 export default function ConfiguratorPage() {
+  const [mode,setMode]=useState<'study'|'automation'>('study');
   const { user } = useAuth(),
     { project, updateTool, busy } = useProject();
   return project ? (
-    <AutomationConfigurator
+    <><div className="study-mode-switch"><button aria-pressed={mode==='study'} onClick={()=>setMode('study')}>Warehouse study</button><button aria-pressed={mode==='automation'} onClick={()=>setMode('automation')}>Automation concept</button></div>{mode==='study'?<WarehouseStudy key={project.id} name={project.name} initialSettings={project.tool_settings.warehouse} onChange={v=>updateTool('warehouse',v)}/>:<AutomationConfigurator
       key={project.id}
       storageKey={`checkpoint.automation.v2:${user!.id}:${project.id}`}
       initialSettings={project.tool_settings.configurator}
       onSettingsChange={(v) => updateTool("configurator", v)}
-    />
+    />}</>
   ) : (
     <div className="main-content" role="status">
       {busy ? (

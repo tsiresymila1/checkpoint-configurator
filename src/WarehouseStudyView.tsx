@@ -1,0 +1,62 @@
+import {useEffect,useMemo,useRef} from 'react';
+import {Canvas,useThree} from '@react-three/fiber';
+import {OrbitControls} from '@react-three/drei';
+import * as THREE from 'three';
+import {buildingResult,layout,type Study} from './warehouse-study';
+
+export const productColors=['#bd996a','#6f9f99','#7e99b1','#b29baf'];
+export type View='Isometric'|'Top'|'Front'|'Side';
+function Instances({positions,size,color}:{positions:[number,number,number][];size:[number,number,number];color:string}){
+  const ref=useRef<THREE.InstancedMesh>(null);
+  useEffect(()=>{const mesh=ref.current;if(!mesh)return;const m=new THREE.Matrix4();positions.forEach((p,i)=>{m.makeTranslation(...p);mesh.setMatrixAt(i,m);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();},[positions]);
+  return positions.length?<instancedMesh key={positions.length} ref={ref} args={[undefined,undefined,positions.length]}><boxGeometry args={size}/><meshStandardMaterial color={color} roughness={.7}/></instancedMesh>:null;
+}
+function World({study,view,reset,showPallets,showClearances}:{study:Study;view:View;reset:number;showPallets:boolean;showClearances:boolean}){
+  const b=study.building,g=useMemo(()=>buildingResult(b),[b]),r=useMemo(()=>layout(study),[study]);
+  const {camera,size,invalidate}=useThree(),controls=useRef<any>(null);
+  useEffect(()=>{
+    if(!(camera instanceof THREE.PerspectiveCamera))return;
+    const target=new THREE.Vector3(b.width/2,b.height/3,b.length/2),radius=Math.hypot(b.width,b.length,b.height)/2;
+    const angle=Math.min(THREE.MathUtils.degToRad(camera.fov)/2,Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*size.width/Math.max(1,size.height)));
+    const distance=radius/Math.sin(angle)*1.12;
+    const direction=view==='Top'?new THREE.Vector3(0,1,.001):view==='Front'?new THREE.Vector3(0,.08,1):view==='Side'?new THREE.Vector3(1,.08,0):new THREE.Vector3(1,.85,1);
+    camera.position.copy(target).add(direction.normalize().multiplyScalar(distance));camera.near=.1;camera.far=distance*5+radius*2;camera.updateProjectionMatrix();
+    controls.current?.target.copy(target);controls.current?.update();invalidate();
+  },[camera,size.width,size.height,b.width,b.length,b.height,view,reset,invalidate]);
+  const columns=useMemo(()=>g.columns.map(c=>[c.x,b.height/2,c.z] as [number,number,number]),[g,b.height]);
+  return <>
+    <color attach="background" args={['#eef1f2']}/><hemisphereLight args={['#ffffff','#c7bca9',2]}/><directionalLight position={[b.width,b.height*3,b.length]} intensity={2.3}/>
+    <mesh position={[b.width/2,-.18,b.length/2]}><boxGeometry args={[b.width,.3,b.length]}/><meshStandardMaterial color="#dce2e3"/></mesh>
+    {showClearances&&<>
+      {[[b.width/2,b.front/2,b.width,b.front],[b.width/2,b.length-b.back/2,b.width,b.back],[b.left/2,b.length/2,b.left,b.length],[b.width-b.right/2,b.length/2,b.right,b.length]].map(([x,z,w,d],i)=>w>0&&d>0?<mesh key={i} position={[x,.015,z]}><boxGeometry args={[w,.025,d]}/><meshBasicMaterial color="#c6d1d4"/></mesh>:null)}
+      <Instances positions={g.columns.map(c=>[c.x,.035,c.z])} size={[b.columnWidth+b.columnGap*2,.04,b.columnDepth+b.columnGap*2]} color="#c49e85"/>
+    </>}
+    <Instances positions={columns} size={[b.columnWidth,b.height,b.columnDepth]} color="#78878d"/>
+    {study.products.map((p,index)=>{
+      const parts=r.bays.filter(x=>x.productId===p.id),pitch=(p.height+12)/12;
+      const posts:[number,number,number][]=[],beams:[number,number,number][]=[],pallets:[number,number,number][]=[],loads:[number,number,number][]=[];
+      for(const bay of parts){
+        const h=bay.levels*pitch;
+        for(const x of [bay.x+.07,bay.x+bay.width-.07])for(const z of [bay.z+.07,bay.z+bay.depth-.07])posts.push([x,h/2,z]);
+        const count=bay.positions/bay.levels;let remaining=bay.allocated;
+        for(let level=0;level<bay.levels;level++){
+          for(const x of [bay.x+.07,bay.x+bay.width-.07])beams.push([x,level*pitch+.22,bay.z+bay.depth/2]);
+          for(let cell=0;cell<count&&remaining>0;cell++,remaining--){const x=bay.x+bay.width/2,z=bay.z+(cell+.5)*bay.depth/count;pallets.push([x,level*pitch+.23,z]);loads.push([x,level*pitch+.45+p.height/24,z]);}
+        }
+      }
+      return <group key={p.id}><Instances positions={posts} size={[.13,parts[0]?parts[0].levels*pitch:1,.13]} color="#244f60"/>{parts.map((bay,i)=><Instances key={i} positions={beams.slice(i*bay.levels*2,(i+1)*bay.levels*2)} size={[.12,.18,bay.depth]} color="#d2954d"/>)}{showPallets&&<><Instances positions={pallets} size={[p.palletLength/12,.3,p.palletWidth/12]} color="#9d825c"/><Instances positions={loads} size={[p.length/12,p.height/12,p.width/12]} color={productColors[index%4]}/></>}</group>;
+    })}
+    <OrbitControls ref={controls} makeDefault maxPolarAngle={Math.PI/2.01} minDistance={5} maxDistance={10000} enableDamping={false}/>
+  </>;
+}
+export default function WarehouseStudyView({study,plan,view,reset,showPallets,showClearances}:{study:Study;plan:boolean;view:View;reset:number;showPallets:boolean;showClearances:boolean}){
+  const b=study.building,g=useMemo(()=>buildingResult(b),[b]),r=useMemo(()=>layout(study),[study]);
+  if(!plan)return <Canvas frameloop="demand" camera={{fov:38,near:.1,far:10000}} dpr={[1,1.5]}><World {...{study,view,reset,showPallets,showClearances}}/></Canvas>;
+  return <svg className="study-plan" viewBox={`-5 -5 ${b.width+10} ${b.length+10}`} role="img" aria-label="Warehouse plan showing actual racks, columns and clearances in feet">
+    <rect width={b.width} height={b.length} fill="#dce2e3"/>
+    <rect x={b.left} y={b.front} width={Math.max(0,g.usableWidth)} height={Math.max(0,g.usableLength)} fill="#eef1f2"/>
+    {showClearances&&g.columns.map((c,i)=><rect key={i} x={c.x-b.columnWidth/2-b.columnGap} y={c.z-b.columnDepth/2-b.columnGap} width={b.columnWidth+2*b.columnGap} height={b.columnDepth+2*b.columnGap} fill="#c49e85"/>)}
+    {r.bays.map((bay,i)=><rect key={i} x={bay.x} y={bay.z} width={bay.width} height={bay.depth} fill={showPallets?productColors[study.products.findIndex(p=>p.id===bay.productId)%4]:'#79959f'} stroke="#244f60" strokeWidth=".15"><title>{study.products.find(p=>p.id===bay.productId)?.name}: {bay.allocated}/{bay.positions} positions · {bay.levels} levels</title></rect>)}
+    {g.columns.map((c,i)=><rect key={i} x={c.x-b.columnWidth/2} y={c.z-b.columnDepth/2} width={b.columnWidth} height={b.columnDepth} fill="#53636a"/>)}
+  </svg>;
+}
