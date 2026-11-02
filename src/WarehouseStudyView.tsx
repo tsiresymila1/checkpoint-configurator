@@ -12,8 +12,13 @@ import {
 } from "./warehouse-study";
 import { storageRules } from "./warehouse-systems";
 import { frameStudy, type StudyView } from "./warehouse-camera";
+import {
+  stagePreview,
+  productColors,
+  type StudyStage,
+} from "./warehouse-preview";
 
-export const productColors = ["#bd996a", "#6f9f99", "#7e99b1", "#b29baf"];
+export { productColors };
 export type View = StudyView;
 function Instances({
   positions,
@@ -64,6 +69,7 @@ function Instances({
 }
 function World({
   study,
+  stage,
   view,
   reset,
   showPallets,
@@ -71,14 +77,17 @@ function World({
   showColumns,
 }: {
   study: Study;
+  stage: StudyStage;
   view: View;
   reset: number;
   showPallets: boolean;
   showClearances: boolean;
   showColumns: boolean;
 }) {
-  const b = study.building,
-    g = useMemo(() => buildingResult(b), [b]),
+  const preview = useMemo(() => stagePreview(study, stage), [study, stage]);
+  const isPreview = stage !== "building" && stage !== "storage";
+  const b = isPreview ? { ...study.building, ...preview } : study.building,
+    g = useMemo(() => buildingResult(study.building), [study.building]),
     r = useMemo(() => layout(study), [study]);
   const { camera, size, invalidate } = useThree(),
     controls = useRef<any>(null);
@@ -104,6 +113,7 @@ function World({
     b.height,
     view,
     reset,
+    stage,
     invalidate,
   ]);
   const columns = useMemo(
@@ -125,101 +135,113 @@ function World({
         <boxGeometry args={[b.width, 0.3, b.length]} />
         <meshStandardMaterial color="#c5cfd3" />
       </mesh>
-      <Line
-        points={[
-          [0, 0.03, 0],
-          [b.width, 0.03, 0],
-          [b.width, 0.03, b.length],
-          [0, 0.03, b.length],
-          [0, 0.03, 0],
-        ]}
-        color="#647c89"
-        lineWidth={1.5}
-      />
-      <Line
-        points={[
-          [0, b.height, 0],
-          [b.width, b.height, 0],
-        ]}
-        color="#8a9ca6"
-        lineWidth={1}
-      />
-      <Line
-        points={[
-          [0, b.height, 0],
-          [0, b.height, b.length],
-        ]}
-        color="#8a9ca6"
-        lineWidth={1}
-      />
-      <mesh position={[b.width / 2, b.height / 2, 0]}>
-        <boxGeometry args={[b.width, b.height, 0.1]} />
-        <meshStandardMaterial
-          color="#91a5af"
-          transparent
-          opacity={0.12}
-          depthWrite={false}
-        />
-      </mesh>
-      <mesh position={[0, b.height / 2, b.length / 2]}>
-        <boxGeometry args={[0.1, b.height, b.length]} />
-        <meshStandardMaterial
-          color="#91a5af"
-          transparent
-          opacity={0.12}
-          depthWrite={false}
-        />
-      </mesh>
-      {r.accessAisles.map((aisle, i) => (
-        <mesh
-          key={`aisle-${i}`}
-          position={[
-            aisle.x + aisle.width / 2,
-            0.005,
-            aisle.z + aisle.depth / 2,
-          ]}
-        >
-          <boxGeometry args={[aisle.width, 0.02, aisle.depth]} />
-          <meshBasicMaterial
-            color={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
-          />
-        </mesh>
-      ))}
-      {showClearances && (
+      {!isPreview && (
         <>
-          {[
-            [b.width / 2, b.front / 2, b.width, b.front],
-            [b.width / 2, b.length - b.back / 2, b.width, b.back],
-            [b.left / 2, b.length / 2, b.left, b.length],
-            [b.width - b.right / 2, b.length / 2, b.right, b.length],
-          ].map(([x, z, w, d], i) =>
-            w > 0 && d > 0 ? (
-              <mesh key={i} position={[x, 0.015, z]}>
-                <boxGeometry args={[w, 0.025, d]} />
-                <meshBasicMaterial color="#c6d1d4" />
-              </mesh>
-            ) : null,
-          )}
-          <Instances
-            positions={g.columns.map((c) => [c.x, 0.035, c.z])}
-            size={[
-              b.columnWidth + b.columnGap * 2,
-              0.04,
-              b.columnDepth + b.columnGap * 2,
+          <Line
+            points={[
+              [0, 0.03, 0],
+              [b.width, 0.03, 0],
+              [b.width, 0.03, b.length],
+              [0, 0.03, b.length],
+              [0, 0.03, 0],
             ]}
-            color="#c49e85"
+            color="#647c89"
+            lineWidth={1.5}
           />
+          <Line
+            points={[
+              [0, b.height, 0],
+              [b.width, b.height, 0],
+            ]}
+            color="#8a9ca6"
+            lineWidth={1}
+          />
+          <Line
+            points={[
+              [0, b.height, 0],
+              [0, b.height, b.length],
+            ]}
+            color="#8a9ca6"
+            lineWidth={1}
+          />
+          <mesh position={[b.width / 2, b.height / 2, 0]}>
+            <boxGeometry args={[b.width, b.height, 0.1]} />
+            <meshStandardMaterial
+              color="#91a5af"
+              transparent
+              opacity={0.12}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[0, b.height / 2, b.length / 2]}>
+            <boxGeometry args={[0.1, b.height, b.length]} />
+            <meshStandardMaterial
+              color="#91a5af"
+              transparent
+              opacity={0.12}
+              depthWrite={false}
+            />
+          </mesh>
+          {stage === "storage" &&
+            r.accessAisles.map((aisle, i) => (
+              <mesh
+                key={`aisle-${i}`}
+                position={[
+                  aisle.x + aisle.width / 2,
+                  0.005,
+                  aisle.z + aisle.depth / 2,
+                ]}
+              >
+                <boxGeometry args={[aisle.width, 0.02, aisle.depth]} />
+                <meshBasicMaterial
+                  color={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
+                />
+              </mesh>
+            ))}
+          {showClearances && (
+            <>
+              {[
+                [b.width / 2, b.front / 2, b.width, b.front],
+                [b.width / 2, b.length - b.back / 2, b.width, b.back],
+                [b.left / 2, b.length / 2, b.left, b.length],
+                [b.width - b.right / 2, b.length / 2, b.right, b.length],
+              ].map(([x, z, w, d], i) =>
+                w > 0 && d > 0 ? (
+                  <mesh key={i} position={[x, 0.015, z]}>
+                    <boxGeometry args={[w, 0.025, d]} />
+                    <meshBasicMaterial color="#c6d1d4" />
+                  </mesh>
+                ) : null,
+              )}
+              <Instances
+                positions={g.columns.map((c) => [c.x, 0.035, c.z])}
+                size={[
+                  b.columnWidth + b.columnGap * 2,
+                  0.04,
+                  b.columnDepth + b.columnGap * 2,
+                ]}
+                color="#c49e85"
+              />
+            </>
+          )}
+          {showColumns && (
+            <Instances
+              positions={columns}
+              size={[b.columnWidth, b.height, b.columnDepth]}
+              color="#78878d"
+              opacity={0.4}
+            />
+          )}
         </>
       )}
-      {showColumns && (
-        <Instances
-          positions={columns}
-          size={[b.columnWidth, b.height, b.columnDepth]}
-          color="#78878d"
-          opacity={0.4}
-        />
-      )}
-      {study.products.map((p, index) => {
+      {isPreview &&
+        preview.boxes.map((box, i) => (
+          <mesh key={`${stage}-${i}`} name={box.name} position={box.position}>
+            <boxGeometry args={box.size} />
+            <meshStandardMaterial color={box.color} roughness={0.7} />
+          </mesh>
+        ))}
+      {(stage === "storage" ? study.products : []).map((p, index) => {
         const parts = r.bays.filter((x) => x.productId === p.id),
           pitch = levelPitch(p, study.system),
           rules = storageRules[study.system];
@@ -447,6 +469,7 @@ function World({
 }
 export default function WarehouseStudyView({
   study,
+  stage,
   plan,
   view,
   reset,
@@ -455,6 +478,7 @@ export default function WarehouseStudyView({
   showColumns = true,
 }: {
   study: Study;
+  stage: StudyStage;
   plan: boolean;
   view: View;
   reset: number;
@@ -464,7 +488,8 @@ export default function WarehouseStudyView({
 }) {
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
-    r = useMemo(() => layout(study), [study]);
+    r = useMemo(() => layout(study), [study]),
+    preview = useMemo(() => stagePreview(study, stage), [study, stage]);
   if (!plan)
     return (
       <Canvas
@@ -475,6 +500,7 @@ export default function WarehouseStudyView({
         <World
           {...{
             study,
+            stage,
             view,
             reset,
             showPallets: showPallets && r.allocated <= 20000,
@@ -484,12 +510,43 @@ export default function WarehouseStudyView({
         />
       </Canvas>
     );
+  if (stage !== "building" && stage !== "storage")
+    return (
+      <svg
+        className="study-plan"
+        viewBox={`-5 -5 ${preview.width + 10} ${preview.length + 10}`}
+        role="img"
+        aria-label={`${stage} illustrative preview in feet`}
+      >
+        <rect width={preview.width} height={preview.length} fill="#dce2e3" />
+        {[...preview.boxes]
+          .sort((a, b) => a.position[1] - b.position[1])
+          .map((box, i) => (
+            <rect
+              key={i}
+              x={box.position[0] - box.size[0] / 2}
+              y={box.position[2] - box.size[2] / 2}
+              width={box.size[0]}
+              height={box.size[2]}
+              fill={box.color}
+              stroke="#53636a"
+              strokeWidth={0.08}
+            >
+              <title>{box.name}</title>
+            </rect>
+          ))}
+      </svg>
+    );
   return (
     <svg
       className="study-plan"
       viewBox={`-5 -5 ${b.width + 10} ${b.length + 10}`}
       role="img"
-      aria-label="Warehouse plan showing actual racks, columns and clearances in feet"
+      aria-label={
+        stage === "building"
+          ? "Building plan with columns and clearances in feet"
+          : "Warehouse plan showing actual racks, columns and clearances in feet"
+      }
     >
       <rect width={b.width} height={b.length} fill="#dce2e3" />
       <rect
@@ -499,20 +556,21 @@ export default function WarehouseStudyView({
         height={Math.max(0, g.usableLength)}
         fill="#eef1f2"
       />
-      {r.accessAisles.map((aisle, i) => (
-        <rect
-          key={`aisle-${i}`}
-          x={aisle.x}
-          y={aisle.z}
-          width={aisle.width}
-          height={aisle.depth}
-          fill={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
-        >
-          <title>
-            {aisle.side} aisle · {aisle.width} ft
-          </title>
-        </rect>
-      ))}
+      {stage === "storage" &&
+        r.accessAisles.map((aisle, i) => (
+          <rect
+            key={`aisle-${i}`}
+            x={aisle.x}
+            y={aisle.z}
+            width={aisle.width}
+            height={aisle.depth}
+            fill={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
+          >
+            <title>
+              {aisle.side} aisle · {aisle.width} ft
+            </title>
+          </rect>
+        ))}
       {showClearances &&
         g.columns.map((c, i) => (
           <rect
@@ -524,47 +582,49 @@ export default function WarehouseStudyView({
             fill="#c49e85"
           />
         ))}
-      {r.bays.flatMap((bay, i) => [
-        ...rackBlocks(bay).map((block, j) => (
-          <rect
-            key={`${i}-${j}`}
-            x={block.x}
-            y={bay.z}
-            width={block.width}
-            height={bay.depth}
-            fill={
-              showPallets
-                ? productColors[
-                    study.products.findIndex((p) => p.id === bay.productId) % 4
-                  ]
-                : "#79959f"
-            }
-            stroke="#244f60"
-            strokeWidth=".15"
-          >
-            <title>
-              {study.products.find((p) => p.id === bay.productId)?.name}:{" "}
-              {bay.allocated}/{bay.positions} positions · {bay.levels} levels
-              {" · "}
-              {bay.palletsDeep} deep · {storageRules[study.system]?.rotation}
-            </title>
-          </rect>
-        )),
-        ...(bay.transferGap
-          ? [
-              <rect
-                key={`transfer-${i}`}
-                x={bay.x + (bay.cellDepth * bay.palletsDeep) / 2}
-                y={bay.z}
-                width={bay.transferGap}
-                height={bay.depth}
-                fill="#b9d9d3"
-              >
-                <title>Shuttle transfer lane · no pallet positions</title>
-              </rect>,
-            ]
-          : []),
-      ])}
+      {stage === "storage" &&
+        r.bays.flatMap((bay, i) => [
+          ...rackBlocks(bay).map((block, j) => (
+            <rect
+              key={`${i}-${j}`}
+              x={block.x}
+              y={bay.z}
+              width={block.width}
+              height={bay.depth}
+              fill={
+                showPallets
+                  ? productColors[
+                      study.products.findIndex((p) => p.id === bay.productId) %
+                        4
+                    ]
+                  : "#79959f"
+              }
+              stroke="#244f60"
+              strokeWidth=".15"
+            >
+              <title>
+                {study.products.find((p) => p.id === bay.productId)?.name}:{" "}
+                {bay.allocated}/{bay.positions} positions · {bay.levels} levels
+                {" · "}
+                {bay.palletsDeep} deep · {storageRules[study.system]?.rotation}
+              </title>
+            </rect>
+          )),
+          ...(bay.transferGap
+            ? [
+                <rect
+                  key={`transfer-${i}`}
+                  x={bay.x + (bay.cellDepth * bay.palletsDeep) / 2}
+                  y={bay.z}
+                  width={bay.transferGap}
+                  height={bay.depth}
+                  fill="#b9d9d3"
+                >
+                  <title>Shuttle transfer lane · no pallet positions</title>
+                </rect>,
+              ]
+            : []),
+        ])}
       {showColumns &&
         g.columns.map((c, i) => (
           <rect

@@ -77,6 +77,12 @@ Le comparatif montre les sept systèmes avec le même chariot sélectionné. Une
 
 Références de principe consultées : [Double Deep et fourches télescopiques](https://www.interlakemecalux.com/warehouse-racking/pallet-racking), [Push Back LIFO et distinction avec Pallet Flow FIFO](https://www.interlakemecalux.com/warehouse-racking/push-back-pallet-racking), [Drive In et Drive Through](https://www.interlakemecalux.com/warehouse-racking/drive-in-pallet-racking), [Pallet Shuttle](https://www.mecalux.com/warehouse-racking-and-shelving/pallet-shuttle), [navettes quatre directions et lifts](https://www.mecalux.com/warehouse-automation/4-way-pallet-shuttle). Ces sources décrivent les principes ; elles ne valident pas les dimensions choisies pour notre concept.
 
+## Scènes par étape
+
+Le changement d'étape pilote désormais la 3D et le plan : Building montre uniquement l'enveloppe, les poteaux et les dégagements ; Product montre un échantillon de palette chargée par produit aux dimensions saisies ; Operation Data montre les quais de réception et d'expédition lorsque leurs flux sont positifs ; MHE montre le type de chariot sélectionné et la flotte calculée, limitée à six modèles affichés. Storage System, Budget et Report montrent l'implantation complète calculée. Le cadrage se réinitialise pour chaque étape.
+
+Les échantillons Produit, Opérations et MHE sont présentés sur un plateau de prévisualisation distinct de l'implantation du bâtiment. Les chariots et camions sont des représentations statiques de concept : aucun trajet, collision dynamique ou débit de quai n'est simulé. Les modifications d'entrées actualisent la scène sans modifier le format des études sauvegardées.
+
 ## Vérifications
 
 - Tests des six nouvelles géométries : profondeurs physiques, pentes et niveaux, accès FIFO, restrictions de chariots, voie sans stockage, collisions avec poteaux et allocation non négative pour les rangées partiellement remplies.

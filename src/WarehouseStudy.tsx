@@ -325,6 +325,11 @@ export default function WarehouseStudy({
             </div>
             <div className="study-canvas">
               <WarehouseStudyView
+                stage={
+                  (["building", "product", "operation", "mhe"] as const)[
+                    step
+                  ] ?? "storage"
+                }
                 {...{
                   study,
                   plan,
@@ -340,6 +345,19 @@ export default function WarehouseStudy({
         </section>
         <aside className="study-panel" aria-label="Study inputs">
           <h2>{steps[step]}</h2>
+          {step === 1 && (
+            <p className="study-note">
+              Preview: one loaded pallet per product, at its entered dimensions.
+              Samples do not represent total demand.
+            </p>
+          )}
+          {step === 2 && (
+            <p className="study-note">
+              Illustrative receiving (teal) and dispatch (gold) docks. Each is
+              shown when its flow is above zero; trailer quantities and traffic
+              are not simulated.
+            </p>
+          )}
           {step === 4 && (
             <Button
               variant="outline"
@@ -745,7 +763,8 @@ export default function WarehouseStudy({
             <>
               <p className="study-note">
                 Material Handling Equipment (MHE). Select the forklift used to
-                size aisles and estimate the required fleet.
+                size aisles and estimate the required fleet. The static preview
+                shows up to six illustrative trucks, not a traffic simulation.
               </p>
               {storageRules[study.system]?.mechanism.startsWith("shuttle") && (
                 <p className="study-note">
