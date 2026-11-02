@@ -138,12 +138,46 @@ test("building grid uses floor and actual pitch, clearances remain explicit", ()
   assert.equal(g.interior, 456);
   assert.equal(g.usableLength, 484);
   assert.equal(g.usableWidth, 388);
+  assert.equal(Math.max(...g.columns.map((c) => c.x)), 400);
+  assert.equal(Math.max(...g.columns.map((c) => c.z)), 500);
+  assert(
+    g.columns.every((c) => c.x >= 0 && c.x <= 400 && c.z >= 0 && c.z <= 500),
+  );
   s.building.length = 519;
   g = buildingResult(s.building);
   assert.equal(g.baysX, 25);
   assert.equal(g.spacingX, 20.76);
+  assert(g.columns.some((c) => c.x === 20 && Math.abs(c.z - 20.76) < 1e-8));
   s.building.length = 520;
   assert.equal(buildingResult(s.building).columns.length, 567);
+});
+test("selective reference uses paired faces, column-free service aisles and no empty trailing bays", () => {
+  const s = newStudy(),
+    r = layout(s);
+  assert.equal(r.capacity, 2003);
+  assert.equal(r.allocated, 2000);
+  assert.equal(r.rows, 18);
+  assert.equal(r.bays.length, 418);
+  assert.equal(r.blocked, 400);
+  assert(Math.max(...r.bays.map((b) => b.x + b.width)) > 140);
+  assert(r.bays.every((b) => b.crosswise && b.allocated > 0));
+  const rows = [...new Map(r.bays.map((b) => [b.row, b])).values()];
+  for (let i = 0; i + 1 < rows.length; i += 2)
+    assert(Math.abs(rows[i + 1].x - rows[i].x - rows[i].width) < 1e-7);
+  for (const aisle of r.accessAisles)
+    for (const c of buildingResult(s.building).columns) {
+      const hx = s.building.columnWidth / 2 + s.building.columnGap,
+        hz = s.building.columnDepth / 2 + s.building.columnGap;
+      assert(
+        !(
+          aisle.x < c.x + hx &&
+          aisle.x + aisle.width > c.x - hx &&
+          aisle.z < c.z + hz &&
+          aisle.z + aisle.depth > c.z - hz
+        ),
+        "Service aisle crosses a column exclusion",
+      );
+    }
 });
 test("reference shifts and rounded truck thresholds", () => {
   const s = newStudy();

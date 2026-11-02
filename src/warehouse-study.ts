@@ -1,5 +1,5 @@
 import { storageRules } from "./warehouse-systems.ts";
-export const RULES = "warehouse-concept-2";
+export const RULES = "warehouse-concept-3";
 export type Building = {
   length: number;
   width: number;
@@ -155,7 +155,7 @@ export function buildingResult(b: Building) {
   const columns: { x: number; z: number }[] = [];
   for (let x = 0; x <= baysX; x++)
     for (let y = 0; y <= baysY; y++)
-      columns.push({ x: (x * b.length) / baysX, z: (y * b.width) / baysY });
+      columns.push({ x: (y * b.width) / baysY, z: (x * b.length) / baysX });
   return {
     area: b.length * b.width,
     volume: b.length * b.width * b.height,
@@ -209,6 +209,7 @@ export type Bay = {
   cellDepth: number;
   transferGap: number;
   incline: number;
+  crosswise?: boolean;
 };
 export function levelPitch(p: Product, system: string) {
   const rules = storageRules[system];
@@ -301,25 +302,25 @@ export function layout(s: Study) {
     const hx = b.columnWidth / 2 + b.columnGap,
       hz = b.columnDepth / 2 + b.columnGap;
     for (
-      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingX));
+      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingY));
       ix <=
       Math.min(
-        building.baysX,
-        Math.floor((x + width + hx) / building.spacingX),
+        building.baysY,
+        Math.floor((x + width + hx) / building.spacingY),
       );
       ix++
     ) {
       for (
-        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingY));
+        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingX));
         iz <=
         Math.min(
-          building.baysY,
-          Math.floor((z + depth + hz) / building.spacingY),
+          building.baysX,
+          Math.floor((z + depth + hz) / building.spacingX),
         );
         iz++
       ) {
-        const cx = ix * building.spacingX,
-          cz = iz * building.spacingY;
+        const cx = ix * building.spacingY,
+          cz = iz * building.spacingX;
         if (
           x < cx + hx &&
           x + width > cx - hx &&
@@ -331,123 +332,275 @@ export function layout(s: Study) {
     }
     return false;
   };
-  // shortcut: dedicated product rows and conservative single faces, replace after engineering approves shared-row and double-row rules.
-  for (const [index, p] of s.products.entries()) {
-    const a = allocations[index],
-      levels = Math.min(p.levels, a.possible),
-      cellDepth = Math.max(p.length, p.palletLength) / 12 + 0.5,
-      transferGap = rules.crossTransfer ? Math.max(4, cellDepth) : 0,
-      depth = cellDepth * rules.palletsDeep + transferGap,
-      pitch = (Math.max(p.width, p.palletWidth) + 6) / 12;
-    if (p.levels > a.possible)
-      warnings.push(
-        `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
-      );
-    if (
-      levels &&
-      !rules.mechanism.startsWith("shuttle") &&
-      ((levels - 1) * levelPitch(p, s.system) +
-        (rules.palletsDeep - 1) * cellDepth * (rules.incline ?? 0)) *
-        12 >
-        t.lift
-    ) {
-      warnings.push(
-        `${p.name}: selected truck cannot reach the top level. No positions allocated.`,
-      );
-      continue;
-    }
-    if (!levels) {
-      warnings.push(`${p.name}: insufficient clear height.`);
-      continue;
-    }
-    let remaining = p.demand;
+  if (s.system === "Single Selective") {
+    const faceDepth =
+      Math.max(...s.products.map((p) => Math.max(p.width, p.palletWidth))) / 12;
+    const plans = s.products.map((p, index) => {
+      const a = allocations[index],
+        levels = Math.min(p.levels, a.possible),
+        single = Math.max(Math.max(p.length, p.palletLength) / 12 + 0.85, 4.5),
+        double = single * 2 + 0.35;
+      if (p.levels > a.possible)
+        warnings.push(
+          `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
+        );
+      const eligible =
+        levels > 0 && (levels - 1) * levelPitch(p, s.system) * 12 <= t.lift;
+      if (!eligible)
+        warnings.push(
+          `${p.name}: insufficient clear height or truck lift reach. No positions allocated.`,
+        );
+      return {
+        p,
+        a,
+        levels,
+        single,
+        double,
+        remaining: eligible ? p.demand : 0,
+      };
+    });
+    // Back-to-back faces share service aisles; keep a full aisle before the first pair.
+    let moduleStart = b.left + t.aisle,
+      firstAisle = true;
     while (
-      remaining > 0 &&
-      bays.length < 25000 &&
-      cursor + depth + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
+      moduleStart + 2 * faceDepth + t.aisle <= b.width - b.right + 1e-8 &&
+      plans.some((p) => p.remaining > 0) &&
+      bays.length < 25000
     ) {
-      if (rules.accessSides === 2) {
+      const aisleStart = moduleStart + 2 * faceDepth,
+        margin = b.columnWidth / 2 + b.columnGap + 0.35;
+      const columnLine = building.columns.find(
+        (c) =>
+          c.x > b.left &&
+          c.x < b.width - b.right &&
+          c.x > aisleStart - margin &&
+          c.x < aisleStart + t.aisle + margin,
+      );
+      if (columnLine) {
+        moduleStart = Math.max(
+          moduleStart + 0.15,
+          columnLine.x + margin + 0.15 - 2 * faceDepth,
+        );
+        continue;
+      }
+      if (firstAisle) {
         accessAisles.push({
-          x: cursor,
+          x: moduleStart - t.aisle,
           z: b.front,
           width: t.aisle,
           depth: Math.max(0, building.usableLength),
           row: row + 1,
-          side: "loading",
+          side: "service",
         });
-        cursor += t.aisle;
-        aisles++;
-        aisleArea += t.aisle * Math.max(0, building.usableLength);
+        firstAisle = false;
       }
-      row++;
-      let placed = 0;
-      for (
-        let z = b.front;
-        z + pitch <= b.length - b.back + 1e-8 && bays.length < 25000;
-      ) {
-        const desired = rules.singleChannel || p.mode === "single" ? 1 : 2;
-        let count = desired;
-        const fits = (n: number) =>
-          z + n * pitch <= b.length - b.back + 1e-8 &&
-          !collides(cursor, z, depth, n * pitch);
-        if (
-          !fits(count) &&
-          !rules.singleChannel &&
-          p.mode === "auto" &&
-          fits(1)
+      for (let side = 0; side < 2; side++) {
+        const plan = plans
+          .filter((p) => p.remaining > 0)
+          .sort((a, b) => b.remaining - a.remaining)[0];
+        if (!plan) break;
+        row++;
+        const { p, a, levels } = plan,
+          x = moduleStart + side * faceDepth;
+        let z = b.front,
+          placed = 0;
+        while (
+          plan.remaining > 0 &&
+          z + plan.single <= b.length - b.back + 1e-8 &&
+          bays.length < 25000
         ) {
-          count = 1;
-          a.short++;
+          const shortFirst =
+              p.mode === "single" ||
+              (p.mode === "auto" && plan.remaining <= levels),
+            candidates =
+              p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
+          const count = candidates.find((n) => {
+            const length = n === 1 ? plan.single : plan.double;
+            return (
+              z + length <= b.length - b.back + 1e-8 &&
+              !collides(x, z, faceDepth, length)
+            );
+          });
+          if (!count) {
+            a.blocked++;
+            const nextColumn = building.columns
+              .filter((c) => c.z > z)
+              .reduce<{ z: number } | undefined>(
+                (next, c) => (!next || c.z < next.z ? c : next),
+                undefined,
+              );
+            if (!nextColumn) break;
+            z = Math.max(
+              z + 0.5,
+              nextColumn.z + b.columnDepth / 2 + b.columnGap + 0.35,
+            );
+            continue;
+          }
+          const depth = count === 1 ? plan.single : plan.double,
+            positions = count * levels,
+            allocated = Math.min(plan.remaining, positions);
+          if (count === 1 && p.mode !== "single") a.short++;
+          bays.push({
+            x,
+            z,
+            width: faceDepth,
+            depth,
+            levels,
+            positions,
+            allocated,
+            productId: p.id,
+            row,
+            palletsDeep: 1,
+            palletsAcross: count,
+            cellDepth: faceDepth,
+            transferGap: 0,
+            incline: 0,
+            crosswise: true,
+          });
+          a.allocated += allocated;
+          plan.remaining -= allocated;
+          placed++;
+          z += depth + 0.35;
         }
-        if (!fits(count)) {
-          a.blocked++;
-          z += pitch;
-          continue;
-        }
-        const positions = count * levels * rules.palletsDeep,
-          allocated = Math.max(0, Math.min(remaining, positions));
-        bays.push({
-          x: cursor,
-          z,
-          width: depth,
-          depth: count * pitch,
-          levels,
-          positions,
-          allocated,
-          productId: p.id,
-          row,
-          palletsDeep: rules.palletsDeep,
-          palletsAcross: count,
-          cellDepth,
-          transferGap,
-          incline: rules.incline ?? 0,
-        });
-        placed++;
-        remaining -= allocated;
-        a.allocated += allocated;
-        z += count * pitch;
+        if (!placed)
+          warnings.push(
+            `${p.name}: row ${row} blocked by columns or bay dimensions.`,
+          );
       }
       accessAisles.push({
-        x: cursor + depth,
+        x: aisleStart,
         z: b.front,
         width: t.aisle,
         depth: Math.max(0, building.usableLength),
         row,
-        side: rules.accessSides === 2 ? "unloading" : "service",
+        side: "service",
       });
-      cursor += depth + t.aisle;
-      aisles++;
-      aisleArea += t.aisle * Math.max(0, building.usableLength);
-      if (!placed)
+      moduleStart += 2 * faceDepth + t.aisle;
+    }
+    for (const a of allocations)
+      if (a.demand > a.allocated)
         warnings.push(
-          `${p.name}: row ${row} blocked by columns or bay dimensions.`,
+          `${a.name}: ${(a.demand - a.allocated).toLocaleString("en-CA")} positions missing.`,
+        );
+    aisles = accessAisles.length;
+    aisleArea = accessAisles.reduce((n, a) => n + a.width * a.depth, 0);
+  } else
+    for (const [index, p] of s.products.entries()) {
+      const a = allocations[index],
+        levels = Math.min(p.levels, a.possible),
+        cellDepth = Math.max(p.length, p.palletLength) / 12 + 0.5,
+        transferGap = rules.crossTransfer ? Math.max(4, cellDepth) : 0,
+        depth = cellDepth * rules.palletsDeep + transferGap,
+        pitch = (Math.max(p.width, p.palletWidth) + 6) / 12;
+      if (p.levels > a.possible)
+        warnings.push(
+          `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
+        );
+      if (
+        levels &&
+        !rules.mechanism.startsWith("shuttle") &&
+        ((levels - 1) * levelPitch(p, s.system) +
+          (rules.palletsDeep - 1) * cellDepth * (rules.incline ?? 0)) *
+          12 >
+          t.lift
+      ) {
+        warnings.push(
+          `${p.name}: selected truck cannot reach the top level. No positions allocated.`,
+        );
+        continue;
+      }
+      if (!levels) {
+        warnings.push(`${p.name}: insufficient clear height.`);
+        continue;
+      }
+      let remaining = p.demand;
+      while (
+        remaining > 0 &&
+        bays.length < 25000 &&
+        cursor + depth + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
+      ) {
+        if (rules.accessSides === 2) {
+          accessAisles.push({
+            x: cursor,
+            z: b.front,
+            width: t.aisle,
+            depth: Math.max(0, building.usableLength),
+            row: row + 1,
+            side: "loading",
+          });
+          cursor += t.aisle;
+          aisles++;
+          aisleArea += t.aisle * Math.max(0, building.usableLength);
+        }
+        row++;
+        let placed = 0;
+        for (
+          let z = b.front;
+          z + pitch <= b.length - b.back + 1e-8 && bays.length < 25000;
+        ) {
+          const desired = rules.singleChannel || p.mode === "single" ? 1 : 2;
+          let count = desired;
+          const fits = (n: number) =>
+            z + n * pitch <= b.length - b.back + 1e-8 &&
+            !collides(cursor, z, depth, n * pitch);
+          if (
+            !fits(count) &&
+            !rules.singleChannel &&
+            p.mode === "auto" &&
+            fits(1)
+          ) {
+            count = 1;
+            a.short++;
+          }
+          if (!fits(count)) {
+            a.blocked++;
+            z += pitch;
+            continue;
+          }
+          const positions = count * levels * rules.palletsDeep,
+            allocated = Math.max(0, Math.min(remaining, positions));
+          bays.push({
+            x: cursor,
+            z,
+            width: depth,
+            depth: count * pitch,
+            levels,
+            positions,
+            allocated,
+            productId: p.id,
+            row,
+            palletsDeep: rules.palletsDeep,
+            palletsAcross: count,
+            cellDepth,
+            transferGap,
+            incline: rules.incline ?? 0,
+          });
+          placed++;
+          remaining -= allocated;
+          a.allocated += allocated;
+          z += count * pitch;
+        }
+        accessAisles.push({
+          x: cursor + depth,
+          z: b.front,
+          width: t.aisle,
+          depth: Math.max(0, building.usableLength),
+          row,
+          side: rules.accessSides === 2 ? "unloading" : "service",
+        });
+        cursor += depth + t.aisle;
+        aisles++;
+        aisleArea += t.aisle * Math.max(0, building.usableLength);
+        if (!placed)
+          warnings.push(
+            `${p.name}: row ${row} blocked by columns or bay dimensions.`,
+          );
+      }
+      if (remaining)
+        warnings.push(
+          `${p.name}: ${remaining.toLocaleString("en-CA")} positions missing.`,
         );
     }
-    if (remaining)
-      warnings.push(
-        `${p.name}: ${remaining.toLocaleString("en-CA")} positions missing.`,
-      );
-  }
   const capacity = bays.reduce((n, x) => n + x.positions, 0),
     allocated = bays.reduce((n, x) => n + x.allocated, 0),
     demand = s.products.reduce((n, p) => n + p.demand, 0);
@@ -534,7 +687,7 @@ export function clientReport(s: Study, name: string) {
     assumptions: [
       "Concept only; engineering approval required.",
       "Candidate height rule: floor((height_ft - 2) / level_pitch_ft). Level pitch includes charge height + 12 in and the selected system track rise.",
-      "Dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance per pallet. Access sides and internal transfer space follow the selected system rules.",
+      "Single Selective uses back-to-back faces, shared service aisles and short-bay fallback around columns. Other storage concepts retain their explicit depth allowances and access rules.",
       "Peak is the maximum of inbound and outbound rates, not their sum.",
       "Loads, fire routes, doors and sprinkler rules are not checked.",
       ...(storageRules[s.system]?.assumptions ?? []),

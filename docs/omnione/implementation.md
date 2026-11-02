@@ -29,7 +29,7 @@ Sur ordinateur, l'étude occupe la hauteur disponible : la vue 3D n'a aucun bloc
 - Dégagements des quatre murs et zone d'exclusion des poteaux appliqués aux baies.
 - Produits multiples avec demande, niveaux souhaités, dimensions de charge et de palette distinctes. Les changements de palette ne remplacent pas les dimensions de charge.
 - Baies de une ou deux palettes le long de la poutre. Le mode automatique peut employer une baie courte si la double ne passe pas. Cela ne signifie pas stockage double profondeur.
-- Single Selective conceptuel : rangées dédiées aux produits, une face par rangée et une allée adjacente. Chaque baie participe au décompte. Une rangée commencée est calculée sur toute sa longueur ; de nouvelles rangées sont ajoutées tant que la demande n'est pas satisfaite.
+- Single Selective : faces dos à dos, allées partagées et rangées attribuées au produit ayant la demande restante la plus élevée. Les baies s'adaptent aux poteaux et la rangée s'arrête lorsque la demande est satisfaite, sans racks vides supplémentaires.
 - Équipes successives limitées à 24 h/jour, flux quotidiens, heures hebdomadaires, pointe, opérateurs et camions entrants.
 - Quatre classes de chariots avec calcul de flotte, utilisation, largeur d'allée et contrôle de portée verticale. Les conditions de sol sont affichées ; elles ne sont pas vérifiées sur site. Aucun contrôle de charge n'est revendiqué sans poids de palette.
 - Budget CAD : tarifs par système et chariot, bâtiment optionnel, pourcentages sur le même sous-total et dérogation de flotte conservée jusqu'au réalignement explicite. Les tarifs de référence démarrent aux valeurs du prototype Omnione ; ils restent à confirmer pour le projet.
@@ -45,23 +45,27 @@ Les nouveaux budgets reprennent 120/130/250/150/305/485/900 CAD par position pou
 
 Ces valeurs ont été vérifiées dans l'initialisation publique de [CPG_Configurator.jsx](https://prototype.omnione.ca/src/CPG_Configurator.jsx). Le choix antérieur de démarrer aux minima est remplacé par cet alignement, à la demande de l'utilisateur. Les tarifs ne constituent pas un devis ni des prix fournisseurs validés.
 
-Le placement est un concept conservateur, pas la reproduction du moteur privé Omnione. Il utilise 6 pouces de marge latérale par palette et 0,5 pied de marge en profondeur. Le moteur est maintenant versionné `warehouse-concept-2`, avec le schéma d'entrées version 1 conservé pour les sauvegardes existantes. La formule candidate de hauteur devient `floor((hauteur_ft − 2) / pas_vertical_ft)` : le pas comprend la hauteur de charge, 12 pouces de marge et, pour les systèmes inclinés, la montée du rail sur la profondeur. Elle peut produire zéro niveau ; le déficit n'est pas masqué.
+Le moteur est maintenant versionné `warehouse-concept-3`, avec le schéma d'entrées version 1 conservé pour les sauvegardes existantes. Les coordonnées du sol, de la grille et des collisions ont été corrigées : X représente la largeur et Z la longueur. La grille reste entièrement dans l'enveloppe du bâtiment, y compris lorsqu'il n'est pas carré.
 
-La capacité indique les positions des baies générées, pas un maximum global optimisé du bâtiment. Le moteur ne vérifie pas les portes, charges, sprinklers, itinéraires incendie ni les poteaux dans les allées. Les allées doivent être examinées par un spécialiste.
+Le placement sélectif reprend les dimensions de baie et la logique de faces dos à dos observées dans le prototype. Sur la configuration de référence, les 418 baies correspondent une par une à l'export Omnione après conversion des axes : 18 rangées, 400 tentatives bloquées, 2 003 places physiques et 2 000 places allouées. Le compteur d'allées compte les 10 allées effectivement générées, alors que le prototype compte les 19 emplacements d'allées possibles dans tout le bâtiment. Cette concordance du cas de référence n'est pas une validation d'ingénierie pour toutes les configurations.
+
+Les autres systèmes conservent les profondeurs conceptuelles autorisées et les marges de 6 pouces latéralement et 0,5 pied en profondeur par palette. La formule candidate de hauteur reste `floor((hauteur_ft − 2) / pas_vertical_ft)` : le pas comprend la hauteur de charge, 12 pouces de marge et, pour les systèmes inclinés, la montée du rail sur la profondeur. Elle peut produire zéro niveau ; le déficit n'est pas masqué.
+
+La capacité indique les positions des baies générées, pas un maximum global optimisé du bâtiment. Le moteur ne vérifie pas les portes, charges, sprinklers ni les itinéraires incendie. Les allées du sélectif sont décalées pour éviter les lignes de poteaux ; les accès des autres systèmes et les connexions entre allées doivent encore être examinés par un spécialiste.
 
 La version interactive est limitée à 25 000 baies avec avertissement explicite. Les détails de palettes sont masqués au-delà de 20 000 positions allouées, sans modifier les résultats ni les racks.
 
 Les sept systèmes sont sélectionnables. Les six nouveaux concepts ont été autorisés avec des hypothèses explicites. Chaque capacité compte les cellules géométriques réellement générées : palettes le long de la poutre × palettes en profondeur × niveaux. Une baie partiellement occupée conserve une allocation entre zéro et sa capacité ; le reliquat de sa rangée n'est pas affecté artificiellement à un autre produit.
 
-| Système          | Profondeur hypothétique       | Accès et représentation                                         | Chariots autorisés dans ce concept          |
-| ---------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------- |
-| Single Selective | 1 palette                     | Une face accessible                                             | Les quatre classes                          |
-| Double Deep      | 2 palettes                    | LIFO par paire, deux cellules physiques                         | Double Reach                                |
-| Push Back        | 3 palettes                    | LIFO, une file par baie, carts et rails à 2 %                   | Counter Balance, Single Reach               |
-| Drive In         | 5 palettes                    | LIFO, une file par baie, fronts ouverts et rails de support     | Counter Balance                             |
-| Pallet Flow      | 4 palettes                    | FIFO, une file par baie, rouleaux à 2 %, deux allées distinctes | Counter Balance, Single Reach               |
-| 2 Way Shuttle    | 8 palettes                    | LIFO frontal, un axe et lift schématique                        | Counter Balance, Single Reach à l'interface |
-| 4 Way Shuttle    | 8 palettes, deux groupes de 4 | Gestion automatisée, rails sur deux axes et voie centrale       | Counter Balance, Single Reach à l'interface |
+| Système          | Profondeur hypothétique       | Accès et représentation                                            | Chariots autorisés dans ce concept          |
+| ---------------- | ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------- |
+| Single Selective | 1 palette                     | Faces dos à dos, accès partagé et baies courtes autour des poteaux | Les quatre classes                          |
+| Double Deep      | 2 palettes                    | LIFO par paire, deux cellules physiques                            | Double Reach                                |
+| Push Back        | 3 palettes                    | LIFO, une file par baie, carts et rails à 2 %                      | Counter Balance, Single Reach               |
+| Drive In         | 5 palettes                    | LIFO, une file par baie, fronts ouverts et rails de support        | Counter Balance                             |
+| Pallet Flow      | 4 palettes                    | FIFO, une file par baie, rouleaux à 2 %, deux allées distinctes    | Counter Balance, Single Reach               |
+| 2 Way Shuttle    | 8 palettes                    | LIFO frontal, un axe et lift schématique                           | Counter Balance, Single Reach à l'interface |
+| 4 Way Shuttle    | 8 palettes, deux groupes de 4 | Gestion automatisée, rails sur deux axes et voie centrale          | Counter Balance, Single Reach à l'interface |
 
 Ces profondeurs, les pentes de 2 % et les restrictions de chariots sont **des choix de concept**, pas des spécifications constructeur. Les autres caractéristiques restent à étudier : compatibilité des palettes, encombrement réel des véhicules dans Drive In, guidage, freins, charges et marges dynamiques.
 
@@ -76,7 +80,7 @@ Références de principe consultées : [Double Deep et fourches télescopiques](
 ## Vérifications
 
 - Tests des six nouvelles géométries : profondeurs physiques, pentes et niveaux, accès FIFO, restrictions de chariots, voie sans stockage, collisions avec poteaux et allocation non négative pour les rangées partiellement remplies.
-- 43 tests Python et 50 tests JavaScript réussis, incluant les fonctions existantes et les valeurs de démarrage Omnione. Sauvegarde des sept choix de système vérifiée via le vrai backend.
+- 43 tests Python et 63 tests JavaScript réussis, incluant les fonctions existantes, les valeurs de démarrage Omnione, les limites de grille sur bâtiment rectangulaire et le cadrage des quatre vues. Sauvegarde des sept choix de système vérifiée via le vrai backend.
 - TypeScript et build Vite réussis. Avertissement de taille de bundle Three.js existant.
 - Lint des nouveaux fichiers Python réussi.
 - Navigateur Chromium : sélection des sept systèmes, vues 3D et plan de chacun, export client avec les règles correspondantes, budget et export interne, et absence d'onglet budget pour un membre.

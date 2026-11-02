@@ -93,7 +93,11 @@ export const storageRules: Record<string, SystemRules> = {
     mechanism: "beam",
     singleChannel: false,
     crossTransfer: false,
-    assumptions: ["Single-face rows with an adjacent access aisle."],
+    assumptions: [
+      "Back-to-back rack faces with shared service aisles. Rows are assigned to the product with the largest unmet demand.",
+      "Pallet length runs along the beam. Single beam allowance: 0.85 ft (minimum 4.5 ft); double beam: twice the single beam plus 0.35 ft. Adjacent bays have a 0.35 ft gap.",
+      "Column exclusions apply to bays. Service aisles are shifted away from column lines; engineering access and end connections still require review.",
+    ],
   },
   "Double Deep": {
     palletsDeep: 2,

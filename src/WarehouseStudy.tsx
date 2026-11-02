@@ -62,6 +62,7 @@ export default function WarehouseStudy({
     [reset, setReset] = useState(0),
     [showPallets, setShowPallets] = useState(true),
     [showClearances, setShowClearances] = useState(true),
+    [showColumns, setShowColumns] = useState(true),
     [error, setError] = useState(""),
     [summaryOpen, setSummaryOpen] = useState(false),
     [details, setDetails] = useState<"summary" | "storage" | "review">(
@@ -255,6 +256,14 @@ export default function WarehouseStudy({
                         />{" "}
                         Clearances
                       </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={showColumns}
+                          onChange={(e) => setShowColumns(e.target.checked)}
+                        />{" "}
+                        Columns
+                      </label>
                     </div>
                     <p>
                       {fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft
@@ -316,7 +325,15 @@ export default function WarehouseStudy({
             </div>
             <div className="study-canvas">
               <WarehouseStudyView
-                {...{ study, plan, view, reset, showPallets, showClearances }}
+                {...{
+                  study,
+                  plan,
+                  view,
+                  reset,
+                  showPallets,
+                  showClearances,
+                  showColumns,
+                }}
               />
             </div>
           </div>

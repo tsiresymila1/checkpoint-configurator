@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { OrbitControls, Line } from "@react-three/drei";
 import * as THREE from "three";
 import {
   buildingResult,
@@ -11,19 +11,22 @@ import {
   type Study,
 } from "./warehouse-study";
 import { storageRules } from "./warehouse-systems";
+import { frameStudy, type StudyView } from "./warehouse-camera";
 
 export const productColors = ["#bd996a", "#6f9f99", "#7e99b1", "#b29baf"];
-export type View = "Isometric" | "Top" | "Front" | "Side";
+export type View = StudyView;
 function Instances({
   positions,
   size,
   color,
   angle = 0,
+  opacity = 1,
 }: {
   positions: [number, number, number][];
   size: [number, number, number];
   color: string;
   angle?: number;
+  opacity?: number;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(
@@ -49,7 +52,13 @@ function Instances({
       args={[undefined, undefined, positions.length]}
       geometry={geometry}
     >
-      <meshStandardMaterial color={color} roughness={0.7} />
+      <meshStandardMaterial
+        color={color}
+        roughness={0.7}
+        opacity={opacity}
+        transparent={opacity < 1}
+        depthWrite={opacity === 1}
+      />
     </instancedMesh>
   ) : null;
 }
@@ -59,12 +68,14 @@ function World({
   reset,
   showPallets,
   showClearances,
+  showColumns,
 }: {
   study: Study;
   view: View;
   reset: number;
   showPallets: boolean;
   showClearances: boolean;
+  showColumns: boolean;
 }) {
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
@@ -73,30 +84,14 @@ function World({
     controls = useRef<any>(null);
   useEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
-    const target = new THREE.Vector3(b.width / 2, b.height / 3, b.length / 2),
-      radius = Math.hypot(b.width, b.length, b.height) / 2;
-    const angle = Math.min(
-      THREE.MathUtils.degToRad(camera.fov) / 2,
-      Math.atan(
-        (Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * size.width) /
-          Math.max(1, size.height),
-      ),
+    const target = frameStudy(
+      camera,
+      b.width,
+      b.length,
+      b.height,
+      size.width / Math.max(1, size.height),
+      view,
     );
-    const distance = (radius / Math.sin(angle)) * 1.12;
-    const direction =
-      view === "Top"
-        ? new THREE.Vector3(0, 1, 0.001)
-        : view === "Front"
-          ? new THREE.Vector3(0, 0.08, 1)
-          : view === "Side"
-            ? new THREE.Vector3(1, 0.08, 0)
-            : new THREE.Vector3(1, 0.85, 1);
-    camera.position
-      .copy(target)
-      .add(direction.normalize().multiplyScalar(distance));
-    camera.near = 0.1;
-    camera.far = distance * 5 + radius * 2;
-    camera.updateProjectionMatrix();
     controls.current?.target.copy(target);
     controls.current?.update();
     invalidate();
@@ -128,7 +123,52 @@ function World({
       />
       <mesh position={[b.width / 2, -0.18, b.length / 2]}>
         <boxGeometry args={[b.width, 0.3, b.length]} />
-        <meshStandardMaterial color="#dce2e3" />
+        <meshStandardMaterial color="#c5cfd3" />
+      </mesh>
+      <Line
+        points={[
+          [0, 0.03, 0],
+          [b.width, 0.03, 0],
+          [b.width, 0.03, b.length],
+          [0, 0.03, b.length],
+          [0, 0.03, 0],
+        ]}
+        color="#647c89"
+        lineWidth={1.5}
+      />
+      <Line
+        points={[
+          [0, b.height, 0],
+          [b.width, b.height, 0],
+        ]}
+        color="#8a9ca6"
+        lineWidth={1}
+      />
+      <Line
+        points={[
+          [0, b.height, 0],
+          [0, b.height, b.length],
+        ]}
+        color="#8a9ca6"
+        lineWidth={1}
+      />
+      <mesh position={[b.width / 2, b.height / 2, 0]}>
+        <boxGeometry args={[b.width, b.height, 0.1]} />
+        <meshStandardMaterial
+          color="#91a5af"
+          transparent
+          opacity={0.12}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh position={[0, b.height / 2, b.length / 2]}>
+        <boxGeometry args={[0.1, b.height, b.length]} />
+        <meshStandardMaterial
+          color="#91a5af"
+          transparent
+          opacity={0.12}
+          depthWrite={false}
+        />
       </mesh>
       {r.accessAisles.map((aisle, i) => (
         <mesh
@@ -171,11 +211,14 @@ function World({
           />
         </>
       )}
-      <Instances
-        positions={columns}
-        size={[b.columnWidth, b.height, b.columnDepth]}
-        color="#78878d"
-      />
+      {showColumns && (
+        <Instances
+          positions={columns}
+          size={[b.columnWidth, b.height, b.columnDepth]}
+          color="#78878d"
+          opacity={0.4}
+        />
+      )}
       {study.products.map((p, index) => {
         const parts = r.bays.filter((x) => x.productId === p.id),
           pitch = levelPitch(p, study.system),
@@ -370,12 +413,20 @@ function World({
               <>
                 <Instances
                   positions={pallets}
-                  size={[p.palletLength / 12, 0.3, p.palletWidth / 12]}
+                  size={
+                    parts[0]?.crosswise
+                      ? [p.palletWidth / 12, 0.3, p.palletLength / 12]
+                      : [p.palletLength / 12, 0.3, p.palletWidth / 12]
+                  }
                   color="#9d825c"
                 />
                 <Instances
                   positions={loads}
-                  size={[p.length / 12, p.height / 12, p.width / 12]}
+                  size={
+                    parts[0]?.crosswise
+                      ? [p.width / 12, p.height / 12, p.length / 12]
+                      : [p.length / 12, p.height / 12, p.width / 12]
+                  }
                   color={productColors[index % 4]}
                 />
               </>
@@ -401,6 +452,7 @@ export default function WarehouseStudyView({
   reset,
   showPallets,
   showClearances,
+  showColumns = true,
 }: {
   study: Study;
   plan: boolean;
@@ -408,6 +460,7 @@ export default function WarehouseStudyView({
   reset: number;
   showPallets: boolean;
   showClearances: boolean;
+  showColumns?: boolean;
 }) {
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
@@ -426,6 +479,7 @@ export default function WarehouseStudyView({
             reset,
             showPallets: showPallets && r.allocated <= 20000,
             showClearances,
+            showColumns,
           }}
         />
       </Canvas>
@@ -511,16 +565,17 @@ export default function WarehouseStudyView({
             ]
           : []),
       ])}
-      {g.columns.map((c, i) => (
-        <rect
-          key={i}
-          x={c.x - b.columnWidth / 2}
-          y={c.z - b.columnDepth / 2}
-          width={b.columnWidth}
-          height={b.columnDepth}
-          fill="#53636a"
-        />
-      ))}
+      {showColumns &&
+        g.columns.map((c, i) => (
+          <rect
+            key={i}
+            x={c.x - b.columnWidth / 2}
+            y={c.z - b.columnDepth / 2}
+            width={b.columnWidth}
+            height={b.columnDepth}
+            fill="#53636a"
+          />
+        ))}
     </svg>
   );
 }
