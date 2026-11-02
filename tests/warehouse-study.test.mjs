@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {newStudy,buildingResult,layout,activity,fleet,trucks,clientReport} from '../src/warehouse-study.ts';
+import {newBudget,budgetResult} from '../src/warehouse-budget.ts';
 test('building grid uses floor and actual pitch, clearances remain explicit',()=>{
   const s=newStudy(); Object.assign(s.building,{length:500,width:400,height:22,front:8,back:8,left:6,right:6});
   let g=buildingResult(s.building);assert.equal(g.area,200000);assert.equal(g.volume,4400000);assert.equal(g.columns.length,546);assert.equal(g.interior,456);assert.equal(g.usableLength,484);assert.equal(g.usableWidth,388);
@@ -22,4 +23,11 @@ test('selective capacity comes from collision-free actual bays and product alloc
 test('insufficient height and unsupported systems never invent capacity; client report is allowlisted',()=>{
   const s=newStudy();s.products[0].height=240;assert.equal(layout(s).capacity,0);s.system='Drive In';assert.equal(layout(s).capacity,0);
   s.budget={secret:123};assert(!JSON.stringify(clientReport(s,'Test')).includes('secret'));
+});
+test('budget percentages use the same subtotal and preserve explicit fleet overrides',()=>{
+  const s=newStudy(),b=newBudget();s.building.height=22;s.products[0].demand=2000;
+  const capacity=layout(s).capacity;b.positionRates[s.system]=240000/capacity;b.truckRates.single=62500;b.fleet=6;b.installation=12;b.freight=5;b.contingency=8;
+  let r=budgetResult(s,b);assert.equal(r.storage,240000);assert.equal(r.subtotal,615000);assert.equal(r.total,768750);
+  b.buildingRate=1;r=budgetResult(s,b);assert.equal(r.total,(615000+2500)*1.25);
+  s.shifts[0].outbound=1000;assert.equal(budgetResult(s,b).fleet,6);b.fleet=null;assert.equal(budgetResult(s,b).fleet,40);
 });

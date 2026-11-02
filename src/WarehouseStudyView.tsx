@@ -34,24 +34,25 @@ function World({study,view,reset,showPallets,showClearances}:{study:Study;view:V
     <Instances positions={columns} size={[b.columnWidth,b.height,b.columnDepth]} color="#78878d"/>
     {study.products.map((p,index)=>{
       const parts=r.bays.filter(x=>x.productId===p.id),pitch=(p.height+12)/12;
-      const posts:[number,number,number][]=[],beams:[number,number,number][]=[],pallets:[number,number,number][]=[],loads:[number,number,number][]=[];
+      const posts:[number,number,number][]=[],beams=new Map<number,[number,number,number][]>(),pallets:[number,number,number][]=[],loads:[number,number,number][]=[];
       for(const bay of parts){
         const h=bay.levels*pitch;
         for(const x of [bay.x+.07,bay.x+bay.width-.07])for(const z of [bay.z+.07,bay.z+bay.depth-.07])posts.push([x,h/2,z]);
         const count=bay.positions/bay.levels;let remaining=bay.allocated;
         for(let level=0;level<bay.levels;level++){
-          for(const x of [bay.x+.07,bay.x+bay.width-.07])beams.push([x,level*pitch+.22,bay.z+bay.depth/2]);
-          for(let cell=0;cell<count&&remaining>0;cell++,remaining--){const x=bay.x+bay.width/2,z=bay.z+(cell+.5)*bay.depth/count;pallets.push([x,level*pitch+.23,z]);loads.push([x,level*pitch+.45+p.height/24,z]);}
+          const group=beams.get(bay.depth)??[];
+          for(const x of [bay.x+.07,bay.x+bay.width-.07])group.push([x,level*pitch+.22,bay.z+bay.depth/2]);beams.set(bay.depth,group);
+          if(showPallets)for(let cell=0;cell<count&&remaining>0;cell++,remaining--){const x=bay.x+bay.width/2,z=bay.z+(cell+.5)*bay.depth/count;pallets.push([x,level*pitch+.23,z]);loads.push([x,level*pitch+.45+p.height/24,z]);}
         }
       }
-      return <group key={p.id}><Instances positions={posts} size={[.13,parts[0]?parts[0].levels*pitch:1,.13]} color="#244f60"/>{parts.map((bay,i)=><Instances key={i} positions={beams.slice(i*bay.levels*2,(i+1)*bay.levels*2)} size={[.12,.18,bay.depth]} color="#d2954d"/>)}{showPallets&&<><Instances positions={pallets} size={[p.palletLength/12,.3,p.palletWidth/12]} color="#9d825c"/><Instances positions={loads} size={[p.length/12,p.height/12,p.width/12]} color={productColors[index%4]}/></>}</group>;
+      return <group key={p.id}><Instances positions={posts} size={[.13,parts[0]?parts[0].levels*pitch:1,.13]} color="#244f60"/>{[...beams].map(([depth,positions])=><Instances key={depth} positions={positions} size={[.12,.18,depth]} color="#d2954d"/>)}{showPallets&&<><Instances positions={pallets} size={[p.palletLength/12,.3,p.palletWidth/12]} color="#9d825c"/><Instances positions={loads} size={[p.length/12,p.height/12,p.width/12]} color={productColors[index%4]}/></>}</group>;
     })}
     <OrbitControls ref={controls} makeDefault maxPolarAngle={Math.PI/2.01} minDistance={5} maxDistance={10000} enableDamping={false}/>
   </>;
 }
 export default function WarehouseStudyView({study,plan,view,reset,showPallets,showClearances}:{study:Study;plan:boolean;view:View;reset:number;showPallets:boolean;showClearances:boolean}){
   const b=study.building,g=useMemo(()=>buildingResult(b),[b]),r=useMemo(()=>layout(study),[study]);
-  if(!plan)return <Canvas frameloop="demand" camera={{fov:38,near:.1,far:10000}} dpr={[1,1.5]}><World {...{study,view,reset,showPallets,showClearances}}/></Canvas>;
+  if(!plan)return <Canvas frameloop="demand" camera={{fov:38,near:.1,far:10000}} dpr={[1,1.5]}><World {...{study,view,reset,showPallets:showPallets&&r.allocated<=20000,showClearances}}/></Canvas>;
   return <svg className="study-plan" viewBox={`-5 -5 ${b.width+10} ${b.length+10}`} role="img" aria-label="Warehouse plan showing actual racks, columns and clearances in feet">
     <rect width={b.width} height={b.length} fill="#dce2e3"/>
     <rect x={b.left} y={b.front} width={Math.max(0,g.usableWidth)} height={Math.max(0,g.usableLength)} fill="#eef1f2"/>

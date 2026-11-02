@@ -70,3 +70,27 @@ class WarehouseStudy(StrictInput):
             if len({r.id for r in rows}) != len(rows):
                 raise ValueError("Row identifiers must be unique.")
         return self
+
+
+class WarehouseBudget(StrictInput):
+    positionRates: dict[str, float]
+    truckRates: dict[str, float]
+    fleet: int | None = Field(ge=0, le=100000)
+    buildingRate: float = Field(ge=0, le=10000)
+    installation: float = Field(ge=0, le=100)
+    freight: float = Field(ge=0, le=100)
+    contingency: float = Field(ge=0, le=100)
+    effectiveDate: str = Field(max_length=10)
+
+    @model_validator(mode="after")
+    def valid_rates(self):
+        from datetime import date
+        if set(self.positionRates) != {"Single Selective", "Double Deep", "Push Back", "Drive In", "Pallet Flow", "2 Way Shuttle", "4 Way Shuttle"}:
+            raise ValueError("Invalid storage rate catalogue.")
+        if set(self.truckRates) != {"counter", "single", "double", "vna"}:
+            raise ValueError("Invalid truck rate catalogue.")
+        if any(not 0 <= v <= 1000000 for v in self.positionRates.values()) or any(not 0 <= v <= 10000000 for v in self.truckRates.values()):
+            raise ValueError("Rates exceed the supported range.")
+        if self.effectiveDate:
+            date.fromisoformat(self.effectiveDate)
+        return self

@@ -17,6 +17,10 @@ def get_project(session: Session, project_id: str):
     docs = session.exec(select(Document).where(Document.project_id == project_id)).all()
     return {
         **project.model_dump(),
+        "tool_settings": {
+            key: value for key, value in project.tool_settings.items()
+            if key != "warehouse_budget" or session.info["principal"].role == "admin"
+        },
         "documents": [d.model_dump(exclude={"project_id", "extracted"}) for d in docs],
         "members": [
             {"id": u.id, "name": u.name, "email": u.email}
@@ -109,8 +113,10 @@ def list_projects(session: Session):
 @transactional(immediate=True)
 def save_tool(session, project_id, tool, payload):
     project = require_project(session, project_id)
-    if tool not in {"configurator", "pallet", "warehouse"}:
+    if tool not in {"configurator", "pallet", "warehouse", "warehouse_budget"}:
         raise ServiceError(404, "Tool not found.")
+    if tool == "warehouse_budget" and session.info["principal"].role != "admin":
+        raise ServiceError(403, "Internal budget requires administrator access.")
     validate_tool_settings(tool, payload.settings)
     if project.revision != payload.revision:
         raise ServiceError(
@@ -166,11 +172,11 @@ def unshare(session, project_id, user_id):
 
 
 def validate_tool_settings(tool, settings):
-    if tool == "warehouse":
+    if tool in {"warehouse", "warehouse_budget"}:
         from pydantic import ValidationError
-        from backend.features.layout.study import WarehouseStudy
+        from backend.features.layout.study import WarehouseStudy, WarehouseBudget
         try:
-            WarehouseStudy.model_validate(settings)
+            (WarehouseStudy if tool == "warehouse" else WarehouseBudget).model_validate(settings)
         except ValidationError as exc:
             raise ServiceError(422, "Invalid warehouse study: " + exc.errors()[0]["msg"]) from exc
         return
