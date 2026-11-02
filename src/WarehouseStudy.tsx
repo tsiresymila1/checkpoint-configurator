@@ -4,6 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
   newStudy,
   buildingResult,
   layout,
@@ -55,7 +61,9 @@ export default function WarehouseStudy({
     [reset, setReset] = useState(0),
     [showPallets, setShowPallets] = useState(true),
     [showClearances, setShowClearances] = useState(true),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryTrigger = useRef<HTMLButtonElement>(null);
   const viewer = useRef<HTMLDivElement>(null),
     b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
@@ -143,9 +151,18 @@ export default function WarehouseStudy({
             {name} · {study.system} · Concept · ft / in
           </p>
         </div>
-        <Button variant="outline" onClick={() => download()}>
-          <Download size={15} /> Client JSON
-        </Button>
+        <div className="study-header-actions">
+          <Button
+            ref={summaryTrigger}
+            variant="outline"
+            onClick={() => setSummaryOpen(true)}
+          >
+            Study summary
+          </Button>
+          <Button variant="outline" onClick={() => download()}>
+            <Download size={15} /> Client JSON
+          </Button>
+        </div>
       </header>
       <nav className="study-steps" aria-label="Warehouse study steps">
         {steps.map((label, i) => (
@@ -447,7 +464,9 @@ export default function WarehouseStudy({
                           aria-label={`${p.name} bay mode`}
                           value={p.mode}
                           onValueChange={(v) =>
-                            updateProduct(p.id, { mode: v as Product["mode"] })
+                            updateProduct(p.id, {
+                              mode: v as Product["mode"],
+                            })
                           }
                           options={["single", "double", "auto"].map(
                             (value) => ({
@@ -896,9 +915,20 @@ export default function WarehouseStudy({
           </div>
         </section>
       )}
-      {(step === 3 || steps[step] === "Report") && (
-        <section className="study-report">
-          <h2>{step === 3 ? "Handling comparison" : "Study summary"}</h2>
+      <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>
+        <DialogContent
+          className="study-report study-summary-modal"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            summaryTrigger.current?.focus();
+          }}
+        >
+          <DialogTitle>Study summary</DialogTitle>
+          <DialogDescription>
+            {name} · {study.system} · Current configuration and concept
+            assumptions.
+          </DialogDescription>
+          <h3>Handling comparison</h3>
           <div className="study-table-wrap">
             <table className="study-table">
               <thead>
@@ -934,48 +964,46 @@ export default function WarehouseStudy({
               </tbody>
             </table>
           </div>
-          {steps[step] === "Report" && (
-            <>
-              <h3>Product allocation</h3>
-              <div className="study-table-wrap">
-                <table className="study-table">
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Demand</th>
-                      <th>Allocated</th>
-                      <th>Missing</th>
-                      <th>Available levels</th>
-                      <th>Bays</th>
+          <>
+            <h3>Product allocation</h3>
+            <div className="study-table-wrap">
+              <table className="study-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Demand</th>
+                    <th>Allocated</th>
+                    <th>Missing</th>
+                    <th>Available levels</th>
+                    <th>Bays</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.allocations.map((a) => (
+                    <tr key={a.id}>
+                      <td>{a.name}</td>
+                      <td>{fmt(a.demand)}</td>
+                      <td>{fmt(a.allocated)}</td>
+                      <td>{fmt(a.demand - a.allocated)}</td>
+                      <td>{a.possible}</td>
+                      <td>
+                        {
+                          result.bays.filter((bay) => bay.productId === a.id)
+                            .length
+                        }
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {result.allocations.map((a) => (
-                      <tr key={a.id}>
-                        <td>{a.name}</td>
-                        <td>{fmt(a.demand)}</td>
-                        <td>{fmt(a.allocated)}</td>
-                        <td>{fmt(a.demand - a.allocated)}</td>
-                        <td>{a.possible}</td>
-                        <td>
-                          {
-                            result.bays.filter((bay) => bay.productId === a.id)
-                              .length
-                          }
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <h3>Rules and assumptions</h3>
-              {clientReport(study, name).assumptions.map((a) => (
-                <p key={a}>{a}</p>
-              ))}
-            </>
-          )}
-        </section>
-      )}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <h3>Rules and assumptions</h3>
+            {clientReport(study, name).assumptions.map((a) => (
+              <p key={a}>{a}</p>
+            ))}
+          </>
+        </DialogContent>
+      </Dialog>
       {error && <p role="alert">{error}</p>}
     </div>
   );
