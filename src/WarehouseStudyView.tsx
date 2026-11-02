@@ -187,7 +187,7 @@ function World({
           let remaining = bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
             const group = beams.get(bay.depth) ?? [];
-            for (const x of supports)
+            for (const x of rules?.mechanism === "drive" ? [] : supports)
               group.push([
                 x,
                 level * pitch +
@@ -220,7 +220,7 @@ function World({
                 pallets.push([x, level * pitch + 0.23 + rise, z]);
                 loads.push([x, level * pitch + 0.45 + p.height / 24 + rise, z]);
               }
-            if (rules?.mechanism === "cart")
+            if (showPallets && rules?.mechanism === "cart")
               for (const cell of cells)
                 carts.push([cell.x, level * pitch + 0.12 + cell.rise, cell.z]);
           }

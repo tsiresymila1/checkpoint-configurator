@@ -12,6 +12,20 @@ export type SystemRules = {
 
 // Concept choices, not manufacturer specifications. Each installed system needs engineering review.
 export const storageRules: Record<string, SystemRules> = {
+  "Drive In": {
+    palletsDeep: 5,
+    rotation: "LIFO",
+    accessSides: 1,
+    trucks: ["counter"],
+    mechanism: "drive",
+    singleChannel: true,
+    crossTransfer: false,
+    assumptions: [
+      "Five pallets per channel with one SKU per channel and front-only access.",
+      "Counter Balance is the only allowed truck in this conservative concept.",
+      "Truck entry is represented by open channel fronts and side support rails. Vehicle envelope, overhead guard and guide clearance require an engineering check.",
+    ],
+  },
   "Push Back": {
     palletsDeep: 3,
     rotation: "LIFO",

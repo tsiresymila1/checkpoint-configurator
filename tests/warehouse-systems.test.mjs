@@ -59,3 +59,20 @@ test("Push Back reserves three-deep single-SKU channels and includes incline in 
   s.system = "Single Selective";
   assert.equal(layout(s).allocations[0].possible, 3);
 });
+test("Drive In uses open five-deep channels and a conservative truck restriction", () => {
+  const s = study("Drive In"),
+    r = layout(s);
+  assert(r.capacity > 0);
+  assert.equal(storageRules[s.system].mechanism, "drive");
+  assert(
+    r.bays.every(
+      (b) =>
+        b.palletsAcross === 1 &&
+        b.palletsDeep === 5 &&
+        b.positions === b.levels * 5,
+    ),
+  );
+  s.truck = "vna";
+  assert.equal(layout(s).capacity, 0);
+  assert.match(layout(s).warnings.join(" "), /Counter Balance/);
+});
