@@ -186,7 +186,8 @@ function World({
           pallets: [number, number, number][] = [],
           loads: [number, number, number][] = [];
         const carts: [number, number, number][] = [],
-          rollers: [number, number, number][] = [];
+          rollers: [number, number, number][] = [],
+          vehicles: [number, number, number][] = [];
         for (const bay of parts) {
           const h = bay.levels * pitch;
           const blocks = rackBlocks(bay),
@@ -202,6 +203,12 @@ function World({
               posts.push([x, h / 2, z]);
           let remaining = bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
+            if (rules?.mechanism === "shuttle2")
+              vehicles.push([
+                bay.x + bay.width - bay.cellDepth / 2,
+                level * pitch + 0.08,
+                bay.z + bay.depth / 2,
+              ]);
             const group = beams.get(bay.depth) ?? [];
             for (const x of rules?.mechanism === "drive" ? [] : supports)
               group.push([
@@ -285,6 +292,45 @@ function World({
               size={[0.12, 0.14, p.palletWidth / 12 + 0.2]}
               color="#98a6ac"
             />
+            <Instances
+              positions={vehicles}
+              size={[
+                Math.min(p.palletLength / 12, 3),
+                0.18,
+                Math.min(p.palletWidth / 12, 2.7),
+              ]}
+              color="#298c83"
+            />
+            {rules?.mechanism.startsWith("shuttle") && parts.length > 0 && (
+              <group
+                position={[
+                  parts[0].x + parts[0].width + 1.5,
+                  0,
+                  parts[0].z + parts[0].depth / 2,
+                ]}
+              >
+                <mesh position={[0, (parts[0].levels * pitch) / 2, 0]}>
+                  <boxGeometry
+                    args={[
+                      0.18,
+                      parts[0].levels * pitch,
+                      Math.min(p.palletWidth / 12 + 1, 4.5),
+                    ]}
+                  />
+                  <meshStandardMaterial color="#4f6872" />
+                </mesh>
+                <mesh position={[0, 0.15, 0]}>
+                  <boxGeometry
+                    args={[
+                      Math.min(p.palletLength / 12, 4),
+                      0.3,
+                      Math.min(p.palletWidth / 12, 3.5),
+                    ]}
+                  />
+                  <meshStandardMaterial color="#298c83" />
+                </mesh>
+              </group>
+            )}
             {showPallets && (
               <>
                 <Instances

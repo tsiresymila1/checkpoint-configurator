@@ -12,6 +12,20 @@ export type SystemRules = {
 
 // Concept choices, not manufacturer specifications. Each installed system needs engineering review.
 export const storageRules: Record<string, SystemRules> = {
+  "2 Way Shuttle": {
+    palletsDeep: 8,
+    rotation: "LIFO",
+    accessSides: 1,
+    trucks: ["counter", "single"],
+    mechanism: "shuttle2",
+    singleChannel: true,
+    crossTransfer: false,
+    assumptions: [
+      "Eight pallets per one-axis shuttle channel, one SKU per channel, front-only LIFO access.",
+      "Ground-level interface with a conceptual lift at each product block; forklift lift reach is not used for upper rack levels.",
+      "Shuttles, lifts and interfaces are schematic. Fleet and truck costs cover feeding forklifts only; shuttle throughput, quantities and automation costs require separate sizing.",
+    ],
+  },
   "Pallet Flow": {
     palletsDeep: 4,
     rotation: "FIFO",

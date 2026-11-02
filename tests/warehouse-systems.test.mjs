@@ -99,3 +99,25 @@ test("Pallet Flow reserves separate FIFO loading and unloading aisles inside the
   }
   assert.equal(storageRules[s.system].rotation, "FIFO");
 });
+test("2 Way Shuttle uses actual eight-deep channels and separates automated reach from forklift lift", () => {
+  const s = study("2 Way Shuttle");
+  s.building.height = 60;
+  s.products[0].levels = 8;
+  const r = layout(s);
+  assert(r.capacity > 0);
+  assert(
+    r.bays.every(
+      (b) =>
+        b.palletsDeep === 8 &&
+        b.transferGap === 0 &&
+        b.positions === 8 * b.levels,
+    ),
+  );
+  assert.equal(r.bays[0].levels, 8);
+  assert.match(
+    clientReport(s, "Test").assumptions.join(" "),
+    /feeding forklifts only/,
+  );
+  s.truck = "vna";
+  assert.equal(layout(s).capacity, 0);
+});
