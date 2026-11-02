@@ -1,4 +1,5 @@
-export const RULES = "warehouse-concept-1";
+import { storageRules } from "./warehouse-systems.ts";
+export const RULES = "warehouse-concept-2";
 export type Building = {
   length: number;
   width: number;
@@ -192,13 +193,44 @@ export type Bay = {
   allocated: number;
   productId: string;
   row: number;
+  palletsDeep: number;
+  palletsAcross: number;
+  cellDepth: number;
+  transferGap: number;
 };
+export function palletCells(bay: Bay) {
+  const cells: { x: number; z: number }[] = [];
+  for (let across = 0; across < bay.palletsAcross; across++)
+    for (let deep = 0; deep < bay.palletsDeep; deep++)
+      cells.push({
+        x:
+          bay.x +
+          (deep + 0.5) * bay.cellDepth +
+          (bay.transferGap && deep >= bay.palletsDeep / 2
+            ? bay.transferGap
+            : 0),
+        z: bay.z + ((across + 0.5) * bay.depth) / bay.palletsAcross,
+      });
+  return cells;
+}
+export function rackBlocks(bay: Bay) {
+  return bay.transferGap
+    ? [
+        { x: bay.x, width: (bay.cellDepth * bay.palletsDeep) / 2 },
+        {
+          x: bay.x + (bay.cellDepth * bay.palletsDeep) / 2 + bay.transferGap,
+          width: (bay.cellDepth * bay.palletsDeep) / 2,
+        },
+      ]
+    : [{ x: bay.x, width: bay.width }];
+}
 export function layout(s: Study) {
   const b = s.building,
     building = buildingResult(b),
     t = trucks.find((x) => x.id === s.truck)!,
     bays: Bay[] = [],
-    warnings: string[] = [];
+    warnings: string[] = [],
+    rules = storageRules[s.system];
   const allocations = s.products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -210,7 +242,7 @@ export function layout(s: Study) {
   }));
   if (building.usableLength <= 0 || building.usableWidth <= 0)
     warnings.push("Wall clearances leave no usable floor.");
-  if (s.system !== systems[0])
+  if (!rules || !rules.trucks.includes(s.truck))
     return {
       bays,
       allocations,
@@ -224,7 +256,9 @@ export function layout(s: Study) {
       blocked: 0,
       warnings: [
         ...warnings,
-        "This system requires approved geometry and compatibility rules. No capacity has been calculated.",
+        !rules
+          ? "Unknown storage system. No capacity has been calculated."
+          : `${s.system}: this concept requires ${rules.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" or ")}. Select a compatible truck to generate a layout.`,
       ],
     };
   let cursor = b.left,
@@ -269,13 +303,19 @@ export function layout(s: Study) {
   for (const [index, p] of s.products.entries()) {
     const a = allocations[index],
       levels = Math.min(p.levels, a.possible),
-      depth = Math.max(p.length, p.palletLength) / 12 + 0.5,
+      cellDepth = Math.max(p.length, p.palletLength) / 12 + 0.5,
+      transferGap = rules.crossTransfer ? Math.max(4, cellDepth) : 0,
+      depth = cellDepth * rules.palletsDeep + transferGap,
       pitch = (Math.max(p.width, p.palletWidth) + 6) / 12;
     if (p.levels > a.possible)
       warnings.push(
         `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
       );
-    if (levels && (levels - 1) * (p.height + 12) > t.lift) {
+    if (
+      levels &&
+      !rules.mechanism.startsWith("shuttle") &&
+      (levels - 1) * (p.height + 12) > t.lift
+    ) {
       warnings.push(
         `${p.name}: selected truck cannot reach the top level. No positions allocated.`,
       );
@@ -289,20 +329,30 @@ export function layout(s: Study) {
     while (
       remaining > 0 &&
       bays.length < 25000 &&
-      cursor + depth + t.aisle <= b.width - b.right + 1e-8
+      cursor + depth + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
     ) {
+      if (rules.accessSides === 2) {
+        cursor += t.aisle;
+        aisles++;
+        aisleArea += t.aisle * Math.max(0, building.usableLength);
+      }
       row++;
       let placed = 0;
       for (
         let z = b.front;
         z + pitch <= b.length - b.back + 1e-8 && bays.length < 25000;
       ) {
-        const desired = p.mode === "single" ? 1 : 2;
+        const desired = rules.singleChannel || p.mode === "single" ? 1 : 2;
         let count = desired;
         const fits = (n: number) =>
           z + n * pitch <= b.length - b.back + 1e-8 &&
           !collides(cursor, z, depth, n * pitch);
-        if (!fits(count) && p.mode === "auto" && fits(1)) {
+        if (
+          !fits(count) &&
+          !rules.singleChannel &&
+          p.mode === "auto" &&
+          fits(1)
+        ) {
           count = 1;
           a.short++;
         }
@@ -311,8 +361,8 @@ export function layout(s: Study) {
           z += pitch;
           continue;
         }
-        const positions = count * levels,
-          allocated = Math.min(remaining, positions);
+        const positions = count * levels * rules.palletsDeep,
+          allocated = Math.max(0, Math.min(remaining, positions));
         bays.push({
           x: cursor,
           z,
@@ -323,6 +373,10 @@ export function layout(s: Study) {
           allocated,
           productId: p.id,
           row,
+          palletsDeep: rules.palletsDeep,
+          palletsAcross: count,
+          cellDepth,
+          transferGap,
         });
         placed++;
         remaining -= allocated;
@@ -419,12 +473,14 @@ export function clientReport(s: Study, name: string) {
       trucks.find((t) => t.id === s.truck)!,
     ),
     storage: layout(s),
+    storageRules: storageRules[s.system],
     assumptions: [
       "Concept only; engineering approval required.",
       "Candidate height rule: floor((height × 12 − 24) / (product height + 12)).",
       "Single faces with dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance.",
       "Peak is the maximum of inbound and outbound rates, not their sum.",
       "Loads, fire routes, doors and sprinkler rules are not checked.",
+      ...(storageRules[s.system]?.assumptions ?? []),
     ],
   };
 }

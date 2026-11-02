@@ -27,6 +27,7 @@ import "./warehouse-study.css";
 import WarehouseBudget from "./WarehouseBudget";
 import { budgetResult, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
+import { storageRules } from "./warehouse-systems";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
@@ -712,9 +713,8 @@ export default function WarehouseStudy({
           {step === 4 && (
             <>
               <p className="study-note">
-                Single Selective is available as a conservative concept. Other
-                systems need approved depths, access rules and equipment
-                compatibility before placement.
+                Concept geometry only. Depths and equipment restrictions are
+                working assumptions; review them before engineering a project.
               </p>
               {systems.map((system) => (
                 <label className="study-system" key={system}>
@@ -722,17 +722,32 @@ export default function WarehouseStudy({
                     type="radio"
                     name="system"
                     checked={study.system === system}
-                    disabled={system !== systems[0]}
+                    disabled={!storageRules[system]}
                     onChange={() => setStudy((s) => ({ ...s, system }))}
                   />
                   {system}
                   <small>
-                    {system === systems[0]
-                      ? "Direct access · dedicated product rows"
-                      : "Awaiting Checkpoint geometry and test cases"}
+                    {storageRules[system]
+                      ? `${storageRules[system].palletsDeep} pallets deep · ${storageRules[system].rotation} · ${storageRules[system].accessSides} access side(s)`
+                      : "Not yet installed"}
                   </small>
                 </label>
               ))}
+              <details className="study-warnings" open>
+                <summary>Selected system assumptions</summary>
+                <ul>
+                  {storageRules[study.system]?.assumptions.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+                <p>
+                  Compatible in this concept:{" "}
+                  {storageRules[study.system]?.trucks
+                    .map((id) => trucks.find((t) => t.id === id)!.name)
+                    .join(", ")}
+                  .
+                </p>
+              </details>
               <dl className="study-facts">
                 <dt>Occupied rows</dt>
                 <dd>{result.rows}</dd>

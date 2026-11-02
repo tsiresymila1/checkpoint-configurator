@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { buildingResult, layout, type Study } from "./warehouse-study";
+import {
+  buildingResult,
+  layout,
+  palletCells,
+  rackBlocks,
+  type Study,
+} from "./warehouse-study";
+import { storageRules } from "./warehouse-systems";
 
 export const productColors = ["#bd996a", "#6f9f99", "#7e99b1", "#b29baf"];
 export type View = "Isometric" | "Top" | "Front" | "Side";
@@ -151,28 +158,46 @@ function World({
           pitch = (p.height + 12) / 12;
         const posts: [number, number, number][] = [],
           beams = new Map<number, [number, number, number][]>(),
+          rails = new Map<number, [number, number, number][]>(),
           pallets: [number, number, number][] = [],
           loads: [number, number, number][] = [];
         for (const bay of parts) {
           const h = bay.levels * pitch;
-          for (const x of [bay.x + 0.07, bay.x + bay.width - 0.07])
+          const blocks = rackBlocks(bay),
+            cells = palletCells(bay);
+          const supports = blocks.flatMap((block) =>
+            Array.from(
+              { length: Math.round(block.width / bay.cellDepth) + 1 },
+              (_, i) => block.x + i * bay.cellDepth,
+            ),
+          );
+          for (const x of supports)
             for (const z of [bay.z + 0.07, bay.z + bay.depth - 0.07])
               posts.push([x, h / 2, z]);
-          const count = bay.positions / bay.levels;
           let remaining = bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
             const group = beams.get(bay.depth) ?? [];
-            for (const x of [bay.x + 0.07, bay.x + bay.width - 0.07])
+            for (const x of supports)
               group.push([x, level * pitch + 0.22, bay.z + bay.depth / 2]);
             beams.set(bay.depth, group);
+            for (const block of blocks) {
+              const rail = rails.get(block.width) ?? [];
+              for (let lane = 0; lane < bay.palletsAcross; lane++)
+                for (const edge of [0.12, bay.depth / bay.palletsAcross - 0.12])
+                  rail.push([
+                    block.x + block.width / 2,
+                    level * pitch + 0.18,
+                    bay.z + (lane * bay.depth) / bay.palletsAcross + edge,
+                  ]);
+              rails.set(block.width, rail);
+            }
             if (showPallets)
               for (
                 let cell = 0;
-                cell < count && remaining > 0;
+                cell < cells.length && remaining > 0;
                 cell++, remaining--
               ) {
-                const x = bay.x + bay.width / 2,
-                  z = bay.z + ((cell + 0.5) * bay.depth) / count;
+                const { x, z } = cells[cell];
                 pallets.push([x, level * pitch + 0.23, z]);
                 loads.push([x, level * pitch + 0.45 + p.height / 24, z]);
               }
@@ -191,6 +216,14 @@ function World({
                 positions={positions}
                 size={[0.12, 0.18, depth]}
                 color="#d2954d"
+              />
+            ))}
+            {[...rails].map(([width, positions]) => (
+              <Instances
+                key={`rail-${width}`}
+                positions={positions}
+                size={[width, 0.12, 0.12]}
+                color="#73878d"
               />
             ))}
             {showPallets && (
@@ -283,29 +316,33 @@ export default function WarehouseStudyView({
             fill="#c49e85"
           />
         ))}
-      {r.bays.map((bay, i) => (
-        <rect
-          key={i}
-          x={bay.x}
-          y={bay.z}
-          width={bay.width}
-          height={bay.depth}
-          fill={
-            showPallets
-              ? productColors[
-                  study.products.findIndex((p) => p.id === bay.productId) % 4
-                ]
-              : "#79959f"
-          }
-          stroke="#244f60"
-          strokeWidth=".15"
-        >
-          <title>
-            {study.products.find((p) => p.id === bay.productId)?.name}:{" "}
-            {bay.allocated}/{bay.positions} positions · {bay.levels} levels
-          </title>
-        </rect>
-      ))}
+      {r.bays.flatMap((bay, i) =>
+        rackBlocks(bay).map((block, j) => (
+          <rect
+            key={`${i}-${j}`}
+            x={block.x}
+            y={bay.z}
+            width={block.width}
+            height={bay.depth}
+            fill={
+              showPallets
+                ? productColors[
+                    study.products.findIndex((p) => p.id === bay.productId) % 4
+                  ]
+                : "#79959f"
+            }
+            stroke="#244f60"
+            strokeWidth=".15"
+          >
+            <title>
+              {study.products.find((p) => p.id === bay.productId)?.name}:{" "}
+              {bay.allocated}/{bay.positions} positions · {bay.levels} levels
+              {" · "}
+              {bay.palletsDeep} deep · {storageRules[study.system]?.rotation}
+            </title>
+          </rect>
+        )),
+      )}
       {g.columns.map((c, i) => (
         <rect
           key={i}
