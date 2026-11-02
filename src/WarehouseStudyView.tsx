@@ -7,6 +7,7 @@ import {
   layout,
   palletCells,
   rackBlocks,
+  levelPitch,
   type Study,
 } from "./warehouse-study";
 import { storageRules } from "./warehouse-systems";
@@ -17,12 +18,19 @@ function Instances({
   positions,
   size,
   color,
+  angle = 0,
 }: {
   positions: [number, number, number][];
   size: [number, number, number];
   color: string;
+  angle?: number;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(
+    () => new THREE.BoxGeometry(...size).rotateZ(angle),
+    [size[0], size[1], size[2], angle],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -39,8 +47,8 @@ function Instances({
       key={positions.length}
       ref={ref}
       args={[undefined, undefined, positions.length]}
+      geometry={geometry}
     >
-      <boxGeometry args={size} />
       <meshStandardMaterial color={color} roughness={0.7} />
     </instancedMesh>
   ) : null;
@@ -155,12 +163,14 @@ function World({
       />
       {study.products.map((p, index) => {
         const parts = r.bays.filter((x) => x.productId === p.id),
-          pitch = (p.height + 12) / 12;
+          pitch = levelPitch(p, study.system),
+          rules = storageRules[study.system];
         const posts: [number, number, number][] = [],
           beams = new Map<number, [number, number, number][]>(),
           rails = new Map<number, [number, number, number][]>(),
           pallets: [number, number, number][] = [],
           loads: [number, number, number][] = [];
+        const carts: [number, number, number][] = [];
         for (const bay of parts) {
           const h = bay.levels * pitch;
           const blocks = rackBlocks(bay),
@@ -178,7 +188,14 @@ function World({
           for (let level = 0; level < bay.levels; level++) {
             const group = beams.get(bay.depth) ?? [];
             for (const x of supports)
-              group.push([x, level * pitch + 0.22, bay.z + bay.depth / 2]);
+              group.push([
+                x,
+                level * pitch +
+                  0.22 +
+                  Math.max(0, bay.x + bay.width - bay.cellDepth / 2 - x) *
+                    bay.incline,
+                bay.z + bay.depth / 2,
+              ]);
             beams.set(bay.depth, group);
             for (const block of blocks) {
               const rail = rails.get(block.width) ?? [];
@@ -186,7 +203,9 @@ function World({
                 for (const edge of [0.12, bay.depth / bay.palletsAcross - 0.12])
                   rail.push([
                     block.x + block.width / 2,
-                    level * pitch + 0.18,
+                    level * pitch +
+                      0.18 +
+                      ((bay.palletsDeep - 1) * bay.cellDepth * bay.incline) / 2,
                     bay.z + (lane * bay.depth) / bay.palletsAcross + edge,
                   ]);
               rails.set(block.width, rail);
@@ -197,10 +216,13 @@ function World({
                 cell < cells.length && remaining > 0;
                 cell++, remaining--
               ) {
-                const { x, z } = cells[cell];
-                pallets.push([x, level * pitch + 0.23, z]);
-                loads.push([x, level * pitch + 0.45 + p.height / 24, z]);
+                const { x, z, rise } = cells[cell];
+                pallets.push([x, level * pitch + 0.23 + rise, z]);
+                loads.push([x, level * pitch + 0.45 + p.height / 24 + rise, z]);
               }
+            if (rules?.mechanism === "cart")
+              for (const cell of cells)
+                carts.push([cell.x, level * pitch + 0.12 + cell.rise, cell.z]);
           }
         }
         return (
@@ -224,8 +246,14 @@ function World({
                 positions={positions}
                 size={[width, 0.12, 0.12]}
                 color="#73878d"
+                angle={-Math.atan(rules?.incline ?? 0)}
               />
             ))}
+            <Instances
+              positions={carts}
+              size={[p.palletLength / 12 - 0.1, 0.12, p.palletWidth / 12 - 0.1]}
+              color="#9ba8ac"
+            />
             {showPallets && (
               <>
                 <Instances

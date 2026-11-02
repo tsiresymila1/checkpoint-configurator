@@ -197,9 +197,19 @@ export type Bay = {
   palletsAcross: number;
   cellDepth: number;
   transferGap: number;
+  incline: number;
 };
+export function levelPitch(p: Product, system: string) {
+  const rules = storageRules[system];
+  return (
+    (p.height + 12) / 12 +
+    (Math.max(p.length, p.palletLength) / 12 + 0.5) *
+      Math.max(0, (rules?.palletsDeep ?? 1) - 1) *
+      (rules?.incline ?? 0)
+  );
+}
 export function palletCells(bay: Bay) {
-  const cells: { x: number; z: number }[] = [];
+  const cells: { x: number; z: number; rise: number }[] = [];
   for (let across = 0; across < bay.palletsAcross; across++)
     for (let deep = 0; deep < bay.palletsDeep; deep++)
       cells.push({
@@ -210,6 +220,7 @@ export function palletCells(bay: Bay) {
             ? bay.transferGap
             : 0),
         z: bay.z + ((across + 0.5) * bay.depth) / bay.palletsAcross,
+        rise: (bay.palletsDeep - 1 - deep) * bay.cellDepth * bay.incline,
       });
   return cells;
 }
@@ -236,7 +247,7 @@ export function layout(s: Study) {
     name: p.name,
     demand: p.demand,
     allocated: 0,
-    possible: Math.max(0, Math.floor((b.height * 12 - 24) / (p.height + 12))),
+    possible: Math.max(0, Math.floor((b.height - 2) / levelPitch(p, s.system))),
     blocked: 0,
     short: 0,
   }));
@@ -314,7 +325,10 @@ export function layout(s: Study) {
     if (
       levels &&
       !rules.mechanism.startsWith("shuttle") &&
-      (levels - 1) * (p.height + 12) > t.lift
+      ((levels - 1) * levelPitch(p, s.system) +
+        (rules.palletsDeep - 1) * cellDepth * (rules.incline ?? 0)) *
+        12 >
+        t.lift
     ) {
       warnings.push(
         `${p.name}: selected truck cannot reach the top level. No positions allocated.`,
@@ -377,6 +391,7 @@ export function layout(s: Study) {
           palletsAcross: count,
           cellDepth,
           transferGap,
+          incline: rules.incline ?? 0,
         });
         placed++;
         remaining -= allocated;

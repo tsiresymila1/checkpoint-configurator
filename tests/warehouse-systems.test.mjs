@@ -44,4 +44,18 @@ test("Double Deep counts two physical positions in each depth lane and blocks un
     2,
   );
 });
-export { study };
+test("Push Back reserves three-deep single-SKU channels and includes incline in height clearance", () => {
+  const s = study("Push Back"),
+    r = layout(s);
+  assert(r.capacity > 0);
+  for (const b of r.bays) {
+    assert.equal(b.palletsDeep, 3);
+    assert.equal(b.palletsAcross, 1);
+    assert.equal(b.positions, b.levels * 3);
+    assert.equal(Math.max(...palletCells(b).map((c) => c.rise)), 0.18);
+  }
+  s.building.height = 20;
+  assert.equal(layout(s).allocations[0].possible, 2);
+  s.system = "Single Selective";
+  assert.equal(layout(s).allocations[0].possible, 3);
+});

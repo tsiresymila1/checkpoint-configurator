@@ -6,11 +6,27 @@ export type SystemRules = {
   mechanism: "beam" | "cart" | "drive" | "roller" | "shuttle2" | "shuttle4";
   singleChannel: boolean;
   crossTransfer: boolean;
+  incline?: number;
   assumptions: string[];
 };
 
 // Concept choices, not manufacturer specifications. Each installed system needs engineering review.
 export const storageRules: Record<string, SystemRules> = {
+  "Push Back": {
+    palletsDeep: 3,
+    rotation: "LIFO",
+    accessSides: 1,
+    trucks: ["counter", "single"],
+    mechanism: "cart",
+    singleChannel: true,
+    crossTransfer: false,
+    incline: 0.02,
+    assumptions: [
+      "Three pallets per depth lane, one SKU per lane and access from one side.",
+      "Illustrative 2% track incline; the rise is added to each level pitch.",
+      "Carts and gravity return are represented schematically; braking, loads and actual cycle times are not calculated.",
+    ],
+  },
   "Single Selective": {
     palletsDeep: 1,
     rotation: "Direct",
