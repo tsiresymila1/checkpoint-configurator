@@ -130,6 +130,21 @@ function World({
         <boxGeometry args={[b.width, 0.3, b.length]} />
         <meshStandardMaterial color="#dce2e3" />
       </mesh>
+      {r.accessAisles.map((aisle, i) => (
+        <mesh
+          key={`aisle-${i}`}
+          position={[
+            aisle.x + aisle.width / 2,
+            0.005,
+            aisle.z + aisle.depth / 2,
+          ]}
+        >
+          <boxGeometry args={[aisle.width, 0.02, aisle.depth]} />
+          <meshBasicMaterial
+            color={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
+          />
+        </mesh>
+      ))}
       {showClearances && (
         <>
           {[
@@ -170,7 +185,8 @@ function World({
           rails = new Map<number, [number, number, number][]>(),
           pallets: [number, number, number][] = [],
           loads: [number, number, number][] = [];
-        const carts: [number, number, number][] = [];
+        const carts: [number, number, number][] = [],
+          rollers: [number, number, number][] = [];
         for (const bay of parts) {
           const h = bay.levels * pitch;
           const blocks = rackBlocks(bay),
@@ -223,6 +239,16 @@ function World({
             if (showPallets && rules?.mechanism === "cart")
               for (const cell of cells)
                 carts.push([cell.x, level * pitch + 0.12 + cell.rise, cell.z]);
+            if (showPallets && rules?.mechanism === "roller")
+              for (const cell of cells)
+                for (let roller = 0; roller < 5; roller++) {
+                  const dx = ((roller - 2) * bay.cellDepth) / 5;
+                  rollers.push([
+                    cell.x + dx,
+                    level * pitch + 0.13 + cell.rise - dx * bay.incline,
+                    cell.z,
+                  ]);
+                }
           }
         }
         return (
@@ -253,6 +279,11 @@ function World({
               positions={carts}
               size={[p.palletLength / 12 - 0.1, 0.12, p.palletWidth / 12 - 0.1]}
               color="#9ba8ac"
+            />
+            <Instances
+              positions={rollers}
+              size={[0.12, 0.14, p.palletWidth / 12 + 0.2]}
+              color="#98a6ac"
             />
             {showPallets && (
               <>
@@ -333,6 +364,20 @@ export default function WarehouseStudyView({
         height={Math.max(0, g.usableLength)}
         fill="#eef1f2"
       />
+      {r.accessAisles.map((aisle, i) => (
+        <rect
+          key={`aisle-${i}`}
+          x={aisle.x}
+          y={aisle.z}
+          width={aisle.width}
+          height={aisle.depth}
+          fill={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
+        >
+          <title>
+            {aisle.side} aisle · {aisle.width} ft
+          </title>
+        </rect>
+      ))}
       {showClearances &&
         g.columns.map((c, i) => (
           <rect

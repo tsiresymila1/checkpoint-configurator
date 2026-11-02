@@ -12,6 +12,21 @@ export type SystemRules = {
 
 // Concept choices, not manufacturer specifications. Each installed system needs engineering review.
 export const storageRules: Record<string, SystemRules> = {
+  "Pallet Flow": {
+    palletsDeep: 4,
+    rotation: "FIFO",
+    accessSides: 2,
+    trucks: ["counter", "single"],
+    mechanism: "roller",
+    singleChannel: true,
+    crossTransfer: false,
+    incline: 0.02,
+    assumptions: [
+      "Four pallets per lane with separate loading and unloading aisles; one SKU per lane.",
+      "Illustrative 2% roller incline; the rise is added to each level pitch.",
+      "Both aisles are reserved in the building footprint; roller braking and pallet compatibility are not engineered.",
+    ],
+  },
   "Drive In": {
     palletsDeep: 5,
     rotation: "LIFO",

@@ -76,3 +76,26 @@ test("Drive In uses open five-deep channels and a conservative truck restriction
   assert.equal(layout(s).capacity, 0);
   assert.match(layout(s).warnings.join(" "), /Counter Balance/);
 });
+test("Pallet Flow reserves separate FIFO loading and unloading aisles inside the building", () => {
+  const s = study("Pallet Flow"),
+    r = layout(s);
+  assert(r.capacity > 0);
+  assert.equal(r.aisles, r.rows * 2);
+  assert.equal(r.accessAisles.length, r.aisles);
+  assert.equal(
+    r.accessAisles.reduce((n, a) => n + a.width * a.depth, 0),
+    r.aisleArea,
+  );
+  assert(r.bays.every((b) => b.palletsDeep === 4 && b.palletsAcross === 1));
+  for (const bay of r.bays) {
+    const aisles = r.accessAisles.filter((a) => a.row === bay.row);
+    assert.equal(aisles.length, 2);
+    assert.equal(aisles[0].x + aisles[0].width, bay.x);
+    assert.equal(aisles[1].x, bay.x + bay.width);
+  }
+  for (const a of r.accessAisles) {
+    assert(a.x >= s.building.left);
+    assert(a.x + a.width <= s.building.width - s.building.right + 1e-8);
+  }
+  assert.equal(storageRules[s.system].rotation, "FIFO");
+});

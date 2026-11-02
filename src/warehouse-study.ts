@@ -241,7 +241,15 @@ export function layout(s: Study) {
     t = trucks.find((x) => x.id === s.truck)!,
     bays: Bay[] = [],
     warnings: string[] = [],
-    rules = storageRules[s.system];
+    rules = storageRules[s.system],
+    accessAisles: {
+      x: number;
+      z: number;
+      width: number;
+      depth: number;
+      row: number;
+      side: string;
+    }[] = [];
   const allocations = s.products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -264,6 +272,7 @@ export function layout(s: Study) {
       rows: 0,
       aisles: 0,
       aisleArea: 0,
+      accessAisles,
       blocked: 0,
       warnings: [
         ...warnings,
@@ -346,6 +355,14 @@ export function layout(s: Study) {
       cursor + depth + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
     ) {
       if (rules.accessSides === 2) {
+        accessAisles.push({
+          x: cursor,
+          z: b.front,
+          width: t.aisle,
+          depth: Math.max(0, building.usableLength),
+          row: row + 1,
+          side: "loading",
+        });
         cursor += t.aisle;
         aisles++;
         aisleArea += t.aisle * Math.max(0, building.usableLength);
@@ -398,6 +415,14 @@ export function layout(s: Study) {
         a.allocated += allocated;
         z += count * pitch;
       }
+      accessAisles.push({
+        x: cursor + depth,
+        z: b.front,
+        width: t.aisle,
+        depth: Math.max(0, building.usableLength),
+        row,
+        side: rules.accessSides === 2 ? "unloading" : "service",
+      });
       cursor += depth + t.aisle;
       aisles++;
       aisleArea += t.aisle * Math.max(0, building.usableLength);
@@ -429,6 +454,7 @@ export function layout(s: Study) {
     rows: row,
     aisles,
     aisleArea,
+    accessAisles,
     blocked: allocations.reduce((n, x) => n + x.blocked, 0),
     warnings,
   };
