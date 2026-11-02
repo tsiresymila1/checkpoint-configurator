@@ -1,73 +1,430 @@
-export const RULES = 'warehouse-concept-1';
-export type Building = {length:number;width:number;height:number;spacingX:number;spacingY:number;columnWidth:number;columnDepth:number;columnGap:number;front:number;back:number;left:number;right:number};
-export type Product = {id:string;name:string;width:number;length:number;height:number;demand:number;levels:number;mode:'single'|'double'|'auto';pallet:string;palletWidth:number;palletLength:number};
-export type Shift = {id:string;name:string;inbound:number;outbound:number;hours:number;operators:number};
-export type Study = {version:1;building:Building;products:Product[];shifts:Shift[];days:number;truckCapacity:number;truck:string;system:string};
+export const RULES = "warehouse-concept-1";
+export type Building = {
+  length: number;
+  width: number;
+  height: number;
+  spacingX: number;
+  spacingY: number;
+  columnWidth: number;
+  columnDepth: number;
+  columnGap: number;
+  front: number;
+  back: number;
+  left: number;
+  right: number;
+};
+export type Product = {
+  id: string;
+  name: string;
+  width: number;
+  length: number;
+  height: number;
+  demand: number;
+  levels: number;
+  mode: "single" | "double" | "auto";
+  pallet: string;
+  palletWidth: number;
+  palletLength: number;
+};
+export type Shift = {
+  id: string;
+  name: string;
+  inbound: number;
+  outbound: number;
+  hours: number;
+  operators: number;
+};
+export type Study = {
+  version: 1;
+  building: Building;
+  products: Product[];
+  shifts: Shift[];
+  days: number;
+  truckCapacity: number;
+  truck: string;
+  system: string;
+};
 export const trucks = [
-  {id:'counter',name:'Counter Balance',aisle:12,cycle:120,lift:240,load:5000,floor:'Standard industrial floor'},
-  {id:'single',name:'Single Reach',aisle:9,cycle:144,lift:360,load:4500,floor:'Level industrial floor'},
-  {id:'double',name:'Double Reach',aisle:9.5,cycle:165,lift:360,load:4000,floor:'Level industrial floor'},
-  {id:'vna',name:'VNA',aisle:6,cycle:180,lift:540,load:3500,floor:'Specialist floor flatness and guidance required'},
+  {
+    id: "counter",
+    name: "Counter Balance",
+    aisle: 12,
+    cycle: 120,
+    lift: 240,
+    load: 5000,
+    floor: "Standard industrial floor",
+  },
+  {
+    id: "single",
+    name: "Single Reach",
+    aisle: 9,
+    cycle: 144,
+    lift: 360,
+    load: 4500,
+    floor: "Level industrial floor",
+  },
+  {
+    id: "double",
+    name: "Double Reach",
+    aisle: 9.5,
+    cycle: 165,
+    lift: 360,
+    load: 4000,
+    floor: "Level industrial floor",
+  },
+  {
+    id: "vna",
+    name: "VNA",
+    aisle: 6,
+    cycle: 180,
+    lift: 540,
+    load: 3500,
+    floor: "Specialist floor flatness and guidance required",
+  },
 ];
-export const systems = ['Single Selective','Double Deep','Push Back','Drive In','Pallet Flow','2 Way Shuttle','4 Way Shuttle'];
-export const product = ():Product => ({id:crypto.randomUUID(),name:'Product',width:40,length:48,height:60,demand:100,levels:3,mode:'auto',pallet:'CHEP GMA',palletWidth:40,palletLength:48});
-export const shift = ():Shift => ({id:crypto.randomUUID(),name:'Shift',inbound:0,outbound:0,hours:8,operators:0});
-export function newStudy():Study {return {version:1,building:{length:50,width:50,height:10,spacingX:20,spacingY:20,columnWidth:.5,columnDepth:.5,columnGap:0,front:0,back:0,left:0,right:0},products:[product()],shifts:[shift()],days:5,truckCapacity:26,truck:'single',system:systems[0]};}
-export function buildingResult(b:Building){
-  const baysX=Math.floor(b.length/b.spacingX),baysY=Math.floor(b.width/b.spacingY);
-  const columns:{x:number;z:number}[]=[];
-  for(let x=0;x<=baysX;x++)for(let y=0;y<=baysY;y++)columns.push({x:x*b.length/baysX,z:y*b.width/baysY});
-  return {area:b.length*b.width,volume:b.length*b.width*b.height,baysX,baysY,spacingX:b.length/baysX,spacingY:b.width/baysY,columns,interior:Math.max(0,baysX-1)*Math.max(0,baysY-1),usableLength:b.length-b.front-b.back,usableWidth:b.width-b.left-b.right};
+export const systems = [
+  "Single Selective",
+  "Double Deep",
+  "Push Back",
+  "Drive In",
+  "Pallet Flow",
+  "2 Way Shuttle",
+  "4 Way Shuttle",
+];
+export const product = (): Product => ({
+  id: crypto.randomUUID(),
+  name: "Product",
+  width: 40,
+  length: 48,
+  height: 60,
+  demand: 100,
+  levels: 3,
+  mode: "auto",
+  pallet: "CHEP GMA",
+  palletWidth: 40,
+  palletLength: 48,
+});
+export const shift = (): Shift => ({
+  id: crypto.randomUUID(),
+  name: "Shift",
+  inbound: 0,
+  outbound: 0,
+  hours: 8,
+  operators: 0,
+});
+export function newStudy(): Study {
+  return {
+    version: 1,
+    building: {
+      length: 50,
+      width: 50,
+      height: 10,
+      spacingX: 20,
+      spacingY: 20,
+      columnWidth: 0.5,
+      columnDepth: 0.5,
+      columnGap: 0,
+      front: 0,
+      back: 0,
+      left: 0,
+      right: 0,
+    },
+    products: [product()],
+    shifts: [shift()],
+    days: 5,
+    truckCapacity: 26,
+    truck: "single",
+    system: systems[0],
+  };
 }
-export function activity(s:Study){
-  const hours=s.shifts.reduce((n,x)=>n+x.hours,0),inbound=s.shifts.reduce((n,x)=>n+x.inbound*x.hours,0),outbound=s.shifts.reduce((n,x)=>n+x.outbound*x.hours,0),peak=Math.max(0,...s.shifts.flatMap(x=>[x.inbound,x.outbound]));
-  return {hours,weeklyHours:hours*s.days,inbound,outbound,peak,trucks:Math.ceil(inbound/s.truckCapacity),operators:s.shifts.reduce((n,x)=>n+x.operators,0),maxOperators:Math.max(0,...s.shifts.map(x=>x.operators))};
+export function buildingResult(b: Building) {
+  const baysX = Math.floor(b.length / b.spacingX),
+    baysY = Math.floor(b.width / b.spacingY);
+  const columns: { x: number; z: number }[] = [];
+  for (let x = 0; x <= baysX; x++)
+    for (let y = 0; y <= baysY; y++)
+      columns.push({ x: (x * b.length) / baysX, z: (y * b.width) / baysY });
+  return {
+    area: b.length * b.width,
+    volume: b.length * b.width * b.height,
+    baysX,
+    baysY,
+    spacingX: b.length / baysX,
+    spacingY: b.width / baysY,
+    columns,
+    interior: Math.max(0, baysX - 1) * Math.max(0, baysY - 1),
+    usableLength: b.length - b.front - b.back,
+    usableWidth: b.width - b.left - b.right,
+  };
 }
-export function fleet(peak:number,t:typeof trucks[number]){const rate=Math.round(3600/t.cycle),count=Math.ceil(peak/rate);return {rate,count,utilization:count?peak/(rate*count)*100:null};}
-export type Bay = {x:number;z:number;width:number;depth:number;levels:number;positions:number;allocated:number;productId:string;row:number};
-export function layout(s:Study){
-  const b=s.building,building=buildingResult(b),t=trucks.find(x=>x.id===s.truck)!,bays:Bay[]=[],warnings:string[]=[];
-  const allocations=s.products.map(p=>({id:p.id,name:p.name,demand:p.demand,allocated:0,possible:Math.max(0,Math.floor((b.height*12-24)/(p.height+12))),blocked:0,short:0}));
-  if(building.usableLength<=0||building.usableWidth<=0)warnings.push('Wall clearances leave no usable floor.');
-  if(s.system!==systems[0])return {bays,allocations,capacity:0,allocated:0,demand:s.products.reduce((n,p)=>n+p.demand,0),deficit:s.products.reduce((n,p)=>n+p.demand,0),rows:0,aisles:0,aisleArea:0,blocked:0,warnings:[...warnings,'This system requires approved geometry and compatibility rules. No capacity has been calculated.']};
-  let cursor=b.left,row=0,aisleArea=0,aisles=0;
-  const collides=(x:number,z:number,width:number,depth:number)=>{
-    const hx=b.columnWidth/2+b.columnGap,hz=b.columnDepth/2+b.columnGap;
-    for(let ix=Math.max(0,Math.ceil((x-hx)/building.spacingX));ix<=Math.min(building.baysX,Math.floor((x+width+hx)/building.spacingX));ix++){
-      for(let iz=Math.max(0,Math.ceil((z-hz)/building.spacingY));iz<=Math.min(building.baysY,Math.floor((z+depth+hz)/building.spacingY));iz++){
-        const cx=ix*building.spacingX,cz=iz*building.spacingY;
-        if(x<cx+hx&&x+width>cx-hx&&z<cz+hz&&z+depth>cz-hz)return true;
+export function activity(s: Study) {
+  const hours = s.shifts.reduce((n, x) => n + x.hours, 0),
+    inbound = s.shifts.reduce((n, x) => n + x.inbound * x.hours, 0),
+    outbound = s.shifts.reduce((n, x) => n + x.outbound * x.hours, 0),
+    peak = Math.max(0, ...s.shifts.flatMap((x) => [x.inbound, x.outbound]));
+  return {
+    hours,
+    weeklyHours: hours * s.days,
+    inbound,
+    outbound,
+    peak,
+    trucks: Math.ceil(inbound / s.truckCapacity),
+    operators: s.shifts.reduce((n, x) => n + x.operators, 0),
+    maxOperators: Math.max(0, ...s.shifts.map((x) => x.operators)),
+  };
+}
+export function fleet(peak: number, t: (typeof trucks)[number]) {
+  const rate = Math.round(3600 / t.cycle),
+    count = Math.ceil(peak / rate);
+  return {
+    rate,
+    count,
+    utilization: count ? (peak / (rate * count)) * 100 : null,
+  };
+}
+export type Bay = {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  levels: number;
+  positions: number;
+  allocated: number;
+  productId: string;
+  row: number;
+};
+export function layout(s: Study) {
+  const b = s.building,
+    building = buildingResult(b),
+    t = trucks.find((x) => x.id === s.truck)!,
+    bays: Bay[] = [],
+    warnings: string[] = [];
+  const allocations = s.products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    demand: p.demand,
+    allocated: 0,
+    possible: Math.max(0, Math.floor((b.height * 12 - 24) / (p.height + 12))),
+    blocked: 0,
+    short: 0,
+  }));
+  if (building.usableLength <= 0 || building.usableWidth <= 0)
+    warnings.push("Wall clearances leave no usable floor.");
+  if (s.system !== systems[0])
+    return {
+      bays,
+      allocations,
+      capacity: 0,
+      allocated: 0,
+      demand: s.products.reduce((n, p) => n + p.demand, 0),
+      deficit: s.products.reduce((n, p) => n + p.demand, 0),
+      rows: 0,
+      aisles: 0,
+      aisleArea: 0,
+      blocked: 0,
+      warnings: [
+        ...warnings,
+        "This system requires approved geometry and compatibility rules. No capacity has been calculated.",
+      ],
+    };
+  let cursor = b.left,
+    row = 0,
+    aisleArea = 0,
+    aisles = 0;
+  const collides = (x: number, z: number, width: number, depth: number) => {
+    const hx = b.columnWidth / 2 + b.columnGap,
+      hz = b.columnDepth / 2 + b.columnGap;
+    for (
+      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingX));
+      ix <=
+      Math.min(
+        building.baysX,
+        Math.floor((x + width + hx) / building.spacingX),
+      );
+      ix++
+    ) {
+      for (
+        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingY));
+        iz <=
+        Math.min(
+          building.baysY,
+          Math.floor((z + depth + hz) / building.spacingY),
+        );
+        iz++
+      ) {
+        const cx = ix * building.spacingX,
+          cz = iz * building.spacingY;
+        if (
+          x < cx + hx &&
+          x + width > cx - hx &&
+          z < cz + hz &&
+          z + depth > cz - hz
+        )
+          return true;
       }
     }
     return false;
   };
   // shortcut: dedicated product rows and conservative single faces, replace after engineering approves shared-row and double-row rules.
-  for(const [index,p] of s.products.entries()){
-    const a=allocations[index],levels=Math.min(p.levels,a.possible),depth=Math.max(p.length,p.palletLength)/12+.5,pitch=(Math.max(p.width,p.palletWidth)+6)/12;
-    if(p.levels>a.possible)warnings.push(`${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`);
-    if(levels&&((levels-1)*(p.height+12)>t.lift)){warnings.push(`${p.name}: selected truck cannot reach the top level. No positions allocated.`);continue;}
-    if(!levels){warnings.push(`${p.name}: insufficient clear height.`);continue;}
-    let remaining=p.demand;
-    while(remaining>0&&bays.length<25000&&cursor+depth+t.aisle<=b.width-b.right+1e-8){
-      row++;let placed=0;
-      for(let z=b.front;z+pitch<=b.length-b.back+1e-8&&bays.length<25000;){
-        const desired=p.mode==='single'?1:2;
-        let count=desired;
-        const fits=(n:number)=>z+n*pitch<=b.length-b.back+1e-8&&!collides(cursor,z,depth,n*pitch);
-        if(!fits(count)&&p.mode==='auto'&&fits(1)){count=1;a.short++;}
-        if(!fits(count)){a.blocked++;z+=pitch;continue;}
-        const positions=count*levels,allocated=Math.min(remaining,positions);
-        bays.push({x:cursor,z,width:depth,depth:count*pitch,levels,positions,allocated,productId:p.id,row});
-        placed++;remaining-=allocated;a.allocated+=allocated;z+=count*pitch;
-      }
-      cursor+=depth+t.aisle;aisles++;aisleArea+=t.aisle*Math.max(0,building.usableLength);
-      if(!placed)warnings.push(`${p.name}: row ${row} blocked by columns or bay dimensions.`);
+  for (const [index, p] of s.products.entries()) {
+    const a = allocations[index],
+      levels = Math.min(p.levels, a.possible),
+      depth = Math.max(p.length, p.palletLength) / 12 + 0.5,
+      pitch = (Math.max(p.width, p.palletWidth) + 6) / 12;
+    if (p.levels > a.possible)
+      warnings.push(
+        `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
+      );
+    if (levels && (levels - 1) * (p.height + 12) > t.lift) {
+      warnings.push(
+        `${p.name}: selected truck cannot reach the top level. No positions allocated.`,
+      );
+      continue;
     }
-    if(remaining)warnings.push(`${p.name}: ${remaining.toLocaleString('en-CA')} positions missing.`);
+    if (!levels) {
+      warnings.push(`${p.name}: insufficient clear height.`);
+      continue;
+    }
+    let remaining = p.demand;
+    while (
+      remaining > 0 &&
+      bays.length < 25000 &&
+      cursor + depth + t.aisle <= b.width - b.right + 1e-8
+    ) {
+      row++;
+      let placed = 0;
+      for (
+        let z = b.front;
+        z + pitch <= b.length - b.back + 1e-8 && bays.length < 25000;
+      ) {
+        const desired = p.mode === "single" ? 1 : 2;
+        let count = desired;
+        const fits = (n: number) =>
+          z + n * pitch <= b.length - b.back + 1e-8 &&
+          !collides(cursor, z, depth, n * pitch);
+        if (!fits(count) && p.mode === "auto" && fits(1)) {
+          count = 1;
+          a.short++;
+        }
+        if (!fits(count)) {
+          a.blocked++;
+          z += pitch;
+          continue;
+        }
+        const positions = count * levels,
+          allocated = Math.min(remaining, positions);
+        bays.push({
+          x: cursor,
+          z,
+          width: depth,
+          depth: count * pitch,
+          levels,
+          positions,
+          allocated,
+          productId: p.id,
+          row,
+        });
+        placed++;
+        remaining -= allocated;
+        a.allocated += allocated;
+        z += count * pitch;
+      }
+      cursor += depth + t.aisle;
+      aisles++;
+      aisleArea += t.aisle * Math.max(0, building.usableLength);
+      if (!placed)
+        warnings.push(
+          `${p.name}: row ${row} blocked by columns or bay dimensions.`,
+        );
+    }
+    if (remaining)
+      warnings.push(
+        `${p.name}: ${remaining.toLocaleString("en-CA")} positions missing.`,
+      );
   }
-  const capacity=bays.reduce((n,x)=>n+x.positions,0),allocated=bays.reduce((n,x)=>n+x.allocated,0),demand=s.products.reduce((n,p)=>n+p.demand,0);
+  const capacity = bays.reduce((n, x) => n + x.positions, 0),
+    allocated = bays.reduce((n, x) => n + x.allocated, 0),
+    demand = s.products.reduce((n, p) => n + p.demand, 0);
   // shortcut: interactive study capped at 25,000 bays, use a background solver for larger projects.
-  if(bays.length>=25000)warnings.push('Interactive limit of 25,000 bays reached. Results cover generated bays only; use an engineering study for a larger layout.');
-  return {bays,allocations,capacity,allocated,demand,deficit:demand-allocated,rows:row,aisles,aisleArea,blocked:allocations.reduce((n,x)=>n+x.blocked,0),warnings};
+  if (bays.length >= 25000)
+    warnings.push(
+      "Interactive limit of 25,000 bays reached. Results cover generated bays only; use an engineering study for a larger layout.",
+    );
+  return {
+    bays,
+    allocations,
+    capacity,
+    allocated,
+    demand,
+    deficit: demand - allocated,
+    rows: row,
+    aisles,
+    aisleArea,
+    blocked: allocations.reduce((n, x) => n + x.blocked, 0),
+    warnings,
+  };
 }
-export function clientReport(s:Study,name:string){return {workspace:name,date:new Date().toISOString(),rules:RULES,units:{building:'ft',products:'in',load:'lb'},configuration:{version:s.version,building:s.building,products:s.products,shifts:s.shifts,days:s.days,truckCapacity:s.truckCapacity,truck:s.truck,system:s.system},building:buildingResult(s.building),activity:activity(s),handling:fleet(activity(s).peak,trucks.find(t=>t.id===s.truck)!),storage:layout(s),assumptions:['Concept only; engineering approval required.','Candidate height rule: floor((height × 12 − 24) / (product height + 12)).','Single faces with dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance.','Peak is the maximum of inbound and outbound rates, not their sum.','Loads, fire routes, doors and sprinkler rules are not checked.']};}
+export function clientReport(s: Study, name: string) {
+  return {
+    workspace: name,
+    date: new Date().toISOString(),
+    rules: RULES,
+    units: { building: "ft", products: "in", load: "lb" },
+    configuration: {
+      version: s.version,
+      building: {
+        length: s.building.length,
+        width: s.building.width,
+        height: s.building.height,
+        spacingX: s.building.spacingX,
+        spacingY: s.building.spacingY,
+        columnWidth: s.building.columnWidth,
+        columnDepth: s.building.columnDepth,
+        columnGap: s.building.columnGap,
+        front: s.building.front,
+        back: s.building.back,
+        left: s.building.left,
+        right: s.building.right,
+      },
+      products: s.products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        width: p.width,
+        length: p.length,
+        height: p.height,
+        demand: p.demand,
+        levels: p.levels,
+        mode: p.mode,
+        pallet: p.pallet,
+        palletWidth: p.palletWidth,
+        palletLength: p.palletLength,
+      })),
+      shifts: s.shifts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        inbound: p.inbound,
+        outbound: p.outbound,
+        hours: p.hours,
+        operators: p.operators,
+      })),
+      days: s.days,
+      truckCapacity: s.truckCapacity,
+      truck: s.truck,
+      system: s.system,
+    },
+    building: buildingResult(s.building),
+    activity: activity(s),
+    handling: fleet(
+      activity(s).peak,
+      trucks.find((t) => t.id === s.truck)!,
+    ),
+    storage: layout(s),
+    assumptions: [
+      "Concept only; engineering approval required.",
+      "Candidate height rule: floor((height × 12 − 24) / (product height + 12)).",
+      "Single faces with dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance.",
+      "Peak is the maximum of inbound and outbound rates, not their sum.",
+      "Loads, fire routes, doors and sprinkler rules are not checked.",
+    ],
+  };
+}

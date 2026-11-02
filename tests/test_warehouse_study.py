@@ -3,28 +3,103 @@ from copy import deepcopy
 import pytest
 from fastapi.testclient import TestClient
 from test_auth import MEMBER, setup
-from test_auth import workspace as workspace
-from backend.features.projects.service import validate_tool_settings
+from test_auth import workspace as workspace  # noqa: PLC0414 - register the shared pytest fixture
+
 from backend.core.errors import ServiceError
+from backend.features.projects.service import validate_tool_settings
 
 
 def study():
-    return dict(version=1, building=dict(length=500, width=400, height=22, spacingX=20, spacingY=20, columnWidth=.5, columnDepth=.5, columnGap=1, front=8, back=8, left=6, right=6), products=[dict(id="p", name="A", width=40, length=48, height=60, demand=1200, levels=3, mode="auto", pallet="CHEP GMA", palletWidth=40, palletLength=48)], shifts=[dict(id="s", name="Morning", inbound=100, outbound=150, hours=8, operators=4)], days=5.5, truckCapacity=26, truck="single", system="Single Selective")
+    return {
+        "version": 1,
+        "building": {
+            "length": 500,
+            "width": 400,
+            "height": 22,
+            "spacingX": 20,
+            "spacingY": 20,
+            "columnWidth": 0.5,
+            "columnDepth": 0.5,
+            "columnGap": 1,
+            "front": 8,
+            "back": 8,
+            "left": 6,
+            "right": 6,
+        },
+        "products": [
+            {
+                "id": "p",
+                "name": "A",
+                "width": 40,
+                "length": 48,
+                "height": 60,
+                "demand": 1200,
+                "levels": 3,
+                "mode": "auto",
+                "pallet": "CHEP GMA",
+                "palletWidth": 40,
+                "palletLength": 48,
+            }
+        ],
+        "shifts": [
+            {
+                "id": "s",
+                "name": "Morning",
+                "inbound": 100,
+                "outbound": 150,
+                "hours": 8,
+                "operators": 4,
+            }
+        ],
+        "days": 5.5,
+        "truckCapacity": 26,
+        "truck": "single",
+        "system": "Single Selective",
+    }
 
 
 def budget():
-    return dict(positionRates={k:120 for k in ["Single Selective", "Double Deep", "Push Back", "Drive In", "Pallet Flow", "2 Way Shuttle", "4 Way Shuttle"]}, truckRates={k:62500 for k in ["counter", "single", "double", "vna"]}, fleet=None, buildingRate=0, installation=12, freight=5, contingency=8, effectiveDate="2026-11-02")
+    return {
+        "positionRates": {
+            k: 120
+            for k in [
+                "Single Selective",
+                "Double Deep",
+                "Push Back",
+                "Drive In",
+                "Pallet Flow",
+                "2 Way Shuttle",
+                "4 Way Shuttle",
+            ]
+        },
+        "truckRates": {k: 62500 for k in ["counter", "single", "double", "vna"]},
+        "fleet": None,
+        "buildingRate": 0,
+        "installation": 12,
+        "freight": 5,
+        "contingency": 8,
+        "effectiveDate": "2026-11-02",
+    }
 
 
 def test_input_combinations_are_validated():
     validate_tool_settings("warehouse", study())
     validate_tool_settings("warehouse_budget", budget())
-    for section, key, value in [("building", "length", 0), ("building", "spacingX", 501), ("building", "height", True), ("building", "front", float("nan"))]:
+    for section, key, value in [
+        ("building", "length", 0),
+        ("building", "spacingX", 501),
+        ("building", "height", True),
+        ("building", "front", float("nan")),
+    ]:
         s = study()
         s[section][key] = value
         with pytest.raises(ServiceError):
             validate_tool_settings("warehouse", s)
-    for mutate in [lambda s: s["shifts"].extend([{**s["shifts"][0], "id":"s2", "hours":20}]), lambda s: s["products"].append(deepcopy(s["products"][0])), lambda s: s.update(budget=budget())]:
+    for mutate in [
+        lambda s: s["shifts"].extend([{**s["shifts"][0], "id": "s2", "hours": 20}]),
+        lambda s: s["products"].append(deepcopy(s["products"][0])),
+        lambda s: s.update(budget=budget()),
+    ]:
         s = study()
         mutate(s)
         with pytest.raises(ServiceError):
@@ -34,27 +109,58 @@ def test_input_combinations_are_validated():
 def test_workspace_isolation_budget_access_and_conflicts(workspace):
     app, owner = workspace
     setup(owner)
-    owner.post("/api/users", json={**MEMBER,"tools":["configurator"]})
+    owner.post("/api/users", json={**MEMBER, "tools": ["configurator"]})
     p = owner.post("/api/projects").json()
     other = owner.post("/api/projects").json()
     pid = p["id"]
-    for rev, tool, settings in [(0,"warehouse",study()), (1,"warehouse_budget",budget())]:
-        response = owner.put(f"/api/projects/{pid}/tools/{tool}", json={"revision":rev,"settings":settings})
+    for rev, tool, settings in [
+        (0, "warehouse", study()),
+        (1, "warehouse_budget", budget()),
+    ]:
+        response = owner.put(
+            f"/api/projects/{pid}/tools/{tool}",
+            json={"revision": rev, "settings": settings},
+        )
         assert response.status_code == 200, response.text
-    assert "warehouse_budget" in owner.get(f"/api/projects/{pid}").json()["tool_settings"]
+    assert (
+        "warehouse_budget" in owner.get(f"/api/projects/{pid}").json()["tool_settings"]
+    )
     assert owner.get(f"/api/projects/{other['id']}").json()["tool_settings"] == {}
-    with TestClient(app, headers={"X-Requested-With":"checkpoint"}) as member:
-        assert member.post("/api/auth/login",json=MEMBER).status_code == 200
+    with TestClient(app, headers={"X-Requested-With": "checkpoint"}) as member:
+        assert member.post("/api/auth/login", json=MEMBER).status_code == 200
         assert member.get(f"/api/projects/{pid}").status_code == 404
-        owner.post(f"/api/projects/{pid}/members",json={"email":MEMBER["email"]})
-        for response in [member.get(f"/api/projects/{pid}"), member.get("/api/projects")]:
+        owner.post(f"/api/projects/{pid}/members", json={"email": MEMBER["email"]})
+        for response in [
+            member.get(f"/api/projects/{pid}"),
+            member.get("/api/projects"),
+        ]:
             assert "warehouse_budget" not in response.text
             assert "62500" not in response.text
-        assert member.put(f"/api/projects/{pid}/tools/warehouse_budget",json={"revision":2,"settings":budget()}).status_code == 403
+        assert (
+            member.put(
+                f"/api/projects/{pid}/tools/warehouse_budget",
+                json={"revision": 2, "settings": budget()},
+            ).status_code
+            == 403
+        )
         changed = study()
         changed["days"] = 6
-        response = member.put(f"/api/projects/{pid}/tools/warehouse",json={"revision":2,"settings":changed})
+        response = member.put(
+            f"/api/projects/{pid}/tools/warehouse",
+            json={"revision": 2, "settings": changed},
+        )
         assert response.status_code == 200, response.text
         assert "warehouse_budget" not in response.text
-        assert owner.get(f"/api/projects/{pid}").json()["tool_settings"]["warehouse_budget"] == budget()
-        assert owner.put(f"/api/projects/{pid}/tools/warehouse",json={"revision":2,"settings":study()}).status_code == 409
+        assert (
+            owner.get(f"/api/projects/{pid}").json()["tool_settings"][
+                "warehouse_budget"
+            ]
+            == budget()
+        )
+        assert (
+            owner.put(
+                f"/api/projects/{pid}/tools/warehouse",
+                json={"revision": 2, "settings": study()},
+            ).status_code
+            == 409
+        )

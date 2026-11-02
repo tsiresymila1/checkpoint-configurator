@@ -1,4 +1,5 @@
 """Versioned warehouse study inputs; geometry remains a concept, not engineering approval."""
+
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -14,8 +15,8 @@ class Building(StrictInput):
     height: float = Field(ge=10, le=80)
     spacingX: float = Field(ge=10, le=1000)
     spacingY: float = Field(ge=10, le=1000)
-    columnWidth: float = Field(ge=.5, le=20)
-    columnDepth: float = Field(ge=.5, le=20)
+    columnWidth: float = Field(ge=0.5, le=20)
+    columnDepth: float = Field(ge=0.5, le=20)
     columnGap: float = Field(ge=0, le=50)
     front: float = Field(ge=0, le=1000)
     back: float = Field(ge=0, le=1000)
@@ -60,7 +61,15 @@ class WarehouseStudy(StrictInput):
     days: float = Field(ge=1, le=7)
     truckCapacity: int = Field(ge=1, le=1000)
     truck: Literal["counter", "single", "double", "vna"]
-    system: Literal["Single Selective", "Double Deep", "Push Back", "Drive In", "Pallet Flow", "2 Way Shuttle", "4 Way Shuttle"]
+    system: Literal[
+        "Single Selective",
+        "Double Deep",
+        "Push Back",
+        "Drive In",
+        "Pallet Flow",
+        "2 Way Shuttle",
+        "4 Way Shuttle",
+    ]
 
     @model_validator(mode="after")
     def consistent(self):
@@ -85,11 +94,22 @@ class WarehouseBudget(StrictInput):
     @model_validator(mode="after")
     def valid_rates(self):
         from datetime import date
-        if set(self.positionRates) != {"Single Selective", "Double Deep", "Push Back", "Drive In", "Pallet Flow", "2 Way Shuttle", "4 Way Shuttle"}:
+
+        if set(self.positionRates) != {
+            "Single Selective",
+            "Double Deep",
+            "Push Back",
+            "Drive In",
+            "Pallet Flow",
+            "2 Way Shuttle",
+            "4 Way Shuttle",
+        }:
             raise ValueError("Invalid storage rate catalogue.")
         if set(self.truckRates) != {"counter", "single", "double", "vna"}:
             raise ValueError("Invalid truck rate catalogue.")
-        if any(not 0 <= v <= 1000000 for v in self.positionRates.values()) or any(not 0 <= v <= 10000000 for v in self.truckRates.values()):
+        if any(not 0 <= v <= 1000000 for v in self.positionRates.values()) or any(
+            not 0 <= v <= 10000000 for v in self.truckRates.values()
+        ):
             raise ValueError("Rates exceed the supported range.")
         if self.effectiveDate:
             date.fromisoformat(self.effectiveDate)

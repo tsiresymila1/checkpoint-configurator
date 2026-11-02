@@ -1,58 +1,905 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {Download,Maximize2,RotateCcw} from 'lucide-react';
-import {Button} from '@/components/ui/button';
-import {Input} from '@/components/ui/input';
-import {Select} from '@/components/ui/select';
-import {newStudy,buildingResult,layout,product,shift,activity,fleet,trucks,systems,clientReport,type Study,type Building,type Product,type Shift} from './warehouse-study';
-import WarehouseStudyView,{productColors,type View} from './WarehouseStudyView';
-import './warehouse-study.css';
-import WarehouseBudget from './WarehouseBudget';
-import {budgetResult,type Budget} from './warehouse-budget';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Maximize2, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import {
+  newStudy,
+  buildingResult,
+  layout,
+  product,
+  shift,
+  activity,
+  fleet,
+  trucks,
+  systems,
+  clientReport,
+  type Study,
+  type Building,
+  type Product,
+  type Shift,
+} from "./warehouse-study";
+import WarehouseStudyView, {
+  productColors,
+  type View,
+} from "./WarehouseStudyView";
+import "./warehouse-study.css";
+import WarehouseBudget from "./WarehouseBudget";
+import { budgetResult, type Budget } from "./warehouse-budget";
+import StudyNumber from "./StudyNumber";
 
-const fmt=(n:number)=>n.toLocaleString('en-CA',{maximumFractionDigits:2});
-export function StudyNumber({label,value,min=0,max=1000,step=.5,unit='',onChange}:{label:string;value:number;min?:number;max?:number;step?:number;unit?:string;onChange:(v:number)=>void}){
-  const [draft,setDraft]=useState(String(value));useEffect(()=>setDraft(String(value)),[value]);
-  const n=Number(draft),valid=draft.trim()!==''&&Number.isFinite(n)&&n>=min&&n<=max&&(step!==1||Number.isInteger(n));
-  return <label className="study-field"><span>{label}{unit&&<small>{unit}</small>}</span><Input type="number" min={min} max={max} step={step} value={draft} aria-invalid={!valid} onChange={e=>{setDraft(e.target.value);const v=Number(e.target.value);if(e.target.value.trim()&&Number.isFinite(v)&&v>=min&&v<=max&&(step!==1||Number.isInteger(v)))onChange(v);}}/>{!valid&&<small role="alert">Enter {min}–{max}{step===1?' (whole number)':''}. Last valid value is retained.</small>}</label>;
-}
-export default function WarehouseStudy({initialSettings,name,onChange,canBudget=false,initialBudget,onBudgetChange}:{initialSettings?:Study;name:string;onChange:(s:Study)=>void;canBudget?:boolean;initialBudget?:Budget;onBudgetChange?:(b:Budget)=>void}){
-  const [study,setStudy]=useState<Study>(()=>initialSettings?.version===1?initialSettings:newStudy());
-  const [step,setStep]=useState(0),[plan,setPlan]=useState(false),[view,setView]=useState<View>('Isometric'),[reset,setReset]=useState(0),[showPallets,setShowPallets]=useState(true),[showClearances,setShowClearances]=useState(true),[error,setError]=useState('');
-  const viewer=useRef<HTMLDivElement>(null),b=study.building,g=useMemo(()=>buildingResult(b),[b]),result=useMemo(()=>layout(study),[study]);
-  const onChangeRef=useRef(onChange);onChangeRef.current=onChange;
-  useEffect(()=>{onChangeRef.current(study);},[study]);
-  function building(key:keyof Building,value:number){setStudy(s=>({...s,building:{...s.building,[key]:value}}));}
-  const [budget,setBudget]=useState<Budget|undefined>(initialBudget);
-  const steps=['Building','Products','Activity','Handling','Storage',...(canBudget?['Budget']:[]),'Report'];
-  const operations=activity(study),truck=trucks.find(t=>t.id===study.truck)!,handling=fleet(operations.peak,truck);
-  function updateProduct(id:string,values:Partial<Product>){setStudy(s=>({...s,products:s.products.map(p=>p.id===id?{...p,...values}:p)}));}
-  function updateShift(id:string,values:Partial<Shift>){setStudy(s=>({...s,shifts:s.shifts.map(p=>p.id===id?{...p,...values}:p)}));}
-  function download(internal=false){const report=clientReport(study,name);const url=URL.createObjectURL(new Blob([JSON.stringify(internal&&canBudget&&budget?{...report,budget:{inputs:budget,results:budgetResult(study,budget)}}:report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`checkpoint-warehouse-${internal?'internal':'client'}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function field(key:keyof Building,label:string,min:number,max:number){return <StudyNumber key={key} label={label} value={b[key]} min={min} max={max} unit="ft" onChange={v=>building(key,v)}/>;}
-  return <div className="warehouse-study">
-    <header className="study-heading"><div><h1>Warehouse study</h1><p>{name} · Concept layout · ft / in</p></div><Button variant="outline" onClick={()=>download()}><Download size={15}/> Client JSON</Button></header>
-    <nav className="study-steps" aria-label="Warehouse study steps">{steps.map((label,i)=><button key={label} aria-current={step===i?'step':undefined} onClick={()=>setStep(i)}>{label}</button>)}</nav>
-    <div className="study-workspace"><section className="study-visual"><div className="study-viewer" ref={viewer}>
-      <div className="study-toolbar"><div><button aria-pressed={!plan} onClick={()=>setPlan(false)}>3D</button><button aria-pressed={plan} onClick={()=>setPlan(true)}>Plan</button></div><div><Select aria-label="Camera view" value={view} onValueChange={v=>{setPlan(false);setView(v as View);}} options={['Isometric','Top','Front','Side'].map(v=>({value:v,label:v}))}/><Button variant="ghost" size="icon" aria-label="Reset camera" onClick={()=>setReset(v=>v+1)}><RotateCcw size={16}/></Button><Button variant="ghost" size="icon" aria-label="Fullscreen view" onClick={()=>{const action=document.fullscreenElement?document.exitFullscreen():viewer.current?.requestFullscreen();action?.catch(()=>setError('Fullscreen is unavailable.'));}}><Maximize2 size={16}/></Button></div></div>
-      <div className="study-canvas"><WarehouseStudyView {...{study,plan,view,reset,showPallets,showClearances}}/></div>
-      <div className="study-view-options"><label><input type="checkbox" checked={showPallets} onChange={e=>setShowPallets(e.target.checked)}/> Pallets</label><label><input type="checkbox" checked={showClearances} onChange={e=>setShowClearances(e.target.checked)}/> Clearances</label><span>{fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft</span></div>
-    </div><div className="study-metrics" aria-live="polite"><div><span>Demand</span><strong>{fmt(result.demand)}</strong></div><div><span>Physical capacity</span><strong>{fmt(result.capacity)}</strong></div><div><span>Allocated</span><strong>{fmt(result.allocated)}</strong></div><div data-warning={result.deficit>0}><span>Missing positions</span><strong>{fmt(result.deficit)}</strong></div></div>
-    <div className="study-legend">{study.products.map((p,i)=><span key={p.id}><i style={{background:productColors[i%4]}}/>{p.name}</span>)}<span><i style={{background:'#78878d'}}/>Columns</span></div>{!plan&&showPallets&&result.allocated>20000&&<p className="study-note">Pallet detail hidden above 20,000 allocated positions to keep navigation responsive. All generated racks remain visible.</p>}
-    <details className="study-warnings" open={result.warnings.length>0}><summary>{result.warnings.length?`${result.warnings.length} points to review`:'Concept assumptions'}</summary><ul>{result.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul><p>Candidate height and rack allowances require engineering approval. Loads, doors, fire routes and sprinklers are not checked.</p></details></section>
-    <aside className="study-panel" aria-label="Study inputs"><h2>{steps[step]}</h2>{step===0&&<><p className="study-note">Describe the building before placing racks. Changes update the view and are saved in this workspace.</p>
-      <section><h3>Building envelope</h3><div className="study-fields">{field('length','Length',Math.max(50,b.spacingX),1000)}{field('width','Width',Math.max(50,b.spacingY),1000)}{field('height','Clear height',10,80)}</div><dl className="study-facts"><dt>Floor area</dt><dd>{fmt(g.area)} sqft</dd><dt>Volume</dt><dd>{fmt(g.volume)} ft³</dd><dt>Usable floor</dt><dd>{fmt(Math.max(0,g.usableLength))} × {fmt(Math.max(0,g.usableWidth))} ft</dd></dl></section>
-      <section><h3>Column grid</h3><div className="study-fields">{field('spacingX','Requested X spacing',10,b.length)}{field('spacingY','Requested Y spacing',10,b.width)}{field('columnWidth','Column width',.5,20)}{field('columnDepth','Column depth',.5,20)}{field('columnGap','Column clearance',0,50)}</div><dl className="study-facts"><dt>Grid lines X × Y</dt><dd>{g.baysX+1} × {g.baysY+1}</dd><dt>Actual spacing</dt><dd>{fmt(g.spacingX)} × {fmt(g.spacingY)} ft</dd><dt>All / interior columns</dt><dd>{g.columns.length} / {g.interior}</dd></dl><div className="study-grid-actions">{(['X','Y'] as const).map(axis=>{const key=axis==='X'?'length':'width',spacing=axis==='X'?b.spacingX:b.spacingY;return <div key={axis}><Button variant="outline" disabled={b[key]-spacing<Math.max(50,spacing)} onClick={()=>building(key,b[key]-spacing)}>− {axis}</Button><Button variant="outline" disabled={b[key]+spacing>1000} onClick={()=>building(key,b[key]+spacing)}>Add {axis}</Button></div>;})}</div></section>
-      <section><h3>Wall clearances</h3><div className="study-fields">{field('front','Front',0,1000)}{field('back','Back',0,1000)}{field('left','Left',0,1000)}{field('right','Right',0,1000)}</div>{(g.usableLength<=0||g.usableWidth<=0)&&<p role="alert">Clearances leave no usable floor. Reduce them to generate racks.</p>}</section>
-    </>}
-    {step===1&&<><p className="study-note">Charge dimensions and pallet dimensions are separate. Each product gets dedicated rack rows in this concept.</p>{study.products.map((p,i)=>{const allocation=result.allocations[i];return <section className="study-item" key={p.id}><div className="study-item-header"><Input aria-label={`Product ${i+1} name`} maxLength={80} value={p.name} onChange={e=>{if(e.target.value.trim())updateProduct(p.id,{name:e.target.value});}}/><Button variant="ghost" disabled={study.products.length===1} onClick={()=>setStudy(s=>({...s,products:s.products.filter(x=>x.id!==p.id)}))}>Remove</Button></div><div className="study-fields">{(['width','length','height'] as const).map(key=><StudyNumber key={key} label={`Charge ${key}`} value={p[key]} min={1} max={240} unit="in" onChange={v=>updateProduct(p.id,{[key]:v})}/>)}<StudyNumber label="Positions needed" value={p.demand} min={1} max={1000000} step={1} onChange={v=>updateProduct(p.id,{demand:v})}/><StudyNumber label="Requested levels" value={p.levels} min={1} max={40} step={1} onChange={v=>updateProduct(p.id,{levels:v})}/><label className="study-field"><span>Bay mode</span><Select aria-label={`${p.name} bay mode`} value={p.mode} onValueChange={v=>updateProduct(p.id,{mode:v as Product['mode']})} options={['single','double','auto'].map(value=>({value,label:value==='auto'?'Auto (2 → 1)':value==='double'?'2 pallets per beam':'1 pallet per beam'}))}/></label><label className="study-field"><span>Pallet type</span><Select aria-label={`${p.name} pallet type`} value={p.pallet} onValueChange={value=>{const dimensions:Record<string,[number,number]>={'CHEP GMA':[40,48],Euro:[31.5,47.2],Plastic:[40,48],Industrial:[48,48]};updateProduct(p.id,{pallet:value,...(dimensions[value]?{palletWidth:dimensions[value][0],palletLength:dimensions[value][1]}:{})});}} options={['CHEP GMA','Euro','Plastic','Industrial','Custom'].map(value=>({value,label:value}))}/></label>{p.pallet==='Custom'&&<><StudyNumber label="Pallet width" min={1} max={240} value={p.palletWidth} unit="in" onChange={v=>updateProduct(p.id,{palletWidth:v})}/><StudyNumber label="Pallet length" min={1} max={240} value={p.palletLength} unit="in" onChange={v=>updateProduct(p.id,{palletLength:v})}/></>}</div><p className="study-note">Pallet: {fmt(p.palletWidth)} × {fmt(p.palletLength)} in · {allocation.possible} levels possible · {allocation.allocated} / {p.demand} allocated. Height rule remains provisional.</p></section>;})}<Button variant="outline" disabled={study.products.length>=30} onClick={()=>setStudy(s=>({...s,products:[...s.products,{...product(),name:`Product ${s.products.length+1}`}]}))}>Add product</Button></>}
-    {step===2&&<><p className="study-note">Successive work periods, up to 24 hours per day. Peak uses the largest single inbound or outbound hourly rate.</p>{study.shifts.map((p,i)=><section className="study-item" key={p.id}><div className="study-item-header"><Input aria-label={`Shift ${i+1} name`} maxLength={80} value={p.name} onChange={e=>{if(e.target.value.trim())updateShift(p.id,{name:e.target.value});}}/><Button variant="ghost" disabled={study.shifts.length===1} onClick={()=>setStudy(s=>({...s,shifts:s.shifts.filter(x=>x.id!==p.id)}))}>Remove</Button></div><div className="study-fields">{(['inbound','outbound','operators','hours'] as const).map(key=><StudyNumber key={key} label={{inbound:'Pallets in / h',outbound:'Pallets out / h',operators:'Operators',hours:'Duration'}[key]} value={p[key]} min={key==='hours'?.5:0} max={key==='hours'?24-operations.hours+p.hours:key==='operators'?10000:100000} step={key==='hours'?.5:1} unit={key==='hours'?'h':''} onChange={v=>updateShift(p.id,{[key]:v})}/>)}</div></section>)}<Button variant="outline" disabled={operations.hours>=24||study.shifts.length>=24} onClick={()=>setStudy(s=>({...s,shifts:[...s.shifts,{...shift(),name:`Shift ${s.shifts.length+1}`,hours:Math.min(8,24-operations.hours)}]}))}>Add shift</Button><section><div className="study-fields"><StudyNumber label="Days / week" value={study.days} min={1} max={7} onChange={days=>setStudy(s=>({...s,days}))}/><StudyNumber label="Pallets / road truck" value={study.truckCapacity} min={1} max={1000} step={1} onChange={truckCapacity=>setStudy(s=>({...s,truckCapacity}))}/></div><dl className="study-facts"><dt>Hours / day · week</dt><dd>{fmt(operations.hours)} · {fmt(operations.weeklyHours)}</dd><dt>Inbound / day</dt><dd>{fmt(operations.inbound)}</dd><dt>Outbound / day</dt><dd>{fmt(operations.outbound)}</dd><dt>Peak</dt><dd>{fmt(operations.peak)} pallets/h</dd><dt>Estimated inbound trucks</dt><dd>{operations.trucks} / day</dd><dt>Operators total · max per shift</dt><dd>{operations.operators} · {operations.maxOperators}</dd></dl></section></>}
-    {step===3&&<><p className="study-note">Catalogue cycle assumptions. Selecting a truck changes aisle widths and recalculates the layout.</p>{trucks.map(t=>{const f=fleet(operations.peak,t);return <label className="study-system" key={t.id}><input type="radio" name="truck" checked={study.truck===t.id} onChange={()=>setStudy(s=>({...s,truck:t.id}))}/>{t.name}<small>{t.aisle} ft aisle · {f.rate} pallets/h · {f.count} trucks<br/>{t.lift} in lift · {fmt(t.load)} lb catalogue limit<br/>{t.floor}</small></label>;})}<dl className="study-facts"><dt>Recommended fleet</dt><dd>{handling.count}</dd><dt>Theoretical utilization</dt><dd>{handling.utilization===null?'Not applicable':fmt(handling.utilization)+'%'}</dd></dl><p className="study-note">Lift reach is checked against the conceptual top level. Pallet weight is not collected, so load compatibility is not verified. Floor requirements need an on-site check.</p></>}
-    {step===4&&<><p className="study-note">Single Selective is available as a conservative concept. Other systems need approved depths, access rules and equipment compatibility before placement.</p>{systems.map(system=><label className="study-system" key={system}><input type="radio" name="system" checked={study.system===system} disabled={system!==systems[0]} onChange={()=>setStudy(s=>({...s,system}))}/>{system}<small>{system===systems[0]?'Direct access · dedicated product rows':'Awaiting Checkpoint geometry and test cases'}</small></label>)}<dl className="study-facts"><dt>Occupied rows</dt><dd>{result.rows}</dd><dt>Access aisles</dt><dd>{result.aisles} × {truck.aisle} ft</dd><dt>Reserved aisle area</dt><dd>{fmt(result.aisleArea)} sqft</dd><dt>Blocked bay attempts</dt><dd>{result.blocked}</dd><dt>Auto short bays</dt><dd>{result.allocations.reduce((n,a)=>n+a.short,0)}</dd></dl><p className="study-note">Capacity counts generated bays only. Rows stop when demand is met; this is not the maximum capacity of the entire building. A double bay means two pallets along the beam, not double-depth storage.</p></>}
-    {steps[step]==='Budget'&&canBudget&&<WarehouseBudget study={study} initial={budget} onChange={b=>onBudgetChange?.(b)} onValue={setBudget}/>}
-    {steps[step]==='Report'&&<><p className="study-note">Review the saved inputs, calculated allocation and unresolved assumptions before sharing. The client JSON uses an explicit technical field list.</p><dl className="study-facts"><dt>Workspace</dt><dd>{name}</dd><dt>Building</dt><dd>{fmt(b.length)} × {fmt(b.width)} ft</dd><dt>Storage</dt><dd>{study.system}</dd><dt>Handling</dt><dd>{truck.name}</dd><dt>Recommended fleet</dt><dd>{handling.count}</dd><dt>Missing positions</dt><dd>{fmt(result.deficit)}</dd></dl><div className="study-actions"><Button variant="outline" onClick={()=>download()}><Download size={15}/> Client JSON</Button>{canBudget&&budget&&<Button variant="outline" onClick={()=>download(true)}>Internal JSON</Button>}</div><p className="study-note">Client reports exclude internal pricing. PDF export is outside this delivery.</p></>}
-    <div className="study-step-footer"><Button variant="ghost" disabled={step===0} onClick={()=>setStep(i=>i-1)}>Back</Button><Button disabled={step===steps.length-1} onClick={()=>setStep(i=>i+1)}>Next</Button></div>
-    </aside></div>
-    {(step===3||steps[step]==='Report')&&<section className="study-report"><h2>{step===3?'Handling comparison':'Study summary'}</h2><div className="study-table-wrap"><table className="study-table"><thead><tr><th>Truck</th><th>Aisle (ft)</th><th>Cycle (s)</th><th>Pallets/h</th><th>Fleet</th><th>Utilization</th><th>Layout capacity</th></tr></thead><tbody>{trucks.map(t=>{const f=fleet(operations.peak,t);return <tr key={t.id} data-selected={t.id===study.truck}><td>{t.name}</td><td>{t.aisle}</td><td>{t.cycle}</td><td>{f.rate}</td><td>{f.count}</td><td>{f.utilization===null?'—':fmt(f.utilization)+'%'}</td><td>{fmt(layout({...study,truck:t.id}).capacity)}</td></tr>;})}</tbody></table></div>{steps[step]==='Report'&&<><h3>Product allocation</h3><div className="study-table-wrap"><table className="study-table"><thead><tr><th>Product</th><th>Demand</th><th>Allocated</th><th>Missing</th><th>Available levels</th><th>Bays</th></tr></thead><tbody>{result.allocations.map(a=><tr key={a.id}><td>{a.name}</td><td>{fmt(a.demand)}</td><td>{fmt(a.allocated)}</td><td>{fmt(a.demand-a.allocated)}</td><td>{a.possible}</td><td>{result.bays.filter(bay=>bay.productId===a.id).length}</td></tr>)}</tbody></table></div><h3>Rules and assumptions</h3>{clientReport(study,name).assumptions.map(a=><p key={a}>{a}</p>)}</>}</section>}
-    {error&&<p role="alert">{error}</p>}
-  </div>;
+const fmt = (n: number) =>
+  n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
+export default function WarehouseStudy({
+  initialSettings,
+  name,
+  onChange,
+  canBudget = false,
+  initialBudget,
+  onBudgetChange,
+}: {
+  initialSettings?: Study;
+  name: string;
+  onChange: (s: Study) => void;
+  canBudget?: boolean;
+  initialBudget?: Budget;
+  onBudgetChange?: (b: Budget) => void;
+}) {
+  const [study, setStudy] = useState<Study>(() =>
+    initialSettings?.version === 1 ? initialSettings : newStudy(),
+  );
+  const [step, setStep] = useState(0),
+    [plan, setPlan] = useState(false),
+    [view, setView] = useState<View>("Isometric"),
+    [reset, setReset] = useState(0),
+    [showPallets, setShowPallets] = useState(true),
+    [showClearances, setShowClearances] = useState(true),
+    [error, setError] = useState("");
+  const viewer = useRef<HTMLDivElement>(null),
+    b = study.building,
+    g = useMemo(() => buildingResult(b), [b]),
+    result = useMemo(() => layout(study), [study]);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(() => {
+    onChangeRef.current(study);
+  }, [study]);
+  function building(key: keyof Building, value: number) {
+    setStudy((s) => ({ ...s, building: { ...s.building, [key]: value } }));
+  }
+  const [budget, setBudget] = useState<Budget | undefined>(initialBudget);
+  const steps = [
+    "Building",
+    "Products",
+    "Activity",
+    "Handling",
+    "Storage",
+    ...(canBudget ? ["Budget"] : []),
+    "Report",
+  ];
+  const operations = activity(study),
+    truck = trucks.find((t) => t.id === study.truck)!,
+    handling = fleet(operations.peak, truck);
+  function updateProduct(id: string, values: Partial<Product>) {
+    setStudy((s) => ({
+      ...s,
+      products: s.products.map((p) => (p.id === id ? { ...p, ...values } : p)),
+    }));
+  }
+  function updateShift(id: string, values: Partial<Shift>) {
+    setStudy((s) => ({
+      ...s,
+      shifts: s.shifts.map((p) => (p.id === id ? { ...p, ...values } : p)),
+    }));
+  }
+  function download(internal = false) {
+    const report = clientReport(study, name);
+    const url = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            internal && canBudget && budget
+              ? {
+                  ...report,
+                  budget: {
+                    inputs: budget,
+                    results: budgetResult(study, budget),
+                  },
+                }
+              : report,
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `checkpoint-warehouse-${internal ? "internal" : "client"}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function field(key: keyof Building, label: string, min: number, max: number) {
+    return (
+      <StudyNumber
+        key={key}
+        label={label}
+        value={b[key]}
+        min={min}
+        max={max}
+        unit="ft"
+        onChange={(v) => building(key, v)}
+      />
+    );
+  }
+  return (
+    <div className="warehouse-study">
+      <header className="study-heading">
+        <div>
+          <h1>Warehouse study</h1>
+          <p>{name} · Concept layout · ft / in</p>
+        </div>
+        <Button variant="outline" onClick={() => download()}>
+          <Download size={15} /> Client JSON
+        </Button>
+      </header>
+      <nav className="study-steps" aria-label="Warehouse study steps">
+        {steps.map((label, i) => (
+          <button
+            key={label}
+            aria-current={step === i ? "step" : undefined}
+            onClick={() => setStep(i)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="study-workspace">
+        <section className="study-visual">
+          <div className="study-viewer" ref={viewer}>
+            <div className="study-toolbar">
+              <div>
+                <button aria-pressed={!plan} onClick={() => setPlan(false)}>
+                  3D
+                </button>
+                <button aria-pressed={plan} onClick={() => setPlan(true)}>
+                  Plan
+                </button>
+              </div>
+              <div>
+                <Select
+                  aria-label="Camera view"
+                  value={view}
+                  onValueChange={(v) => {
+                    setPlan(false);
+                    setView(v as View);
+                  }}
+                  options={["Isometric", "Top", "Front", "Side"].map((v) => ({
+                    value: v,
+                    label: v,
+                  }))}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Reset camera"
+                  onClick={() => setReset((v) => v + 1)}
+                >
+                  <RotateCcw size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Fullscreen view"
+                  onClick={() => {
+                    const action = document.fullscreenElement
+                      ? document.exitFullscreen()
+                      : viewer.current?.requestFullscreen();
+                    action?.catch(() => setError("Fullscreen is unavailable."));
+                  }}
+                >
+                  <Maximize2 size={16} />
+                </Button>
+              </div>
+            </div>
+            <div className="study-canvas">
+              <WarehouseStudyView
+                {...{ study, plan, view, reset, showPallets, showClearances }}
+              />
+            </div>
+            <div className="study-view-options">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showPallets}
+                  onChange={(e) => setShowPallets(e.target.checked)}
+                />{" "}
+                Pallets
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showClearances}
+                  onChange={(e) => setShowClearances(e.target.checked)}
+                />{" "}
+                Clearances
+              </label>
+              <span>
+                {fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft
+              </span>
+            </div>
+          </div>
+          <div className="study-metrics" aria-live="polite">
+            <div>
+              <span>Demand</span>
+              <strong>{fmt(result.demand)}</strong>
+            </div>
+            <div>
+              <span>Physical capacity</span>
+              <strong>{fmt(result.capacity)}</strong>
+            </div>
+            <div>
+              <span>Allocated</span>
+              <strong>{fmt(result.allocated)}</strong>
+            </div>
+            <div data-warning={result.deficit > 0}>
+              <span>Missing positions</span>
+              <strong>{fmt(result.deficit)}</strong>
+            </div>
+          </div>
+          <div className="study-legend">
+            {study.products.map((p, i) => (
+              <span key={p.id}>
+                <i style={{ background: productColors[i % 4] }} />
+                {p.name}
+              </span>
+            ))}
+            <span>
+              <i style={{ background: "#78878d" }} />
+              Columns
+            </span>
+          </div>
+          {!plan && showPallets && result.allocated > 20000 && (
+            <p className="study-note">
+              Pallet detail hidden above 20,000 allocated positions to keep
+              navigation responsive. All generated racks remain visible.
+            </p>
+          )}
+          <details className="study-warnings" open={result.warnings.length > 0}>
+            <summary>
+              {result.warnings.length
+                ? `${result.warnings.length} points to review`
+                : "Concept assumptions"}
+            </summary>
+            <ul>
+              {result.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+            <p>
+              Candidate height and rack allowances require engineering approval.
+              Loads, doors, fire routes and sprinklers are not checked.
+            </p>
+          </details>
+        </section>
+        <aside className="study-panel" aria-label="Study inputs">
+          <h2>{steps[step]}</h2>
+          {step === 0 && (
+            <>
+              <p className="study-note">
+                Describe the building before placing racks. Changes update the
+                view and are saved in this workspace.
+              </p>
+              <section>
+                <h3>Building envelope</h3>
+                <div className="study-fields">
+                  {field("length", "Length", Math.max(50, b.spacingX), 1000)}
+                  {field("width", "Width", Math.max(50, b.spacingY), 1000)}
+                  {field("height", "Clear height", 10, 80)}
+                </div>
+                <dl className="study-facts">
+                  <dt>Floor area</dt>
+                  <dd>{fmt(g.area)} sqft</dd>
+                  <dt>Volume</dt>
+                  <dd>{fmt(g.volume)} ft³</dd>
+                  <dt>Usable floor</dt>
+                  <dd>
+                    {fmt(Math.max(0, g.usableLength))} ×{" "}
+                    {fmt(Math.max(0, g.usableWidth))} ft
+                  </dd>
+                </dl>
+              </section>
+              <section>
+                <h3>Column grid</h3>
+                <div className="study-fields">
+                  {field("spacingX", "Requested X spacing", 10, b.length)}
+                  {field("spacingY", "Requested Y spacing", 10, b.width)}
+                  {field("columnWidth", "Column width", 0.5, 20)}
+                  {field("columnDepth", "Column depth", 0.5, 20)}
+                  {field("columnGap", "Column clearance", 0, 50)}
+                </div>
+                <dl className="study-facts">
+                  <dt>Grid lines X × Y</dt>
+                  <dd>
+                    {g.baysX + 1} × {g.baysY + 1}
+                  </dd>
+                  <dt>Actual spacing</dt>
+                  <dd>
+                    {fmt(g.spacingX)} × {fmt(g.spacingY)} ft
+                  </dd>
+                  <dt>All / interior columns</dt>
+                  <dd>
+                    {g.columns.length} / {g.interior}
+                  </dd>
+                </dl>
+                <div className="study-grid-actions">
+                  {(["X", "Y"] as const).map((axis) => {
+                    const key = axis === "X" ? "length" : "width",
+                      spacing = axis === "X" ? b.spacingX : b.spacingY;
+                    return (
+                      <div key={axis}>
+                        <Button
+                          variant="outline"
+                          disabled={b[key] - spacing < Math.max(50, spacing)}
+                          onClick={() => building(key, b[key] - spacing)}
+                        >
+                          − {axis}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={b[key] + spacing > 1000}
+                          onClick={() => building(key, b[key] + spacing)}
+                        >
+                          Add {axis}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+              <section>
+                <h3>Wall clearances</h3>
+                <div className="study-fields">
+                  {field("front", "Front", 0, 1000)}
+                  {field("back", "Back", 0, 1000)}
+                  {field("left", "Left", 0, 1000)}
+                  {field("right", "Right", 0, 1000)}
+                </div>
+                {(g.usableLength <= 0 || g.usableWidth <= 0) && (
+                  <p role="alert">
+                    Clearances leave no usable floor. Reduce them to generate
+                    racks.
+                  </p>
+                )}
+              </section>
+            </>
+          )}
+          {step === 1 && (
+            <>
+              <p className="study-note">
+                Charge dimensions and pallet dimensions are separate. Each
+                product gets dedicated rack rows in this concept.
+              </p>
+              {study.products.map((p, i) => {
+                const allocation = result.allocations[i];
+                return (
+                  <section className="study-item" key={p.id}>
+                    <div className="study-item-header">
+                      <Input
+                        aria-label={`Product ${i + 1} name`}
+                        maxLength={80}
+                        value={p.name}
+                        onChange={(e) => {
+                          if (e.target.value.trim())
+                            updateProduct(p.id, { name: e.target.value });
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        disabled={study.products.length === 1}
+                        onClick={() =>
+                          setStudy((s) => ({
+                            ...s,
+                            products: s.products.filter((x) => x.id !== p.id),
+                          }))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    <div className="study-fields">
+                      {(["width", "length", "height"] as const).map((key) => (
+                        <StudyNumber
+                          key={key}
+                          label={`Charge ${key}`}
+                          value={p[key]}
+                          min={1}
+                          max={240}
+                          unit="in"
+                          onChange={(v) => updateProduct(p.id, { [key]: v })}
+                        />
+                      ))}
+                      <StudyNumber
+                        label="Positions needed"
+                        value={p.demand}
+                        min={1}
+                        max={1000000}
+                        step={1}
+                        onChange={(v) => updateProduct(p.id, { demand: v })}
+                      />
+                      <StudyNumber
+                        label="Requested levels"
+                        value={p.levels}
+                        min={1}
+                        max={40}
+                        step={1}
+                        onChange={(v) => updateProduct(p.id, { levels: v })}
+                      />
+                      <label className="study-field">
+                        <span>Bay mode</span>
+                        <Select
+                          aria-label={`${p.name} bay mode`}
+                          value={p.mode}
+                          onValueChange={(v) =>
+                            updateProduct(p.id, { mode: v as Product["mode"] })
+                          }
+                          options={["single", "double", "auto"].map(
+                            (value) => ({
+                              value,
+                              label:
+                                value === "auto"
+                                  ? "Auto (2 → 1)"
+                                  : value === "double"
+                                    ? "2 pallets per beam"
+                                    : "1 pallet per beam",
+                            }),
+                          )}
+                        />
+                      </label>
+                      <label className="study-field">
+                        <span>Pallet type</span>
+                        <Select
+                          aria-label={`${p.name} pallet type`}
+                          value={p.pallet}
+                          onValueChange={(value) => {
+                            const dimensions: Record<string, [number, number]> =
+                              {
+                                "CHEP GMA": [40, 48],
+                                Euro: [31.5, 47.2],
+                                Plastic: [40, 48],
+                                Industrial: [48, 48],
+                              };
+                            updateProduct(p.id, {
+                              pallet: value,
+                              ...(dimensions[value]
+                                ? {
+                                    palletWidth: dimensions[value][0],
+                                    palletLength: dimensions[value][1],
+                                  }
+                                : {}),
+                            });
+                          }}
+                          options={[
+                            "CHEP GMA",
+                            "Euro",
+                            "Plastic",
+                            "Industrial",
+                            "Custom",
+                          ].map((value) => ({ value, label: value }))}
+                        />
+                      </label>
+                      {p.pallet === "Custom" && (
+                        <>
+                          <StudyNumber
+                            label="Pallet width"
+                            min={1}
+                            max={240}
+                            value={p.palletWidth}
+                            unit="in"
+                            onChange={(v) =>
+                              updateProduct(p.id, { palletWidth: v })
+                            }
+                          />
+                          <StudyNumber
+                            label="Pallet length"
+                            min={1}
+                            max={240}
+                            value={p.palletLength}
+                            unit="in"
+                            onChange={(v) =>
+                              updateProduct(p.id, { palletLength: v })
+                            }
+                          />
+                        </>
+                      )}
+                    </div>
+                    <p className="study-note">
+                      Pallet: {fmt(p.palletWidth)} × {fmt(p.palletLength)} in ·{" "}
+                      {allocation.possible} levels possible ·{" "}
+                      {allocation.allocated} / {p.demand} allocated. Height rule
+                      remains provisional.
+                    </p>
+                  </section>
+                );
+              })}
+              <Button
+                variant="outline"
+                disabled={study.products.length >= 30}
+                onClick={() =>
+                  setStudy((s) => ({
+                    ...s,
+                    products: [
+                      ...s.products,
+                      {
+                        ...product(),
+                        name: `Product ${s.products.length + 1}`,
+                      },
+                    ],
+                  }))
+                }
+              >
+                Add product
+              </Button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <p className="study-note">
+                Successive work periods, up to 24 hours per day. Peak uses the
+                largest single inbound or outbound hourly rate.
+              </p>
+              {study.shifts.map((p, i) => (
+                <section className="study-item" key={p.id}>
+                  <div className="study-item-header">
+                    <Input
+                      aria-label={`Shift ${i + 1} name`}
+                      maxLength={80}
+                      value={p.name}
+                      onChange={(e) => {
+                        if (e.target.value.trim())
+                          updateShift(p.id, { name: e.target.value });
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      disabled={study.shifts.length === 1}
+                      onClick={() =>
+                        setStudy((s) => ({
+                          ...s,
+                          shifts: s.shifts.filter((x) => x.id !== p.id),
+                        }))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  <div className="study-fields">
+                    {(
+                      ["inbound", "outbound", "operators", "hours"] as const
+                    ).map((key) => (
+                      <StudyNumber
+                        key={key}
+                        label={
+                          {
+                            inbound: "Pallets in / h",
+                            outbound: "Pallets out / h",
+                            operators: "Operators",
+                            hours: "Duration",
+                          }[key]
+                        }
+                        value={p[key]}
+                        min={key === "hours" ? 0.5 : 0}
+                        max={
+                          key === "hours"
+                            ? 24 - operations.hours + p.hours
+                            : key === "operators"
+                              ? 10000
+                              : 100000
+                        }
+                        step={key === "hours" ? 0.5 : 1}
+                        unit={key === "hours" ? "h" : ""}
+                        onChange={(v) => updateShift(p.id, { [key]: v })}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <Button
+                variant="outline"
+                disabled={operations.hours >= 24 || study.shifts.length >= 24}
+                onClick={() =>
+                  setStudy((s) => ({
+                    ...s,
+                    shifts: [
+                      ...s.shifts,
+                      {
+                        ...shift(),
+                        name: `Shift ${s.shifts.length + 1}`,
+                        hours: Math.min(8, 24 - operations.hours),
+                      },
+                    ],
+                  }))
+                }
+              >
+                Add shift
+              </Button>
+              <section>
+                <div className="study-fields">
+                  <StudyNumber
+                    label="Days / week"
+                    value={study.days}
+                    min={1}
+                    max={7}
+                    onChange={(days) => setStudy((s) => ({ ...s, days }))}
+                  />
+                  <StudyNumber
+                    label="Pallets / road truck"
+                    value={study.truckCapacity}
+                    min={1}
+                    max={1000}
+                    step={1}
+                    onChange={(truckCapacity) =>
+                      setStudy((s) => ({ ...s, truckCapacity }))
+                    }
+                  />
+                </div>
+                <dl className="study-facts">
+                  <dt>Hours / day · week</dt>
+                  <dd>
+                    {fmt(operations.hours)} · {fmt(operations.weeklyHours)}
+                  </dd>
+                  <dt>Inbound / day</dt>
+                  <dd>{fmt(operations.inbound)}</dd>
+                  <dt>Outbound / day</dt>
+                  <dd>{fmt(operations.outbound)}</dd>
+                  <dt>Peak</dt>
+                  <dd>{fmt(operations.peak)} pallets/h</dd>
+                  <dt>Estimated inbound trucks</dt>
+                  <dd>{operations.trucks} / day</dd>
+                  <dt>Operators total · max per shift</dt>
+                  <dd>
+                    {operations.operators} · {operations.maxOperators}
+                  </dd>
+                </dl>
+              </section>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <p className="study-note">
+                Catalogue cycle assumptions. Selecting a truck changes aisle
+                widths and recalculates the layout.
+              </p>
+              {trucks.map((t) => {
+                const f = fleet(operations.peak, t);
+                return (
+                  <label className="study-system" key={t.id}>
+                    <input
+                      type="radio"
+                      name="truck"
+                      checked={study.truck === t.id}
+                      onChange={() => setStudy((s) => ({ ...s, truck: t.id }))}
+                    />
+                    {t.name}
+                    <small>
+                      {t.aisle} ft aisle · {f.rate} pallets/h · {f.count} trucks
+                      <br />
+                      {t.lift} in lift · {fmt(t.load)} lb catalogue limit
+                      <br />
+                      {t.floor}
+                    </small>
+                  </label>
+                );
+              })}
+              <dl className="study-facts">
+                <dt>Recommended fleet</dt>
+                <dd>{handling.count}</dd>
+                <dt>Theoretical utilization</dt>
+                <dd>
+                  {handling.utilization === null
+                    ? "Not applicable"
+                    : fmt(handling.utilization) + "%"}
+                </dd>
+              </dl>
+              <p className="study-note">
+                Lift reach is checked against the conceptual top level. Pallet
+                weight is not collected, so load compatibility is not verified.
+                Floor requirements need an on-site check.
+              </p>
+            </>
+          )}
+          {step === 4 && (
+            <>
+              <p className="study-note">
+                Single Selective is available as a conservative concept. Other
+                systems need approved depths, access rules and equipment
+                compatibility before placement.
+              </p>
+              {systems.map((system) => (
+                <label className="study-system" key={system}>
+                  <input
+                    type="radio"
+                    name="system"
+                    checked={study.system === system}
+                    disabled={system !== systems[0]}
+                    onChange={() => setStudy((s) => ({ ...s, system }))}
+                  />
+                  {system}
+                  <small>
+                    {system === systems[0]
+                      ? "Direct access · dedicated product rows"
+                      : "Awaiting Checkpoint geometry and test cases"}
+                  </small>
+                </label>
+              ))}
+              <dl className="study-facts">
+                <dt>Occupied rows</dt>
+                <dd>{result.rows}</dd>
+                <dt>Access aisles</dt>
+                <dd>
+                  {result.aisles} × {truck.aisle} ft
+                </dd>
+                <dt>Reserved aisle area</dt>
+                <dd>{fmt(result.aisleArea)} sqft</dd>
+                <dt>Blocked bay attempts</dt>
+                <dd>{result.blocked}</dd>
+                <dt>Auto short bays</dt>
+                <dd>{result.allocations.reduce((n, a) => n + a.short, 0)}</dd>
+              </dl>
+              <p className="study-note">
+                Capacity counts generated bays only. Rows stop when demand is
+                met; this is not the maximum capacity of the entire building. A
+                double bay means two pallets along the beam, not double-depth
+                storage.
+              </p>
+            </>
+          )}
+          {steps[step] === "Budget" && canBudget && (
+            <WarehouseBudget
+              study={study}
+              initial={budget}
+              onChange={(b) => onBudgetChange?.(b)}
+              onValue={setBudget}
+            />
+          )}
+          {steps[step] === "Report" && (
+            <>
+              <p className="study-note">
+                Review the saved inputs, calculated allocation and unresolved
+                assumptions before sharing. The client JSON uses an explicit
+                technical field list.
+              </p>
+              <dl className="study-facts">
+                <dt>Workspace</dt>
+                <dd>{name}</dd>
+                <dt>Building</dt>
+                <dd>
+                  {fmt(b.length)} × {fmt(b.width)} ft
+                </dd>
+                <dt>Storage</dt>
+                <dd>{study.system}</dd>
+                <dt>Handling</dt>
+                <dd>{truck.name}</dd>
+                <dt>Recommended fleet</dt>
+                <dd>{handling.count}</dd>
+                <dt>Missing positions</dt>
+                <dd>{fmt(result.deficit)}</dd>
+              </dl>
+              <div className="study-actions">
+                <Button variant="outline" onClick={() => download()}>
+                  <Download size={15} /> Client JSON
+                </Button>
+                {canBudget && budget && (
+                  <Button variant="outline" onClick={() => download(true)}>
+                    Internal JSON
+                  </Button>
+                )}
+              </div>
+              <p className="study-note">
+                Client reports exclude internal pricing. PDF export is outside
+                this delivery.
+              </p>
+            </>
+          )}
+          <div className="study-step-footer">
+            <Button
+              variant="ghost"
+              disabled={step === 0}
+              onClick={() => setStep((i) => i - 1)}
+            >
+              Back
+            </Button>
+            <Button
+              disabled={step === steps.length - 1}
+              onClick={() => setStep((i) => i + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </aside>
+      </div>
+      {(step === 3 || steps[step] === "Report") && (
+        <section className="study-report">
+          <h2>{step === 3 ? "Handling comparison" : "Study summary"}</h2>
+          <div className="study-table-wrap">
+            <table className="study-table">
+              <thead>
+                <tr>
+                  <th>Truck</th>
+                  <th>Aisle (ft)</th>
+                  <th>Cycle (s)</th>
+                  <th>Pallets/h</th>
+                  <th>Fleet</th>
+                  <th>Utilization</th>
+                  <th>Layout capacity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trucks.map((t) => {
+                  const f = fleet(operations.peak, t);
+                  return (
+                    <tr key={t.id} data-selected={t.id === study.truck}>
+                      <td>{t.name}</td>
+                      <td>{t.aisle}</td>
+                      <td>{t.cycle}</td>
+                      <td>{f.rate}</td>
+                      <td>{f.count}</td>
+                      <td>
+                        {f.utilization === null
+                          ? "—"
+                          : fmt(f.utilization) + "%"}
+                      </td>
+                      <td>{fmt(layout({ ...study, truck: t.id }).capacity)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {steps[step] === "Report" && (
+            <>
+              <h3>Product allocation</h3>
+              <div className="study-table-wrap">
+                <table className="study-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Demand</th>
+                      <th>Allocated</th>
+                      <th>Missing</th>
+                      <th>Available levels</th>
+                      <th>Bays</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.allocations.map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.name}</td>
+                        <td>{fmt(a.demand)}</td>
+                        <td>{fmt(a.allocated)}</td>
+                        <td>{fmt(a.demand - a.allocated)}</td>
+                        <td>{a.possible}</td>
+                        <td>
+                          {
+                            result.bays.filter((bay) => bay.productId === a.id)
+                              .length
+                          }
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <h3>Rules and assumptions</h3>
+              {clientReport(study, name).assumptions.map((a) => (
+                <p key={a}>{a}</p>
+              ))}
+            </>
+          )}
+        </section>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
 }
