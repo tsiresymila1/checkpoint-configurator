@@ -19,7 +19,7 @@ import {
   type PreviewBox,
   type MheRoute,
 } from "./warehouse-preview";
-import { mhePosition } from "./warehouse-motion";
+import { createMheMotion, advanceMheMotion } from "./warehouse-motion";
 
 export { productColors };
 export type View = StudyView;
@@ -75,30 +75,47 @@ function MovingMhe({
   parts: PreviewBox[];
   motion: boolean;
 }) {
-  const ref = useRef<THREE.Group>(null),
-    elapsed = useRef(0);
+  const ref = useRef<THREE.Group>(null);
+  const journey = useMemo(
+    () => createMheMotion(route.start, route.end),
+    [route],
+  );
+  const localParts = parts.map((part) => ({
+    ...part,
+    position: [
+      part.position[0] - route.x,
+      part.position[1],
+      part.position[2] - route.originZ,
+    ] as [number, number, number],
+  }));
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    elapsed.current = 0;
-    if (ref.current)
-      ref.current.position.z =
-        mhePosition(0, route.start, route.end, route.phase) - route.originZ;
+    if (ref.current) {
+      ref.current.position.set(route.x, 0, journey.position);
+      ref.current.rotation.y = journey.direction > 0 ? Math.PI : 0;
+    }
     invalidate();
-  }, [route, invalidate]);
+  }, [route, journey, invalidate]);
   useEffect(() => {
     if (motion) invalidate();
   }, [motion, invalidate]);
   useFrame((_, delta) => {
     if (!motion || route.end <= route.start || !ref.current) return;
-    elapsed.current += Math.min(delta, 0.1);
-    ref.current.position.z =
-      mhePosition(elapsed.current, route.start, route.end, route.phase) -
-      route.originZ;
+    const dt = Math.min(delta, 0.1);
+    advanceMheMotion(journey, dt);
+    ref.current.position.z = journey.position;
+    const target = journey.direction > 0 ? Math.PI : 0;
+    const angle = Math.atan2(
+      Math.sin(target - ref.current.rotation.y),
+      Math.cos(target - ref.current.rotation.y),
+    );
+    ref.current.rotation.y +=
+      Math.sign(angle) * Math.min(Math.abs(angle), dt * 4);
     invalidate();
   });
   return (
     <group ref={ref} name={`mhe-truck-${route.id}`}>
-      <PreviewParts parts={parts} />
+      <PreviewParts parts={localParts} />
     </group>
   );
 }

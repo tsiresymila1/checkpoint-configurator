@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Maximize2, RotateCcw } from "lucide-react";
+import {
+  Download,
+  Maximize2,
+  RotateCcw,
+  Building2,
+  Package,
+  Activity,
+  Forklift,
+  Layers,
+  Calculator,
+  FileText,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -38,6 +49,15 @@ import { Popover } from "radix-ui";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
+const stepIcons = [
+  Building2,
+  Package,
+  Activity,
+  Forklift,
+  Layers,
+  Calculator,
+  FileText,
+];
 export default function WarehouseStudy({
   initialSettings,
   name,
@@ -183,15 +203,19 @@ export default function WarehouseStudy({
         </div>
       </header>
       <nav className="study-steps" aria-label="Warehouse study steps">
-        {steps.map((label, i) => (
-          <button
-            key={label}
-            aria-current={step === i ? "step" : undefined}
-            onClick={() => setStep(i)}
-          >
-            {label}
-          </button>
-        ))}
+        {steps.map((label, i) => {
+          const Icon = stepIcons[!canBudget && label === "Report" ? 6 : i];
+          return (
+            <button
+              key={label}
+              aria-current={step === i ? "step" : undefined}
+              onClick={() => setStep(i)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
       </nav>
       <div className="study-statusbar">
         <div className="study-metrics" aria-live="polite">
@@ -994,7 +1018,7 @@ export default function WarehouseStudy({
               disabled={step === steps.length - 1}
               onClick={() => setStep((i) => i + 1)}
             >
-              Next
+              {steps[step] === "Budget" ? "Generate report" : "Next"}
             </Button>
           </div>
         </aside>

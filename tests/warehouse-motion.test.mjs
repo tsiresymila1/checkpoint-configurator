@@ -1,18 +1,24 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {shuttlePosition,liftPosition,mhePosition} from '../src/warehouse-motion.ts'
+import {shuttlePosition,liftPosition,createMheMotion,advanceMheMotion} from '../src/warehouse-motion.ts'
 
-test('MHE travel stays on a finite aisle segment, pauses at ends and returns',()=>{
-  assert.equal(mhePosition(0,10,100),10)
-  assert.equal(mhePosition(.4,10,100),10)
-  assert.equal(mhePosition(1,10,100),13)
-  assert.equal(mhePosition(15.5,10,100),100)
-  assert.equal(mhePosition(16.4,10,100),100)
-  assert(mhePosition(17,10,100)<100)
-  assert.equal(mhePosition(32,10,100),10)
-  for(const [start,end] of [[5,5],[5,4],[10,12],[8,492]])for(let t=-10;t<200;t+=.07){
-    const z=mhePosition(t,start,end,2.7);assert(z>=start&&z<=Math.max(start,end))
+test('MHE choose independent trips, speeds and pauses while staying inside their assigned segment',()=>{
+  const rng = seed => () => {seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const random=rng(42),otherRandom=rng(99);
+  const a=createMheMotion(10,100,random),b=createMheMotion(10,100,otherRandom);
+  assert.notEqual(a.position,b.position);assert.notEqual(a.speed,b.speed);assert.notEqual(a.wait,b.wait);
+  const speeds=new Set(),destinations=new Set(),directions=new Set();
+  for(let i=0;i<12000;i++){
+    const before=a.position,waiting=a.wait;
+    advanceMheMotion(a,.05,random);advanceMheMotion(b,.05,otherRandom);
+    assert(a.position>=10&&a.position<=100);assert(b.position>=10&&b.position<=100);
+    assert(a.speed>=2&&a.speed<=6);assert(Math.abs(a.position-before)<=.3+1e-9);
+    if(waiting>=.05)assert.equal(a.position,before);
+    speeds.add(a.speed);destinations.add(a.target);directions.add(a.direction);
   }
+  assert(speeds.size>3&&destinations.size>3);assert.deepEqual([...directions].sort(),[-1,1]);
+  const paused=structuredClone(a);advanceMheMotion(a,0,random);assert.deepEqual(a,paused);
+  for(const [start,end] of [[5,5],[5,4]]){const m=createMheMotion(start,end,random);advanceMheMotion(m,100,random);assert.equal(m.position,start);}
 })
 test('Shuttles pause at each end and stay inside the transfer lane',()=>{
   assert.equal(shuttlePosition(0,58),shuttlePosition(.9,58))

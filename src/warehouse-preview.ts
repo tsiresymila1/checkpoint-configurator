@@ -25,7 +25,6 @@ export type MheRoute = {
   start: number;
   end: number;
   originZ: number;
-  phase: number;
 };
 export const productColors = ["#bd996a", "#6f9f99", "#7e99b1", "#b29baf"];
 
@@ -404,22 +403,16 @@ export function stagePreview(study: Study, stage: StudyStage) {
         box("Turret carriage", 0, 2.2, -3.9, 3.2, 1, 1, color, {
           metalness: 0.4,
         });
-      const yaw = truck.id === "counter" ? 0 : Math.PI / 2;
       for (const part of boxes.slice(start)) {
         const [px, py, pz] = part.position;
-        part.position = [
-          x + px * Math.cos(yaw) + pz * Math.sin(yaw),
-          py,
-          z - px * Math.sin(yaw) + pz * Math.cos(yaw),
-        ];
-        part.rotation = [0, yaw, part.rotation?.[2] ?? 0];
+        part.position = [x + px, py, z + pz];
         part.vehicle = i;
       }
       const occupants = aisle
         ? Math.ceil((count - (i % aisles.length)) / aisles.length)
         : 1;
       const section = aisle ? aisle.depth / occupants : 0;
-      const margin = truck.id === "counter" ? 10 : 4;
+      const margin = 10;
       const sectionStart = aisle
         ? aisle.z + Math.floor(i / aisles.length) * section
         : z;
@@ -432,7 +425,6 @@ export function stagePreview(study: Study, stage: StudyStage) {
         start: routeStart,
         end: routeEnd,
         originZ: z,
-        phase: i * 2.7,
       });
     }
   }
