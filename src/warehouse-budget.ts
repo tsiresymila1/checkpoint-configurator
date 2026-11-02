@@ -3,7 +3,6 @@ import {
   fleet,
   layout,
   trucks,
-  systems,
   type Study,
 } from "./warehouse-study.ts";
 import { storageRules } from "./warehouse-systems.ts";
@@ -18,13 +17,21 @@ export type Budget = {
   effectiveDate: string;
 };
 export const newBudget = (): Budget => ({
-  positionRates: Object.fromEntries(systems.map((s) => [s, 0])),
-  truckRates: Object.fromEntries(trucks.map((t) => [t.id, 0])),
-  fleet: null,
+  positionRates: {
+    "Single Selective": 120,
+    "Double Deep": 130,
+    "Push Back": 250,
+    "Drive In": 150,
+    "Pallet Flow": 305,
+    "2 Way Shuttle": 485,
+    "4 Way Shuttle": 900,
+  },
+  truckRates: { counter: 48500, single: 62500, double: 72000, vna: 131500 },
+  fleet: 2,
   buildingRate: 0,
-  installation: 0,
-  freight: 0,
-  contingency: 0,
+  installation: 12,
+  freight: 5,
+  contingency: 8,
   effectiveDate: "",
 });
 export function budgetResult(s: Study, b: Budget) {

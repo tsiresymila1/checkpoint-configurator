@@ -11,11 +11,14 @@ import {
 import { storageRules } from "../src/warehouse-systems.ts";
 function study(system) {
   const s = newStudy();
+  s.products = s.products.slice(0, 1);
   Object.assign(s.building, {
     length: 150,
     width: 160,
     height: 22,
     columnGap: 1,
+    columnWidth: 0.5,
+    columnDepth: 0.5,
     front: 4,
     back: 4,
     left: 4,

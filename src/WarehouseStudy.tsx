@@ -593,7 +593,7 @@ export default function WarehouseStudy({
                       ...s.products,
                       {
                         ...product(),
-                        name: `Product ${s.products.length + 1}`,
+                        name: `Product ${s.products.length < 26 ? String.fromCharCode(65 + s.products.length) : s.products.length + 1}`,
                       },
                     ],
                   }))
@@ -674,8 +674,7 @@ export default function WarehouseStudy({
                     shifts: [
                       ...s.shifts,
                       {
-                        ...shift(),
-                        name: `Shift ${s.shifts.length + 1}`,
+                        ...shift(s.shifts.length),
                         hours: Math.min(8, 24 - operations.hours),
                       },
                     ],

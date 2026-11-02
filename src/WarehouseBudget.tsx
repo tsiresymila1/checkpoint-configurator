@@ -32,8 +32,9 @@ export default function WarehouseBudget({
     <>
       <p className="study-note">{r.scope}</p>
       <p className="study-note">
-        Internal estimate · administrator access. Enter Checkpoint rates; zero
-        rates mean no price has been supplied. Taxes are excluded.
+        Internal estimate · administrator access. Prototype reference rates are
+        prefilled. Confirm project rates and their effective date. Taxes are
+        excluded.
       </p>
       <div className="study-fields">
         <StudyNumber

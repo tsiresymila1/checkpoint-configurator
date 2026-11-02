@@ -8,8 +8,118 @@ import {
   fleet,
   trucks,
   clientReport,
+  product,
+  shift,
 } from "../src/warehouse-study.ts";
 import { newBudget, budgetResult } from "../src/warehouse-budget.ts";
+test("new studies reproduce Omnione starting inputs with feasible product levels and reference activity", () => {
+  const s = newStudy();
+  assert.deepEqual(s.building, {
+    length: 500,
+    width: 400,
+    height: 22,
+    spacingX: 20,
+    spacingY: 20,
+    columnWidth: 2,
+    columnDepth: 2,
+    columnGap: 1.5,
+    front: 8,
+    back: 8,
+    left: 6,
+    right: 6,
+  });
+  assert.deepEqual(
+    s.products.map(({ id, ...p }) => p),
+    [
+      {
+        name: "Product A",
+        width: 40,
+        length: 48,
+        height: 60,
+        demand: 1200,
+        levels: 3,
+        mode: "double",
+        pallet: "CHEP GMA",
+        palletWidth: 40,
+        palletLength: 48,
+      },
+      {
+        name: "Product B",
+        width: 40,
+        length: 48,
+        height: 80,
+        demand: 800,
+        levels: 2,
+        mode: "auto",
+        pallet: "CHEP GMA",
+        palletWidth: 40,
+        palletLength: 48,
+      },
+    ],
+  );
+  assert.deepEqual(
+    s.shifts.map(({ id, ...p }) => p),
+    [
+      { name: "Morning", inbound: 100, outbound: 150, hours: 8, operators: 4 },
+      { name: "Afternoon", inbound: 80, outbound: 120, hours: 8, operators: 4 },
+    ],
+  );
+  assert.equal(s.days, 5.5);
+  assert.equal(s.truckCapacity, 26);
+  assert.equal(s.truck, "single");
+  assert.equal(s.system, "Single Selective");
+  const r = layout(s);
+  assert.equal(r.demand, 2000);
+  assert.equal(r.deficit, 0);
+  assert.deepEqual(
+    r.allocations.map((a) => a.possible),
+    [3, 2],
+  );
+  assert.equal(activity(s).weeklyHours, 88);
+  assert.equal(fleet(activity(s).peak, trucks[1]).count, 6);
+  const next = newStudy();
+  s.products[0].demand = 1;
+  s.building.width = 100;
+  assert.equal(next.products[0].demand, 1200);
+  assert.equal(next.building.width, 400);
+  assert.notEqual(s.products[0].id, next.products[0].id);
+  assert.equal(product().height, 48);
+  assert.equal(product().demand, 500);
+  assert.equal(product().levels, 2);
+  assert.equal(shift(2).name, "Night");
+  assert.equal(shift(2).inbound, 80);
+});
+test("new budgets reproduce prototype CAD reference rates, percentages and explicit fleet override", () => {
+  const b = newBudget();
+  assert.deepEqual(b.positionRates, {
+    "Single Selective": 120,
+    "Double Deep": 130,
+    "Push Back": 250,
+    "Drive In": 150,
+    "Pallet Flow": 305,
+    "2 Way Shuttle": 485,
+    "4 Way Shuttle": 900,
+  });
+  assert.deepEqual(b.truckRates, {
+    counter: 48500,
+    single: 62500,
+    double: 72000,
+    vna: 131500,
+  });
+  assert.equal(b.fleet, 2);
+  assert.equal(b.buildingRate, 0);
+  assert.equal(b.installation, 12);
+  assert.equal(b.freight, 5);
+  assert.equal(b.contingency, 8);
+  const s = newStudy(),
+    r = budgetResult(s, b);
+  assert.equal(r.recommended, 6);
+  assert.equal(r.fleet, 2);
+  b.fleet = null;
+  assert.equal(budgetResult(s, b).fleet, 6);
+  b.positionRates["Single Selective"] = 0;
+  assert.equal(newBudget().positionRates["Single Selective"], 120);
+});
 test("building grid uses floor and actual pitch, clearances remain explicit", () => {
   const s = newStudy();
   Object.assign(s.building, {
@@ -74,11 +184,14 @@ test("selective capacity comes from collision-free actual bays and product alloc
   for (const length of [50, 100, 200])
     for (const width of [50, 120]) {
       const s = newStudy();
+      s.products = s.products.slice(0, 1);
       Object.assign(s.building, {
         length,
         width,
         height: 22,
         columnGap: 1,
+        columnWidth: 0.5,
+        columnDepth: 0.5,
         front: 4,
         back: 4,
         left: 4,
@@ -113,7 +226,9 @@ test("selective capacity comes from collision-free actual bays and product alloc
 });
 test("insufficient height and unsupported systems never invent capacity; client report is allowlisted", () => {
   const s = newStudy();
-  s.products[0].height = 240;
+  s.products.forEach((p) => {
+    p.height = 240;
+  });
   assert.equal(layout(s).capacity, 0);
   s.system = "Unlisted System";
   assert.equal(layout(s).capacity, 0);
@@ -127,6 +242,7 @@ test("budget percentages use the same subtotal and preserve explicit fleet overr
   const s = newStudy(),
     b = newBudget();
   s.building.height = 22;
+  s.products = s.products.slice(0, 1);
   s.products[0].demand = 2000;
   const capacity = layout(s).capacity;
   b.positionRates[s.system] = 240000 / capacity;
@@ -141,7 +257,7 @@ test("budget percentages use the same subtotal and preserve explicit fleet overr
   assert.equal(r.total, 768750);
   b.buildingRate = 1;
   r = budgetResult(s, b);
-  assert.equal(r.total, (615000 + 2500) * 1.25);
+  assert.equal(r.total, (615000 + 200000) * 1.25);
   s.shifts[0].outbound = 1000;
   assert.equal(budgetResult(s, b).fleet, 6);
   b.fleet = null;

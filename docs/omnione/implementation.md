@@ -32,12 +32,18 @@ Sur ordinateur, l'étude occupe la hauteur disponible : la vue 3D n'a aucun bloc
 - Single Selective conceptuel : rangées dédiées aux produits, une face par rangée et une allée adjacente. Chaque baie participe au décompte. Une rangée commencée est calculée sur toute sa longueur ; de nouvelles rangées sont ajoutées tant que la demande n'est pas satisfaite.
 - Équipes successives limitées à 24 h/jour, flux quotidiens, heures hebdomadaires, pointe, opérateurs et camions entrants.
 - Quatre classes de chariots avec calcul de flotte, utilisation, largeur d'allée et contrôle de portée verticale. Les conditions de sol sont affichées ; elles ne sont pas vérifiées sur site. Aucun contrôle de charge n'est revendiqué sans poids de palette.
-- Budget CAD : tarifs par système et chariot, bâtiment optionnel, pourcentages sur le même sous-total et dérogation de flotte conservée jusqu'au réalignement explicite. Les tarifs démarrent à zéro.
+- Budget CAD : tarifs par système et chariot, bâtiment optionnel, pourcentages sur le même sous-total et dérogation de flotte conservée jusqu'au réalignement explicite. Les tarifs de référence démarrent aux valeurs du prototype Omnione ; ils restent à confirmer pour le projet.
 - Le budget est réservé aux administrateurs existants. Les membres n'en reçoivent pas les données, y compris dans les listes de workspaces et les réponses de sauvegarde.
 - Rapport technique JSON avec nom de workspace, unités, version des règles, résultats et avertissements. Export interne distinct avec budget. Export client filtré à chaque niveau.
 - Vues isométrique, dessus, avant et côté, plan 2D, cadrage, plein écran, affichage des palettes et des dégagements. Même résultat géométrique pour le calcul, la scène et le rapport.
 
 ## Hypothèses et limites explicites
+
+Les nouvelles études reprennent maintenant l'initialisation du prototype : bâtiment 500 × 400 × 22 ft, grille 20 × 20 ft, poteaux 2 × 2 ft avec dégagement 1,5 ft, murs avant/arrière 8 ft et gauche/droite 6 ft. Product A demande 1 200 positions sur 3 niveaux (40 × 48 × 60 in, baie double) ; Product B demande 800 positions sur 2 niveaux (40 × 48 × 80 in, auto). Morning et Afternoon durent 8 h chacune, avec respectivement 100/150 et 80/120 palettes entrantes/sortantes par heure et 4 opérateurs par équipe ; 5,5 jours/semaine et 26 palettes/camion. Single Reach et Single Selective sont présélectionnés.
+
+Les nouveaux budgets reprennent 120/130/250/150/305/485/900 CAD par position pour les sept systèmes, 48 500/62 500/72 000/131 500 CAD par chariot, bâtiment exclu et majorations 12/5/8 %. La flotte budgétaire initiale est 2, comme dans le prototype ; la recommandation opérationnelle est 6 avec cette activité. Cette dérogation est affichée et peut être réalignée avec « Use recommendation ». Les études et budgets déjà enregistrés ne sont pas remplacés.
+
+Ces valeurs ont été vérifiées dans l'initialisation publique de [CPG_Configurator.jsx](https://prototype.omnione.ca/src/CPG_Configurator.jsx). Le choix antérieur de démarrer aux minima est remplacé par cet alignement, à la demande de l'utilisateur. Les tarifs ne constituent pas un devis ni des prix fournisseurs validés.
 
 Le placement est un concept conservateur, pas la reproduction du moteur privé Omnione. Il utilise 6 pouces de marge latérale par palette et 0,5 pied de marge en profondeur. Le moteur est maintenant versionné `warehouse-concept-2`, avec le schéma d'entrées version 1 conservé pour les sauvegardes existantes. La formule candidate de hauteur devient `floor((hauteur_ft − 2) / pas_vertical_ft)` : le pas comprend la hauteur de charge, 12 pouces de marge et, pour les systèmes inclinés, la montée du rail sur la profondeur. Elle peut produire zéro niveau ; le déficit n'est pas masqué.
 
@@ -70,7 +76,7 @@ Références de principe consultées : [Double Deep et fourches télescopiques](
 ## Vérifications
 
 - Tests des six nouvelles géométries : profondeurs physiques, pentes et niveaux, accès FIFO, restrictions de chariots, voie sans stockage, collisions avec poteaux et allocation non négative pour les rangées partiellement remplies.
-- 43 tests Python et 48 tests JavaScript réussis, incluant les fonctions existantes. Sauvegarde des sept choix de système vérifiée via le vrai backend.
+- 43 tests Python et 50 tests JavaScript réussis, incluant les fonctions existantes et les valeurs de démarrage Omnione. Sauvegarde des sept choix de système vérifiée via le vrai backend.
 - TypeScript et build Vite réussis. Avertissement de taille de bundle Three.js existant.
 - Lint des nouveaux fichiers Python réussi.
 - Navigateur Chromium : sélection des sept systèmes, vues 3D et plan de chacun, export client avec les règles correspondantes, budget et export interne, et absence d'onglet budget pour un membre.
