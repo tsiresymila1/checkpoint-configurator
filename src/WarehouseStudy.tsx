@@ -84,10 +84,10 @@ export default function WarehouseStudy({
   const [budget, setBudget] = useState<Budget | undefined>(initialBudget);
   const steps = [
     "Building",
-    "Products",
-    "Activity",
-    "Handling",
-    "Storage",
+    "Product",
+    "Operation Data",
+    "MHE",
+    "Storage System",
     ...(canBudget ? ["Budget"] : []),
     "Report",
   ];
@@ -743,6 +743,10 @@ export default function WarehouseStudy({
           )}
           {step === 3 && (
             <>
+              <p className="study-note">
+                Material Handling Equipment (MHE). Select the forklift used to
+                size aisles and estimate the required fleet.
+              </p>
               {storageRules[study.system]?.mechanism.startsWith("shuttle") && (
                 <p className="study-note">
                   Fleet and utilization below cover interface feeding forklifts
