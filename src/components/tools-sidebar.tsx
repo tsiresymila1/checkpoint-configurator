@@ -1,3 +1,4 @@
+import {useAuth} from "@/features/auth/auth-provider";
 import CpgBrand from "@/components/cpg-brand";
 import { Link, NavLink, useLocation } from "react-router";
 import {
@@ -28,6 +29,8 @@ type Props = {
 };
 export default function ToolsSidebar(p: Props) {
   const { pathname } = useLocation();
+  const {user}=useAuth();
+  const allowed=(tool:"configurator"|"pallet")=>user?.role==="admin"||user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
     const item = (label: string, to: string, icon: React.ReactNode) => (
       <Tooltip>
@@ -81,8 +84,8 @@ export default function ToolsSidebar(p: Props) {
         </div>
         <nav aria-label="Tools">
           {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
-          {item("Configurator", "/configurator", <Warehouse size={18} />)}
-          {item("Pallet calculator", "/pallet-calculator", <Boxes size={18} />)}
+          {allowed("configurator") && item("Configurator", "/configurator", <Warehouse size={18} />)}
+          {allowed("pallet") && item("Pallet calculator", "/pallet-calculator", <Boxes size={18} />)}
         </nav>
         <nav className="tool-utilities" aria-label="Workspace">
           {p.admin && item("Users", "/users", <Users size={18} />)}

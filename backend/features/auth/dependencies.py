@@ -19,3 +19,9 @@ def administrator(user: Annotated[UserRead, Depends(current_user)]):
 
 UserDep = Annotated[UserRead, Depends(current_user)]
 AdminDep = Annotated[UserRead, Depends(administrator)]
+
+
+def configurator_access(user: UserDep):
+    if user.role != "admin" and "configurator" not in user.tools:
+        raise ServiceError(403, "Configurator access is not assigned to your account.")
+    return user

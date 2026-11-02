@@ -25,6 +25,7 @@ def create(session: Session, payload):
         name=payload.name.strip(),
         password_hash=passwords.hash(payload.password),
         role=payload.role,
+        tools=list(dict.fromkeys(payload.tools)),
     )
     session.add(user)
     try:
@@ -61,6 +62,7 @@ def update_user(session: Session, user_id: str, payload):
         payload.role,
         payload.is_active,
     )
+    user.tools = list(dict.fromkeys(payload.tools))
     if payload.new_password:
         user.password_hash = passwords.hash(payload.new_password)
     session.add(user)

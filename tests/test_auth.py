@@ -277,3 +277,18 @@ def test_only_configured_reverse_proxy_can_supply_client_ip():
     settings = Settings(Path("."), "sqlite://", trusted_proxies=("127.0.0.2",))
     assert client_ip(request("127.0.0.2"), settings) == "203.0.113.12"
     assert client_ip(request("127.0.0.3"), settings) == "127.0.0.3"
+
+
+def test_tool_access_is_assigned_validated_and_enforced(workspace):
+    app, client = workspace
+    setup(client)
+    invalid = client.post("/api/users", json={**MEMBER, "tools": ["unknown"]})
+    assert invalid.status_code == 422
+    created = client.post("/api/users", json={**MEMBER, "tools": ["pallet"]})
+    assert created.status_code == 200
+    assert created.json()["tools"] == ["pallet"]
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"email": MEMBER["email"], "password": MEMBER["password"]}).status_code == 200
+    assert client.get("/api/auth/me").json()["tools"] == ["pallet"]
+    assert client.post("/api/layout", json={}).status_code == 403
+    assert client.put("/api/projects/missing/tools/configurator", json={"revision": 0, "settings": {}}).status_code == 403

@@ -12,6 +12,7 @@ export type User = {
   name: string;
   role: "admin" | "member";
   is_active: boolean;
+  tools: ("configurator" | "pallet")[];
 };
 type Auth = {
   user: User | null;

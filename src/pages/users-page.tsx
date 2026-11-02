@@ -29,6 +29,7 @@ export default function UsersPage() {
     [active, setActive] = useState(true),
     [formError, setFormError] = useState(""),
     [query, setQuery] = useState("");
+  const [tools,setTools] = useState<string[]>(["configurator","pallet"]);
   async function load() {
     setLoading(true);
     setError("");
@@ -46,6 +47,7 @@ export default function UsersPage() {
   if (user?.role !== "admin") return <Navigate to="/configurator" replace />;
   function edit(value: User | null) {
     setEditing(value);
+    setTools(value?.tools ?? ["configurator","pallet"]);
     setName(value?.name ?? "");
     setEmail(value?.email ?? "");
     setRole(value?.role ?? "member");
@@ -172,10 +174,11 @@ export default function UsersPage() {
                       ? {
                           name: name.trim(),
                           role,
+                          tools,
                           is_active: active,
                           ...(password ? { new_password: password } : {}),
                         }
-                      : { name: name.trim(), email, password, role },
+                      : { name: name.trim(), email, password, role, tools },
                     editing ? "PATCH" : "POST",
                   ),
                 );
@@ -237,6 +240,7 @@ export default function UsersPage() {
                 ]}
               />
             </label>
+            <fieldset><legend>Tool access</legend>{role === "admin" ? <p>Administrators can access all tools.</p> : [["configurator","Configurator"],["pallet","Pallet calculator"]].map(([id,label])=><label className="checkbox-label" key={id}><input type="checkbox" checked={tools.includes(id)} onChange={e=>setTools(v=>e.target.checked?[...v,id]:v.filter(t=>t!==id))}/>{label}</label>)}</fieldset>
             {editing && (
               <label className="checkbox-label">
                 <input

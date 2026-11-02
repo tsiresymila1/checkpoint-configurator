@@ -55,6 +55,8 @@ export function ProtectedLayout() {
         replace
       />
     );
+  const tool=location.pathname === "/configurator" ? "configurator" : location.pathname === "/pallet-calculator" ? "pallet" : null;
+  if(tool && auth.user.role!=="admin" && !auth.user.tools.includes(tool)) return <Navigate to="/workspaces" replace/>;
   return (
     <ProjectProvider key={auth.user.id}>
       <AppLayout />
