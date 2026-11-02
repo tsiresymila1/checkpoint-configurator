@@ -139,7 +139,9 @@ export default function WarehouseStudy({
       <header className="study-heading">
         <div>
           <h1>Warehouse study</h1>
-          <p>{name} · Concept layout · ft / in</p>
+          <p>
+            {name} · {study.system} · Concept · ft / in
+          </p>
         </div>
         <Button variant="outline" onClick={() => download()}>
           <Download size={15} /> Client JSON
@@ -381,6 +383,8 @@ export default function WarehouseStudy({
               <p className="study-note">
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
+                {storageRules[study.system]?.singleChannel &&
+                  " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
               {study.products.map((p, i) => {
                 const allocation = result.allocations[i];
@@ -668,6 +672,12 @@ export default function WarehouseStudy({
           )}
           {step === 3 && (
             <>
+              {storageRules[study.system]?.mechanism.startsWith("shuttle") && (
+                <p className="study-note">
+                  Fleet and utilization below cover interface feeding forklifts
+                  only. Shuttle and lift throughput is not calculated.
+                </p>
+              )}
               <p className="study-note">
                 Catalogue cycle assumptions. Selecting a truck changes aisle
                 widths and recalculates the layout.
@@ -757,6 +767,8 @@ export default function WarehouseStudy({
                 </dd>
                 <dt>Reserved aisle area</dt>
                 <dd>{fmt(result.aisleArea)} sqft</dd>
+                <dt>Internal transfer area</dt>
+                <dd>{fmt(result.transferArea)} sqft</dd>
                 <dt>Blocked bay attempts</dt>
                 <dd>{result.blocked}</dd>
                 <dt>Auto short bays</dt>
@@ -834,6 +846,56 @@ export default function WarehouseStudy({
           </div>
         </aside>
       </div>
+      {step === 4 && (
+        <section className="study-report">
+          <h2>Storage concept comparison</h2>
+          <p>
+            Same building, products and selected {truck.name}. An incompatible
+            truck blocks the layout for that system.
+          </p>
+          <div className="study-table-wrap">
+            <table className="study-table">
+              <thead>
+                <tr>
+                  <th>System</th>
+                  <th>Depth (pallets)</th>
+                  <th>Access</th>
+                  <th>Capacity</th>
+                  <th>Missing</th>
+                  <th>Truck compatibility</th>
+                </tr>
+              </thead>
+              <tbody>
+                {systems.map((system) => {
+                  const r = layout({ ...study, system }),
+                    rules = storageRules[system],
+                    compatible = rules?.trucks.includes(study.truck);
+                  return (
+                    <tr key={system} data-selected={system === study.system}>
+                      <td>
+                        <button
+                          onClick={() => setStudy((s) => ({ ...s, system }))}
+                        >
+                          {system}
+                        </button>
+                      </td>
+                      <td>{rules?.palletsDeep}</td>
+                      <td>{rules?.rotation}</td>
+                      <td>{compatible ? fmt(r.capacity) : "—"}</td>
+                      <td>{compatible ? fmt(r.deficit) : "—"}</td>
+                      <td>
+                        {compatible
+                          ? "Concept compatible"
+                          : `Requires ${rules?.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" / ")}`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {(step === 3 || steps[step] === "Report") && (
         <section className="study-report">
           <h2>{step === 3 ? "Handling comparison" : "Study summary"}</h2>

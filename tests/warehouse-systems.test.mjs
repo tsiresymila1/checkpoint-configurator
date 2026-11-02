@@ -125,6 +125,11 @@ test("4 Way Shuttle reserves a real central lane, split rack blocks and no phant
   const s = study("4 Way Shuttle"),
     r = layout(s);
   assert(r.capacity > 0);
+  assert.equal(
+    r.transferArea,
+    r.bays.reduce((n, b) => n + b.transferGap * b.depth, 0),
+  );
+  assert(r.transferArea > 0);
   for (const b of r.bays) {
     assert.equal(b.positions, b.palletsAcross * 8 * b.levels);
     assert.equal(rackBlocks(b).length, 2);
@@ -140,4 +145,55 @@ test("4 Way Shuttle reserves a real central lane, split rack blocks and no phant
   const two = layout(study("2 Way Shuttle"));
   assert.notEqual(r.bays[0].width, two.bays[0].width);
   assert.equal(r.bays[0].palletsDeep, two.bays[0].palletsDeep);
+});
+test("every storage concept conserves physical capacity and product allocation, including partly filled rows", () => {
+  for (const system of Object.keys(storageRules))
+    for (const demand of [1, 101, 10000]) {
+      const s = study(system);
+      s.products[0].demand = demand;
+      s.products.push({
+        ...s.products[0],
+        id: "second",
+        name: "Second",
+        demand: 37,
+      });
+      const r = layout(s),
+        g = buildingResult(s.building);
+      assert(r.capacity > 0, system);
+      assert.equal(
+        r.capacity,
+        r.bays.reduce((n, b) => n + b.positions, 0),
+      );
+      assert.equal(
+        r.allocated,
+        r.allocations.reduce((n, a) => n + a.allocated, 0),
+      );
+      assert.equal(r.deficit, r.demand - r.allocated);
+      assert(
+        r.bays.every((b) => b.allocated >= 0 && b.allocated <= b.positions),
+      );
+      for (const a of r.allocations) assert(a.allocated <= a.demand);
+      for (const b of r.bays) {
+        assert(
+          b.x >= 4 &&
+            b.z >= 4 &&
+            b.x + b.width <= s.building.width - 4 + 1e-8 &&
+            b.z + b.depth <= s.building.length - 4 + 1e-8,
+        );
+        for (const c of g.columns)
+          assert(
+            !(
+              b.x < c.x + 1.25 &&
+              b.x + b.width > c.x - 1.25 &&
+              b.z < c.z + 1.25 &&
+              b.z + b.depth > c.z - 1.25
+            ),
+            system + " column collision",
+          );
+        for (const cell of palletCells(b)) {
+          assert(cell.x >= b.x && cell.x <= b.x + b.width);
+          assert(cell.z >= b.z && cell.z <= b.z + b.depth);
+        }
+      }
+    }
 });

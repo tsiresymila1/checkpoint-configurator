@@ -170,9 +170,14 @@
   font-weight: 600;
 }
 .study-warnings ul {
+  list-style: disc;
+  line-height: 1.5;
   padding-left: 20px;
   max-height: 140px;
   overflow: auto;
+}
+.study-warnings li + li {
+  margin-top: 6px;
 }
 .study-warnings p {
   color: #536973;
@@ -322,6 +327,7 @@
   font-size: 13px;
 }
 .study-system input {
+  accent-color: #24586b;
   margin-right: 8px;
 }
 .study-system small {

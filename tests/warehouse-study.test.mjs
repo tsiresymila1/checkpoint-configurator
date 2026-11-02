@@ -115,7 +115,7 @@ test("insufficient height and unsupported systems never invent capacity; client 
   const s = newStudy();
   s.products[0].height = 240;
   assert.equal(layout(s).capacity, 0);
-  s.system = "Drive In";
+  s.system = "Unlisted System";
   assert.equal(layout(s).capacity, 0);
   s.budget = { secret: 123 };
   s.building.cost = { secret: 123 };

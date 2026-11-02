@@ -6,6 +6,7 @@ import {
   systems,
   type Study,
 } from "./warehouse-study.ts";
+import { storageRules } from "./warehouse-systems.ts";
 export type Budget = {
   positionRates: Record<string, number>;
   truckRates: Record<string, number>;
@@ -45,6 +46,9 @@ export function budgetResult(s: Study, b: Budget) {
     contingency = Math.round((subtotal * b.contingency) / 100);
   return {
     currency: "CAD",
+    scope: storageRules[s.system]?.mechanism.startsWith("shuttle")
+      ? "Storage positions and feeding forklifts; excludes shuttle cars, lifts, conveyors and control software."
+      : "Storage positions, handling trucks and optional building allowance.",
     recommended,
     fleet: count,
     storage: storage / 100,

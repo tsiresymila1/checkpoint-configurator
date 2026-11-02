@@ -6,13 +6,19 @@ Le configurateur propose **Warehouse study** pour décrire un bâtiment et **Aut
 
 ## Commits fonctionnels
 
-| Commit                         | Livraison                                                                                                                     |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `161a8b9`                      | Schéma versionné, validation serveur, sauvegarde par workspace et modèle de calcul testable.                                  |
-| `fae579e`                      | Bâtiment, grille de poteaux, dégagements, boutons Add X/Y, vues 3D et plan synchronisées.                                     |
-| `15a69a5`                      | Produits multiples, palettes et modes de baie, allocation Single Selective, équipes, flux et comparaison des quatre chariots. |
-| `df689a4`                      | Budget interne séparé, restriction administrateur côté serveur, export client et export interne.                              |
-| Commit de finalisation suivant | Contrôles visuels, adaptation mobile, lisibilité du code et filtrage imbriqué des exports.                                    |
+| Commit    | Livraison                                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `161a8b9` | Schéma versionné, validation serveur, sauvegarde par workspace et modèle de calcul testable.                                  |
+| `fae579e` | Bâtiment, grille de poteaux, dégagements, boutons Add X/Y, vues 3D et plan synchronisées.                                     |
+| `15a69a5` | Produits multiples, palettes et modes de baie, allocation Single Selective, équipes, flux et comparaison des quatre chariots. |
+| `df689a4` | Budget interne séparé, restriction administrateur côté serveur, export client et export interne.                              |
+| `8ac2fd6` | Contrôles visuels, adaptation mobile, lisibilité du code et filtrage imbriqué des exports.                                    |
+| `3b8c31e` | Double Deep : deux positions réelles en profondeur et chariot Double Reach.                                                   |
+| `319228d` | Push Back : trois positions, chariots de support et pente conceptuelle.                                                       |
+| `d2c4f23` | Drive In : cinq positions, entrées ouvertes et rails latéraux.                                                                |
+| `351f401` | Pallet Flow : quatre positions, rouleaux et deux allées FIFO.                                                                 |
+| `a781c10` | Navette deux directions : huit positions, rails et interface de levage.                                                       |
+| `080aeff` | Navette quatre directions : huit positions et voie centrale de transfert sans stockage.                                       |
 
 ## Fonctionnement livré
 
@@ -31,20 +37,41 @@ Le configurateur propose **Warehouse study** pour décrire un bâtiment et **Aut
 
 ## Hypothèses et limites explicites
 
-Le placement est un concept conservateur, pas la reproduction du moteur privé Omnione. Il utilise 6 pouces de marge latérale par palette et 0,5 pied de marge en profondeur. La formule candidate de hauteur reste `floor((hauteur_ft × 12 − 24) / (hauteur_charge_in + 12))`. Elle peut produire zéro niveau ; le déficit n'est pas masqué.
+Le placement est un concept conservateur, pas la reproduction du moteur privé Omnione. Il utilise 6 pouces de marge latérale par palette et 0,5 pied de marge en profondeur. Le moteur est maintenant versionné `warehouse-concept-2`, avec le schéma d'entrées version 1 conservé pour les sauvegardes existantes. La formule candidate de hauteur devient `floor((hauteur_ft − 2) / pas_vertical_ft)` : le pas comprend la hauteur de charge, 12 pouces de marge et, pour les systèmes inclinés, la montée du rail sur la profondeur. Elle peut produire zéro niveau ; le déficit n'est pas masqué.
 
 La capacité indique les positions des baies générées, pas un maximum global optimisé du bâtiment. Le moteur ne vérifie pas les portes, charges, sprinklers, itinéraires incendie ni les poteaux dans les allées. Les allées doivent être examinées par un spécialiste.
 
 La version interactive est limitée à 25 000 baies avec avertissement explicite. Les détails de palettes sont masqués au-delà de 20 000 positions allouées, sans modifier les résultats ni les racks.
 
-Les six autres systèmes restent visibles mais désactivés : Double Deep, Push Back, Drive In, Pallet Flow, 2 Way Shuttle et 4 Way Shuttle. Le cahier demande des profondeurs, contraintes et cas de recette propres à chacun. Aucun multiplicateur de densité n'a été utilisé pour inventer une capacité. L'animation automatisée existante reste accessible dans Automation concept ; elle n'est pas présentée comme une simulation de débit du nouveau plan.
+Les sept systèmes sont sélectionnables. Les six nouveaux concepts ont été autorisés avec des hypothèses explicites. Chaque capacité compte les cellules géométriques réellement générées : palettes le long de la poutre × palettes en profondeur × niveaux. Une baie partiellement occupée conserve une allocation entre zéro et sa capacité ; le reliquat de sa rangée n'est pas affecté artificiellement à un autre produit.
+
+| Système          | Profondeur hypothétique       | Accès et représentation                                         | Chariots autorisés dans ce concept          |
+| ---------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------- |
+| Single Selective | 1 palette                     | Une face accessible                                             | Les quatre classes                          |
+| Double Deep      | 2 palettes                    | LIFO par paire, deux cellules physiques                         | Double Reach                                |
+| Push Back        | 3 palettes                    | LIFO, une file par baie, carts et rails à 2 %                   | Counter Balance, Single Reach               |
+| Drive In         | 5 palettes                    | LIFO, une file par baie, fronts ouverts et rails de support     | Counter Balance                             |
+| Pallet Flow      | 4 palettes                    | FIFO, une file par baie, rouleaux à 2 %, deux allées distinctes | Counter Balance, Single Reach               |
+| 2 Way Shuttle    | 8 palettes                    | LIFO frontal, un axe et lift schématique                        | Counter Balance, Single Reach à l'interface |
+| 4 Way Shuttle    | 8 palettes, deux groupes de 4 | Gestion automatisée, rails sur deux axes et voie centrale       | Counter Balance, Single Reach à l'interface |
+
+Ces profondeurs, les pentes de 2 % et les restrictions de chariots sont **des choix de concept**, pas des spécifications constructeur. Les autres caractéristiques restent à étudier : compatibilité des palettes, encombrement réel des véhicules dans Drive In, guidage, freins, charges et marges dynamiques.
+
+La voie centrale quatre directions a une largeur égale au maximum de 4 ft et du pas de profondeur de la palette. Elle ne contient aucune position palette et sépare réellement les blocs dans le plan et la 3D. Les poteaux restent exclus des enveloppes complètes des baies ; le moteur n'optimise pas le routage de cette voie entre les baies bloquées. Le rapport donne séparément la surface des allées d'accès et celle des voies de transfert.
+
+Le calcul de flotte des systèmes à navettes concerne uniquement les chariots d'alimentation au sol. La portée de levée de ces chariots ne limite pas les niveaux automatiques, qui utilisent le lift conceptuel. Leur débit automatisé et le nombre de navettes ou de lifts ne sont pas calculés. Le budget indique explicitement que voitures navettes, lifts, convoyeurs et logiciel de pilotage sont exclus. L'animation existante reste accessible dans Automation concept ; les nouveaux équipements sont des représentations statiques.
+
+Le comparatif montre les sept systèmes avec le même chariot sélectionné. Une incompatibilité bloque le placement et indique les chariots requis. Les hypothèses sélectionnées et le périmètre de manutention accompagnent les exports client et interne.
+
+Références de principe consultées : [Double Deep et fourches télescopiques](https://www.interlakemecalux.com/warehouse-racking/pallet-racking), [Push Back LIFO et distinction avec Pallet Flow FIFO](https://www.interlakemecalux.com/warehouse-racking/push-back-pallet-racking), [Drive In et Drive Through](https://www.interlakemecalux.com/warehouse-racking/drive-in-pallet-racking), [Pallet Shuttle](https://www.mecalux.com/warehouse-racking-and-shelving/pallet-shuttle), [navettes quatre directions et lifts](https://www.mecalux.com/warehouse-automation/4-way-pallet-shuttle). Ces sources décrivent les principes ; elles ne valident pas les dimensions choisies pour notre concept.
 
 ## Vérifications
 
-- 42 tests Python et 41 tests JavaScript réussis, incluant les fonctions existantes.
+- Tests des six nouvelles géométries : profondeurs physiques, pentes et niveaux, accès FIFO, restrictions de chariots, voie sans stockage, collisions avec poteaux et allocation non négative pour les rangées partiellement remplies.
+- 43 tests Python et 48 tests JavaScript réussis, incluant les fonctions existantes. Sauvegarde des sept choix de système vérifiée via le vrai backend.
 - TypeScript et build Vite réussis. Avertissement de taille de bundle Three.js existant.
 - Lint des nouveaux fichiers Python réussi.
-- Navigateur Chromium : parcours des étapes, saisies, produits, équipes, budget, exports client/interne et absence d'onglet budget pour un membre.
+- Navigateur Chromium : sélection des sept systèmes, vues 3D et plan de chacun, export client avec les règles correspondantes, budget et export interne, et absence d'onglet budget pour un membre.
 - Captures contrôlées à 1440, 768 et 390 pixels ; aucun débordement horizontal ni exception JavaScript. Les essais de l'interface utilisent une API simulée ; les permissions et sauvegardes sont aussi testées séparément avec le vrai backend et une base temporaire.
 
 Les configurations et budgets utilisent les contrôles d'accès et de révision existants. Les anciens réglages `configurator` et `pallet` ne sont pas migrés ni supprimés.

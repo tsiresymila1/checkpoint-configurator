@@ -30,6 +30,7 @@ export default function WarehouseBudget({
       n.toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   return (
     <>
+      <p className="study-note">{r.scope}</p>
       <p className="study-note">
         Internal estimate · administrator access. Enter Checkpoint rates; zero
         rates mean no price has been supplied. Taxes are excluded.

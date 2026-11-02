@@ -106,6 +106,36 @@ def test_input_combinations_are_validated():
             validate_tool_settings("warehouse", s)
 
 
+def test_all_storage_concepts_persist_without_changing_the_input_schema(workspace):
+    _, client = workspace
+    setup(client)
+    pid = client.post("/api/projects").json()["id"]
+    for revision, system in enumerate(
+        [
+            "Single Selective",
+            "Double Deep",
+            "Push Back",
+            "Drive In",
+            "Pallet Flow",
+            "2 Way Shuttle",
+            "4 Way Shuttle",
+        ]
+    ):
+        settings = study()
+        settings["system"] = system
+        response = client.put(
+            f"/api/projects/{pid}/tools/warehouse",
+            json={"revision": revision, "settings": settings},
+        )
+        assert response.status_code == 200, response.text
+        assert (
+            client.get(f"/api/projects/{pid}").json()["tool_settings"]["warehouse"][
+                "system"
+            ]
+            == system
+        )
+
+
 def test_workspace_isolation_budget_access_and_conflicts(workspace):
     app, owner = workspace
     setup(owner)

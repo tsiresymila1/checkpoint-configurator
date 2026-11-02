@@ -272,6 +272,7 @@ export function layout(s: Study) {
       rows: 0,
       aisles: 0,
       aisleArea: 0,
+      transferArea: 0,
       accessAisles,
       blocked: 0,
       warnings: [
@@ -454,6 +455,7 @@ export function layout(s: Study) {
     rows: row,
     aisles,
     aisleArea,
+    transferArea: bays.reduce((n, bay) => n + bay.transferGap * bay.depth, 0),
     accessAisles,
     blocked: allocations.reduce((n, x) => n + x.blocked, 0),
     warnings,
@@ -515,10 +517,13 @@ export function clientReport(s: Study, name: string) {
     ),
     storage: layout(s),
     storageRules: storageRules[s.system],
+    handlingScope: storageRules[s.system]?.mechanism.startsWith("shuttle")
+      ? "Ground-level feeding forklifts only; shuttle and lift sizing is not calculated."
+      : "Rack handling forklifts under catalogue cycle assumptions.",
     assumptions: [
       "Concept only; engineering approval required.",
-      "Candidate height rule: floor((height × 12 − 24) / (product height + 12)).",
-      "Single faces with dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance.",
+      "Candidate height rule: floor((height_ft - 2) / level_pitch_ft). Level pitch includes charge height + 12 in and the selected system track rise.",
+      "Dedicated product rows; 6 in lateral allowance and 0.5 ft rack depth allowance per pallet. Access sides and internal transfer space follow the selected system rules.",
       "Peak is the maximum of inbound and outbound rates, not their sum.",
       "Loads, fire routes, doors and sprinkler rules are not checked.",
       ...(storageRules[s.system]?.assumptions ?? []),
