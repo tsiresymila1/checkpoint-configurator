@@ -109,7 +109,7 @@ def list_projects(session: Session):
 @transactional(immediate=True)
 def save_tool(session, project_id, tool, payload):
     project = require_project(session, project_id)
-    if tool not in {"configurator", "pallet"}:
+    if tool not in {"configurator", "pallet", "warehouse"}:
         raise ServiceError(404, "Tool not found.")
     validate_tool_settings(tool, payload.settings)
     if project.revision != payload.revision:
@@ -166,6 +166,15 @@ def unshare(session, project_id, user_id):
 
 
 def validate_tool_settings(tool, settings):
+    if tool == "warehouse":
+        from pydantic import ValidationError
+        from backend.features.layout.study import WarehouseStudy
+        try:
+            WarehouseStudy.model_validate(settings)
+        except ValidationError as exc:
+            raise ServiceError(422, "Invalid warehouse study: " + exc.errors()[0]["msg"]) from exc
+        return
+
     def number(value, low, high, integer=False):
         return (
             type(value) in (int, float)

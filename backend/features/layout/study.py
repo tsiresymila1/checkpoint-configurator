@@ -1,0 +1,72 @@
+"""Versioned warehouse study inputs; geometry remains a concept, not engineering approval."""
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class StrictInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Building(StrictInput):
+    length: float = Field(ge=50, le=1000)
+    width: float = Field(ge=50, le=1000)
+    height: float = Field(ge=10, le=80)
+    spacingX: float = Field(ge=10, le=1000)
+    spacingY: float = Field(ge=10, le=1000)
+    columnWidth: float = Field(ge=.5, le=20)
+    columnDepth: float = Field(ge=.5, le=20)
+    columnGap: float = Field(ge=0, le=50)
+    front: float = Field(ge=0, le=1000)
+    back: float = Field(ge=0, le=1000)
+    left: float = Field(ge=0, le=1000)
+    right: float = Field(ge=0, le=1000)
+
+    @model_validator(mode="after")
+    def usable_grid(self):
+        if self.spacingX > self.length or self.spacingY > self.width:
+            raise ValueError("Column spacing cannot exceed the building dimension.")
+        return self
+
+
+class Product(StrictInput):
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    width: float = Field(gt=0, le=240)
+    length: float = Field(gt=0, le=240)
+    height: float = Field(gt=0, le=240)
+    demand: int = Field(ge=1, le=1000000)
+    levels: int = Field(ge=1, le=40)
+    mode: Literal["single", "double", "auto"]
+    pallet: Literal["CHEP GMA", "Euro", "Plastic", "Industrial", "Custom"]
+    palletWidth: float = Field(gt=0, le=240)
+    palletLength: float = Field(gt=0, le=240)
+
+
+class Shift(StrictInput):
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    inbound: int = Field(ge=0, le=100000)
+    outbound: int = Field(ge=0, le=100000)
+    hours: float = Field(gt=0, le=24)
+    operators: int = Field(ge=0, le=10000)
+
+
+class WarehouseStudy(StrictInput):
+    version: Literal[1]
+    building: Building
+    products: list[Product] = Field(min_length=1, max_length=30)
+    shifts: list[Shift] = Field(min_length=1, max_length=24)
+    days: float = Field(ge=1, le=7)
+    truckCapacity: int = Field(ge=1, le=1000)
+    truck: Literal["counter", "single", "double", "vna"]
+    system: Literal["Single Selective", "Double Deep", "Push Back", "Drive In", "Pallet Flow", "2 Way Shuttle", "4 Way Shuttle"]
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if sum(s.hours for s in self.shifts) > 24:
+            raise ValueError("Successive shifts cannot exceed 24 hours per day.")
+        for rows in (self.products, self.shifts):
+            if len({r.id for r in rows}) != len(rows):
+                raise ValueError("Row identifiers must be unique.")
+        return self

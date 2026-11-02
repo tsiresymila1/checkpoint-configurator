@@ -9,7 +9,7 @@ import {
 import { api, json } from "@/api";
 import type { Project } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
-type Tool = "configurator" | "pallet";
+type Tool = "configurator" | "pallet" | "warehouse";
 type Projects = {
   project: Project | null;
   projects: Project[];
