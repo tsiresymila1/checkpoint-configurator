@@ -99,6 +99,7 @@
 .study-toolbar,
 .study-view-options {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -108,6 +109,8 @@
 }
 .study-toolbar > div {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 4px;
 }
@@ -119,8 +122,10 @@
 .study-toolbar button[aria-pressed="true"] {
   background: white;
 }
-.study-toolbar select {
+.study-toolbar .ui-select-trigger {
+  width: 125px;
   max-width: 125px;
+  flex: none;
   font-size: 12px;
   height: 32px;
 }
@@ -129,9 +134,27 @@
   min-height: 0;
   position: relative;
 }
-.study-canvas > div {
+.study-canvas > div:not(.study-scene-message) {
   position: absolute !important;
   inset: 0;
+}
+.study-scene-message {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  max-width: 420px;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #c6d1d4;
+  border-radius: 4px;
+  color: #244f60;
+  font-size: 13px;
+}
+.study-scene-message p {
+  margin: 6px 0 10px;
 }
 .study-plan {
   width: 100%;
@@ -214,8 +237,6 @@
   list-style: disc;
   line-height: 1.5;
   padding-left: 20px;
-  max-height: 140px;
-  overflow: auto;
 }
 .study-warnings li + li {
   margin-top: 6px;
@@ -226,12 +247,42 @@
   margin: 8px 0 0;
 }
 .study-panel {
+  --study-scroll-thumb: transparent;
   background: white;
   min-width: 0;
   padding: 20px;
   border-radius: 6px;
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.study-panel::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.study-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+.study-panel::-webkit-scrollbar-thumb {
+  background: var(--study-scroll-thumb);
+  border-radius: 4px;
+}
+.study-panel::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.study-panel:hover,
+.study-panel:focus-within,
+.study-panel:focus-visible,
+.study-panel.is-scrolling {
+  --study-scroll-thumb: #84959c;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .study-panel {
+    scrollbar-width: thin;
+    scrollbar-color: var(--study-scroll-thumb) transparent;
+  }
 }
 .study-panel h2 {
   font-size: 18px;

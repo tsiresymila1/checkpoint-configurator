@@ -2,6 +2,20 @@ const smooth = (t: number) => {
   const p = Math.max(0, Math.min(1, t));
   return p * p * (3 - 2 * p);
 };
+export function mhePosition(
+  time: number,
+  start: number,
+  end: number,
+  phase = 0,
+) {
+  const span = Math.max(0, end - start);
+  if (!span) return start;
+  const leg = span / 6,
+    period = 2 * (leg + 1);
+  const cycle = (((time + phase) % period) + period) % period;
+  const progress = Math.max(0, Math.min(1, ((cycle % (leg + 1)) - 0.5) / leg));
+  return start + span * (cycle >= leg + 1 ? 1 - progress : progress);
+}
 export function shuttlePosition(time: number, width: number) {
   const cycle = ((time % 20) + 20) % 20,
     returning = cycle >= 10;

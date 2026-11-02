@@ -63,12 +63,20 @@ export default function WarehouseStudy({
     [showPallets, setShowPallets] = useState(true),
     [showClearances, setShowClearances] = useState(true),
     [showColumns, setShowColumns] = useState(true),
+    [motion, setMotion] = useState(
+      () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
+    [panelScrolling, setPanelScrolling] = useState(false),
     [error, setError] = useState(""),
     [summaryOpen, setSummaryOpen] = useState(false),
     [details, setDetails] = useState<"summary" | "storage" | "review">(
       "summary",
     );
   const summaryTrigger = useRef<HTMLButtonElement>(null);
+  const panelScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(panelScrollTimer.current), []);
   const viewer = useRef<HTMLDivElement>(null),
     b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
@@ -229,6 +237,15 @@ export default function WarehouseStudy({
                 </button>
               </div>
               <div>
+                {step === 3 && !plan && (
+                  <Button
+                    variant="ghost"
+                    aria-pressed={motion}
+                    onClick={() => setMotion((v) => !v)}
+                  >
+                    {motion ? "Pause motion" : "Start motion"}
+                  </Button>
+                )}
                 <Popover.Root>
                   <Popover.Trigger asChild>
                     <Button variant="ghost">Display</Button>
@@ -332,6 +349,7 @@ export default function WarehouseStudy({
                 }
                 {...{
                   study,
+                  motion,
                   plan,
                   view,
                   reset,
@@ -340,15 +358,49 @@ export default function WarehouseStudy({
                   showColumns,
                 }}
               />
+              {step >= 4 && result.bays.length === 0 && (
+                <div className="study-scene-message" role="status">
+                  <strong>No racks can be placed with these inputs.</strong>
+                  <p>
+                    {result.warnings[0] ??
+                      "Add product demand and check the available building space."}
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={(e) =>
+                      !storageRules[study.system]?.trucks.includes(study.truck)
+                        ? setStep(3)
+                        : openDetails("review", e.currentTarget)
+                    }
+                  >
+                    {!storageRules[study.system]?.trucks.includes(study.truck)
+                      ? "Choose compatible MHE"
+                      : "Review inputs"}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </section>
-        <aside className="study-panel" aria-label="Study inputs">
+        <aside
+          className={`study-panel${panelScrolling ? " is-scrolling" : ""}`}
+          aria-label="Study inputs"
+          tabIndex={0}
+          onScroll={() => {
+            setPanelScrolling(true);
+            clearTimeout(panelScrollTimer.current);
+            panelScrollTimer.current = setTimeout(
+              () => setPanelScrolling(false),
+              800,
+            );
+          }}
+        >
           <h2>{steps[step]}</h2>
           {step === 1 && (
             <p className="study-note">
-              Preview: one loaded pallet per product, at its entered dimensions.
-              Samples do not represent total demand.
+              Product samples are shown inside the building at the entered
+              dimensions, with up to four stacked levels per SKU. Samples do not
+              represent total demand.
             </p>
           )}
           {step === 2 && (
@@ -763,9 +815,16 @@ export default function WarehouseStudy({
             <>
               <p className="study-note">
                 Material Handling Equipment (MHE). Select the forklift used to
-                size aisles and estimate the required fleet. The static preview
-                shows up to six illustrative trucks, not a traffic simulation.
+                size aisles and estimate the required fleet. Up to six trucks
+                move along service aisle lines. This illustrates travel only; it
+                does not simulate traffic or handling cycles.
               </p>
+              {result.accessAisles.length === 0 && (
+                <p className="study-note">
+                  Movement needs a compatible storage layout with a usable
+                  aisle.
+                </p>
+              )}
               {storageRules[study.system]?.mechanism.startsWith("shuttle") && (
                 <p className="study-note">
                   Fleet and utilization below cover interface feeding forklifts
@@ -837,7 +896,7 @@ export default function WarehouseStudy({
                   </small>
                 </label>
               ))}
-              <details className="study-warnings" open>
+              <details className="study-warnings">
                 <summary>Selected system assumptions</summary>
                 <ul>
                   {storageRules[study.system]?.assumptions.map((a) => (

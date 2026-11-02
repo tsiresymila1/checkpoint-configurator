@@ -1,6 +1,19 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {shuttlePosition,liftPosition} from '../src/warehouse-motion.ts'
+import {shuttlePosition,liftPosition,mhePosition} from '../src/warehouse-motion.ts'
+
+test('MHE travel stays on a finite aisle segment, pauses at ends and returns',()=>{
+  assert.equal(mhePosition(0,10,100),10)
+  assert.equal(mhePosition(.4,10,100),10)
+  assert.equal(mhePosition(1,10,100),13)
+  assert.equal(mhePosition(15.5,10,100),100)
+  assert.equal(mhePosition(16.4,10,100),100)
+  assert(mhePosition(17,10,100)<100)
+  assert.equal(mhePosition(32,10,100),10)
+  for(const [start,end] of [[5,5],[5,4],[10,12],[8,492]])for(let t=-10;t<200;t+=.07){
+    const z=mhePosition(t,start,end,2.7);assert(z>=start&&z<=Math.max(start,end))
+  }
+})
 test('Shuttles pause at each end and stay inside the transfer lane',()=>{
   assert.equal(shuttlePosition(0,58),shuttlePosition(.9,58))
   assert.equal(shuttlePosition(9.1,58),shuttlePosition(10.9,58))

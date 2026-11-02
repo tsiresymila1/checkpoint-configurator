@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls, Line } from "@react-three/drei";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
+import { OrbitControls, Line, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import {
   buildingResult,
@@ -16,10 +16,92 @@ import {
   stagePreview,
   productColors,
   type StudyStage,
+  type PreviewBox,
+  type MheRoute,
 } from "./warehouse-preview";
+import { mhePosition } from "./warehouse-motion";
 
 export { productColors };
 export type View = StudyView;
+function PreviewParts({ parts }: { parts: PreviewBox[] }) {
+  return parts.map((box, i) => {
+    const material = (
+      <meshStandardMaterial
+        color={box.color}
+        roughness={box.metalness ? 0.4 : 0.8}
+        metalness={box.metalness ?? 0}
+        transparent={box.opacity !== undefined}
+        opacity={box.opacity ?? 1}
+        depthWrite={box.opacity === undefined}
+      />
+    );
+    return box.shape === "rounded" ? (
+      <RoundedBox
+        key={i}
+        name={box.name}
+        position={box.position}
+        rotation={box.rotation}
+        args={box.size}
+        radius={Math.min(...box.size) * 0.12}
+        smoothness={2}
+      >
+        {material}
+      </RoundedBox>
+    ) : (
+      <mesh
+        key={i}
+        name={box.name}
+        position={box.position}
+        rotation={box.rotation}
+      >
+        {box.shape === "wheel" ? (
+          <cylinderGeometry
+            args={[box.size[1] / 2, box.size[1] / 2, box.size[0], 20]}
+          />
+        ) : (
+          <boxGeometry args={box.size} />
+        )}
+        {material}
+      </mesh>
+    );
+  });
+}
+function MovingMhe({
+  route,
+  parts,
+  motion,
+}: {
+  route: MheRoute;
+  parts: PreviewBox[];
+  motion: boolean;
+}) {
+  const ref = useRef<THREE.Group>(null),
+    elapsed = useRef(0);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    elapsed.current = 0;
+    if (ref.current)
+      ref.current.position.z =
+        mhePosition(0, route.start, route.end, route.phase) - route.originZ;
+    invalidate();
+  }, [route, invalidate]);
+  useEffect(() => {
+    if (motion) invalidate();
+  }, [motion, invalidate]);
+  useFrame((_, delta) => {
+    if (!motion || route.end <= route.start || !ref.current) return;
+    elapsed.current += Math.min(delta, 0.1);
+    ref.current.position.z =
+      mhePosition(elapsed.current, route.start, route.end, route.phase) -
+      route.originZ;
+    invalidate();
+  });
+  return (
+    <group ref={ref} name={`mhe-truck-${route.id}`}>
+      <PreviewParts parts={parts} />
+    </group>
+  );
+}
 function Instances({
   positions,
   size,
@@ -34,6 +116,7 @@ function Instances({
   opacity?: number;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const invalidate = useThree((s) => s.invalidate);
   const geometry = useMemo(
     () => new THREE.BoxGeometry(...size).rotateZ(angle),
     [size[0], size[1], size[2], angle],
@@ -49,7 +132,8 @@ function Instances({
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [positions]);
+    invalidate();
+  }, [positions, invalidate]);
   return positions.length ? (
     <instancedMesh
       key={positions.length}
@@ -70,6 +154,7 @@ function Instances({
 function World({
   study,
   stage,
+  motion,
   view,
   reset,
   showPallets,
@@ -78,6 +163,7 @@ function World({
 }: {
   study: Study;
   stage: StudyStage;
+  motion: boolean;
   view: View;
   reset: number;
   showPallets: boolean;
@@ -85,8 +171,7 @@ function World({
   showColumns: boolean;
 }) {
   const preview = useMemo(() => stagePreview(study, stage), [study, stage]);
-  const isPreview = stage !== "building" && stage !== "storage";
-  const b = isPreview ? { ...study.building, ...preview } : study.building,
+  const b = study.building,
     g = useMemo(() => buildingResult(study.building), [study.building]),
     r = useMemo(() => layout(study), [study]);
   const { camera, size, invalidate } = useThree(),
@@ -95,12 +180,18 @@ function World({
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
     const target = frameStudy(
       camera,
-      b.width,
-      b.length,
-      b.height,
+      preview.width,
+      preview.length,
+      preview.height,
       size.width / Math.max(1, size.height),
       view,
     );
+    camera.position.x += preview.minX;
+    camera.position.z += preview.minZ;
+    target.x += preview.minX;
+    target.z += preview.minZ;
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
     controls.current?.target.copy(target);
     controls.current?.update();
     invalidate();
@@ -108,9 +199,11 @@ function World({
     camera,
     size.width,
     size.height,
-    b.width,
-    b.length,
-    b.height,
+    preview.width,
+    preview.length,
+    preview.height,
+    preview.minX,
+    preview.minZ,
     view,
     reset,
     stage,
@@ -131,115 +224,142 @@ function World({
         position={[b.width, b.height * 3, b.length]}
         intensity={2.3}
       />
-      <mesh position={[b.width / 2, -0.18, b.length / 2]}>
+      <mesh name="building-floor" position={[b.width / 2, -0.18, b.length / 2]}>
         <boxGeometry args={[b.width, 0.3, b.length]} />
         <meshStandardMaterial color="#c5cfd3" />
       </mesh>
-      {!isPreview && (
-        <>
-          <Line
-            points={[
-              [0, 0.03, 0],
-              [b.width, 0.03, 0],
-              [b.width, 0.03, b.length],
-              [0, 0.03, b.length],
-              [0, 0.03, 0],
-            ]}
-            color="#647c89"
-            lineWidth={1.5}
+      <>
+        <Line
+          points={[
+            [0, 0.03, 0],
+            [b.width, 0.03, 0],
+            [b.width, 0.03, b.length],
+            [0, 0.03, b.length],
+            [0, 0.03, 0],
+          ]}
+          color="#647c89"
+          lineWidth={1.5}
+        />
+        <Line
+          points={[
+            [0, b.height, 0],
+            [b.width, b.height, 0],
+          ]}
+          color="#8a9ca6"
+          lineWidth={1}
+        />
+        <Line
+          points={[
+            [0, b.height, 0],
+            [0, b.height, b.length],
+          ]}
+          color="#8a9ca6"
+          lineWidth={1}
+        />
+        <mesh position={[b.width / 2, b.height / 2, 0]}>
+          <boxGeometry args={[b.width, b.height, 0.1]} />
+          <meshStandardMaterial
+            color="#91a5af"
+            transparent
+            opacity={0.12}
+            depthWrite={false}
           />
-          <Line
-            points={[
-              [0, b.height, 0],
-              [b.width, b.height, 0],
-            ]}
-            color="#8a9ca6"
-            lineWidth={1}
+        </mesh>
+        <mesh position={[0, b.height / 2, b.length / 2]}>
+          <boxGeometry args={[0.1, b.height, b.length]} />
+          <meshStandardMaterial
+            color="#91a5af"
+            transparent
+            opacity={0.12}
+            depthWrite={false}
           />
-          <Line
-            points={[
-              [0, b.height, 0],
-              [0, b.height, b.length],
-            ]}
-            color="#8a9ca6"
-            lineWidth={1}
-          />
-          <mesh position={[b.width / 2, b.height / 2, 0]}>
-            <boxGeometry args={[b.width, b.height, 0.1]} />
-            <meshStandardMaterial
-              color="#91a5af"
-              transparent
-              opacity={0.12}
-              depthWrite={false}
-            />
-          </mesh>
-          <mesh position={[0, b.height / 2, b.length / 2]}>
-            <boxGeometry args={[0.1, b.height, b.length]} />
-            <meshStandardMaterial
-              color="#91a5af"
-              transparent
-              opacity={0.12}
-              depthWrite={false}
-            />
-          </mesh>
-          {stage === "storage" &&
-            r.accessAisles.map((aisle, i) => (
-              <mesh
-                key={`aisle-${i}`}
-                position={[
-                  aisle.x + aisle.width / 2,
-                  0.005,
-                  aisle.z + aisle.depth / 2,
-                ]}
-              >
-                <boxGeometry args={[aisle.width, 0.02, aisle.depth]} />
-                <meshBasicMaterial
-                  color={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
-                />
-              </mesh>
-            ))}
-          {showClearances && (
-            <>
-              {[
-                [b.width / 2, b.front / 2, b.width, b.front],
-                [b.width / 2, b.length - b.back / 2, b.width, b.back],
-                [b.left / 2, b.length / 2, b.left, b.length],
-                [b.width - b.right / 2, b.length / 2, b.right, b.length],
-              ].map(([x, z, w, d], i) =>
-                w > 0 && d > 0 ? (
-                  <mesh key={i} position={[x, 0.015, z]}>
-                    <boxGeometry args={[w, 0.025, d]} />
-                    <meshBasicMaterial color="#c6d1d4" />
-                  </mesh>
-                ) : null,
-              )}
-              <Instances
-                positions={g.columns.map((c) => [c.x, 0.035, c.z])}
-                size={[
-                  b.columnWidth + b.columnGap * 2,
-                  0.04,
-                  b.columnDepth + b.columnGap * 2,
-                ]}
-                color="#c49e85"
+        </mesh>
+        {(stage === "storage" || stage === "mhe") &&
+          r.accessAisles.map((aisle, i) => (
+            <mesh
+              key={`aisle-${i}`}
+              position={[
+                aisle.x + aisle.width / 2,
+                0.005,
+                aisle.z + aisle.depth / 2,
+              ]}
+            >
+              <boxGeometry args={[aisle.width, 0.02, aisle.depth]} />
+              <meshBasicMaterial
+                color={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
               />
-            </>
-          )}
-          {showColumns && (
+            </mesh>
+          ))}
+        {showClearances && (
+          <>
+            {[
+              [b.width / 2, b.front / 2, b.width, b.front],
+              [b.width / 2, b.length - b.back / 2, b.width, b.back],
+              [b.left / 2, b.length / 2, b.left, b.length],
+              [b.width - b.right / 2, b.length / 2, b.right, b.length],
+            ].map(([x, z, w, d], i) =>
+              w > 0 && d > 0 ? (
+                <mesh key={i} position={[x, 0.015, z]}>
+                  <boxGeometry args={[w, 0.025, d]} />
+                  <meshBasicMaterial color="#c6d1d4" />
+                </mesh>
+              ) : null,
+            )}
             <Instances
-              positions={columns}
-              size={[b.columnWidth, b.height, b.columnDepth]}
-              color="#78878d"
-              opacity={0.4}
+              positions={g.columns.map((c) => [c.x, 0.035, c.z])}
+              size={[
+                b.columnWidth + b.columnGap * 2,
+                0.04,
+                b.columnDepth + b.columnGap * 2,
+              ]}
+              color="#c49e85"
             />
-          )}
-        </>
+          </>
+        )}
+        {showColumns && (
+          <Instances
+            positions={columns}
+            size={[b.columnWidth, b.height, b.columnDepth]}
+            color="#78878d"
+            opacity={0.4}
+          />
+        )}
+      </>
+      {stage === "operation" && preview.minZ < 0 && (
+        <mesh position={[b.width / 2, -0.22, preview.minZ / 2]}>
+          <boxGeometry args={[b.width, 0.25, -preview.minZ]} />
+          <meshStandardMaterial color="#b6c1c5" roughness={0.95} />
+        </mesh>
       )}
-      {isPreview &&
-        preview.boxes.map((box, i) => (
-          <mesh key={`${stage}-${i}`} name={box.name} position={box.position}>
-            <boxGeometry args={box.size} />
-            <meshStandardMaterial color={box.color} roughness={0.7} />
-          </mesh>
+      <group name={`${stage}-equipment`}>
+        <PreviewParts
+          key={stage}
+          parts={preview.boxes.filter((p) => p.vehicle === undefined)}
+        />
+        {preview.routes.map((route) => (
+          <MovingMhe
+            key={route.id}
+            route={route}
+            parts={preview.boxes.filter((p) => p.vehicle === route.id)}
+            motion={motion}
+          />
+        ))}
+      </group>
+      {preview.routes
+        .filter((route) => route.end > route.start)
+        .map((route) => (
+          <Line
+            key={`route-${route.id}`}
+            points={[
+              [route.x, 0.06, route.start],
+              [route.x, 0.06, route.end],
+            ]}
+            color="#71969d"
+            lineWidth={1}
+            dashed
+            dashSize={2}
+            gapSize={2}
+          />
         ))}
       {(stage === "storage" ? study.products : []).map((p, index) => {
         const parts = r.bays.filter((x) => x.productId === p.id),
@@ -328,7 +448,7 @@ function World({
           }
         }
         return (
-          <group key={p.id}>
+          <group key={p.id} name={`storage-${p.id}`}>
             <Instances
               positions={posts}
               size={[0.13, parts[0] ? parts[0].levels * pitch : 1, 0.13]}
@@ -470,6 +590,7 @@ function World({
 export default function WarehouseStudyView({
   study,
   stage,
+  motion,
   plan,
   view,
   reset,
@@ -479,6 +600,7 @@ export default function WarehouseStudyView({
 }: {
   study: Study;
   stage: StudyStage;
+  motion: boolean;
   plan: boolean;
   view: View;
   reset: number;
@@ -501,6 +623,7 @@ export default function WarehouseStudyView({
           {...{
             study,
             stage,
+            motion,
             view,
             reset,
             showPallets: showPallets && r.allocated <= 20000,
@@ -510,45 +633,29 @@ export default function WarehouseStudyView({
         />
       </Canvas>
     );
-  if (stage !== "building" && stage !== "storage")
-    return (
-      <svg
-        className="study-plan"
-        viewBox={`-5 -5 ${preview.width + 10} ${preview.length + 10}`}
-        role="img"
-        aria-label={`${stage} illustrative preview in feet`}
-      >
-        <rect width={preview.width} height={preview.length} fill="#dce2e3" />
-        {[...preview.boxes]
-          .sort((a, b) => a.position[1] - b.position[1])
-          .map((box, i) => (
-            <rect
-              key={i}
-              x={box.position[0] - box.size[0] / 2}
-              y={box.position[2] - box.size[2] / 2}
-              width={box.size[0]}
-              height={box.size[2]}
-              fill={box.color}
-              stroke="#53636a"
-              strokeWidth={0.08}
-            >
-              <title>{box.name}</title>
-            </rect>
-          ))}
-      </svg>
-    );
   return (
     <svg
       className="study-plan"
-      viewBox={`-5 -5 ${b.width + 10} ${b.length + 10}`}
+      viewBox={`${preview.minX - 5} ${preview.minZ - 5} ${preview.width + 10} ${preview.length + 10}`}
       role="img"
-      aria-label={
-        stage === "building"
-          ? "Building plan with columns and clearances in feet"
-          : "Warehouse plan showing actual racks, columns and clearances in feet"
-      }
+      aria-label={`Warehouse ${stage} plan with building, columns and stage equipment in feet`}
     >
-      <rect width={b.width} height={b.length} fill="#dce2e3" />
+      {stage === "operation" && preview.minZ < 0 && (
+        <rect
+          x={0}
+          y={preview.minZ}
+          width={b.width}
+          height={-preview.minZ}
+          fill="#b6c1c5"
+        />
+      )}
+      <rect
+        width={b.width}
+        height={b.length}
+        fill="#dce2e3"
+        stroke="#647c89"
+        strokeWidth={0.5}
+      />
       <rect
         x={b.left}
         y={b.front}
@@ -556,7 +663,7 @@ export default function WarehouseStudyView({
         height={Math.max(0, g.usableLength)}
         fill="#eef1f2"
       />
-      {stage === "storage" &&
+      {(stage === "storage" || stage === "mhe") &&
         r.accessAisles.map((aisle, i) => (
           <rect
             key={`aisle-${i}`}
@@ -625,6 +732,34 @@ export default function WarehouseStudyView({
               ]
             : []),
         ])}
+      {preview.routes.map((route) => (
+        <line
+          key={`route-${route.id}`}
+          x1={route.x}
+          x2={route.x}
+          y1={route.start}
+          y2={route.end}
+          stroke="#71969d"
+          strokeWidth={0.3}
+          strokeDasharray="2 2"
+        />
+      ))}
+      {[...preview.boxes]
+        .sort((a, b) => a.position[1] - b.position[1])
+        .map((box, i) => (
+          <rect
+            key={`equipment-${i}`}
+            x={box.position[0] - box.size[0] / 2}
+            y={box.position[2] - box.size[2] / 2}
+            width={box.size[0]}
+            height={box.size[2]}
+            fill={box.color}
+            fillOpacity={box.opacity ?? 1}
+            transform={`rotate(${(-(box.rotation?.[1] ?? 0) * 180) / Math.PI} ${box.position[0]} ${box.position[2]})`}
+          >
+            <title>{box.name}</title>
+          </rect>
+        ))}
       {showColumns &&
         g.columns.map((c, i) => (
           <rect

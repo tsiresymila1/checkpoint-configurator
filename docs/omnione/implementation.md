@@ -79,14 +79,18 @@ Références de principe consultées : [Double Deep et fourches télescopiques](
 
 ## Scènes par étape
 
-Le changement d'étape pilote désormais la 3D et le plan : Building montre uniquement l'enveloppe, les poteaux et les dégagements ; Product montre un échantillon de palette chargée par produit aux dimensions saisies ; Operation Data montre les quais de réception et d'expédition lorsque leurs flux sont positifs ; MHE montre le type de chariot sélectionné et la flotte calculée, limitée à six modèles affichés. Storage System, Budget et Report montrent l'implantation complète calculée. Le cadrage se réinitialise pour chaque étape.
+Le changement d'étape pilote la 3D et le plan en conservant le bâtiment, ses poteaux et ses dégagements. Product ajoute des échantillons de palettes chargées aux dimensions saisies, avec jusqu'à quatre niveaux empilés par SKU. Operation Data ajoute des camions devant les quais de réception et d'expédition lorsque leurs flux sont positifs. MHE ajoute le type de chariot sélectionné et la flotte calculée, limitée à six modèles affichés. Storage System, Budget et Report montrent l'implantation complète calculée. Le cadrage inclut le bâtiment et les camions extérieurs.
 
-Les échantillons Produit, Opérations et MHE sont présentés sur un plateau de prévisualisation distinct de l'implantation du bâtiment. Les chariots et camions sont des représentations statiques de concept : aucun trajet, collision dynamique ou débit de quai n'est simulé. Les modifications d'entrées actualisent la scène sans modifier le format des études sauvegardées.
+Les palettes comportent des lattes, des cartons, des sangles et un film transparent. Les camions et les quatre types de chariots disposent de roues cylindriques, de carrosseries arrondies et de détails de cabine et de manutention. Les chariots se déplacent en aller-retour sur les lignes des allées calculées, avec une pause aux extrémités et une commande Marche/Pause. Le mouvement est désactivé au démarrage lorsque le système demande une réduction des animations, et s'arrête en quittant MHE ou en passant au plan statique. Les segments partagés sont séparés longitudinalement entre chariots ; une allée absente ou trop courte n'est pas animée. Ce mouvement illustratif ne valide ni cycles de manutention, ni trafic, ni giration constructeur. Les modifications d'entrées actualisent la scène sans modifier le format des études sauvegardées.
+
+Si le calcul ne place aucun rack, les trois dernières étapes conservent le bâtiment et affichent la raison dans la vue. Le cas sauvegardé « 4 Way Shuttle + VNA » reste inchangé : le message indique l'incompatibilité et mène au choix MHE. Un chariot compatible permet de régénérer le stockage. Les paramètres sauvegardés ne sont jamais remplacés automatiquement.
+
+Les hypothèses du système de stockage sont repliables, fermées par défaut et sans défilement interne. Le panneau conserve une seule barre fine de 5 px, sans flèches, visible au survol, au focus et pendant le défilement.
 
 ## Vérifications
 
 - Tests des six nouvelles géométries : profondeurs physiques, pentes et niveaux, accès FIFO, restrictions de chariots, voie sans stockage, collisions avec poteaux et allocation non négative pour les rangées partiellement remplies.
-- 43 tests Python et 63 tests JavaScript réussis, incluant les fonctions existantes, les valeurs de démarrage Omnione, les limites de grille sur bâtiment rectangulaire et le cadrage des quatre vues. Sauvegarde des sept choix de système vérifiée via le vrai backend.
+- 69 tests JavaScript réussis, incluant les fonctions existantes, les valeurs de démarrage Omnione, les limites de grille, le cadrage des quatre vues et les trajets MHE bornés. Les 43 tests Python de la livraison précédente restent la dernière vérification backend ; cette modification concerne le frontend. Sauvegarde des sept choix de système vérifiée précédemment via le vrai backend.
 - TypeScript et build Vite réussis. Avertissement de taille de bundle Three.js existant.
 - Lint des nouveaux fichiers Python réussi.
 - Navigateur Chromium : sélection des sept systèmes, vues 3D et plan de chacun, export client avec les règles correspondantes, budget et export interne, et absence d'onglet budget pour un membre.
