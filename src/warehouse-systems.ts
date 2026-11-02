@@ -12,6 +12,21 @@ export type SystemRules = {
 
 // Concept choices, not manufacturer specifications. Each installed system needs engineering review.
 export const storageRules: Record<string, SystemRules> = {
+  "4 Way Shuttle": {
+    palletsDeep: 8,
+    rotation: "Managed",
+    accessSides: 1,
+    trucks: ["counter", "single"],
+    mechanism: "shuttle4",
+    singleChannel: true,
+    crossTransfer: true,
+    assumptions: [
+      "Eight storage positions per depth lane in two groups of four; the middle transfer lane stores no pallets.",
+      "Transfer lane width is max(4 ft, pallet depth pitch), repeated through the row at every level.",
+      "Concept lift and two-axis rail network only; scheduling, FIFO guarantees and traffic routing are not simulated.",
+      "Forklifts feed the interface at ground level. Truck fleet and rates exclude shuttle cars, lifts, conveyors and control software.",
+    ],
+  },
   "2 Way Shuttle": {
     palletsDeep: 8,
     rotation: "LIFO",

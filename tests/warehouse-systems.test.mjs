@@ -121,3 +121,23 @@ test("2 Way Shuttle uses actual eight-deep channels and separates automated reac
   s.truck = "vna";
   assert.equal(layout(s).capacity, 0);
 });
+test("4 Way Shuttle reserves a real central lane, split rack blocks and no phantom pallet positions", () => {
+  const s = study("4 Way Shuttle"),
+    r = layout(s);
+  assert(r.capacity > 0);
+  for (const b of r.bays) {
+    assert.equal(b.positions, b.palletsAcross * 8 * b.levels);
+    assert.equal(rackBlocks(b).length, 2);
+    assert.equal(b.width, 8 * b.cellDepth + b.transferGap);
+    const gapStart = b.x + 4 * b.cellDepth,
+      gapEnd = gapStart + b.transferGap;
+    for (const c of palletCells(b))
+      assert(
+        c.x + b.cellDepth / 2 <= gapStart + 1e-8 ||
+          c.x - b.cellDepth / 2 >= gapEnd - 1e-8,
+      );
+  }
+  const two = layout(study("2 Way Shuttle"));
+  assert.notEqual(r.bays[0].width, two.bays[0].width);
+  assert.equal(r.bays[0].palletsDeep, two.bays[0].palletsDeep);
+});

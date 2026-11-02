@@ -203,10 +203,14 @@ function World({
               posts.push([x, h / 2, z]);
           let remaining = bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
-            if (rules?.mechanism === "shuttle2")
+            if (rules?.mechanism.startsWith("shuttle"))
               vehicles.push([
-                bay.x + bay.width - bay.cellDepth / 2,
-                level * pitch + 0.08,
+                bay.transferGap
+                  ? bay.x +
+                    (bay.cellDepth * bay.palletsDeep) / 2 +
+                    bay.transferGap / 2
+                  : bay.x + bay.width - bay.cellDepth / 2,
+                level * pitch + 0.02,
                 bay.z + bay.depth / 2,
               ]);
             const group = beams.get(bay.depth) ?? [];
@@ -282,6 +286,37 @@ function World({
                 angle={-Math.atan(rules?.incline ?? 0)}
               />
             ))}
+            {rules?.crossTransfer &&
+              parts.length > 0 &&
+              Array.from(new Set(parts.map((b) => b.row))).map((row) => {
+                const rowBays = parts.filter((b) => b.row === row),
+                  first = rowBays[0],
+                  last = rowBays[rowBays.length - 1],
+                  start = first.z,
+                  end = last.z + last.depth;
+                return (
+                  <Instances
+                    key={`transfer-${row}`}
+                    positions={Array.from(
+                      { length: first.levels },
+                      (_, level) =>
+                        [-0.3, 0.3].map(
+                          (offset) =>
+                            [
+                              first.x +
+                                (first.cellDepth * first.palletsDeep) / 2 +
+                                first.transferGap / 2 +
+                                offset,
+                              level * pitch + 0.03,
+                              (start + end) / 2,
+                            ] as [number, number, number],
+                        ),
+                    ).flat()}
+                    size={[0.08, 0.08, end - start]}
+                    color="#298c83"
+                  />
+                );
+              })}
             <Instances
               positions={carts}
               size={[p.palletLength / 12 - 0.1, 0.12, p.palletWidth / 12 - 0.1]}
@@ -296,7 +331,7 @@ function World({
               positions={vehicles}
               size={[
                 Math.min(p.palletLength / 12, 3),
-                0.18,
+                0.12,
                 Math.min(p.palletWidth / 12, 2.7),
               ]}
               color="#298c83"
@@ -435,8 +470,8 @@ export default function WarehouseStudyView({
             fill="#c49e85"
           />
         ))}
-      {r.bays.flatMap((bay, i) =>
-        rackBlocks(bay).map((block, j) => (
+      {r.bays.flatMap((bay, i) => [
+        ...rackBlocks(bay).map((block, j) => (
           <rect
             key={`${i}-${j}`}
             x={block.x}
@@ -461,7 +496,21 @@ export default function WarehouseStudyView({
             </title>
           </rect>
         )),
-      )}
+        ...(bay.transferGap
+          ? [
+              <rect
+                key={`transfer-${i}`}
+                x={bay.x + (bay.cellDepth * bay.palletsDeep) / 2}
+                y={bay.z}
+                width={bay.transferGap}
+                height={bay.depth}
+                fill="#b9d9d3"
+              >
+                <title>Shuttle transfer lane · no pallet positions</title>
+              </rect>,
+            ]
+          : []),
+      ])}
       {g.columns.map((c, i) => (
         <rect
           key={i}
