@@ -11,6 +11,8 @@ class ChatThread(SQLModel, table=True):
     owner_id: str = Field(index=True, foreign_key="users.id")
     title: str = "New conversation"
     model: str
+    workspace_id: str | None = None
+    workspace_tool: str | None = None
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time, index=True)
     state: str = "idle"

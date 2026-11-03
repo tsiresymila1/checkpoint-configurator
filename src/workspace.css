@@ -1296,3 +1296,8 @@ body:has(.tools-layout) {
 .tools-mobile-drawer{padding-top:0!important}
 .tools-mobile-drawer .sidebar-brand{padding:0 20px}
 @media(max-width:700px){.tools-layout>.studio-appbar{margin-left:0;width:100%;padding-left:14px}.studio-appbar .mobile-app-brand{display:flex}.tools-mobile-drawer .tools-sidebar-heading{margin-top:14px}}
+
+.workspace-tool-nav { margin: 8px 0 12px 12px; padding-left: 8px; border-left: 1px solid var(--border); }
+.workspace-tool-nav > p { padding: 8px 10px; font-size: 12px; color: inherit; opacity: .8; overflow-wrap: anywhere; }
+.tool-nav-label small { display: block; font-size: 11px; line-height: 1.4; margin-top: 3px; font-weight: 400; color: inherit; opacity: .8; }
+.tools-sidebar.is-collapsed .workspace-tool-nav { margin-left: 0; padding-left: 0; border-left: 0; }

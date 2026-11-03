@@ -2,16 +2,24 @@ import { Link } from "react-router";
 import PalletCalculator from "@/PalletCalculator";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
+import FloatingToolChat from "@/features/chat/floating-tool-chat";
 export default function PalletPage() {
   const { user } = useAuth(),
-    { project, updateTool, busy } = useProject();
+    { project, updateTool, busy, toolEpoch } = useProject();
   return project ? (
-    <PalletCalculator
-      key={project.id}
-      storageKey={`checkpoint.pallet.v4:${user!.id}:${project.id}`}
-      initialSettings={project.tool_settings.pallet}
-      onSettingsChange={(v) => updateTool("pallet", v)}
-    />
+    <>
+      <PalletCalculator
+        key={`${project.id}:${toolEpoch}`}
+        storageKey={`checkpoint.pallet.v4:${user!.id}:${project.id}`}
+        initialSettings={project.tool_settings.pallet}
+        onSettingsChange={(v) => updateTool("pallet", v)}
+      />
+      <FloatingToolChat
+        key={project.id}
+        tool="pallet"
+        title="Pallet calculator"
+      />
+    </>
   ) : (
     <div className="main-content" role="status">
       {busy ? (

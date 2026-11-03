@@ -71,3 +71,13 @@ Le sélecteur en haut du chat choisit une connexion API existante, parmi celles 
 Sans connexion enregistrée ni connexion d’environnement explicitement configurée (clé et identifiant de modèle), la liste reste vide. Aucun identifiant de modèle n’est inventé par défaut.
 
 Les modales gardent leur en-tête et leurs actions visibles. Seul le contenu central défile, y compris sur mobile ; les boutons de formulaire restent associés à leur formulaire.
+
+## Assistant des outils
+
+La navigation affiche les outils sous le workspace ouvert. Le chat général reste accessible séparément pour Zoho et les services connectés.
+
+Dans Warehouse study, Automation concept et Pallet calculator, **Ask assistant** ouvre un panneau flottant. Il reprend le streaming, les modèles autorisés, les fichiers, les graphiques et les MCP du chat général. Chaque utilisateur conserve un historique distinct par workspace et par outil, accessible avec le bouton History ; réduire le panneau conserve la conversation ouverte.
+
+L’assistant peut lire les paramètres de l’outil actif et proposer une modification. Les dimensions du bâtiment sont en pieds, celles des produits dans l’étude en pouces ; le calculateur de palettes utilise mm et kg. Toute modification attend une confirmation montrant les arguments exacts. Les droits et la révision du workspace sont vérifiés au moment de l’application. Une révision périmée impose une nouvelle lecture et une nouvelle proposition. Après application, l’outil se recharge avec les nouvelles valeurs ; des saisies locales concurrentes ne sont pas écrasées silencieusement.
+
+Les dimensions de charge et de palette enregistrées dans Pallet calculator servent de valeurs initiales aux nouveaux produits du configurateur, avec conversion mm → pouces et prise en compte du motif sélectionné et du débord. Les produits existants ne sont pas modifiés automatiquement. Une charge incompatible avec les limites de dimensions de l’étude conserve les valeurs initiales habituelles.

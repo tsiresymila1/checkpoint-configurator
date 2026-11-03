@@ -42,6 +42,8 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 class NewThread(BaseModel):
     model: str | None = None
+    workspace_id: str | None = None
+    workspace_tool: Literal["pallet", "warehouse", "configurator"] | None = None
 
 
 class RenameThread(BaseModel):
@@ -127,9 +129,24 @@ async def tools(
 
 @router.get("/threads")
 def threads(
-    user: ChatUser, session: SessionDep, before: float | None = None, q: str = ""
+    user: ChatUser,
+    session: SessionDep,
+    before: float | None = None,
+    q: str = "",
+    workspace_id: str | None = None,
+    workspace_tool: Literal["pallet", "warehouse", "configurator"] | None = None,
 ):
     query = select(ChatThread).where(ChatThread.owner_id == user.id)
+    if workspace_id:
+        from backend.features.chat.workspace_tools import authorize
+
+        authorize(session, user.id, workspace_id, workspace_tool)
+        query = query.where(
+            ChatThread.workspace_id == workspace_id,
+            ChatThread.workspace_tool == workspace_tool,
+        )
+    else:
+        query = query.where(ChatThread.workspace_id == None)
     if before is not None:
         query = query.where(ChatThread.updated_at < before)
     if q:
@@ -143,12 +160,23 @@ def threads(
 
 @router.post("/threads", status_code=201)
 def create_thread(payload: NewThread, user: ChatUser, session: SessionDep):
+    if bool(payload.workspace_id) != bool(payload.workspace_tool):
+        raise ServiceError(422, "A workspace and tool must be specified together.")
+    if payload.workspace_id:
+        from backend.features.chat.workspace_tools import authorize
+
+        authorize(session, user.id, payload.workspace_id, payload.workspace_tool)
     default, options = enabled_models(session, user)
     if not options:
         raise ServiceError(503, "No model connection is configured for your account.")
     if payload.model and payload.model not in {v["value"] for v in options}:
         raise ServiceError(403, "This model is not available to your account.")
-    thread = ChatThread(owner_id=user.id, model=payload.model or default)
+    thread = ChatThread(
+        owner_id=user.id,
+        model=payload.model or default,
+        workspace_id=payload.workspace_id,
+        workspace_tool=payload.workspace_tool,
+    )
     session.add(thread)
     session.commit()
     session.refresh(thread)

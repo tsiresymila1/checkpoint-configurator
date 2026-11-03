@@ -4,10 +4,12 @@ import WarehouseStudy from "@/WarehouseStudy";
 import { useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
+import { palletProductDefaults } from "@/features/projects/pallet-product";
+import FloatingToolChat from "@/features/chat/floating-tool-chat";
 export default function ConfiguratorPage() {
   const [mode, setMode] = useState<"study" | "automation">("study");
   const { user } = useAuth(),
-    { project, updateTool, busy } = useProject();
+    { project, updateTool, busy, toolEpoch } = useProject();
   return project ? (
     <>
       <div className="study-mode-switch">
@@ -26,9 +28,10 @@ export default function ConfiguratorPage() {
       </div>
       {mode === "study" ? (
         <WarehouseStudy
-          key={project.id}
+          key={`${project.id}:${toolEpoch}`}
           name={project.name}
           initialSettings={project.tool_settings.warehouse}
+          productDefaults={palletProductDefaults(project.tool_settings.pallet)}
           onChange={(v) => updateTool("warehouse", v)}
           canBudget={user?.role === "admin"}
           initialBudget={project.tool_settings.warehouse_budget}
@@ -36,12 +39,17 @@ export default function ConfiguratorPage() {
         />
       ) : (
         <AutomationConfigurator
-          key={project.id}
+          key={`${project.id}:${toolEpoch}`}
           storageKey={`checkpoint.automation.v2:${user!.id}:${project.id}`}
           initialSettings={project.tool_settings.configurator}
           onSettingsChange={(v) => updateTool("configurator", v)}
         />
       )}
+      <FloatingToolChat
+        key={`${project.id}:${mode}`}
+        tool={mode === "study" ? "warehouse" : "configurator"}
+        title={mode === "study" ? "Warehouse study" : "Automation concept"}
+      />
     </>
   ) : (
     <div className="main-content" role="status">

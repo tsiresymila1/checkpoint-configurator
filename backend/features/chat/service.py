@@ -25,6 +25,10 @@ def require_thread(session, thread_id, owner):
     thread = session.get(ChatThread, thread_id)
     if thread is None or thread.owner_id != owner:
         raise ServiceError(404, "Conversation not found.")
+    if thread.workspace_id:
+        from backend.features.chat.workspace_tools import authorize
+
+        authorize(session, owner, thread.workspace_id, thread.workspace_tool)
     return thread
 
 
@@ -225,10 +229,17 @@ async def generate(
         with Session(engine) as session:
             thread = require_run(session, thread_id, owner, run_id)
             context, model = list(thread.context), thread.model
+            workspace_id, workspace_tool = thread.workspace_id, thread.workspace_tool
             stored_message = session.get(ChatMessage, message_id)
             output_text = stored_message.content
             usage = {key: stored_message.usage.get(key, 0) for key in usage}
             resolve(session, settings, session.get(User, owner), model)
+        if workspace_id:
+            from backend.features.chat.workspace_tools import WorkspaceGateway
+
+            gateway = WorkspaceGateway(
+                gateway, engine, owner, workspace_id, workspace_tool
+            )
         yield event("start", message_id=message_id)
         if approval:
             with Session(engine) as session:
@@ -245,7 +256,13 @@ async def generate(
                     )
                     status = "error" if result.get("isError") else "complete"
                 except ServiceError as exc:
-                    result, status, cached = {"error": exc.detail}, "unknown", False
+                    result, status, cached = (
+                        {"error": exc.detail},
+                        "error"
+                        if workspace_id and inflight.server == "workspace"
+                        else "unknown",
+                        False,
+                    )
             else:
                 result, status, cached = (
                     {
@@ -276,6 +293,10 @@ async def generate(
                 require_run(session, thread_id, owner, run_id)
                 connection = resolve(session, settings, session.get(User, owner), model)
                 connection["cache_key"] = "cpg-chat-v2-" + owner + "-" + thread_id
+                if workspace_id:
+                    connection["workspace_context"] = (
+                        f"You are assisting with the active {workspace_tool} tool in workspace {workspace_id}. Discover server workspace tools first to read or change its actual settings. Use MCP services such as Zoho as needed. Never claim to modify the open tool without a successful approved workspace tool call."
+                    )
             answered = {
                 v.get("call_id")
                 for v in context

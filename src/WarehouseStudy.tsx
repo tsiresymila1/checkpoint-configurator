@@ -68,6 +68,7 @@ export default function WarehouseStudy({
   canBudget = false,
   initialBudget,
   onBudgetChange,
+  productDefaults,
 }: {
   initialSettings?: Study;
   name: string;
@@ -75,10 +76,16 @@ export default function WarehouseStudy({
   canBudget?: boolean;
   initialBudget?: Budget;
   onBudgetChange?: (b: Budget) => void;
+  productDefaults?: Partial<Product>;
 }) {
-  const [study, setStudy] = useState<Study>(() =>
-    initialSettings?.version === 1 ? initialSettings : newStudy(),
-  );
+  const [study, setStudy] = useState<Study>(() => {
+    if (initialSettings?.version === 1) return initialSettings;
+    const study = newStudy();
+    return {
+      ...study,
+      products: study.products.map((p) => ({ ...p, ...productDefaults })),
+    };
+  });
   const [step, setStep] = useState(0),
     [plan, setPlan] = useState(false),
     [view, setView] = useState<View>("Isometric"),
@@ -550,6 +557,8 @@ export default function WarehouseStudy({
               <p className="study-note">
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
+                {productDefaults &&
+                  " New products start with the current Pallet Calculator load dimensions, converted from mm to inches."}
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
@@ -707,6 +716,7 @@ export default function WarehouseStudy({
                       ...s.products,
                       {
                         ...product(),
+                        ...productDefaults,
                         name: `Product ${s.products.length < 26 ? String.fromCharCode(65 + s.products.length) : s.products.length + 1}`,
                       },
                     ],

@@ -80,7 +80,11 @@ export default function ProjectsPage() {
   async function open(id: string) {
     try {
       await select(id);
-      navigate(`/workspaces/${id}/configurator`);
+      const tool =
+        user?.role === "admin" || user?.tools.includes("configurator")
+          ? "configurator"
+          : "pallet-calculator";
+      navigate(`/workspaces/${id}/${tool}`);
     } catch (e) {
       setError((e as Error).message);
     }

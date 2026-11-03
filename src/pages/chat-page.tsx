@@ -58,10 +58,27 @@ function normalize(detail: Detail) {
     })),
   };
 }
-export default function ChatPage() {
+export type ToolChatScope = {
+  workspace_id: string;
+  workspace_tool: "pallet" | "warehouse" | "configurator";
+};
+export default function ChatPage({
+  scope,
+  beforeSend,
+  onToolApplied,
+}: {
+  scope?: ToolChatScope;
+  beforeSend?: () => Promise<void>;
+  onToolApplied?: () => Promise<void>;
+} = {}) {
+  const [toolConversation, setToolConversation] = useState<string | null>(null);
   const { user } = useAuth(),
-    [params, setParams] = useSearchParams(),
-    selected = params.get("conversation");
+    [params, updateParams] = useSearchParams(),
+    selected = scope ? toolConversation : params.get("conversation");
+  const setParams = (values: { conversation?: string }) =>
+    scope
+      ? setToolConversation(values.conversation ?? null)
+      : updateParams(values);
   const [config, setConfig] = useState<ChatConfig | null>(null),
     [threads, setThreads] = useState<Thread[]>([]),
     [next, setNext] = useState<number | null>(null);
@@ -103,12 +120,12 @@ export default function ChatPage() {
   const loadThreads = useCallback(
     async (older?: number) => {
       const result = await api<{ items: Thread[]; next: number | null }>(
-        `/chat/threads?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(older ? { before: String(older) } : {}) })}`,
+        `/chat/threads?${new URLSearchParams({ ...scope, ...(query ? { q: query } : {}), ...(older ? { before: String(older) } : {}) })}`,
       );
       setThreads((v) => (older ? [...v, ...result.items] : result.items));
       setNext(result.next);
     },
-    [query],
+    [query, scope?.workspace_id, scope?.workspace_tool],
   );
   useEffect(() => {
     void api<ChatConfig>("/chat/config")
@@ -211,6 +228,7 @@ export default function ChatPage() {
         ),
       }));
     try {
+      await beforeSend?.();
       const response = await fetch(`/api/chat/threads/${id}/${path}`, {
         ...json(body),
         headers: {
@@ -245,6 +263,12 @@ export default function ChatPage() {
         } else if (event.type === "tool" || event.type === "approval") {
           flush();
           const call = { ...event.call, cached: event.cached } as ToolCall;
+          if (
+            call.server === "workspace" &&
+            call.tool === "update_active_tool" &&
+            call.status === "complete"
+          )
+            void onToolApplied?.().catch((e) => setError(e.message));
           change((d) => ({
             ...d,
             thread: {
@@ -314,9 +338,13 @@ export default function ChatPage() {
     )
       return;
     try {
+      await beforeSend?.();
       let current = detail;
       if (!current) {
-        const thread = await api<Thread>("/chat/threads", json({ model }));
+        const thread = await api<Thread>(
+          "/chat/threads",
+          json({ model, ...scope }),
+        );
         current = { thread, messages: [], calls: [] };
         cache.current.set(thread.id, current);
         generation.current = thread.id;
@@ -558,7 +586,7 @@ export default function ChatPage() {
     detail?.thread.state === "running";
   return (
     <section
-      className={`chat-page ${dragging ? "is-dragging" : ""}`}
+      className={`chat-page ${scope ? "chat-embedded" : ""} ${dragging ? "is-dragging" : ""}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -653,11 +681,19 @@ export default function ChatPage() {
               <span className="chat-welcome-mark">
                 CPG <span>Assistant</span>
               </span>
-              <h2>What can we work on?</h2>
+              <h2>
+                {scope
+                  ? "How can I help with this tool?"
+                  : "What can we work on?"}
+              </h2>
               <p>
-                Explore Zoho, work with your files,
+                {scope
+                  ? "Review settings, propose changes,"
+                  : "Explore Zoho, work with your files,"}
                 <br />
-                and turn data into something clear.
+                {scope
+                  ? "and bring in data from Zoho."
+                  : "and turn data into something clear."}
               </p>
               <div className="chat-starters">
                 {[
@@ -666,12 +702,16 @@ export default function ChatPage() {
                     text: "What can you help me do with the connected Zoho tools?",
                   },
                   {
-                    title: "Find a CRM record",
-                    text: "Help me find a record in Zoho CRM.",
+                    title: scope ? "Review this tool" : "Find a CRM record",
+                    text: scope
+                      ? "Read this workspace's active tool settings, explain the current configuration and suggest improvements."
+                      : "Help me find a record in Zoho CRM.",
                   },
                   {
-                    title: "Analyze a file",
-                    text: "I'd like to analyze a file. Tell me which formats you can read.",
+                    title: scope ? "Change settings" : "Analyze a file",
+                    text: scope
+                      ? "Help me change the active tool settings. Read the current values first, then ask what I want to change."
+                      : "I'd like to analyze a file. Tell me which formats you can read.",
                   },
                   {
                     title: "Build a chart",
@@ -881,7 +921,7 @@ export default function ChatPage() {
             </div>
           </div>
           <p className="chat-disclaimer">
-            Check important information. Changes to Zoho require your
+            Check important information. Tool and Zoho changes require your
             confirmation.
           </p>
         </div>

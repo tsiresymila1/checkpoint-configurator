@@ -239,7 +239,7 @@ async def stream(config, context, owner, settings, engine, model_key):
     agent = Agent(
         make_model(config),
         name="cpg_chat",
-        instructions=SYSTEM,
+        instructions=SYSTEM + "\n" + config.get("workspace_context", ""),
         output_type=[str, DeferredToolRequests],
         toolsets=[ExternalToolset(definitions)],
         retries=0,

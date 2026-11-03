@@ -37,7 +37,12 @@ export default function ToolsSidebar(p: Props) {
   const allowed = (tool: "configurator" | "pallet" | "chat") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
-    const item = (label: string, to: string, icon: React.ReactNode) => (
+    const item = (
+      label: string,
+      to: string,
+      icon: React.ReactNode,
+      subtitle?: string,
+    ) => (
       <Tooltip>
         <TooltipTrigger asChild>
           <NavLink
@@ -46,11 +51,14 @@ export default function ToolsSidebar(p: Props) {
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
-            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) ? "is-active" : ""}`}
+            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) || (to === "/workspaces" && pathname.startsWith("/workspaces/")) ? "is-active" : ""}`}
             onClick={() => p.onMobileOpenChange(false)}
           >
             {icon}
-            <span className="tool-nav-label">{label}</span>
+            <span className="tool-nav-label">
+              {label}
+              {subtitle && <small>{subtitle}</small>}
+            </span>
           </NavLink>
         </TooltipTrigger>
         {compact && <TooltipContent side="right">{label}</TooltipContent>}
@@ -91,20 +99,36 @@ export default function ToolsSidebar(p: Props) {
             )}
           </Button>
         </div>
-        <nav aria-label="Tools">
+        <nav aria-label="Navigation">
           {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
-          {allowed("configurator") &&
-            item("Configurator", "/configurator", <Warehouse size={18} />)}
-          {allowed("pallet") &&
-            item(
-              "Pallet calculator",
-              "/pallet-calculator",
-              <Boxes size={18} />,
-            )}
-          {allowed("chat") &&
-            item("Chat", "/chat", <MessageSquare size={18} />)}
+          {project && pathname.startsWith(`/workspaces/${project.id}/`) && (
+            <div className="workspace-tool-nav">
+              <p className="tool-nav-label">{project.name}</p>
+              {allowed("configurator") &&
+                item(
+                  "Configurator",
+                  "/configurator",
+                  <Warehouse size={18} />,
+                  "Building, storage and operations",
+                )}
+              {allowed("pallet") &&
+                item(
+                  "Pallet calculator",
+                  "/pallet-calculator",
+                  <Boxes size={18} />,
+                  "Products and pallet loads",
+                )}
+            </div>
+          )}
         </nav>
-        <nav className="tool-utilities" aria-label="Workspace">
+        <nav className="tool-utilities" aria-label="General">
+          {allowed("chat") &&
+            item(
+              "Chat",
+              "/chat",
+              <MessageSquare size={18} />,
+              "Zoho and connected services",
+            )}
           {p.admin && item("Users", "/users", <Users size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}

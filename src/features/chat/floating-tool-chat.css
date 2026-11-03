@@ -1,0 +1,108 @@
+.tool-chat-launcher {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  gap: 8px;
+}
+.tool-chat-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  width: min(520px, calc(100vw - 32px));
+  height: min(760px, calc(100dvh - 96px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 12px 40px #0003;
+  overflow: hidden;
+}
+.tool-chat-panel[hidden] {
+  display: none;
+}
+.tool-chat-panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  flex-shrink: 0;
+}
+.tool-chat-panel > header strong {
+  font-size: 14px;
+}
+.tool-chat-panel > header small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.chat-page.chat-embedded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.chat-embedded > .chat-history {
+  display: none;
+}
+.chat-embedded .chat-header {
+  min-height: 48px;
+  padding: 8px 12px;
+}
+.chat-embedded .chat-header h1 {
+  display: none;
+}
+.chat-embedded .chat-header .chat-history-toggle {
+  display: inline-flex;
+}
+.chat-embedded
+  .chat-header
+  > div:last-child
+  > button[data-slot="button"]
+  > span {
+  display: none;
+}
+.chat-embedded .chat-messages {
+  padding: 16px;
+}
+.chat-embedded .chat-compose-region {
+  padding: 10px 12px;
+}
+.chat-embedded .chat-welcome {
+  margin-top: 24px;
+  padding: 0 8px;
+}
+.chat-embedded .chat-welcome h2 {
+  font-size: 24px;
+}
+.chat-embedded .chat-welcome p {
+  font-size: 13px;
+}
+.chat-embedded .chat-suggestions {
+  gap: 8px;
+}
+.chat-embedded .chat-header .ui-select-trigger {
+  max-width: 180px;
+}
+@media (max-width: 600px) {
+  .tool-chat-panel {
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 76px);
+  }
+  .tool-chat-launcher {
+    right: 16px;
+    bottom: 16px;
+  }
+}

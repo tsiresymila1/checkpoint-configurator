@@ -28,6 +28,8 @@ type Projects = {
   remove: (id: string) => Promise<void>;
   updateTool: (tool: Tool, settings: any) => void;
   flush: () => Promise<void>;
+  toolEpoch: number;
+  refreshActiveTool: () => Promise<void>;
   share: (email: string) => Promise<void>;
   unshare: (id: string) => Promise<void>;
 };
@@ -44,6 +46,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [saveStatus, setSaveStatus] = useState("All changes saved");
+  const [toolEpoch, setToolEpoch] = useState(0);
   const current = useRef<Project | null>(null),
     pending = useRef<Partial<Record<Tool, any>>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
@@ -120,6 +123,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setSaveStatus("Unsaved changes");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush().catch(() => {}), 500);
+  }
+  async function refreshActiveTool() {
+    if (Object.keys(pending.current).length || saving.current)
+      throw new Error(
+        "The assistant updated the workspace, but local edits are pending. Save or reload before continuing.",
+      );
+    const id = current.current?.id;
+    if (!id) return;
+    const saved = await api<Project>(`/projects/${id}`);
+    if (current.current?.id !== id) return;
+    if (Object.keys(pending.current).length || saving.current)
+      throw new Error(
+        "Local edits started during refresh. Reload to review the assistant's changes.",
+      );
+    remember(saved);
+    setToolEpoch((value) => value + 1);
   }
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -313,6 +332,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         remove,
         updateTool,
         flush,
+        toolEpoch,
+        refreshActiveTool,
         share,
         unshare,
       }}
