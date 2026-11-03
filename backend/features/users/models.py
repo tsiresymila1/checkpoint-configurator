@@ -1,7 +1,8 @@
 import time
-from sqlalchemy import Column, JSON
 from uuid import uuid4
-from sqlmodel import SQLModel, Field
+
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, SQLModel
 
 
 class User(SQLModel, table=True):
@@ -12,5 +13,8 @@ class User(SQLModel, table=True):
     password_hash: str
     role: str = "member"
     is_active: bool = True
-    tools: list[str] = Field(default_factory=lambda: ["configurator", "pallet"], sa_column=Column(JSON, nullable=False))
+    tools: list[str] = Field(
+        default_factory=lambda: ["configurator", "pallet"],
+        sa_column=Column(JSON, nullable=False),
+    )
     created_at: float = Field(default_factory=time.time)

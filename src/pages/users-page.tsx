@@ -1,18 +1,14 @@
-import { Select } from "@/components/ui/select";
+import { Pagination, useTablePage } from "@/features/tables/pagination";
+import SelectionCheckbox from "@/features/tables/selection-checkbox";
+import BulkActions from "@/features/tables/bulk-actions";
 import { Search } from "lucide-react";
-import PasswordGenerator from "@/components/password-generator";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { Plus } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import UserForm from "@/features/users/user-form";
 import { useAuth, type User } from "@/features/auth/auth-provider";
 export default function UsersPage() {
   const { user } = useAuth(),
@@ -22,14 +18,7 @@ export default function UsersPage() {
     [busy, setBusy] = useState(false),
     [open, setOpen] = useState(false),
     [editing, setEditing] = useState<User | null>(null);
-  const [name, setName] = useState(""),
-    [email, setEmail] = useState(""),
-    [password, setPassword] = useState(""),
-    [role, setRole] = useState("member"),
-    [active, setActive] = useState(true),
-    [formError, setFormError] = useState(""),
-    [query, setQuery] = useState("");
-  const [tools,setTools] = useState<string[]>(["configurator","pallet"]);
+  const [query, setQuery] = useState("");
   async function load() {
     setLoading(true);
     setError("");
@@ -44,16 +33,19 @@ export default function UsersPage() {
   useEffect(() => {
     if (user?.role === "admin") void load();
   }, [user?.role]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const filtered = users.filter((u) =>
+    (u.name + " " + u.email).toLowerCase().includes(query.toLowerCase()),
+  );
+  const pagination = useTablePage(filtered, query),
+    { visible } = pagination;
+  const eligible = visible.filter((u) => u.id !== user?.id);
+  const chosen = users.filter(
+    (u) => selected.includes(u.id) && u.id !== user?.id,
+  );
   if (user?.role !== "admin") return <Navigate to="/configurator" replace />;
   function edit(value: User | null) {
     setEditing(value);
-    setTools(value?.tools ?? ["configurator","pallet"]);
-    setName(value?.name ?? "");
-    setEmail(value?.email ?? "");
-    setRole(value?.role ?? "member");
-    setActive(value?.is_active ?? true);
-    setPassword("");
-    setFormError("");
     setOpen(true);
   }
   return (
@@ -82,15 +74,56 @@ export default function UsersPage() {
             aria-label="Search users"
             placeholder="Search users..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelected([]);
+            }}
           />
         </div>
         <span>
           {users.length} user{users.length === 1 ? "" : "s"}
         </span>
       </div>
-      <div className="workspace-list user-list">
+      <BulkActions
+        count={chosen.length}
+        names={chosen.map((u) => u.name)}
+        busy={busy}
+        onClear={() => setSelected([])}
+        description="Accounts, sessions and private chats will be deleted. Owned workspaces will be transferred to you."
+        onDelete={async () => {
+          setBusy(true);
+          try {
+            await api(
+              "/users/bulk-delete",
+              json({ ids: chosen.map((u) => u.id) }),
+            );
+            await load();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <div className="workspace-list user-list selectable-list">
         <div className="workspace-list-head user-list-head">
+          <SelectionCheckbox
+            label="Select users on this page"
+            checked={
+              eligible.length > 0 &&
+              eligible.every((u) => selected.includes(u.id))
+            }
+            partial={
+              eligible.some((u) => selected.includes(u.id)) &&
+              !eligible.every((u) => selected.includes(u.id))
+            }
+            disabled={busy}
+            onChange={(v) =>
+              setSelected((ids) =>
+                v
+                  ? [...new Set([...ids, ...eligible.map((u) => u.id)])]
+                  : ids.filter((id) => !eligible.some((u) => u.id === id)),
+              )
+            }
+          />
           <span>User</span>
           <span>Role</span>
           <span>Status</span>
@@ -101,40 +134,44 @@ export default function UsersPage() {
             Loading users...
           </p>
         ) : (
-          users
-            .filter((u) =>
-              (u.name + " " + u.email)
-                .toLowerCase()
-                .includes(query.toLowerCase()),
-            )
-            .map((u) => (
-              <div className="workspace-row user-list-row" key={u.id}>
-                <span className="user-list-person">
-                  <span className="person-avatar">{u.name.charAt(0)}</span>
-                  <span>
-                    <strong>{u.name}</strong>
-                    <small>{u.email}</small>
-                  </span>
+          visible.map((u) => (
+            <div className="workspace-row user-list-row" key={u.id}>
+              <SelectionCheckbox
+                label={`Select ${u.name}`}
+                checked={selected.includes(u.id)}
+                disabled={busy || u.id === user?.id}
+                onChange={(v) =>
+                  setSelected((ids) =>
+                    v ? [...ids, u.id] : ids.filter((id) => id !== u.id),
+                  )
+                }
+              />
+              <span className="user-list-person">
+                <span className="person-avatar">{u.name.charAt(0)}</span>
+                <span>
+                  <strong>{u.name}</strong>
+                  <small>{u.email}</small>
                 </span>
-                <span className="user-list-role">
-                  {u.role === "admin" ? "Administrator" : "Member"}
-                </span>
-                <span
-                  className={`user-list-status ${u.is_active ? "" : "is-inactive"}`}
-                >
-                  {u.is_active ? "Active" : "Inactive"}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => edit(u)}
-                  aria-label={`Edit ${u.name}`}
-                >
-                  Edit
-                </Button>
-              </div>
-            ))
+              </span>
+              <span className="user-list-role">
+                {u.role === "admin" ? "Administrator" : "Member"}
+              </span>
+              <span
+                className={`user-list-status ${u.is_active ? "" : "is-inactive"}`}
+              >
+                {u.is_active ? "Active" : "Inactive"}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => edit(u)}
+                aria-label={`Edit ${u.name}`}
+              >
+                Edit
+              </Button>
+            </div>
+          ))
         )}
         {!loading &&
           !users.some((u) =>
@@ -148,119 +185,19 @@ export default function UsersPage() {
             </div>
           )}
       </div>
-      <Dialog
-        open={open}
-        onOpenChange={(value) => {
-          if (!busy) setOpen(value);
-        }}
-      >
-        <DialogContent className="user-dialog">
-          <DialogTitle>{editing ? "Edit user" : "Add user"}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "Update access or set a new password."
-              : "The user can sign in with the password you set."}
-          </DialogDescription>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              setFormError("");
-              try {
-                await api(
-                  editing ? "/users/" + editing.id : "/users",
-                  json(
-                    editing
-                      ? {
-                          name: name.trim(),
-                          role,
-                          tools,
-                          is_active: active,
-                          ...(password ? { new_password: password } : {}),
-                        }
-                      : { name: name.trim(), email, password, role, tools },
-                    editing ? "PATCH" : "POST",
-                  ),
-                );
-                setOpen(false);
-                await load();
-              } catch (e) {
-                setFormError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <label>
-              Name
-              <Input
-                required
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label>
-              Email
-              <Input
-                required
-                type="email"
-                disabled={!!editing}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <label>
-              {editing ? "New password (optional)" : "Initial password"}
-              <Input
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                maxLength={128}
-                required={!editing}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            <PasswordGenerator
-              value={password}
-              onGenerate={setPassword}
-              disabled={busy}
-            />
-            <label>
-              Role
-              <Select
-                aria-label="User role"
-                value={role}
-                disabled={editing?.id === user.id}
-                onValueChange={setRole}
-                options={[
-                  { value: "member", label: "Member" },
-                  { value: "admin", label: "Administrator" },
-                ]}
-              />
-            </label>
-            <fieldset><legend>Tool access</legend>{role === "admin" ? <p>Administrators can access all tools.</p> : [["configurator","Configurator"],["pallet","Pallet calculator"]].map(([id,label])=><label className="checkbox-label" key={id}><input type="checkbox" checked={tools.includes(id)} onChange={e=>setTools(v=>e.target.checked?[...v,id]:v.filter(t=>t!==id))}/>{label}</label>)}</fieldset>
-            {editing && (
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={active}
-                  disabled={editing.id === user.id}
-                  onChange={(e) => setActive(e.target.checked)}
-                />{" "}
-                Account active
-              </label>
-            )}
-            {formError && (
-              <p className="form-error" role="alert">
-                {formError}
-              </p>
-            )}
-            <Button disabled={busy}>{busy ? "Saving…" : "Save user"}</Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <Pagination
+        total={filtered.length}
+        label="Users"
+        busy={busy}
+        {...pagination}
+      />
+      {open && (
+        <UserForm
+          editing={editing}
+          onClose={() => setOpen(false)}
+          onSaved={load}
+        />
+      )}
     </div>
   );
 }

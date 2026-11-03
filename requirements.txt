@@ -2,10 +2,15 @@ fastapi>=0.115,<1
 granian>=2.8,<3
 sqlmodel>=0.0.48,<0.1
 python-multipart>=0.0.20,<1
-openai>=2,<3
+openai>=3.42,<4
 pypdf>=5,<7
 python-dotenv>=1,<2
 
 pwdlib[argon2]>=0.3,<1
 email-validator>=2,<3
 alembic>=1.16,<2
+mcp>=1.26,<2
+jsonschema>=4.23,<5
+anthropic>=2.4,<3
+cryptography>=44,<51
+pydantic-ai-slim[openai,anthropic]==2.64.0

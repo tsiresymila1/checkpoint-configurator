@@ -1,12 +1,13 @@
 from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
+
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
-from backend.features.users.models import User
 from backend.features.auth.models import AuthSession
 from backend.features.auth.security import passwords
 from backend.features.auth.service import public
+from backend.features.users.models import User
 
 
 def list_users(session: Session):
@@ -73,3 +74,58 @@ def update_user(session: Session, user_id: str, payload):
         )
     )
     return public(user)
+
+
+@transactional(immediate=True)
+def delete_users(session: Session, ids: list[str]):
+    from backend.features.chat.models import (
+        ChatAttachment,
+        ChatCall,
+        ChatMessage,
+        ChatProvider,
+        ChatThread,
+    )
+    from backend.features.projects.models import Project, ProjectMember
+
+    principal = session.info["principal"]
+    ids = list(dict.fromkeys(ids))
+    if principal.id in ids:
+        raise ServiceError(422, "You cannot delete your own account.")
+    users = session.exec(select(User).where(User.id.in_(ids))).all()
+    if len(users) != len(ids):
+        raise ServiceError(404, "A selected user no longer exists. Refresh the list.")
+    threads = session.exec(select(ChatThread).where(ChatThread.owner_id.in_(ids))).all()
+    if any(t.state == "running" for t in threads):
+        raise ServiceError(
+            409,
+            "A selected user has a running chat. Stop it before deleting the account.",
+        )
+    for project in session.exec(select(Project).where(Project.owner_id.in_(ids))).all():
+        project.owner_id = principal.id
+        session.add(project)
+    session.exec(
+        delete(ProjectMember).where(
+            ProjectMember.user_id.in_([*ids, principal.id]),
+            ProjectMember.project_id.in_(
+                select(Project.id).where(Project.owner_id == principal.id)
+            ),
+        )
+    )
+    session.exec(delete(ProjectMember).where(ProjectMember.user_id.in_(ids)))
+    tids = [t.id for t in threads]
+    session.exec(delete(ChatCall).where(ChatCall.thread_id.in_(tids)))
+    session.exec(delete(ChatMessage).where(ChatMessage.thread_id.in_(tids)))
+    session.exec(delete(ChatThread).where(ChatThread.id.in_(tids)))
+    files = session.exec(
+        select(ChatAttachment).where(ChatAttachment.owner_id.in_(ids))
+    ).all()
+    file_ids = [f.id for f in files]
+    session.exec(delete(ChatAttachment).where(ChatAttachment.owner_id.in_(ids)))
+    for connection in session.exec(select(ChatProvider)).all():
+        connection.allowed_users = [
+            id for id in connection.allowed_users if id not in ids
+        ]
+        session.add(connection)
+    session.exec(delete(AuthSession).where(AuthSession.user_id.in_(ids)))
+    session.exec(delete(User).where(User.id.in_(ids)))
+    return file_ids

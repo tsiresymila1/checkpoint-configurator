@@ -1,0 +1,136 @@
+import os
+from urllib.parse import urlsplit
+
+from cryptography.fernet import Fernet, InvalidToken
+from sqlmodel import select
+
+from backend.core.errors import ServiceError
+from backend.features.chat.models import ChatProvider
+
+
+def cipher(settings):
+    path = settings.data_dir / "chat-encryption.key"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(Fernet.generate_key())
+    except FileExistsError:
+        pass
+    return Fernet(path.read_bytes())
+
+
+def public_connection(connection):
+    return {
+        **connection.model_dump(exclude={"secret"}),
+        "has_key": bool(connection.secret),
+    }
+
+
+def enabled_models(session, user):
+    default = os.getenv(
+        "CHAT_DEFAULT_MODEL", os.getenv("OPENAI_MODEL", "gpt-6.1-terra")
+    )
+    env_models = list(
+        dict.fromkeys(
+            [
+                default,
+                *[
+                    m.strip()
+                    for m in os.getenv("CHAT_MODELS", "").split(",")
+                    if m.strip()
+                ],
+            ]
+        )
+    )
+    options = [
+        {
+            "value": m,
+            "label": "OpenAI · " + m,
+            "ready": bool(os.getenv("OPENAI_API_KEY")),
+            "default": m == default,
+        }
+        for m in env_models
+    ]
+    providers = session.exec(
+        select(ChatProvider).where(ChatProvider.enabled == True)
+    ).all()
+    for value in providers:
+        if (
+            user.role != "admin"
+            and not value.shared
+            and user.id not in value.allowed_users
+        ):
+            continue
+        for model in value.models:
+            options.append(
+                {
+                    "value": value.id + "::" + model,
+                    "label": value.name + " · " + model,
+                    "ready": bool(value.secret) or value.kind == "openai_chat",
+                    "default": value.is_default and model == value.default_model,
+                }
+            )
+    ready = [m for m in options if m["ready"]]
+    preferred = next(
+        (m for m in reversed(ready) if m["default"]), ready[0] if ready else options[0]
+    )
+    return preferred["value"], options
+
+
+def resolve(session, settings, user, model):
+    _, options = enabled_models(session, user)
+    if model not in {v["value"] for v in options}:
+        raise ServiceError(
+            403, "This model connection is not available to your account."
+        )
+    if "::" not in model:
+        key = os.getenv("OPENAI_API_KEY", "")
+        if not key:
+            raise ServiceError(
+                503,
+                "Configure a model connection in Chat settings or add OPENAI_API_KEY on the server.",
+            )
+        return {
+            "kind": "openai_responses",
+            "model": model,
+            "base_url": os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+            "key": key,
+        }
+    identifier, name = model.split("::", 1)
+    value = session.get(ChatProvider, identifier)
+    try:
+        key = (
+            cipher(settings).decrypt(value.secret.encode()).decode()
+            if value.secret
+            else ""
+        )
+    except (InvalidToken, ValueError):
+        raise ServiceError(
+            503, "The model key cannot be decrypted. An administrator must re-enter it."
+        ) from None
+    if not key and value.kind != "openai_chat":
+        raise ServiceError(503, "This model connection needs an API key.")
+    return {
+        "kind": value.kind,
+        "model": name,
+        "base_url": value.base_url,
+        "key": key or "local-no-key",
+    }
+
+
+def validate_url(value):
+    url = urlsplit(value)
+    if (
+        url.scheme not in {"https", "http"}
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+    ):
+        raise ServiceError(
+            422,
+            "Use an HTTP(S) API base URL without embedded credentials, query or fragment.",
+        )
+    return value.rstrip("/")

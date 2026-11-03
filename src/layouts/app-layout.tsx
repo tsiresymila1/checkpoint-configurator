@@ -1,3 +1,4 @@
+import ThemeSwitch from "@/components/theme-switch";
 import { Select } from "@/components/ui/select";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Popover } from "radix-ui";
@@ -55,8 +56,15 @@ export function ProtectedLayout() {
         replace
       />
     );
-  const tool=location.pathname === "/configurator" ? "configurator" : location.pathname === "/pallet-calculator" ? "pallet" : null;
-  if(tool && auth.user.role!=="admin" && !auth.user.tools.includes(tool)) return <Navigate to="/workspaces" replace/>;
+  const tool = location.pathname.endsWith("/configurator")
+    ? "configurator"
+    : location.pathname.endsWith("/pallet-calculator")
+      ? "pallet"
+      : location.pathname === "/chat"
+        ? "chat"
+        : null;
+  if (tool && auth.user.role !== "admin" && !auth.user.tools.includes(tool))
+    return <Navigate to="/workspaces" replace />;
   return (
     <ProjectProvider key={auth.user.id}>
       <AppLayout />
@@ -94,15 +102,17 @@ function AppLayout() {
   );
   useEffect(() => setAccountOpen(false), [location.pathname]);
   const tool =
-    location.pathname === "/pallet-calculator"
-      ? "Pallet calculator"
-      : location.pathname === "/configurator"
-        ? "Warehouse configurator"
-        : location.pathname === "/users"
-          ? "User management"
-          : location.pathname === "/workspaces"
-            ? "Workspaces"
-            : "My profile";
+    location.pathname === "/chat"
+      ? "Chat"
+      : location.pathname.endsWith("/pallet-calculator")
+        ? "Pallet calculator"
+        : location.pathname.endsWith("/configurator")
+          ? "Warehouse configurator"
+          : location.pathname === "/users"
+            ? "User management"
+            : location.pathname === "/workspaces"
+              ? "Workspaces"
+              : "My profile";
   async function logout() {
     setSigningOut(true);
     setLogoutError("");
@@ -138,24 +148,29 @@ function AppLayout() {
           <CpgBrand />
         </Link>
         <div className="appbar-context">
-          <label className="workspace-switch">
-            <FolderOpen size={16} />
-            <Select
-              aria-label="Current workspace"
-              className="workspace-select"
-              value={project?.id ?? ""}
-              disabled={busy || !projects.length}
-              placeholder="Choose a workspace"
-              onValueChange={(id) =>
-                void select(id).catch((e) => setError(e.message))
-              }
-              options={projects.map((p) => ({ value: p.id, label: p.name }))}
-            />
-          </label>
+          {location.pathname !== "/chat" ? (
+            <label className="workspace-switch">
+              <FolderOpen size={16} />
+              <Select
+                aria-label="Current workspace"
+                className="workspace-select"
+                value={project?.id ?? ""}
+                disabled={busy || !projects.length}
+                placeholder="Choose a workspace"
+                onValueChange={(id) =>
+                  void select(id).catch((e) => setError(e.message))
+                }
+                options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            </label>
+          ) : (
+            <span className="appbar-tool">Private conversations</span>
+          )}
           <span className="appbar-tool">{tool}</span>
         </div>
         <div className="header-actions">
-          {project && (
+          <ThemeSwitch />
+          {project && location.pathname !== "/chat" && (
             <Button
               variant="outline"
               className="appbar-share"
@@ -247,7 +262,13 @@ function AppLayout() {
             </Button>
           </div>
         )}
-        <Outlet />
+        {!location.pathname.match(
+          /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
+        ) || project?.id === location.pathname.split("/")[2] ? (
+          <Outlet />
+        ) : (
+          <p role="status">Opening workspace?</p>
+        )}
       </main>
       {(busy || navigation.state !== "idle") && (
         <div className="operation-status" role="status">

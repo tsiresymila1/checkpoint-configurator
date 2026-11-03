@@ -1,0 +1,21 @@
+.chat-provider-modal[data-slot=dialog-content]{max-width:960px;width:calc(100vw - 32px);max-height:90dvh;overflow-y:auto;display:block}
+.chat-provider-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;margin-top:22px}
+.chat-provider-layout>nav{border-right:1px solid #e3e7e4;padding-right:18px}
+.chat-provider-layout>nav>button{display:flex;width:100%;align-items:center;gap:8px;text-align:left;font-size:12px;padding:10px 9px;border-radius:6px;background:transparent;color: var(--foreground);border:0;margin-bottom:6px;cursor:pointer}
+.chat-provider-layout>nav>button.selected{background: var(--surface-soft)}
+.chat-provider-layout nav>button span{overflow-wrap:anywhere}
+.chat-provider-layout small{display:block;font-size:11px;line-height:1.6;color: var(--foreground);font-weight:400;margin-top:4px}
+.chat-provider-layout h3{font-size:15px;margin-bottom:18px}
+.chat-provider-layout form>label{display:block;font-size:12px;color: var(--foreground);margin-bottom:17px}
+.chat-provider-layout form>label>span{display:flex;gap:6px;align-items:center}
+.chat-provider-layout form>label>span>small{margin:0 0 0 auto}
+.chat-provider-layout form input:not([type=checkbox]),.chat-provider-layout form .ui-select-trigger{margin-top:7px;width:100%;font-size:13px}
+.chat-provider-layout .chat-check{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin:12px 0;color: var(--foreground)}
+.chat-provider-layout .chat-check input{margin-top:3px;accent-color: var(--foreground)}
+.chat-provider-layout fieldset{padding:15px;border:1px solid #dde5df;border-radius:7px;margin:20px 0}
+.chat-provider-layout legend{font-size:13px;padding:0 5px}
+.chat-provider-layout fieldset>p{font-size:11px;line-height:1.6;color: var(--foreground)}
+.chat-provider-layout .chat-provider-users{max-height:200px;overflow-y:auto;scrollbar-width:thin}
+.chat-provider-layout form>button{gap:7px}
+.chat-saved{padding:9px 12px;font-size:12px;color: var(--foreground);background: var(--surface-soft);border-radius:5px;margin-bottom:15px}
+@media(max-width:650px){.chat-provider-layout{grid-template-columns:1fr;gap:16px}.chat-provider-layout>nav{border-right:0;border-bottom:1px solid #e3e7e4;padding:0 0 14px}.chat-provider-layout>nav .chat-muted{display:none}.chat-provider-modal[data-slot=dialog-content]{padding:24px 18px}}

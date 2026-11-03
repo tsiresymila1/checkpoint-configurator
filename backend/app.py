@@ -11,6 +11,8 @@ from backend.features.documents.router import router as documents
 from backend.features.analysis.router import router as analysis
 from backend.features.health.router import router as health
 from backend.features.layout.router import router as layout
+from backend.features.chat.router import router as chat
+from backend.features.chat.mcp_client import McpGateway
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,9 +32,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Checkpoint Configuration Studio", version="0.2.0", lifespan=lifespan
     )
     app.state.settings, app.state.engine = settings, engine
+    app.state.chat_mcp = McpGateway()
     app.add_exception_handler(ServiceError, service_error_handler)
     app.middleware("http")(protect_mutations)
-    for router in (auth, users, health, projects, documents, analysis, layout):
+    for router in (auth, users, health, projects, documents, analysis, layout, chat):
         app.include_router(router, prefix="/api")
     if (ROOT / "dist").exists():
         app.mount("/", SPAFiles(directory=ROOT / "dist", html=True), name="web")

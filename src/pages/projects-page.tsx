@@ -1,5 +1,8 @@
-import { DropdownMenu } from "radix-ui";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import WorkspaceRow from "@/features/projects/workspace-row";
+import { api, json } from "@/api";
+import { Pagination, useTablePage } from "@/features/tables/pagination";
+import SelectionCheckbox from "@/features/tables/selection-checkbox";
+import BulkActions from "@/features/tables/bulk-actions";
 import ConfirmDialog from "@/components/confirm-dialog";
 import {
   Dialog,
@@ -10,18 +13,9 @@ import {
 import type { Project } from "@/types";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import {
-  ArrowUpRight,
-  Plus,
-  Search,
-  Users,
-  Warehouse,
-  Boxes,
-  FolderOpen,
-} from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { useProject } from "@/features/projects/project-provider";
 import { useAuth } from "@/features/auth/auth-provider";
 export default function ProjectsPage() {
@@ -39,9 +33,9 @@ export default function ProjectsPage() {
   const [query, setQuery] = useState(""),
     [name, setName] = useState(""),
     [adding, setAdding] = useState(false),
-    [error, setError] = useState(""),
-    [page, setPage] = useState(1),
-    [pageSize, setPageSize] = useState(10);
+    [error, setError] = useState("");
+  const [selected, setSelected] = useState<string[]>([]),
+    [bulkBusy, setBulkBusy] = useState(false);
   const [renaming, setRenaming] = useState<Project | null>(null),
     [deleting, setDeleting] = useState<Project | null>(null),
     [newName, setNewName] = useState(""),
@@ -52,15 +46,38 @@ export default function ProjectsPage() {
   const filtered = projects.filter((p) =>
     p.name.toLowerCase().includes(query.toLowerCase()),
   );
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)),
-    currentPage = Math.min(page, pageCount),
-    start = (currentPage - 1) * pageSize;
-  const visible = filtered.slice(start, start + pageSize);
-  useEffect(() => setPage((p) => Math.min(p, pageCount)), [pageCount]);
+  const pagination = useTablePage(filtered, query),
+    { visible } = pagination;
+  const eligible = visible.filter((p) => p.owner_id === user!.id);
+  const chosen = projects.filter(
+    (p) => selected.includes(p.id) && p.owner_id === user!.id,
+  );
+  const toggle = (id: string, value: boolean) =>
+    setSelected((ids) =>
+      value ? [...new Set([...ids, id])] : ids.filter((v) => v !== id),
+    );
+  async function bulk(action: (id: string) => Promise<unknown>) {
+    setBulkBusy(true);
+    const failures: string[] = [];
+    try {
+      for (const p of chosen) {
+        try {
+          await action(p.id);
+          setSelected((ids) => ids.filter((id) => id !== p.id));
+        } catch (e) {
+          failures.push(`${p.name}: ${(e as Error).message}`);
+        }
+      }
+      await refreshList();
+      if (failures.length) throw new Error(failures.join("; "));
+    } finally {
+      setBulkBusy(false);
+    }
+  }
   async function open(id: string) {
     try {
       await select(id);
-      navigate("/configurator");
+      navigate(`/workspaces/${id}/configurator`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -88,7 +105,7 @@ export default function ProjectsPage() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setPage(1);
+              pagination.setPage(1);
             }}
           />
         </div>
@@ -135,109 +152,62 @@ export default function ProjectsPage() {
           {error}
         </p>
       )}
-      <div className="workspace-list">
+      <BulkActions
+        count={chosen.length}
+        names={chosen.map((p) => p.name)}
+        busy={bulkBusy || busy}
+        onClear={() => setSelected([])}
+        description="This permanently removes their settings, files and shared access."
+        onDelete={() => bulk(deleteWorkspace)}
+        onShare={(email) =>
+          bulk((id) => api(`/projects/${id}/members`, json({ email })))
+        }
+      />
+      <div className="workspace-list selectable-list">
         <div className="workspace-list-head">
+          <SelectionCheckbox
+            label="Select workspaces on this page"
+            checked={
+              eligible.length > 0 &&
+              eligible.every((p) => selected.includes(p.id))
+            }
+            partial={
+              eligible.some((p) => selected.includes(p.id)) &&
+              !eligible.every((p) => selected.includes(p.id))
+            }
+            disabled={bulkBusy || busy}
+            onChange={(v) =>
+              setSelected((ids) =>
+                v
+                  ? [...new Set([...ids, ...eligible.map((p) => p.id)])]
+                  : ids.filter((id) => !eligible.some((p) => p.id === id)),
+              )
+            }
+          />
           <span>Workspace</span>
           <span>Tools saved</span>
           <span>Access</span>
           <span />
         </div>
         {visible.map((p) => (
-          <div className="workspace-row" key={p.id}>
-            <button
-              className="workspace-open"
-              disabled={busy}
-              onClick={() => void open(p.id)}
-              aria-label={`Open ${p.name}`}
-            >
-              <span className="workspace-name">
-                <FolderOpen size={20} />
-                <span>
-                  <strong>{p.name}</strong>
-                  <small>
-                    {p.owner_id === user!.id ? "Owner" : "Editor"}
-                    <span className="workspace-mobile-access">
-                      {p.owner_id !== user!.id
-                        ? " - Shared with you"
-                        : p.members.length
-                          ? ` - ${p.members.length + 1} members`
-                          : " - Only you"}
-                    </span>
-                  </small>
-                </span>
-              </span>
-              <span className="workspace-tools">
-                {p.tool_settings.configurator && (
-                  <span>
-                    <Warehouse size={15} />
-                    Warehouse
-                  </span>
-                )}
-                {p.tool_settings.pallet && (
-                  <span>
-                    <Boxes size={15} />
-                    Pallet
-                  </span>
-                )}
-                {!Object.keys(p.tool_settings).length && (
-                  <span>No saved parameters</span>
-                )}
-              </span>
-              <span className="workspace-access">
-                <Users size={15} />
-                {p.owner_id === user!.id
-                  ? p.members.length
-                    ? `${p.members.length + 1} members`
-                    : "Only you"
-                  : "Shared with you"}
-              </span>
-            </button>
-            {p.owner_id === user!.id ? (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="workspace-actions-trigger"
-                    disabled={busy}
-                    aria-label={`Actions for ${p.name}`}
-                  >
-                    <MoreHorizontal size={17} />
-                  </Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    className="row-menu"
-                    align="end"
-                    sideOffset={5}
-                  >
-                    <DropdownMenu.Item
-                      onSelect={() => {
-                        setActionError("");
-                        setNewName(p.name);
-                        setRenaming(p);
-                      }}
-                    >
-                      <Pencil size={15} />
-                      Rename
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      className="destructive"
-                      onSelect={() => {
-                        setActionError("");
-                        setDeleting(p);
-                      }}
-                    >
-                      <Trash2 size={15} />
-                      Delete workspace
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            ) : (
-              <ArrowUpRight size={16} />
-            )}
-          </div>
+          <WorkspaceRow
+            key={p.id}
+            p={p}
+            userId={user!.id}
+            selected={selected.includes(p.id)}
+            busy={busy || bulkBusy}
+            onSelect={(v) => toggle(p.id, v)}
+            onOpen={() => void open(p.id)}
+            onRename={() => {
+              setActionError("");
+              setNewName(p.name);
+              setRenaming(p);
+            }}
+            onDelete={() => {
+              setActionError("");
+              setDeleting(p);
+            }}
+          />
         ))}
         {!filtered.length && (
           <div className="workspace-empty">
@@ -257,48 +227,12 @@ export default function ProjectsPage() {
           </div>
         )}
       </div>
-      {filtered.length > 0 && (
-        <nav className="workspace-pagination" aria-label="Workspace pagination">
-          <span aria-live="polite">
-            {start + 1}–{Math.min(start + pageSize, filtered.length)} of{" "}
-            {filtered.length}
-          </span>
-          <div className="workspace-page-size">
-            <span>Per page</span>
-            <Select
-              aria-label="Workspaces per page"
-              value={String(pageSize)}
-              onValueChange={(value) => {
-                setPageSize(Number(value));
-                setPage(1);
-              }}
-              options={[10, 25, 50].map((n) => ({
-                value: String(n),
-                label: String(n),
-              }))}
-            />
-          </div>
-          <div className="workspace-page-controls">
-            <Button
-              variant="outline"
-              disabled={busy || currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              Previous
-            </Button>
-            <span aria-live="polite">
-              Page {currentPage} of {pageCount}
-            </span>
-            <Button
-              variant="outline"
-              disabled={busy || currentPage === pageCount}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </nav>
-      )}
+      <Pagination
+        total={filtered.length}
+        label="Workspaces"
+        busy={busy || bulkBusy}
+        {...pagination}
+      />
       <Dialog
         open={!!renaming}
         onOpenChange={(value) => {

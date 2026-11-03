@@ -1,0 +1,331 @@
+/* Shared controls across all lists. Selection is independent of the row's open action. */
+.bulk-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+.row-selection {
+  width: 16px;
+  height: 16px;
+  accent-color: #258f89;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.row-selection:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.selectable-list .workspace-list-head {
+  grid-template-columns: 24px minmax(0, 1fr) 180px 160px 40px;
+  gap: 12px;
+}
+.selectable-list .workspace-row {
+  position: relative;
+  padding-left: 42px;
+}
+.selectable-list .workspace-row > .row-selection {
+  position: absolute;
+  left: 12px;
+  top: calc(50% - 8px);
+}
+.selectable-list .user-list-head {
+  grid-template-columns: 24px minmax(0, 1fr) 150px 120px 60px;
+}
+@media (max-width: 700px) {
+  .selectable-list .workspace-list-head {
+    display: none;
+  }
+  .bulk-actions {
+    gap: 6px;
+  }
+  .bulk-actions .button {
+    font-size: 12px;
+  }
+}
+
+/* Native scrolling stays available without arrow buttons or permanent heavy tracks. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover,
+*:focus-within,
+*.is-scrolling {
+  scrollbar-color: color-mix(in srgb, var(--foreground) 38%, transparent)
+    transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 8px;
+}
+*:hover::-webkit-scrollbar-thumb,
+*:focus-within::-webkit-scrollbar-thumb,
+*.is-scrolling::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 38%, transparent);
+}
+*::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #171e24;
+  --foreground: #e1e8eb;
+  --muted-foreground: #a2b0b9;
+  --border: #35424c;
+  --control: #52616d;
+  --frame: #11171d;
+  --line: #303e48;
+  --studio-frame: #11171d;
+  --studio-line: #35424c;
+  --studio-muted: #a2b0b9;
+  --surface-soft: #202a32;
+  --heading: #bbdfeb;
+}
+:root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --surface-soft: #f5f7f8;
+  --heading: #003144;
+}
+[data-theme="dark"] body {
+  background: var(--frame);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    label,
+    strong,
+    .appbar-tool,
+    .workspace-name,
+    .workspace-access,
+    .workspace-tools,
+    .workspace-open,
+    .user-list-person,
+    .user-list-role,
+    .user-list-status
+  ) {
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .workspace-page,
+    .workspace-list,
+    .workspace-row,
+    .main-content,
+    .automation-page,
+    .panel,
+    .account-menu,
+    .row-menu,
+    .workspace-create,
+    .workspace-rename-dialog,
+    .workspace-share,
+    .user-dialog,
+    .chat-provider-settings,
+    .chat-shell,
+    .chat-main,
+    .chat-composer,
+    .chat-artifact,
+    .chat-chart,
+    .chat-connections,
+    .chat-model-settings
+  ) {
+  background: var(--background);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .studio-appbar,
+    .workspace-list-head,
+    .person-avatar,
+    .chat-history,
+    .chat-artifact header,
+    .chat-user-message,
+    .chat-file,
+    .study-sidebar,
+    .study-steps,
+    .study-toolbar,
+    .study-assumptions,
+    .study-compare,
+    .study-summary
+  ) {
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+[data-theme="dark"] :is(input, textarea, select, [role="combobox"]) {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--control);
+}
+[data-theme="dark"]
+  :is(
+    .button.secondary,
+    [data-slot="dialog-content"],
+    [role="dialog"],
+    [role="listbox"],
+    [role="menu"],
+    [data-radix-popper-content-wrapper] [role="option"]
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .workspace-row:hover,
+    .chat-history-item:hover,
+    .chat-history-item.active,
+    .row-menu [data-highlighted]
+  ) {
+  background: var(--surface-soft);
+}
+[data-theme="dark"]
+  :is(pre, code, .chat-tool-call, .chat-tool-call details, .chat-composer-box) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"] .chat-chart text {
+  fill: var(--muted-foreground);
+}
+[data-theme="dark"] .chat-chart line {
+  stroke: var(--border);
+}
+[data-theme="dark"] .header-actions > button {
+  color: var(--foreground);
+}
+[data-theme="dark"] .workspace-open {
+  background: transparent;
+}
+[data-theme="dark"]
+  :is(
+    .workspace-pagination,
+    .workspace-search,
+    .workspace-switch,
+    .chat-toolbar
+  ) {
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"] .chat-page {
+  background: var(--background);
+  color: var(--foreground);
+  --chat-muted: var(--muted-foreground);
+}
+[data-theme="dark"]
+  :is(
+    .chat-history-content,
+    .chat-header,
+    .chat-history-content .chat-new,
+    .chat-history-row,
+    .chat-welcome,
+    .chat-message,
+    .chat-composer textarea,
+    .chat-tools-modal,
+    .chat-provider-modal
+  ) {
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .chat-tools-modal,
+    .chat-provider-modal,
+    .chat-history-modal,
+    .study-panel,
+    .study-details,
+    .study-result,
+    .automation-controls
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .study-panel input,
+    .study-panel select,
+    .study-panel button,
+    .study-panel label,
+    .study-panel p,
+    .study-panel summary,
+    .study-panel small
+  ) {
+  color: var(--foreground);
+}
+[data-theme="dark"] .chat-header [data-slot="button"] {
+  color: var(--foreground);
+}
+.mcp-help {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mcp-help summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.mcp-help p {
+  margin-top: 8px;
+}
+/* Override feature-specific scrollbar styles consistently, including lazy-loaded sheets. */
+html * {
+  scrollbar-width: thin !important;
+  scrollbar-color: transparent transparent !important;
+}
+html *:focus-within,
+html *.is-scrolling {
+  scrollbar-color: color-mix(in srgb, var(--foreground) 38%, transparent)
+    transparent !important;
+}
+html *::-webkit-scrollbar {
+  width: 5px !important;
+  height: 5px !important;
+}
+html *::-webkit-scrollbar-thumb {
+  background: transparent !important;
+}
+html *:focus-within::-webkit-scrollbar-thumb,
+html *.is-scrolling::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 38%, transparent) !important;
+}
+.selectable-list .workspace-list-head {
+  grid-template-columns: 24px minmax(160px, 1.3fr) minmax(140px, 1fr) 155px 32px;
+  gap: 18px;
+}
+.selectable-list .user-list-head {
+  grid-template-columns: 24px minmax(200px, 1fr) 140px 100px 48px;
+}
+@media (max-width: 1100px) {
+  .selectable-list .workspace-list-head {
+    display: none;
+  }
+}
+[data-theme=dark] :is(.workspace-search,.studio-appbar .appbar-share,.confirm-dialog,.account-menu,.row-menu){background:var(--background);color:var(--foreground);border-color:var(--border)}
+[data-theme=dark] :is(.workspace-name small,.workspace-tools span,.user-list-person small,.workspace-page-title p,.workspace-page-size,.workspace-page-controls,.list-loading,.workspace-empty p){color:var(--muted-foreground)}
+[data-theme=dark] .studio-appbar .header-actions .appbar-share{background:var(--background);color:var(--foreground)}
+[data-theme=dark] [data-slot=button][data-variant=outline]{background:var(--background);color:var(--foreground);border-color:var(--control)}
+[data-theme=dark] [data-slot=button][data-variant=ghost]:hover{background:var(--surface-soft);color:var(--foreground)}
+[data-theme=dark] .tools-layout>main,[data-theme=dark] .study-mode-switch,[data-theme=dark] .warehouse-study,[data-theme=dark] .pallet-page,[data-theme=dark] .account-page{background:var(--background);color:var(--foreground)}
+[data-theme=dark] :is(.warehouse-study,.automation-page,.pallet-page) :is(p,small,label,summary,dt){color:var(--muted-foreground)}
+[data-theme=dark] :is(.study-steps button,.study-mode-switch button,.study-toolbar button){background:transparent;color:var(--muted-foreground)}
+[data-theme=dark] :is(.study-steps button[aria-selected=true],.study-steps button[aria-current=step],.study-mode-switch button[aria-pressed=true],.study-toolbar button[aria-pressed=true]){background:var(--background);color:var(--foreground)}
+[data-theme=dark] :is(.study-item,.study-item details,.study-assumptions,.study-comparison,.study-report,.study-kpis,.automation-controls,.input-tabs-list){background:var(--surface-soft);color:var(--foreground);border-color:var(--border)}
+[data-theme=dark] :is(.study-panel h2,.study-panel h3,.warehouse-study .study-kpis strong){color:var(--foreground)}

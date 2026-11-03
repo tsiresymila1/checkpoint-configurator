@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from "react-router";
 import {
   createContext,
   useContext,
@@ -33,6 +34,11 @@ type Projects = {
 const Context = createContext<Projects | null>(null);
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const location = useLocation(),
+    navigate = useNavigate();
+  const routeId = location.pathname.match(
+    /^\/workspaces\/([^/]+)\/(?:configurator|pallet-calculator)$/,
+  )?.[1];
   const [project, setProject] = useState<Project | null>(null),
     [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false),
@@ -44,6 +50,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     saving = useRef<Promise<void> | null>(null);
   const key = "checkpoint.project.v2:" + user!.id;
   const initialized = useRef(false);
+  const routeAttempt = useRef<string | null>(null);
   function remember(p: Project) {
     p = { ...p, tool_settings: { ...p.tool_settings, ...pending.current } };
     current.current = p;
@@ -136,8 +143,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     try {
       const list = await api<Project[]>("/projects");
       setProjects(list);
-      const id = localStorage.getItem(key);
-      const chosen = list.find((p) => p.id === id) ?? list[0];
+      const id = routeId ?? localStorage.getItem(key);
+      const chosen =
+        list.find((p) => p.id === id) ?? (routeId ? undefined : list[0]);
+      if (routeId && !chosen)
+        throw new Error("Workspace not found or access denied.");
       if (!chosen) {
         current.current = null;
         setProject(null);
@@ -179,8 +189,25 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("beforeunload", before);
     };
   }, []);
+  useEffect(() => {
+    const tool = location.pathname.match(
+      /(?:^|\/)(configurator|pallet-calculator)$/,
+    )?.[1];
+    if (!tool || !project) return;
+    if (!routeId)
+      navigate(`/workspaces/${project.id}/${tool}`, { replace: true });
+    else if (routeId === project.id) routeAttempt.current = null;
+    else if (!busy && routeAttempt.current !== routeId) {
+      routeAttempt.current = routeId;
+      void select(routeId).catch(() => {});
+    }
+  }, [location.pathname, project?.id, busy]);
   async function select(id: string) {
     await run(async () => remember(await api<Project>("/projects/" + id)));
+    const tool = location.pathname.match(
+      /(?:^|\/)(configurator|pallet-calculator)$/,
+    )?.[1];
+    if (tool) navigate(`/workspaces/${id}/${tool}`);
   }
   async function create(name = "Untitled workspace") {
     await run(async () => {
