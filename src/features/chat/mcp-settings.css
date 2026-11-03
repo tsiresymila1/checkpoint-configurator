@@ -24,6 +24,10 @@
 .mcp-settings form {
   gap: 14px;
 }
+.mcp-settings form > [data-slot="button"] {
+  justify-self: start;
+  width: auto;
+}
 .mcp-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

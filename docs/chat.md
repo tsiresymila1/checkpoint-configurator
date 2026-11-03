@@ -64,6 +64,10 @@ Les blocs Markdown chart affichent des barres, lignes ou secteurs. Les blocs htm
 
 Les protocoles et opérations sont testés avec des modèles et outils simulés. La génération et les économies réelles nécessitent une connexion de modèle configurée ; aucune écriture réelle n’est nécessaire pour ces tests.
 
-Les comptes membres ne voient pas la page `/admin/connections` ; les API de configuration restent réservées aux administrateurs. Dans le chat, **Connections** sert à consulter les outils et propose aux administrateurs un lien vers cette page.
+Les comptes membres ne voient pas la page `/admin/connections` ; les API de configuration restent réservées aux administrateurs. Dans le chat, **Connections** sert uniquement à consulter les MCP et leurs outils.
+
+Le sélecteur en haut du chat choisit une connexion API existante, parmi celles autorisées pour le compte. Le sélecteur du composeur affiche uniquement les modèles de cette connexion. Changer de connexion sélectionne son modèle par défaut disponible. Ouvrir une conversation restaure sa connexion et son modèle ; une nouvelle conversation conserve le choix courant. Les choix sont bloqués pendant une réponse ou une confirmation en attente.
+
+Sans connexion enregistrée ni connexion d’environnement explicitement configurée (clé et identifiant de modèle), la liste reste vide. Aucun identifiant de modèle n’est inventé par défaut.
 
 Les modales gardent leur en-tête et leurs actions visibles. Seul le contenu central défile, y compris sur mobile ; les boutons de formulaire restent associés à leur formulaire.

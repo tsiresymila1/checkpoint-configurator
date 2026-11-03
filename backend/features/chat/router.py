@@ -144,6 +144,8 @@ def threads(
 @router.post("/threads", status_code=201)
 def create_thread(payload: NewThread, user: ChatUser, session: SessionDep):
     default, options = enabled_models(session, user)
+    if not options:
+        raise ServiceError(503, "No model connection is configured for your account.")
     if payload.model and payload.model not in {v["value"] for v in options}:
         raise ServiceError(403, "This model is not available to your account.")
     thread = ChatThread(owner_id=user.id, model=payload.model or default)

@@ -13,7 +13,6 @@ import {
   X,
   History,
   Plug,
-  Settings2,
   Download,
   File,
   ArrowDown,
@@ -22,7 +21,6 @@ import {
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +32,10 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/auth-provider";
 import MessageView from "@/features/chat/message";
-import ProviderSettings from "@/features/chat/provider-settings";
+import {
+  ModelConnectionSelect,
+  ComposerModelSelect,
+} from "@/features/chat/model-selectors";
 import { saveText } from "@/features/chat/artifact";
 import { readChatStream } from "@/features/chat/stream";
 import type {
@@ -79,7 +80,6 @@ export default function ChatPage() {
     [toolQuery, setToolQuery] = useState(""),
     [toolsBusy, setToolsBusy] = useState(false);
   const [editing, setEditing] = useState<Thread | null>(null),
-    [providersOpen, setProvidersOpen] = useState(false),
     [title, setTitle] = useState(""),
     [deleting, setDeleting] = useState<Thread | null>(null),
     [actionBusy, setActionBusy] = useState(false),
@@ -95,9 +95,9 @@ export default function ChatPage() {
     scroll = useRef<HTMLDivElement>(null),
     stick = useRef(true);
   active.current = selected;
-  const modelReady =
-    config?.model_options?.find((value) => value.value === model)?.ready ??
-    config?.ai_ready;
+  const modelReady = config?.model_options
+    ? config.model_options.some((value) => value.value === model && value.ready)
+    : config?.ai_ready;
   const latestDetail = useRef(detail);
   latestDetail.current = detail;
   const loadThreads = useCallback(
@@ -114,7 +114,9 @@ export default function ChatPage() {
     void api<ChatConfig>("/chat/config")
       .then((c) => {
         setConfig(c);
-        setModel(c.default_model);
+        setModel((current) =>
+          c.models.includes(current) ? current : c.default_model,
+        );
       })
       .catch((e) => setError(e.message));
     return () => abort.current?.abort();
@@ -132,7 +134,7 @@ export default function ChatPage() {
     if (generation.current === selected) return;
     if (!selected) {
       setDetail(null);
-      setModel(config?.default_model || "");
+      setModel((current) => current || config?.default_model || "");
       return;
     }
     const id = selected,
@@ -587,29 +589,19 @@ export default function ChatPage() {
               <History size={19} />
             </Button>
             <h1>CPG Chat</h1>
-            <Select
-              aria-label="Chat model"
-              value={model}
-              disabled={streaming}
-              options={(config?.models || []).map((m) => ({
-                value: m,
-                label: `${m === config?.default_model ? "Default · " : ""}${config?.model_options?.find((value) => value.value === m)?.label || m}`,
-              }))}
-              onValueChange={setModel}
-            />
           </div>
           <div>
-            {user?.role === "admin" && (
-              <Button
-                variant="ghost"
-                aria-label="Configure model connections"
-                onClick={() => setProvidersOpen(true)}
-              >
-                <Settings2 size={16} />
-                <span>Models</span>
-              </Button>
-            )}
-            <Button variant="ghost" onClick={() => void inspectTools()}>
+            <ModelConnectionSelect
+              config={config}
+              model={model}
+              disabled={locked}
+              onChange={setModel}
+            />
+            <Button
+              variant="ghost"
+              aria-label="MCP connections"
+              onClick={() => void inspectTools()}
+            >
               <Plug size={16} />
               <span>Connections</span>
             </Button>
@@ -739,7 +731,7 @@ export default function ChatPage() {
           {config && !modelReady && (
             <p className="chat-setup-note">
               {user?.role === "admin"
-                ? "Choose an available model or configure a connection in Models to start chatting."
+                ? "Choose an available model or configure an API in Administration / Connections to start chatting."
                 : "The assistant is awaiting activation by an administrator."}
             </p>
           )}
@@ -814,6 +806,14 @@ export default function ChatPage() {
                 }
               }}
             />
+            <div className="chat-composer-model-row">
+              <ComposerModelSelect
+                config={config}
+                model={model}
+                disabled={locked}
+                onChange={setModel}
+              />
+            </div>
             <div className="chat-composer-controls">
               <div>
                 <Button
@@ -886,25 +886,6 @@ export default function ChatPage() {
           </p>
         </div>
       </div>
-      {user?.role === "admin" && (
-        <ProviderSettings
-          open={providersOpen}
-          onOpenChange={setProvidersOpen}
-          onSaved={() => {
-            void api<ChatConfig>("/chat/config")
-              .then((c) => {
-                setConfig(c);
-                setModel((m) =>
-                  c.models.includes(m) &&
-                  c.model_options?.find((o) => o.value === m)?.ready
-                    ? m
-                    : c.default_model,
-                );
-              })
-              .catch((e) => setError(e.message));
-          }}
-        />
-      )}
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent
           className="chat-history-modal"

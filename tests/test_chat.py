@@ -190,6 +190,20 @@ def test_private_history_streaming_files_and_account_isolation(chat, monkeypatch
     )
 
 
+def test_unconfigured_chat_has_no_invented_model(chat, monkeypatch):
+    _, client = chat
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = client.get("/api/chat/config").json()
+    assert config["models"] == [] and config["model_options"] == []
+    assert config["default_model"] == "" and config["ai_ready"] is False
+    assert client.post("/api/chat/threads", json={}).status_code == 503
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("CHAT_DEFAULT_MODEL", raising=False)
+    monkeypatch.delenv("CHAT_MODELS", raising=False)
+    assert client.get("/api/chat/config").json()["models"] == []
+
+
 def test_chat_and_provider_permissions_keys_encrypted_and_endpoint_change_guard(chat):
     app, client = chat
     account = member(client, tools=["chat"])
@@ -224,6 +238,12 @@ def test_chat_and_provider_permissions_keys_encrypted_and_endpoint_change_guard(
     login(client, "member")
     config = client.get("/api/chat/config").json()
     assert model in config["models"] and config["default_model"] == model
+    option = next(v for v in config["model_options"] if v["value"] == model)
+    assert option["connection_id"] == value["id"]
+    assert option["connection_name"] == "Private gateway"
+    assert option["model_name"] == "local-model"
+    assert option["connection_default"] is True
+    assert "base_url" not in option and "secret" not in option
     assert client.get("/api/chat/providers").status_code == 403
     assert client.post("/api/chat/providers", json=payload).status_code == 403
     login(client, "other")

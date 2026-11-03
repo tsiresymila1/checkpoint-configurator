@@ -45,7 +45,16 @@ export type Detail = { thread: Thread; messages: Message[]; calls: ToolCall[] };
 export type ChatConfig = {
   default_model: string;
   models: string[];
-  model_options?: {value: string; label: string; ready: boolean; default: boolean}[];
+  model_options?: {
+    value: string;
+    label: string;
+    ready: boolean;
+    default: boolean;
+    connection_id: string;
+    connection_name: string;
+    model_name: string;
+    connection_default: boolean;
+  }[];
   ai_ready: boolean;
   connections: { id: string; label: string }[];
   max_file_bytes: number;

@@ -28,13 +28,13 @@ def public_connection(connection):
 
 
 def enabled_models(session, user):
-    default = os.getenv(
-        "CHAT_DEFAULT_MODEL", os.getenv("OPENAI_MODEL", "gpt-6.1-terra")
-    )
+    default = (
+        os.getenv("CHAT_DEFAULT_MODEL") or os.getenv("OPENAI_MODEL") or ""
+    ).strip()
     env_models = list(
         dict.fromkeys(
             [
-                default,
+                *([default] if default else []),
                 *[
                     m.strip()
                     for m in os.getenv("CHAT_MODELS", "").split(",")
@@ -49,8 +49,13 @@ def enabled_models(session, user):
             "label": "OpenAI · " + m,
             "ready": bool(os.getenv("OPENAI_API_KEY")),
             "default": m == default,
+            "connection_id": "environment",
+            "connection_name": "OpenAI",
+            "model_name": m,
+            "connection_default": m == default,
         }
         for m in env_models
+        if os.getenv("OPENAI_API_KEY", "").strip()
     ]
     providers = session.exec(
         select(ChatProvider).where(ChatProvider.enabled == True)
@@ -69,8 +74,14 @@ def enabled_models(session, user):
                     "label": value.name + " · " + model,
                     "ready": bool(value.secret) or value.kind == "openai_chat",
                     "default": value.is_default and model == value.default_model,
+                    "connection_id": value.id,
+                    "connection_name": value.name,
+                    "model_name": model,
+                    "connection_default": model == value.default_model,
                 }
             )
+    if not options:
+        return "", []
     ready = [m for m in options if m["ready"]]
     preferred = next(
         (m for m in reversed(ready) if m["default"]), ready[0] if ready else options[0]
