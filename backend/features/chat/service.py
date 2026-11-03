@@ -11,6 +11,7 @@ from backend.features.analysis.service import record_result, reserve_attempt
 from backend.features.chat import provider
 from backend.features.chat.connections import resolve
 from backend.features.chat.files import public_attachment
+from backend.features.chat.memory import model_context
 from backend.features.chat.models import (
     ChatAttachment,
     ChatCall,
@@ -28,7 +29,7 @@ def require_thread(session, thread_id, owner):
 
 
 def public_thread(thread):
-    return thread.model_dump(exclude={"owner_id", "context", "run_id"})
+    return thread.model_dump(exclude={"owner_id", "context", "run_id", "summary"})
 
 
 def public_call(call):
@@ -87,11 +88,6 @@ def prepare(
                 raise ServiceError(413, "Attachments exceed 20 MB for this message.")
             if not text.strip() and not files:
                 raise ServiceError(422, "Write a message or attach a file.")
-            if len(json.dumps(thread.context)) > 500000:
-                raise ServiceError(
-                    422,
-                    "This conversation's model context is full. Start a new chat; its history remains available.",
-                )
             incoming = ChatMessage(
                 thread_id=thread_id,
                 role="user",
@@ -229,7 +225,9 @@ async def generate(
         with Session(engine) as session:
             thread = require_run(session, thread_id, owner, run_id)
             context, model = list(thread.context), thread.model
-            output_text = session.get(ChatMessage, message_id).content
+            stored_message = session.get(ChatMessage, message_id)
+            output_text = stored_message.content
+            usage = {key: stored_message.usage.get(key, 0) for key in usage}
             resolve(session, settings, session.get(User, owner), model)
         yield event("start", message_id=message_id)
         if approval:
@@ -277,6 +275,7 @@ async def generate(
             with Session(engine) as session:
                 require_run(session, thread_id, owner, run_id)
                 connection = resolve(session, settings, session.get(User, owner), model)
+                connection["cache_key"] = "cpg-chat-v2-" + owner + "-" + thread_id
             answered = {
                 v.get("call_id")
                 for v in context
@@ -288,12 +287,29 @@ async def generate(
                 if v.get("type") == "function_call" and v.get("call_id") not in answered
             ]
             if not calls:
+                prompt_context, memory_usage, compacted = await model_context(
+                    engine,
+                    settings,
+                    owner,
+                    thread_id,
+                    run_id,
+                    message_id,
+                    context,
+                    connection,
+                    model,
+                )
+                usage = {k: usage[k] + memory_usage.get(k, 0) for k in usage}
+                if compacted:
+                    yield event(
+                        "memory",
+                        message="Older exchanges summarized; full conversation history is preserved.",
+                    )
                 with Session(engine) as session:
                     request_id = reserve_attempt(session)
                 response = None
                 try:
                     async for part in provider.stream(
-                        connection, context, owner, settings, engine, model
+                        connection, prompt_context, owner, settings, engine, model
                     ):
                         if await request.is_disconnected():
                             raise asyncio.CancelledError()

@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useAuth } from "@/features/auth/auth-provider";
+import McpSettings from "./mcp-settings";
 import { RefreshCw, Plug, ChevronDown } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +28,8 @@ export default function ToolsDialog({
   connections: Connection[] | null;
   onRefresh: () => Promise<void>;
 }) {
+  const { user } = useAuth();
+  const [manage, setManage] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="chat-tools-modal">
@@ -33,12 +38,20 @@ export default function ToolsDialog({
           Tools use the server's shared MCP connection. Read-only calls run
           directly; other calls require confirmation.
         </DialogDescription>
+        {user?.role === "admin" && (
+          <Button variant="outline" onClick={() => setManage((v) => !v)}>
+            {manage ? "Hide MCP settings" : "Manage MCP servers"}
+          </Button>
+        )}
+        {manage && user?.role === "admin" && (
+          <McpSettings onSaved={() => void onRefresh()} />
+        )}
         <details className="mcp-help">
           <summary>Adding servers and understanding confirmations</summary>
           <p>
-            An administrator can add connections through CHAT_MCP_SERVERS on the
-            backend, then restart it. Each needs a unique ID and HTTPS URL;
-            credentials stay on the server.
+            Administrators can add or disable servers with Manage MCP servers
+            above. Zoho is included by default. Bearer tokens are encrypted on
+            the server.
           </p>
           <p>
             Confirmation required means the tool may change data, or does not
@@ -59,6 +72,7 @@ export default function ToolsDialog({
             onChange={(e) => setToolQuery(e.target.value)}
           />
           <Button
+            className="mcp-manage-toggle"
             variant="outline"
             disabled={toolsBusy}
             onClick={() => void onRefresh()}
@@ -106,6 +120,12 @@ export default function ToolsDialog({
             Zoho.
           </p>
         )}
+        <p className="chat-muted">
+          Long conversations reuse a compact memory of older exchanges. Full
+          history remains available; summaries can omit details. Provider prompt
+          caching is used where supported, and actual cached tokens appear below
+          each response.
+        </p>
         <p className="chat-muted">
           Catalog cached for 10 minutes. Successful read results cached for up
           to 15 seconds per account; writes always run fresh and invalidate read

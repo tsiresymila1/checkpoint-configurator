@@ -368,3 +368,70 @@ def test_xlsx_excerpt_resolves_shared_strings_and_keeps_cell_coordinates():
         )
     _, text = inspect_file("report.xlsx", data.getvalue())
     assert "A1=Revenue\tC1=42" in text
+
+
+def test_pydantic_agent_creates_tool_free_memory_and_records_usage(monkeypatch):
+    from pydantic_ai.models.function import FunctionModel
+    from pydantic_ai.usage import RequestUsage
+
+    seen = []
+
+    def respond(messages, info):
+        seen.append(messages)
+        assert not info.function_tools
+        assert not any(
+            isinstance(p, (provider.ToolCallPart, provider.ToolReturnPart))
+            for m in messages
+            for p in m.parts
+        )
+        return provider.ModelResponse(
+            parts=[provider.TextPart("Record 123; request declined.")],
+            usage=RequestUsage(input_tokens=50, output_tokens=8),
+            finish_reason="stop",
+        )
+
+    monkeypatch.setattr(provider, "make_model", lambda config: FunctionModel(respond))
+    text, usage = asyncio.run(
+        provider.summarize(
+            {"kind": "openai_chat", "base_url": "https://model.example/v1"},
+            [
+                {"role": "user", "content": "Record 123"},
+                {
+                    "type": "function_call",
+                    "name": "call_mcp_tool",
+                    "call_id": "call-1",
+                    "arguments": '{"id":"123"}',
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call-1",
+                    "output": '{"denied":true}',
+                },
+            ],
+            "Earlier memory",
+            "owner",
+            None,
+            None,
+            "test",
+        )
+    )
+    assert text == "Record 123; request declined."
+    assert usage["input_tokens"] == 50 and usage["output_tokens"] == 8
+    assert "Earlier memory" in str(seen)
+    assert "denied" in str(seen) and "Requested tool" in str(seen)
+
+
+def test_cache_configuration_is_stable_and_compatible_endpoints_stay_portable():
+    official = provider.cache_settings(
+        {
+            "kind": "openai_chat",
+            "base_url": "https://api.openai.com/v1",
+            "cache_key": "conversation-1",
+        },
+        "owner",
+    )
+    assert official["openai_prompt_cache_key"] == "conversation-1"
+    custom = provider.cache_settings(
+        {"kind": "openai_chat", "base_url": "https://custom.example/v1"}, "owner"
+    )
+    assert "openai_prompt_cache_key" not in custom

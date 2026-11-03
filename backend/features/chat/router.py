@@ -63,7 +63,7 @@ class Approval(BaseModel):
 
 
 @router.get("/config")
-def config(user: ChatUser, session: SessionDep):
+def config(user: ChatUser, session: SessionDep, settings: SettingsDep):
     default, options = enabled_models(session, user)
     return {
         "default_model": default,
@@ -71,7 +71,8 @@ def config(user: ChatUser, session: SessionDep):
         "model_options": options,
         "ai_ready": any(v["ready"] for v in options),
         "connections": [
-            {"id": key, "label": v["label"]} for key, v in servers().items()
+            {"id": key, "label": v["label"]}
+            for key, v in servers(session.bind, settings).items()
         ],
         "max_file_bytes": MAX_FILE,
         "read_cache_seconds": 15,
@@ -85,7 +86,7 @@ async def tools(
 ):
     gateway = request.app.state.chat_mcp
     result = []
-    for key, value in servers().items():
+    for key, value in gateway.servers().items():
         try:
             catalog = await gateway.tools(key, fresh=refresh)
             filtered = [

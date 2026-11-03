@@ -1,0 +1,60 @@
+.mcp-settings {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.mcp-settings > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.mcp-settings p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.mcp-settings form,
+.mcp-settings label {
+  display: grid;
+  gap: 8px;
+}
+.mcp-settings form {
+  gap: 14px;
+}
+.mcp-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mcp-connection-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mcp-connection-list [aria-pressed="true"] {
+  border-color: var(--teal);
+}
+.mcp-settings .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mcp-settings input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+@media (max-width: 600px) {
+  .mcp-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.chat-tools-modal .mcp-settings > p {
+  color: var(--muted-foreground);
+}
+.chat-tools-modal .mcp-manage-toggle {
+  margin: 12px 0;
+}

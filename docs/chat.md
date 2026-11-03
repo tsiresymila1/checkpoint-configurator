@@ -1,50 +1,53 @@
 # Chat CPG Studio
 
-Le moteur est un agent **PydanticAI**. Il gère les modèles, les messages, le streaming et les appels d’outils. Les outils sont différés vers le service CPG pour conserver les confirmations, les contrôles d’accès et l’historique durable.
+Le moteur utilise PydanticAI. Les conversations et fichiers restent privés à leur propriétaire. Les comptes disposant de l’accès Chat peuvent utiliser les connexions MCP partagées.
 
-## Configuration
+## Modèles
 
-1. Installer `requirements.txt`, puis les dépendances frontend et compiler l’application.
-2. Ouvrir **Chat → Models** avec un compte administrateur.
-3. Ajouter une connexion : OpenAI Responses, OpenAI compatible (Chat Completions), ou Anthropic. Renseigner l’URL, la clé et les identifiants exacts des modèles. Un endpoint OpenAI compatible local peut fonctionner sans clé.
-4. Choisir le modèle par défaut et les utilisateurs autorisés, ou partager la connexion avec les utilisateurs du Chat.
-5. Dans la gestion des utilisateurs, accorder **Chat** aux membres concernés. Cet accès autorise aussi l’utilisation de la connexion Zoho partagée. Les conversations et fichiers restent privés à leur propriétaire.
+Dans **Chat → Models**, un administrateur configure les modèles, les URL OpenAI Responses, OpenAI compatible ou Anthropic, les clés et les utilisateurs autorisés. Un endpoint compatible local peut fonctionner sans clé. OPENAI_API_KEY reste disponible comme connexion par défaut.
 
-Les clés sont chiffrées côté serveur. Sauvegarder ensemble la base et `data/chat-encryption.key` ; perdre ce fichier rend les clés enregistrées inutilisables. Les secrets ne sont jamais renvoyés au navigateur ni au modèle.
+Les clés et jetons enregistrés sont chiffrés côté serveur. Sauvegarder ensemble la base et data/chat-encryption.key : perdre ce fichier rend les secrets enregistrés inutilisables. Ne jamais placer de secrets dans des variables VITE_.
 
-L’ancien `OPENAI_API_KEY` reste utilisable comme connexion par défaut. `CHAT_DEFAULT_MODEL` et `CHAT_MODELS` (liste séparée par des virgules) personnalisent cette connexion. La limite mensuelle existante compte chaque requête de modèle, y compris les reprises après outils.
+## Ajouter des MCP dans le chat
 
-## Zoho et MCP
+1. Ouvrir **Chat → Connections → Manage MCP servers** avec un compte administrateur.
+2. Zoho apparaît par défaut et conserve sa connexion existante. Sélectionner Zoho pour le modifier, ou **Add MCP** pour ajouter un serveur.
+3. Saisir un identifiant unique, un nom, une URL HTTPS et le transport Streamable HTTP ou SSE. Renseigner un jeton Bearer si nécessaire ; laisser le champ vide pour conserver le jeton enregistré.
+4. Enregistrer : les outils sont redécouverts sans redémarrage. Désactiver la connexion avec **Connection enabled** si nécessaire.
 
-Configurer `ZOHO_MCP_URL` côté serveur. Selon le serveur, ajouter `ZOHO_MCP_TOKEN` ou `ZOHO_MCP_OAUTH_FILE`, un fichier privé contenant les informations OAuth et les jetons d’une connexion déjà autorisée. Les jetons expirés sont renouvelés ; une nouvelle autorisation interactive doit être effectuée par l’administrateur hors du Chat.
+Les connexions sont partagées avec les utilisateurs du Chat. Les secrets ne sont renvoyés ni au navigateur ni au modèle. Changer une URL avec des identifiants enregistrés demande un nouveau jeton ou un effacement explicite. Les actions en attente doivent être résolues avant de modifier leur connexion.
 
-Pour plusieurs serveurs, utiliser `CHAT_MCP_SERVERS`, un tableau JSON de connexions avec `id`, `label`, `url` HTTPS et, au besoin, `token_env`, `oauth_file` ou `transport: "sse"`. Ne pas mettre de secrets dans des variables `VITE_`.
+Les serveurs publics et Bearer peuvent être ajoutés directement dans ce formulaire. Zoho conserve son OAuth déjà autorisé. Pour les autres serveurs OAuth, l’autorisation initiale reste une configuration administrateur côté serveur : le chat ne fournit pas encore de parcours OAuth interactif.
 
-Les outils explicitement déclarés en lecture seule s’exécutent directement. Toute autre opération attend une confirmation des arguments exacts. Une action interrompue est signalée comme incertaine : vérifier Zoho avant de la relancer. Le Chat ne doit pas servir de remplacement aux droits du compte Zoho connecté.
+### Configuration serveur
+
+ZOHO_MCP_URL, ZOHO_MCP_TOKEN et ZOHO_MCP_OAUTH_FILE restent utilisables. Le fichier OAuth privé contient une connexion déjà autorisée ; les jetons expirés peuvent être renouvelés. CHAT_MCP_SERVERS permet de préconfigurer plusieurs serveurs avec id, label, url HTTPS et, au besoin, token_env, oauth_file ou transport: "sse".
+
+Une connexion enregistrée dans l’interface remplace celle du même identifiant, y compris pour sa désactivation. Zoho reste présent lorsque d’autres serveurs sont ajoutés.
+
+### Confirmations
+
+**Confirmation required** concerne l’action : le Chat affiche les arguments exacts et attend une approbation ou un refus. Seuls les outils explicitement déclarés en lecture seule passent directement. Une action interrompue est incertaine : vérifier le service externe avant de la relancer.
+
+**Reconnect required** concerne l’authentification : un administrateur doit renouveler l’autorisation MCP/OAuth. Une confirmation dans le chat ne remplace pas cette autorisation.
+
+## Cache et consommation
+
+- Le catalogue MCP est conservé dix minutes. Seules les définitions pertinentes sont envoyées au modèle.
+- Les résultats de lecture sont conservés quinze secondes par utilisateur, connexion et arguments. Les données fraîches contournent ce cache ; une écriture ou une modification de connexion l’invalide. Les réponses finales du modèle ne sont pas mises en cache par l’application.
+- Les instructions et schémas de modèle restent stables. OpenAI utilise une clé par compte et conversation ; Anthropic reçoit ses points de cache. Les endpoints compatibles personnalisés conservent leur propre comportement. Les tokens réellement reconnus comme cachés par le fournisseur apparaissent sous la réponse. Les tarifs et la disponibilité dépendent du fournisseur : les tokens cachés ne sont pas nécessairement gratuits.
+- Au-delà d’environ 48 000 caractères de contexte actif, les échanges anciens sont résumés puis cette mémoire est réutilisée. Au moins les trois derniers tours utilisateur restent complets. Les appels d’outils restent avec leurs résultats. Les pièces jointes sont prises en compte dans l’estimation.
+
+L’historique complet, les anciens résultats et les fichiers restent consultables. Seul le contexte envoyé au modèle est réduit. La mémoire persiste après rechargement ou redémarrage. Une nouvelle synthèse traite les échanges anciens ajoutés depuis la précédente mémoire.
+
+Le résumé peut omettre un détail : le chat le signale. Pour une valeur exacte manquante, consulter le message d’origine et la rappeler au modèle. Une mémoire ne constitue jamais une autorisation de modifier des données.
+
+La synthèse est une requête supplémentaire, incluse dans les tokens et la limite mensuelle existante. Son coût est amorti sur les échanges suivants, sans garantie de pourcentage d’économie. CHAT_CONTEXT_CHARS ajuste le seuil estimé (8 000 à 200 000, défaut 48 000). La limite de douze tours de modèle par envoi reste active. Si la synthèse échoue, aucun historique n’est supprimé.
 
 ## Fichiers et rendus
 
-Six fichiers maximum par message, 10 Mo par fichier et 20 Mo par message. Les images et PDF sont transmis aux modèles qui les acceptent ; les endpoints compatibles reçoivent un extrait textuel des PDF. Les textes UTF-8 et documents Office fournissent un extrait de 60 000 caractères. Les autres formats peuvent être conservés et téléchargés, sans prétendre que le modèle les lit.
+Six fichiers maximum par message, 10 Mo par fichier et 20 Mo au total. Les images et PDF vont aux modèles qui les acceptent ; les endpoints compatibles reçoivent un extrait textuel des PDF. Les textes UTF-8 et documents Office fournissent un extrait de 60 000 caractères, sans recalcul des formules. Les autres formats peuvent être conservés et téléchargés sans prétendre que le modèle les lit.
 
-Les réponses Markdown peuvent contenir des blocs `chart` (barres, lignes, secteurs) et `html`. L’HTML s’affiche dans une iframe isolée, avec scripts locaux autorisés, accès réseau et accès à l’application bloqués. Les téléchargements HTML ouverts hors de l’application ne bénéficient pas de cette isolation.
+Les blocs Markdown chart affichent des barres, lignes ou secteurs. Les blocs html sont affichés dans une iframe isolée, avec scripts locaux autorisés, sans accès réseau ni accès à l’application. Les fichiers HTML téléchargés puis ouverts hors de l’application ne bénéficient pas de cette isolation.
 
-## Cache et limites
-
-Le catalogue MCP est conservé dix minutes. Les lectures peuvent être réutilisées quinze secondes pour le même utilisateur, la même connexion et les mêmes arguments ; l’option de données fraîches les contourne. Une écriture invalide ce cache. Les réponses du modèle ne sont pas mises en cache par l’application. Les options de cache de préfixe sont transmises aux fournisseurs ; leur disponibilité et leur facturation dépendent de ceux-ci.
-
-L’historique utilise des références aux fichiers plutôt que de recopier leurs octets dans chaque message. Le contexte est limité à 500 000 caractères et douze tours de modèle par envoi ; il n’y a pas de résumé automatique. Les conversations longues peuvent donc nécessiter une nouvelle conversation. Les fichiers Office sont des extraits, sans recalcul des formules ni reproduction de la mise en page.
-
-La connexion Zoho a été vérifiée par découverte du catalogue et lecture réelle. Aucune écriture Zoho réelle n’est utilisée pour les tests. Les protocoles de modèles sont testés avec des flux HTTP simulés ; une vérification de génération réelle nécessite une connexion de modèle configurée.
-
-
-### Ajouter plusieurs MCP
-
-Exemple de configuration serveur (remplacer les URL, sans exposer les secrets dans le frontend) :
-
-```dotenv
-CHAT_MCP_SERVERS=[{"id":"zoho","label":"Zoho CRM","url":"https://crm.example.com/mcp","token_env":"ZOHO_MCP_TOKEN"},{"id":"analytics","label":"Analytics","url":"https://analytics.example.com/mcp","token_env":"ANALYTICS_MCP_TOKEN"}]
-```
-
-D?finir les deux jetons c?t? serveur puis red?marrer le backend. Dans **Connections**, rafra?chir le catalogue. Pour OAuth, utiliser `oauth_file` avec la connexion d?j? autoris?e plut?t que `token_env`. L'ajout des connexions reste une configuration d'administrateur sur le serveur.
-
-**Confirmation required** concerne l'action : le mod?le demande l'outil, le Chat affiche les arguments exacts et l'utilisateur approuve ou refuse. Seuls les outils d?clar?s explicitement en lecture seule passent directement. **Reconnect required** concerne l'authentification : l'administrateur doit renouveler l'autorisation MCP/OAuth ; approuver une action ne r?sout pas ce probl?me.
+Les protocoles et opérations sont testés avec des modèles et outils simulés. La génération et les économies réelles nécessitent une connexion de modèle configurée ; aucune écriture réelle n’est nécessaire pour ces tests.

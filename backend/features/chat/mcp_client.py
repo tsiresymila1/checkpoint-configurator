@@ -23,14 +23,23 @@ from mcp.types import (
     CallToolResult,
     ClientRequest,
 )
+from sqlmodel import Session, select
 
 from backend.core.errors import ServiceError
+from backend.features.chat.connections import cipher
+from backend.features.chat.models import McpConnection
 from backend.features.chat.oauth import FileTokenStorage
 
 
-def servers():
+def servers(engine=None, settings=None):
     values = json.loads(os.getenv("CHAT_MCP_SERVERS", "[]"))
-    if not values and os.getenv("ZOHO_MCP_URL"):
+    if (
+        not isinstance(values, list)
+        or len(values) > 10
+        or any(not isinstance(v, dict) for v in values)
+    ):
+        raise ServiceError(503, "Invalid MCP server configuration.")
+    if os.getenv("ZOHO_MCP_URL") and not any(v.get("id") == "zoho" for v in values):
         values = [
             {
                 "id": "zoho",
@@ -38,7 +47,8 @@ def servers():
                 "url": os.environ["ZOHO_MCP_URL"],
                 "token_env": "ZOHO_MCP_TOKEN",
                 "oauth_file": os.getenv("ZOHO_MCP_OAUTH_FILE"),
-            }
+            },
+            *values,
         ]
     if not isinstance(values, list) or len(values) > 10:
         raise ServiceError(503, "Invalid MCP server configuration.")
@@ -56,15 +66,53 @@ def servers():
                 503, "MCP connections require unique IDs and HTTPS URLs."
             )
         result[key] = {**value, "label": value.get("label", key)}
+    if engine is not None:
+        with Session(engine) as session:
+            for value in session.exec(select(McpConnection)).all():
+                if not value.enabled:
+                    result.pop(value.id, None)
+                    continue
+                original = result.get(value.id, {})
+                auth = (
+                    {
+                        k: original[k]
+                        for k in ("oauth_file", "token_env", "headers")
+                        if k in original
+                    }
+                    if original.get("url") == value.url
+                    and not value.secret
+                    and value.inherit_auth
+                    else {}
+                )
+                headers = (
+                    {
+                        "Authorization": "Bearer "
+                        + cipher(settings).decrypt(value.secret.encode()).decode()
+                    }
+                    if value.secret
+                    else auth.get("headers", {})
+                )
+                result[value.id] = {
+                    "id": value.id,
+                    "label": value.label,
+                    "url": value.url,
+                    "transport": value.transport,
+                    **auth,
+                    "headers": headers,
+                }
     return result
 
 
 class McpGateway:
-    def __init__(self):
+    def __init__(self, engine=None, settings=None):
+        self.engine, self.settings = engine, settings
         self.catalog = {}
         self.reads = {}
         self.lock = asyncio.Lock()
         self.epoch = 0
+
+    def servers(self):
+        return servers(self.engine, self.settings)
 
     @asynccontextmanager
     async def session(self, config):
@@ -166,7 +214,7 @@ class McpGateway:
         ).hexdigest()
 
     async def tools(self, server, fresh=False):
-        config = servers().get(server)
+        config = self.servers().get(server)
         if not config:
             raise ServiceError(404, "MCP connection not found.")
         key = self.fingerprint(config)
@@ -206,10 +254,16 @@ class McpGateway:
     async def search(self, query, server=None):
         words = set(re.findall(r"\w+", query.lower()))
         choices = []
-        for key, config in servers().items():
+        for key, config in self.servers().items():
             if server and key != server:
                 continue
-            for tool in await self.tools(key):
+            try:
+                catalog = await self.tools(key)
+            except ServiceError:
+                if server:
+                    raise
+                continue
+            for tool in catalog:
                 name = tool["name"]
                 text = (name + " " + tool.get("description", "")).lower()
                 score = sum(4 if w in name.lower() else 1 for w in words if w in text)
@@ -252,7 +306,7 @@ class McpGateway:
 
     async def call(self, user_id, server, name, arguments, fresh=False):
         tool = await self.validate(server, name, arguments)
-        config = servers()[server]
+        config = self.servers()[server]
         read = self.read_only(tool)
         key = (
             user_id,
@@ -307,7 +361,7 @@ class McpGateway:
         except Exception:  # noqa: BLE001 -- A failed external write has an unknown outcome.
             raise ServiceError(
                 502,
-                "MCP execution failed. A write may have reached Zoho; check its state before retrying.",
+                "MCP execution failed. A write may have reached the external service; check its state before retrying.",
             ) from None
         finally:
             if not read:

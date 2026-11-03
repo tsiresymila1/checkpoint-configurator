@@ -270,6 +270,21 @@ export default function ChatPage() {
                 : m,
             ),
           }));
+        } else if (event.type === "memory") {
+          change((d) => ({
+            ...d,
+            messages: d.messages.map((m) =>
+              m.id === currentId
+                ? {
+                    ...m,
+                    events: [
+                      ...m.events,
+                      { type: "memory", message: event.message },
+                    ],
+                  }
+                : m,
+            ),
+          }));
         } else if (event.type === "error") {
           flush();
           setError(event.message);

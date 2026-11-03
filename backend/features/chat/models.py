@@ -15,6 +15,8 @@ class ChatThread(SQLModel, table=True):
     updated_at: float = Field(default_factory=time.time, index=True)
     state: str = "idle"
     run_id: str | None = None
+    summary: str = ""
+    summarized_count: int = 0
     context: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
 
 
@@ -76,3 +78,14 @@ class ChatProvider(SQLModel, table=True):
     allowed_users: list = Field(
         default_factory=list, sa_column=Column(JSON, nullable=False)
     )
+
+
+class McpConnection(SQLModel, table=True):
+    __tablename__ = "chat_mcp_connections"
+    id: str = Field(primary_key=True)
+    label: str
+    url: str
+    transport: str = "http"
+    secret: str = ""
+    enabled: bool = True
+    inherit_auth: bool = True

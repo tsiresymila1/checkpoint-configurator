@@ -138,7 +138,10 @@ export default memo(function Message({
             code: ({ className, children, node }) => {
               const language = className?.replace("language-", ""),
                 source = String(children).replace(/\n$/, "");
-              const raw = message.content.slice(node?.position?.start.offset ?? 0, node?.position?.end.offset ?? 0);
+              const raw = message.content.slice(
+                node?.position?.start.offset ?? 0,
+                node?.position?.end.offset ?? 0,
+              );
               const closed = /\n(?:`{3,}|~{3,})[ \t]*$/.test(raw);
               if (language === "html" && closed)
                 return <Artifact html={source} />;
@@ -186,6 +189,13 @@ export default memo(function Message({
           onDecision={onDecision}
         />
       ))}
+      {message.events
+        .filter((e) => e.type === "memory")
+        .map((e, i) => (
+          <p key={"memory-" + i} className="chat-muted">
+            {e.message}
+          </p>
+        ))}
       {message.events
         .filter((e) => e.type === "error")
         .map((event, i) => (

@@ -277,6 +277,9 @@ def test_writes_wait_for_exact_approval_and_cannot_be_executed_twice(
     )
     detail = client.get(f"/api/chat/threads/{tid}").json()
     assert detail["calls"][0]["status"] == ("complete" if approve else "denied")
+    answer = next(m for m in detail["messages"] if m["role"] == "assistant")
+    assert answer["usage"]["input_tokens"] == 200
+    assert answer["usage"]["cached_tokens"] == 80
 
 
 def test_multiple_tool_calls_resume_pending_calls_before_returning_to_the_model(
@@ -514,3 +517,323 @@ def test_bulk_user_delete_requires_admin(chat):
         client.post("/api/users/bulk-delete", json={"ids": ["someone"]}).status_code
         == 403
     )
+
+
+def test_mcp_management_preserves_zoho_encrypts_tokens_and_applies_without_restart(
+    chat, monkeypatch
+):
+    from backend.features.chat.mcp_client import servers
+    from backend.features.chat.models import McpConnection
+
+    app, client = chat
+    monkeypatch.setenv("ZOHO_MCP_URL", "https://zoho.example/mcp")
+    monkeypatch.setenv("ZOHO_MCP_OAUTH_FILE", "private-oauth.json")
+    assert client.get("/api/chat/mcp-connections").json()[0]["id"] == "zoho"
+    payload = {
+        "label": "Analytics",
+        "url": "https://analytics.example/mcp",
+        "token": "private-mcp-token",
+    }
+    response = client.put("/api/chat/mcp-connections/analytics", json=payload)
+    assert response.status_code == 200, response.text
+    assert "private-mcp-token" not in client.get("/api/chat/mcp-connections").text
+    with Session(app.state.engine) as session:
+        assert session.get(McpConnection, "analytics").secret != "private-mcp-token"
+    runtime = servers(app.state.engine, app.state.settings)
+    assert runtime["zoho"]["oauth_file"] == "private-oauth.json"
+    assert (
+        runtime["analytics"]["headers"]["Authorization"] == "Bearer private-mcp-token"
+    )
+    assert (
+        client.put(
+            "/api/chat/mcp-connections/analytics",
+            json={**payload, "url": "https://other.example/mcp", "token": ""},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/api/chat/mcp-connections/analytics",
+            json={**payload, "token": "", "enabled": False},
+        ).status_code
+        == 200
+    )
+    assert "analytics" not in app.state.chat_mcp.servers()
+    assert "zoho" in app.state.chat_mcp.servers()
+    zoho = {"label": "Zoho CRM", "url": "https://zoho.example/mcp"}
+    assert client.put("/api/chat/mcp-connections/zoho", json=zoho).status_code == 200
+    assert app.state.chat_mcp.servers()["zoho"]["oauth_file"] == "private-oauth.json"
+    assert (
+        client.put(
+            "/api/chat/mcp-connections/zoho", json={**zoho, "clear_token": True}
+        ).status_code
+        == 200
+    )
+    assert "oauth_file" not in app.state.chat_mcp.servers()["zoho"]
+    member(client, tools=["chat"])
+    login(client, "member")
+    assert client.get("/api/chat/mcp-connections").status_code == 403
+    assert (
+        client.put("/api/chat/mcp-connections/analytics", json=payload).status_code
+        == 403
+    )
+    public = client.get("/api/chat/config").text
+    assert "private-mcp-token" not in public and "zoho.example" not in public
+
+
+def test_mcp_edit_cannot_change_a_pending_action_target(chat):
+    from backend.features.chat.models import ChatCall, ChatMessage
+
+    app, client = chat
+    tid = thread(client)
+    with Session(app.state.engine) as session:
+        message = ChatMessage(thread_id=tid, role="assistant")
+        session.add(message)
+        session.commit()
+        session.add(
+            ChatCall(
+                thread_id=tid,
+                message_id=message.id,
+                call_id="pending",
+                server="zoho",
+                tool="write",
+            )
+        )
+        session.commit()
+    assert (
+        client.put(
+            "/api/chat/mcp-connections/zoho",
+            json={"label": "Zoho", "url": "https://other.example/mcp"},
+        ).status_code
+        == 409
+    )
+
+
+def test_long_conversation_memory_is_reused_and_original_history_is_preserved(
+    chat, monkeypatch
+):
+    from backend.features.chat.memory import model_context
+    from backend.features.chat.models import ChatMessage
+
+    app, client = chat
+    monkeypatch.setenv("CHAT_CONTEXT_CHARS", "8000")
+    tid = thread(client)
+    context = []
+    for i in range(7):
+        context.extend(
+            [
+                {"role": "user", "content": f"Question {i} " + "x" * 1800},
+                {"role": "assistant", "content": f"Answer {i}"},
+            ]
+        )
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        stored.context = context
+        stored.state = "running"
+        stored.run_id = "memory-run"
+        msg = ChatMessage(thread_id=tid, role="assistant", status="streaming")
+        session.add(stored)
+        session.add(msg)
+        session.commit()
+        mid = msg.id
+        owner = stored.owner_id
+    calls = []
+
+    async def summary(config, items, previous, *args):
+        calls.append((items, previous))
+        return "User needs CRM record 123; write declined, not authorized.", usage()
+
+    monkeypatch.setattr(provider, "summarize", summary)
+
+    async def scenario():
+        args = (
+            app.state.engine,
+            app.state.settings,
+            owner,
+            tid,
+            "memory-run",
+            mid,
+            context,
+            {},
+            "model",
+        )
+        prompt, cost, compacted = await model_context(*args)
+        assert compacted and cost["input_tokens"] == 100
+        assert len(json.dumps(prompt)) < len(json.dumps(context))
+        assert "record 123" in prompt[0]["content"]
+        assert any("Question 6" in str(v) for v in prompt)
+        again, cost, compacted = await model_context(*args)
+        assert again == prompt and not compacted and not cost["input_tokens"]
+
+    asyncio.run(scenario())
+    assert len(calls) == 1
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        assert (
+            stored.context == context
+            and stored.summarized_count == 8
+            and stored.summary
+        )
+        assert session.get(ChatMessage, mid).events[0]["type"] == "memory"
+    response = client.get(f"/api/chat/threads/{tid}").json()
+    assert "summary" not in response["thread"]
+
+
+def test_failed_memory_keeps_full_history(chat, monkeypatch):
+    from backend.features.chat.memory import model_context
+    from backend.features.chat.models import ChatMessage
+
+    app, client = chat
+    monkeypatch.setenv("CHAT_CONTEXT_CHARS", "8000")
+    tid = thread(client)
+    context = [{"role": "user", "content": "x" * 2200} for _ in range(6)]
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        stored.context = context
+        stored.run_id = "run"
+        msg = ChatMessage(thread_id=tid, role="assistant")
+        session.add(stored)
+        session.add(msg)
+        session.commit()
+        mid = msg.id
+        owner = stored.owner_id
+
+    async def failed(*args):
+        raise ServiceError(502, "Unavailable")
+
+    monkeypatch.setattr(provider, "summarize", failed)
+    with pytest.raises(ServiceError):
+        asyncio.run(
+            model_context(
+                app.state.engine,
+                app.state.settings,
+                owner,
+                tid,
+                "run",
+                mid,
+                context,
+                {},
+                "model",
+            )
+        )
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        assert (
+            stored.context == context
+            and stored.summary == ""
+            and stored.summarized_count == 0
+        )
+
+
+def test_search_skips_unavailable_additional_mcp_servers(chat, monkeypatch):
+    app, _client = chat
+    monkeypatch.setenv(
+        "CHAT_MCP_SERVERS",
+        json.dumps(
+            [
+                {"id": "zoho", "url": "https://zoho.example/mcp"},
+                {"id": "offline", "url": "https://offline.example/mcp"},
+            ]
+        ),
+    )
+
+    async def tools(server, fresh=False):
+        if server == "offline":
+            raise ServiceError(502, "Offline")
+        return [
+            {
+                "name": "get_leads",
+                "description": "Read leads",
+                "inputSchema": {},
+                "annotations": {"readOnlyHint": True},
+            }
+        ]
+
+    monkeypatch.setattr(app.state.chat_mcp, "tools", tools)
+    result = asyncio.run(app.state.chat_mcp.search("leads"))
+    assert result[0]["server"] == "zoho"
+
+
+def test_summary_context_never_splits_a_tool_exchange(chat, monkeypatch):
+    from backend.features.chat.memory import cut_point
+
+    app, _client = chat
+    monkeypatch.setenv("CHAT_CONTEXT_CHARS", "8000")
+    context = []
+    for i in range(5):
+        context.extend(
+            [
+                {"role": "user", "content": "x" * 2000},
+                {"type": "function_call", "call_id": str(i)},
+                {"type": "function_call_output", "call_id": str(i), "output": "ok"},
+            ]
+        )
+    cut = cut_point(context, 0, app.state.engine)
+    assert cut == 6 and context[cut]["role"] == "user"
+    assert context[cut - 1]["type"] == "function_call_output"
+
+
+def test_stream_compaction_reports_cost_and_reuses_the_saved_memory(chat, monkeypatch):
+    app, client = chat
+    monkeypatch.setenv("CHAT_CONTEXT_CHARS", "8000")
+    tid = thread(client)
+    context = [{"role": "user", "content": str(i) + "x" * 1800} for i in range(6)]
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        stored.context = context
+        session.add(stored)
+        session.commit()
+    summaries = []
+
+    async def summarize(*args):
+        summaries.append(args)
+        return "Earlier CRM record 123 was discussed; no write approved.", usage()
+
+    monkeypatch.setattr(provider, "summarize", summarize)
+    monkeypatch.setattr(provider, "stream", text_model)
+    first = events(
+        client.post(f"/api/chat/threads/{tid}/messages", json={"text": "Continue"})
+    )
+    assert any(e["type"] == "memory" for e in first)
+    assert first[-1]["usage"]["input_tokens"] == 200
+    second = events(
+        client.post(f"/api/chat/threads/{tid}/messages", json={"text": "What next?"})
+    )
+    assert second[-1]["usage"]["input_tokens"] == 100
+    assert len(summaries) == 1
+    with Session(app.state.engine) as session:
+        stored = session.get(ChatThread, tid)
+        assert stored.context[:6] == context
+
+
+def test_oauth_preserves_the_refresh_token_when_refresh_response_omits_it(tmp_path):
+    from mcp.shared.auth import OAuthToken
+
+    storage = FileTokenStorage(tmp_path / "private.json")
+
+    async def scenario():
+        await storage.set_tokens(
+            OAuthToken(
+                access_token="first",
+                refresh_token="renew",
+                token_type="Bearer",
+                expires_in=60,
+            )
+        )
+        await storage.set_tokens(
+            OAuthToken(access_token="second", token_type="Bearer", expires_in=60)
+        )
+        token = await storage.get_tokens()
+        assert token.access_token == "second" and token.refresh_token == "renew"
+        await storage.set_tokens(
+            OAuthToken(
+                access_token="third",
+                refresh_token="rotated",
+                token_type="Bearer",
+                expires_in=60,
+            )
+        )
+        assert (await storage.get_tokens()).refresh_token == "rotated"
+
+    asyncio.run(scenario())
+    assert not list(tmp_path.glob("*.tmp"))

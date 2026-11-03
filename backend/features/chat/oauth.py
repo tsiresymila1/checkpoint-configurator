@@ -2,6 +2,7 @@
 
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -26,10 +27,15 @@ class FileTokenStorage:
     def write(self, key, value):
         data = {**self.read(), key: value}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data), encoding="utf-8")
-        temporary.chmod(0o600)
-        os.replace(temporary, self.path)
+        descriptor, temporary = tempfile.mkstemp(
+            dir=self.path.parent, prefix=self.path.name, suffix=".tmp"
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                file.write(json.dumps(data))
+            os.replace(temporary, self.path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
 
     async def get_tokens(self):
         data = self.read().get("tokens")
@@ -41,6 +47,11 @@ class FileTokenStorage:
 
     async def set_tokens(self, tokens):
         data = tokens.model_dump(mode="json", exclude_none=True)
+        # OAuth refresh responses can omit an unchanged refresh token.
+        if not data.get("refresh_token"):
+            previous = self.read().get("tokens", {}).get("refresh_token")
+            if previous:
+                data["refresh_token"] = previous
         if tokens.expires_in is not None:
             data["expires_at"] = time.time() + tokens.expires_in
         self.write("tokens", data)
