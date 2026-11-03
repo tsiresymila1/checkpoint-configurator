@@ -37,12 +37,7 @@ export default function ToolsSidebar(p: Props) {
   const allowed = (tool: "configurator" | "pallet" | "chat") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
-    const item = (
-      label: string,
-      to: string,
-      icon: React.ReactNode,
-      subtitle?: string,
-    ) => (
+    const item = (label: string, to: string, icon: React.ReactNode) => (
       <Tooltip>
         <TooltipTrigger asChild>
           <NavLink
@@ -55,10 +50,7 @@ export default function ToolsSidebar(p: Props) {
             onClick={() => p.onMobileOpenChange(false)}
           >
             {icon}
-            <span className="tool-nav-label">
-              {label}
-              {subtitle && <small>{subtitle}</small>}
-            </span>
+            <span className="tool-nav-label">{label}</span>
           </NavLink>
         </TooltipTrigger>
         {compact && <TooltipContent side="right">{label}</TooltipContent>}
@@ -105,30 +97,19 @@ export default function ToolsSidebar(p: Props) {
             <div className="workspace-tool-nav">
               <p className="tool-nav-label">{project.name}</p>
               {allowed("configurator") &&
-                item(
-                  "Configurator",
-                  "/configurator",
-                  <Warehouse size={18} />,
-                  "Building, storage and operations",
-                )}
+                item("Configurator", "/configurator", <Warehouse size={18} />)}
               {allowed("pallet") &&
                 item(
                   "Pallet calculator",
                   "/pallet-calculator",
                   <Boxes size={18} />,
-                  "Products and pallet loads",
                 )}
             </div>
           )}
         </nav>
         <nav className="tool-utilities" aria-label="General">
           {allowed("chat") &&
-            item(
-              "Chat",
-              "/chat",
-              <MessageSquare size={18} />,
-              "Zoho and connected services",
-            )}
+            item("Chat", "/chat", <MessageSquare size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}

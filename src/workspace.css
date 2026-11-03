@@ -1299,5 +1299,6 @@ body:has(.tools-layout) {
 
 .workspace-tool-nav { margin: 8px 0 12px 12px; padding-left: 8px; border-left: 1px solid var(--border); }
 .workspace-tool-nav > p { padding: 8px 10px; font-size: 12px; color: inherit; opacity: .8; overflow-wrap: anywhere; }
-.tool-nav-label small { display: block; font-size: 11px; line-height: 1.4; margin-top: 3px; font-weight: 400; color: inherit; opacity: .8; }
 .tools-sidebar.is-collapsed .workspace-tool-nav { margin-left: 0; padding-left: 0; border-left: 0; }
+
+.workspace-tool-nav .tool-nav-item + .tool-nav-item { margin-top: 6px; }
