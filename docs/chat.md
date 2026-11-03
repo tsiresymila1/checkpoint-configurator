@@ -4,13 +4,13 @@ Le moteur utilise PydanticAI. Les conversations et fichiers restent privés à l
 
 ## Modèles
 
-Dans **Chat → Models**, un administrateur configure les modèles, les URL OpenAI Responses, OpenAI compatible ou Anthropic, les clés et les utilisateurs autorisés. Un endpoint compatible local peut fonctionner sans clé. OPENAI_API_KEY reste disponible comme connexion par défaut.
+Dans **Connections → Manage model APIs** (menu administrateur), un administrateur configure les modèles, les URL OpenAI Responses, OpenAI compatible ou Anthropic, les clés et les utilisateurs autorisés. Un endpoint compatible local peut fonctionner sans clé. OPENAI_API_KEY reste disponible comme connexion par défaut.
 
 Les clés et jetons enregistrés sont chiffrés côté serveur. Sauvegarder ensemble la base et data/chat-encryption.key : perdre ce fichier rend les secrets enregistrés inutilisables. Ne jamais placer de secrets dans des variables VITE_.
 
 ## Ajouter des MCP dans le chat
 
-1. Ouvrir **Chat → Connections → Manage MCP servers** avec un compte administrateur.
+1. Ouvrir **Connections** dans le menu administrateur.
 2. Zoho apparaît par défaut et conserve sa connexion existante. Sélectionner Zoho pour le modifier, ou **Add MCP** pour ajouter un serveur.
 3. Saisir un identifiant unique, un nom, une URL HTTPS et le transport Streamable HTTP ou SSE. Renseigner un jeton Bearer si nécessaire ; laisser le champ vide pour conserver le jeton enregistré.
 4. Enregistrer : les outils sont redécouverts sans redémarrage. Désactiver la connexion avec **Connection enabled** si nécessaire.
@@ -63,3 +63,7 @@ Six fichiers maximum par message, 10 Mo par fichier et 20 Mo au total. Les image
 Les blocs Markdown chart affichent des barres, lignes ou secteurs. Les blocs html sont affichés dans une iframe isolée, avec scripts locaux autorisés, sans accès réseau ni accès à l’application. Les fichiers HTML téléchargés puis ouverts hors de l’application ne bénéficient pas de cette isolation.
 
 Les protocoles et opérations sont testés avec des modèles et outils simulés. La génération et les économies réelles nécessitent une connexion de modèle configurée ; aucune écriture réelle n’est nécessaire pour ces tests.
+
+Les comptes membres ne voient pas la page `/admin/connections` ; les API de configuration restent réservées aux administrateurs. Dans le chat, **Connections** sert à consulter les outils et propose aux administrateurs un lien vers cette page.
+
+Les modales gardent leur en-tête et leurs actions visibles. Seul le contenu central défile, y compris sur mobile ; les boutons de formulaire restent associés à leur formulaire.

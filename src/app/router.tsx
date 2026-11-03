@@ -14,6 +14,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   settings: () => import("@/pages/settings-page"),
   help: () => import("@/pages/help-page"),
   chat: () => import("@/pages/chat-page"),
+  connections: () => import("@/pages/connections-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
             element: <Navigate to="/workspaces" replace />,
           },
           { path: "/users", lazy: page("users") },
+          { path: "/admin/connections", lazy: page("connections") },
           { path: "/workspaces", lazy: page("projects") },
           { path: "/profile", lazy: page("settings") },
           { path: "/settings", lazy: page("settings") },

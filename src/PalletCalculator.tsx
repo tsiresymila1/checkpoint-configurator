@@ -1,4 +1,4 @@
-import {Select} from "@/components/ui/select";
+import { Select } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -9,7 +9,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogHeader,
+  DialogBody,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import PalletScene, { type Packaging } from "./PalletScene";
 import {
   example,
@@ -169,8 +176,18 @@ export default function PalletCalculator({
               )
             }
           />
-          <Select aria-label={label+" unit"} className="pallet-unit-select" value={u} onValueChange={value=>patch({units:{...units,[key]:value}})} options={(weight?["kg","lbs"]:["mm","inch"]).map(value=>({value,label:value}))}/>
-
+          <Select
+            aria-label={label + " unit"}
+            className="pallet-unit-select"
+            value={u}
+            onValueChange={(value) =>
+              patch({ units: { ...units, [key]: value } })
+            }
+            options={(weight ? ["kg", "lbs"] : ["mm", "inch"]).map((value) => ({
+              value,
+              label: value,
+            }))}
+          />
         </div>
       </label>
     );
@@ -776,8 +793,13 @@ export default function PalletCalculator({
           className="pallet-report-dialog"
           aria-describedby={undefined}
         >
-          <DialogTitle>Pallet load report</DialogTitle>
-          <iframe title="Printable pallet report" srcDoc={reportHtml} />
+          <DialogHeader>
+            <DialogTitle>Pallet load report</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <iframe title="Printable pallet report" srcDoc={reportHtml} />
+          </DialogBody>
+          <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
     </div>

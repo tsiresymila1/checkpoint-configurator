@@ -28,6 +28,9 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogHeader,
+  DialogBody,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/auth-provider";
 import MessageView from "@/features/chat/message";
@@ -907,8 +910,11 @@ export default function ChatPage() {
           className="chat-history-modal"
           aria-describedby={undefined}
         >
-          <DialogTitle>Chat history</DialogTitle>
-          {history}
+          <DialogHeader>
+            <DialogTitle>Chat history</DialogTitle>
+          </DialogHeader>
+          <DialogBody>{history}</DialogBody>
+          <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
       <ToolsDialog
@@ -925,20 +931,26 @@ export default function ChatPage() {
         onOpenChange={(open) => !open && setEditing(null)}
       >
         <DialogContent aria-describedby={undefined}>
-          <DialogTitle>Rename conversation</DialogTitle>
-          <Input
-            aria-label="Conversation title"
-            value={title}
-            maxLength={100}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void rename()}
-          />
-          <Button
-            disabled={actionBusy || !title.trim()}
-            onClick={() => void rename()}
-          >
-            Save title
-          </Button>
+          <DialogHeader>
+            <DialogTitle>Rename conversation</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <Input
+              aria-label="Conversation title"
+              value={title}
+              maxLength={100}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void rename()}
+            />
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              disabled={actionBusy || !title.trim()}
+              onClick={() => void rename()}
+            >
+              Save title
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog
@@ -946,23 +958,28 @@ export default function ChatPage() {
         onOpenChange={(open) => !open && setDeleting(null)}
       >
         <DialogContent>
-          <DialogTitle>Delete conversation?</DialogTitle>
-          <DialogDescription>
-            This removes “{deleting?.title}” and files no longer used in your
-            other conversations.
-          </DialogDescription>
-          <div className="chat-dialog-actions">
-            <Button
-              variant="outline"
-              disabled={actionBusy}
-              onClick={() => setDeleting(null)}
-            >
-              Cancel
-            </Button>
-            <Button disabled={actionBusy} onClick={() => void remove()}>
-              Delete conversation
-            </Button>
-          </div>
+          <DialogHeader>
+            <DialogTitle>Delete conversation?</DialogTitle>
+            <DialogDescription>
+              This removes “{deleting?.title}” and files no longer used in your
+              other conversations.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody></DialogBody>
+          <DialogFooter>
+            <div className="chat-dialog-actions">
+              <Button
+                variant="outline"
+                disabled={actionBusy}
+                onClick={() => setDeleting(null)}
+              >
+                Cancel
+              </Button>
+              <Button disabled={actionBusy} onClick={() => void remove()}>
+                Delete conversation
+              </Button>
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>

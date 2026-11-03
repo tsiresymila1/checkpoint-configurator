@@ -19,6 +19,9 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogHeader,
+  DialogBody,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
   newStudy,
@@ -1031,165 +1034,170 @@ export default function WarehouseStudy({
             summaryTrigger.current?.focus();
           }}
         >
-          <DialogTitle>
-            {details === "storage"
-              ? "Storage concept comparison"
-              : details === "review"
-                ? "Points to review and assumptions"
-                : "Study summary"}
-          </DialogTitle>
-          <DialogDescription>
-            {name} · {study.system} · Current configuration and concept
-            assumptions.
-          </DialogDescription>
-          {details === "review" && (
-            <>
-              <ul className="study-review-list">
-                {result.warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-              <h3>Rules and assumptions</h3>
-              {clientReport(study, name).assumptions.map((a) => (
-                <p key={a}>{a}</p>
-              ))}
-            </>
-          )}
-          {details === "storage" && (
-            <section className="study-report">
-              <p>
-                Same building, products and selected {truck.name}. An
-                incompatible truck blocks the layout for that system.
-              </p>
-              <div className="study-table-wrap">
-                <table className="study-table">
-                  <thead>
-                    <tr>
-                      <th>System</th>
-                      <th>Depth (pallets)</th>
-                      <th>Access</th>
-                      <th>Capacity</th>
-                      <th>Missing</th>
-                      <th>Truck compatibility</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {systems.map((system) => {
-                      const r = layout({ ...study, system }),
-                        rules = storageRules[system],
-                        compatible = rules?.trucks.includes(study.truck);
-                      return (
-                        <tr
-                          key={system}
-                          data-selected={system === study.system}
-                        >
-                          <td>
-                            <button
-                              onClick={() =>
-                                setStudy((s) => ({ ...s, system }))
-                              }
-                            >
-                              {system}
-                            </button>
-                          </td>
-                          <td>{rules?.palletsDeep}</td>
-                          <td>{rules?.rotation}</td>
-                          <td>{compatible ? fmt(r.capacity) : "—"}</td>
-                          <td>{compatible ? fmt(r.deficit) : "—"}</td>
-                          <td>
-                            {compatible
-                              ? "Concept compatible"
-                              : `Requires ${rules?.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" / ")}`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-          {details === "summary" && (
-            <>
-              <h3>Handling comparison</h3>
-              <div className="study-table-wrap">
-                <table className="study-table">
-                  <thead>
-                    <tr>
-                      <th>Truck</th>
-                      <th>Aisle (ft)</th>
-                      <th>Cycle (s)</th>
-                      <th>Pallets/h</th>
-                      <th>Fleet</th>
-                      <th>Utilization</th>
-                      <th>Layout capacity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {trucks.map((t) => {
-                      const f = fleet(operations.peak, t);
-                      return (
-                        <tr key={t.id} data-selected={t.id === study.truck}>
-                          <td>{t.name}</td>
-                          <td>{t.aisle}</td>
-                          <td>{t.cycle}</td>
-                          <td>{f.rate}</td>
-                          <td>{f.count}</td>
-                          <td>
-                            {f.utilization === null
-                              ? "—"
-                              : fmt(f.utilization) + "%"}
-                          </td>
-                          <td>
-                            {fmt(layout({ ...study, truck: t.id }).capacity)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+          <DialogHeader>
+            <DialogTitle>
+              {details === "storage"
+                ? "Storage concept comparison"
+                : details === "review"
+                  ? "Points to review and assumptions"
+                  : "Study summary"}
+            </DialogTitle>
+            <DialogDescription>
+              {name} · {study.system} · Current configuration and concept
+              assumptions.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {details === "review" && (
               <>
-                <h3>Product allocation</h3>
-                <div className="study-table-wrap">
-                  <table className="study-table">
-                    <thead>
-                      <tr>
-                        <th>Product</th>
-                        <th>Demand</th>
-                        <th>Allocated</th>
-                        <th>Missing</th>
-                        <th>Available levels</th>
-                        <th>Bays</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.allocations.map((a) => (
-                        <tr key={a.id}>
-                          <td>{a.name}</td>
-                          <td>{fmt(a.demand)}</td>
-                          <td>{fmt(a.allocated)}</td>
-                          <td>{fmt(a.demand - a.allocated)}</td>
-                          <td>{a.possible}</td>
-                          <td>
-                            {
-                              result.bays.filter(
-                                (bay) => bay.productId === a.id,
-                              ).length
-                            }
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ul className="study-review-list">
+                  {result.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
                 <h3>Rules and assumptions</h3>
                 {clientReport(study, name).assumptions.map((a) => (
                   <p key={a}>{a}</p>
                 ))}
               </>
-            </>
-          )}
+            )}
+            {details === "storage" && (
+              <section className="study-report">
+                <p>
+                  Same building, products and selected {truck.name}. An
+                  incompatible truck blocks the layout for that system.
+                </p>
+                <div className="study-table-wrap">
+                  <table className="study-table">
+                    <thead>
+                      <tr>
+                        <th>System</th>
+                        <th>Depth (pallets)</th>
+                        <th>Access</th>
+                        <th>Capacity</th>
+                        <th>Missing</th>
+                        <th>Truck compatibility</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {systems.map((system) => {
+                        const r = layout({ ...study, system }),
+                          rules = storageRules[system],
+                          compatible = rules?.trucks.includes(study.truck);
+                        return (
+                          <tr
+                            key={system}
+                            data-selected={system === study.system}
+                          >
+                            <td>
+                              <button
+                                onClick={() =>
+                                  setStudy((s) => ({ ...s, system }))
+                                }
+                              >
+                                {system}
+                              </button>
+                            </td>
+                            <td>{rules?.palletsDeep}</td>
+                            <td>{rules?.rotation}</td>
+                            <td>{compatible ? fmt(r.capacity) : "—"}</td>
+                            <td>{compatible ? fmt(r.deficit) : "—"}</td>
+                            <td>
+                              {compatible
+                                ? "Concept compatible"
+                                : `Requires ${rules?.trucks.map((id) => trucks.find((t) => t.id === id)!.name).join(" / ")}`}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+            {details === "summary" && (
+              <>
+                <h3>Handling comparison</h3>
+                <div className="study-table-wrap">
+                  <table className="study-table">
+                    <thead>
+                      <tr>
+                        <th>Truck</th>
+                        <th>Aisle (ft)</th>
+                        <th>Cycle (s)</th>
+                        <th>Pallets/h</th>
+                        <th>Fleet</th>
+                        <th>Utilization</th>
+                        <th>Layout capacity</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trucks.map((t) => {
+                        const f = fleet(operations.peak, t);
+                        return (
+                          <tr key={t.id} data-selected={t.id === study.truck}>
+                            <td>{t.name}</td>
+                            <td>{t.aisle}</td>
+                            <td>{t.cycle}</td>
+                            <td>{f.rate}</td>
+                            <td>{f.count}</td>
+                            <td>
+                              {f.utilization === null
+                                ? "—"
+                                : fmt(f.utilization) + "%"}
+                            </td>
+                            <td>
+                              {fmt(layout({ ...study, truck: t.id }).capacity)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <>
+                  <h3>Product allocation</h3>
+                  <div className="study-table-wrap">
+                    <table className="study-table">
+                      <thead>
+                        <tr>
+                          <th>Product</th>
+                          <th>Demand</th>
+                          <th>Allocated</th>
+                          <th>Missing</th>
+                          <th>Available levels</th>
+                          <th>Bays</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.allocations.map((a) => (
+                          <tr key={a.id}>
+                            <td>{a.name}</td>
+                            <td>{fmt(a.demand)}</td>
+                            <td>{fmt(a.allocated)}</td>
+                            <td>{fmt(a.demand - a.allocated)}</td>
+                            <td>{a.possible}</td>
+                            <td>
+                              {
+                                result.bays.filter(
+                                  (bay) => bay.productId === a.id,
+                                ).length
+                              }
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <h3>Rules and assumptions</h3>
+                  {clientReport(study, name).assumptions.map((a) => (
+                    <p key={a}>{a}</p>
+                  ))}
+                </>
+              </>
+            )}
+          </DialogBody>
+          <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
     </div>

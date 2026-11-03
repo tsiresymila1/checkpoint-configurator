@@ -110,9 +110,11 @@ function AppLayout() {
           ? "Warehouse configurator"
           : location.pathname === "/users"
             ? "User management"
-            : location.pathname === "/workspaces"
-              ? "Workspaces"
-              : "My profile";
+            : location.pathname === "/admin/connections"
+              ? "Administration / Connections"
+              : location.pathname === "/workspaces"
+                ? "Workspaces"
+                : "My profile";
   async function logout() {
     setSigningOut(true);
     setLogoutError("");

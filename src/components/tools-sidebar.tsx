@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings2,
+  Plug,
   Users,
   Warehouse,
   MessageSquare,
@@ -105,6 +106,8 @@ export default function ToolsSidebar(p: Props) {
         </nav>
         <nav className="tool-utilities" aria-label="Workspace">
           {p.admin && item("Users", "/users", <Users size={18} />)}
+          {p.admin &&
+            item("Connections", "/admin/connections", <Plug size={18} />)}
           {item("My profile", "/profile", <Settings2 size={18} />)}
           {item("Help", "/help", <CircleHelp size={18} />)}
         </nav>

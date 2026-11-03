@@ -9,6 +9,9 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogHeader,
+  DialogBody,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import type { Project } from "@/types";
 import { useEffect, useState } from "react";
@@ -240,38 +243,45 @@ export default function ProjectsPage() {
         }}
       >
         <DialogContent className="workspace-rename-dialog">
-          <DialogTitle>Rename workspace</DialogTitle>
-          <DialogDescription>
-            Update the name for everyone in this workspace.
-          </DialogDescription>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!renaming) return;
-              setActionError("");
-              try {
-                await renameWorkspace(renaming.id, newName.trim());
-                setRenaming(null);
-              } catch (e) {
-                setActionError((e as Error).message);
-              }
-            }}
-          >
-            <label>
-              Workspace name
-              <Input
-                autoFocus
-                required
-                maxLength={120}
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </label>
-            {actionError && (
-              <p className="form-error" role="alert">
-                {actionError}
-              </p>
-            )}
+          <DialogHeader>
+            <DialogTitle>Rename workspace</DialogTitle>
+            <DialogDescription>
+              Update the name for everyone in this workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <form
+              id="dialog-form-projects-page-0"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!renaming) return;
+                setActionError("");
+                try {
+                  await renameWorkspace(renaming.id, newName.trim());
+                  setRenaming(null);
+                } catch (e) {
+                  setActionError((e as Error).message);
+                }
+              }}
+            >
+              <label>
+                Workspace name
+                <Input
+                  autoFocus
+                  required
+                  maxLength={120}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                />
+              </label>
+              {actionError && (
+                <p className="form-error" role="alert">
+                  {actionError}
+                </p>
+              )}
+            </form>
+          </DialogBody>
+          <DialogFooter>
             <div className="confirm-actions">
               <Button
                 type="button"
@@ -281,9 +291,14 @@ export default function ProjectsPage() {
               >
                 Cancel
               </Button>
-              <Button disabled={busy || !newName.trim()}>Save name</Button>
+              <Button
+                form="dialog-form-projects-page-0"
+                disabled={busy || !newName.trim()}
+              >
+                Save name
+              </Button>
             </div>
-          </form>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <ConfirmDialog

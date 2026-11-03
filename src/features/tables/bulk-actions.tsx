@@ -7,6 +7,9 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogHeader,
+  DialogBody,
+  DialogFooter,
 } from "@/components/ui/dialog";
 export default function BulkActions({
   count,
@@ -87,29 +90,38 @@ export default function BulkActions({
         }}
       >
         <DialogContent>
-          <DialogTitle>Share {count} workspaces</DialogTitle>
-          <DialogDescription>
-            {names.join(", ")}. Add an existing user as an editor to each
-            selected workspace.
-          </DialogDescription>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (onShare) void act(() => onShare(email));
-            }}
-          >
-            <label>
-              User email
-              <Input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <Button disabled={busy}>Share selected</Button>
-          </form>
+          <DialogHeader>
+            <DialogTitle>Share {count} workspaces</DialogTitle>
+            <DialogDescription>
+              {names.join(", ")}. Add an existing user as an editor to each
+              selected workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <form
+              id="dialog-form-bulk-actions-0"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (onShare) void act(() => onShare(email));
+              }}
+            >
+              <label>
+                User email
+                <Input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              {error && <p role="alert">{error}</p>}
+            </form>
+          </DialogBody>
+          <DialogFooter>
+            <Button form="dialog-form-bulk-actions-0" disabled={busy}>
+              Share selected
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

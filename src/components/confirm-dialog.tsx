@@ -32,12 +32,14 @@ export default function ConfirmDialog({
         <AlertDialog.Overlay className="confirm-overlay" />
         <AlertDialog.Content className="confirm-dialog">
           <AlertDialog.Title>{title}</AlertDialog.Title>
-          <AlertDialog.Description>{description}</AlertDialog.Description>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
+          <div className="dialog-body confirm-body">
+            <AlertDialog.Description>{description}</AlertDialog.Description>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
           <div className="confirm-actions">
             <AlertDialog.Cancel asChild>
               <Button variant="outline" disabled={busy}>

@@ -1,0 +1,58 @@
+[data-slot="dialog-content"][role="dialog"]:has(> [data-slot="dialog-body"]) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  gap: 16px;
+}
+[data-slot="dialog-header"],
+[data-slot="dialog-footer"] {
+  flex-shrink: 0;
+}
+[data-slot="dialog-header"] {
+  padding-right: 24px;
+}
+.dialog-body {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+.dialog-body > iframe:only-child {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+[data-slot="dialog-content"]:has(.dialog-body > iframe:only-child)
+  > .dialog-body {
+  display: flex;
+}
+
+.confirm-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+.confirm-dialog .confirm-actions {
+  flex-shrink: 0;
+}
+.confirm-body {
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.chat-history-modal > .dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.connections-page {
+  max-width: 1120px;
+}
+.connections-page > .mcp-settings {
+  margin: 24px 0;
+}
+[data-slot="dialog-footer"] .confirm-actions {
+  margin-top: 0;
+}
