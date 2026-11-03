@@ -49,6 +49,10 @@ import { budgetResult, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
 import { storageRules } from "./warehouse-systems";
 import { Popover } from "radix-ui";
+import {
+  choose,
+  useActiveToolInteraction,
+} from "@/features/chat/tool-interaction";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
@@ -120,6 +124,15 @@ export default function WarehouseStudy({
     setStudy((s) => ({ ...s, building: { ...s.building, [key]: value } }));
   }
   const [budget, setBudget] = useState<Budget | undefined>(initialBudget);
+  const [focusedProduct, setFocusedProduct] = useState<string | null>(null);
+  const productNodes = useRef(new Map<string, HTMLElement>());
+  useEffect(() => {
+    if (step === 1 && focusedProduct) {
+      const node = productNodes.current.get(focusedProduct);
+      node?.scrollIntoView({ block: "nearest" });
+      node?.querySelector("input")?.focus({ preventScroll: true });
+    }
+  }, [focusedProduct, step]);
   const steps = [
     "Building",
     "Product",
@@ -132,6 +145,119 @@ export default function WarehouseStudy({
   const operations = activity(study),
     truck = trucks.find((t) => t.id === study.truck)!,
     handling = fleet(operations.peak, truck);
+  useActiveToolInteraction((action) => {
+    const stepIds = [
+      "building",
+      "product",
+      "operation",
+      "mhe",
+      "storage",
+      ...(canBudget ? ["budget"] : []),
+      "report",
+    ];
+    switch (action.action) {
+      case "inspect":
+        return {
+          step: stepIds[step],
+          steps: stepIds,
+          view: plan ? "plan" : "3d",
+          views: ["3d", "plan"],
+          camera: view,
+          cameras: ["Isometric", "Top", "Front", "Side"],
+          selected_product: focusedProduct,
+          products: study.products.map(({ id, name }) => ({ id, name })),
+          visibility: {
+            pallets: showPallets,
+            columns: showColumns,
+            clearances: showClearances,
+            motion,
+          },
+          actions: [
+            "set_step",
+            "set_view",
+            "set_camera",
+            "reset_camera",
+            "select_product",
+            "set_visibility",
+            "open_report",
+            "calculate",
+          ],
+          saved_selections: {
+            truck: trucks.map(({ id, name }) => ({ id, name })),
+            system: systems,
+            note: "Use update_active_tool with approval to change these saved selections.",
+          },
+        };
+      case "set_step": {
+        const next = choose(action.value, stepIds);
+        setStep(stepIds.indexOf(next));
+        return { step: next };
+      }
+      case "set_view": {
+        const next = choose(action.value, ["3d", "plan"]);
+        setPlan(next === "plan");
+        return { view: next };
+      }
+      case "set_camera": {
+        const next = choose(action.value, [
+          "Isometric",
+          "Top",
+          "Front",
+          "Side",
+        ] as const);
+        setPlan(false);
+        setView(next);
+        setReset((v) => v + 1);
+        return { camera: next };
+      }
+      case "reset_camera":
+        setReset((v) => v + 1);
+        return { camera_reset: true };
+      case "select_product": {
+        const id = choose(
+          action.value,
+          study.products.map((p) => p.id),
+        );
+        setFocusedProduct(id);
+        setStep(1);
+        return { selected_product: id };
+      }
+      case "set_visibility": {
+        const target = choose(action.target, [
+          "pallets",
+          "columns",
+          "clearances",
+          "motion",
+        ]);
+        if (typeof action.visible !== "boolean")
+          throw new Error("Visibility requires a boolean.");
+        ({
+          pallets: setShowPallets,
+          columns: setShowColumns,
+          clearances: setShowClearances,
+          motion: setMotion,
+        })[target](action.visible);
+        return { target, visible: action.visible };
+      }
+      case "open_report":
+        setDetails("summary");
+        setSummaryOpen(true);
+        return { report_open: true };
+      case "calculate":
+        setStep(stepIds.indexOf("report"));
+        return {
+          capacity: result.capacity,
+          demand: result.demand,
+          allocated: result.allocated,
+          deficit: result.deficit,
+          warnings: result.warnings,
+        };
+      default:
+        throw new Error(
+          "This interface action is not supported by Warehouse study. Use inspect first.",
+        );
+    }
+  });
   function openDetails(kind: typeof details, trigger: HTMLButtonElement) {
     summaryTrigger.current = trigger;
     setDetails(kind);
@@ -565,7 +691,16 @@ export default function WarehouseStudy({
               {study.products.map((p, i) => {
                 const allocation = result.allocations[i];
                 return (
-                  <section className="study-item" key={p.id}>
+                  <section
+                    className="study-item"
+                    key={p.id}
+                    data-product-id={p.id}
+                    data-focused={focusedProduct === p.id}
+                    ref={(node) => {
+                      if (node) productNodes.current.set(p.id, node);
+                      else productNodes.current.delete(p.id);
+                    }}
+                  >
                     <div className="study-item-header">
                       <Input
                         aria-label={`Product ${i + 1} name`}

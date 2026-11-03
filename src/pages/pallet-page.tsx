@@ -1,3 +1,4 @@
+import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 import { Link } from "react-router";
 import PalletCalculator from "@/PalletCalculator";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -7,7 +8,7 @@ export default function PalletPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
   return project ? (
-    <>
+    <ToolInteractionProvider key={project.id}>
       <PalletCalculator
         key={`${project.id}:${toolEpoch}`}
         storageKey={`checkpoint.pallet.v4:${user!.id}:${project.id}`}
@@ -19,7 +20,7 @@ export default function PalletPage() {
         tool="pallet"
         title="Pallet calculator"
       />
-    </>
+    </ToolInteractionProvider>
   ) : (
     <div className="main-content" role="status">
       {busy ? (

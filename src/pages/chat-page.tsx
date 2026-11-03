@@ -1,4 +1,5 @@
 import ToolsDialog from "@/features/chat/tools-dialog";
+import type { ToolUiAction } from "@/features/chat/tool-interaction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
@@ -66,10 +67,14 @@ export default function ChatPage({
   scope,
   beforeSend,
   onToolApplied,
+  onUiAction,
 }: {
   scope?: ToolChatScope;
   beforeSend?: () => Promise<void>;
   onToolApplied?: () => Promise<void>;
+  onUiAction?: (
+    action: ToolUiAction,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 } = {}) {
   const [toolConversation, setToolConversation] = useState<string | null>(null);
   const { user } = useAuth(),
@@ -116,6 +121,7 @@ export default function ChatPage({
     ? config.model_options.some((value) => value.value === model && value.ready)
     : config?.ai_ready;
   const latestDetail = useRef(detail);
+  const toolRefresh = useRef<Promise<void>>(Promise.resolve());
   latestDetail.current = detail;
   const loadThreads = useCallback(
     async (older?: number) => {
@@ -260,6 +266,30 @@ export default function ChatPage({
             flush();
             lastFlush = performance.now();
           }
+        } else if (event.type === "ui_action") {
+          void (async () => {
+            let result;
+            try {
+              if (
+                !onUiAction ||
+                !scope ||
+                event.workspace_id !== scope.workspace_id ||
+                event.workspace_tool !== scope.workspace_tool
+              )
+                throw new Error(
+                  "Open this workspace's floating tool chat to control its interface.",
+                );
+              await toolRefresh.current;
+              const data = await onUiAction(event.arguments as ToolUiAction);
+              result = { ok: true, data };
+            } catch (e) {
+              result = { ok: false, message: (e as Error).message };
+            }
+            await api(
+              `/chat/threads/${id}/ui-actions/${event.call_id}`,
+              json(result),
+            );
+          })().catch((e) => setError(e.message));
         } else if (event.type === "tool" || event.type === "approval") {
           flush();
           const call = { ...event.call, cached: event.cached } as ToolCall;
@@ -267,8 +297,10 @@ export default function ChatPage({
             call.server === "workspace" &&
             call.tool === "update_active_tool" &&
             call.status === "complete"
-          )
-            void onToolApplied?.().catch((e) => setError(e.message));
+          ) {
+            toolRefresh.current = onToolApplied?.() ?? Promise.resolve();
+            void toolRefresh.current.catch((e) => setError(e.message));
+          }
           change((d) => ({
             ...d,
             thread: {

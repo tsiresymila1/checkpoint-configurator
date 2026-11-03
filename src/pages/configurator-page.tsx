@@ -1,3 +1,4 @@
+import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 import { Link } from "react-router";
 import AutomationConfigurator from "@/AutomationConfigurator";
 import WarehouseStudy from "@/WarehouseStudy";
@@ -11,7 +12,7 @@ export default function ConfiguratorPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
   return project ? (
-    <>
+    <ToolInteractionProvider key={`${project.id}:${mode}`}>
       <div className="study-mode-switch">
         <button
           aria-pressed={mode === "study"}
@@ -50,7 +51,7 @@ export default function ConfiguratorPage() {
         tool={mode === "study" ? "warehouse" : "configurator"}
         title={mode === "study" ? "Warehouse study" : "Automation concept"}
       />
-    </>
+    </ToolInteractionProvider>
   ) : (
     <div className="main-content" role="status">
       {busy ? (

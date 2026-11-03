@@ -26,6 +26,7 @@ from backend.features.chat.models import (
     ChatProvider,
     ChatThread,
 )
+from backend.features.chat.ui_actions import UiResult, acknowledge
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
 
@@ -62,6 +63,13 @@ class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     call_id: str
     approved: bool
+
+
+@router.post("/threads/{thread_id}/ui-actions/{call_id}")
+def ui_result(
+    thread_id: str, call_id: str, payload: UiResult, user: ChatUser, session: SessionDep
+):
+    return acknowledge(session, user.id, thread_id, call_id, payload)
 
 
 @router.get("/config")

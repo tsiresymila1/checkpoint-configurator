@@ -7,6 +7,7 @@ from sqlalchemy import update
 from sqlmodel import Session
 
 from backend.core.errors import ServiceError
+from backend.features.chat.ui_actions import UI_TOOL
 from backend.features.projects.models import Project
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ToolSettingsUpdate
@@ -14,6 +15,7 @@ from backend.features.projects.service import validate_tool_settings
 from backend.features.users.models import User
 
 TOOLS = [
+    UI_TOOL,
     {
         "name": "get_active_tool",
         "description": "Read the active workspace tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
@@ -114,6 +116,8 @@ class WorkspaceGateway:
         if server != "workspace":
             return await self.gateway.call(owner, server, name, arguments, fresh=fresh)
         await self.validate(server, name, arguments)
+        if name == UI_TOOL["name"]:
+            raise ServiceError(409, "UI actions require an active tool chat stream.")
         with Session(self.engine) as session:
             if name == "update_active_tool" and self.engine.dialect.name == "sqlite":
                 session.connection().exec_driver_sql("BEGIN IMMEDIATE")

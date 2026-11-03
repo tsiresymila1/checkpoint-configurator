@@ -1,4 +1,8 @@
 import { Select } from "@/components/ui/select";
+import {
+  choose,
+  useActiveToolInteraction,
+} from "@/features/chat/tool-interaction";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -135,6 +139,68 @@ export default function PalletCalculator({
   const pattern = patterns[Math.min(selected, patterns.length - 1)],
     totals = palletTotals(p, pattern),
     error = validatePallet(p);
+  useActiveToolInteraction((action) => {
+    const stepIds = ["unit", "pallet", "layer", "alignment", "results"];
+    switch (action.action) {
+      case "inspect":
+        return {
+          step: stepIds[step],
+          steps: stepIds,
+          view: mode === "2d" ? "plan" : "3d",
+          views: ["3d", "plan"],
+          actions: [
+            "set_step",
+            "set_view",
+            "reset_camera",
+            "calculate",
+            "open_report",
+          ],
+          saved_selections: {
+            packaging: ["box", "bag"],
+            alignment: ["parallel", "mirror-x", "mirror-y", "rotate"],
+            patterns: patterns.map((v, index) => ({
+              index,
+              name: v.name,
+              units_per_layer: v.boxes.length,
+            })),
+            selected_pattern: selected,
+            pallet_formats: formats,
+            note: "Use update_active_tool with approval to change saved selections. Pallet dimensions are in mm; weights in kg.",
+          },
+        };
+      case "set_step": {
+        const next = choose(action.value, stepIds);
+        changeStep(stepIds.indexOf(next));
+        return { step: next };
+      }
+      case "set_view": {
+        const next = choose(action.value, ["3d", "plan"]);
+        setMode(next === "plan" ? "2d" : "3d");
+        return { view: next };
+      }
+      case "reset_camera":
+        setReset((v) => v + 1);
+        return { camera_reset: true };
+      case "calculate":
+        if (error || configError || !pattern)
+          throw new Error(
+            error || configError || "No valid pallet layout is available.",
+          );
+        changeStep(4);
+        return { ...totals, dimensions: "mm", weight_unit: "kg" };
+      case "open_report":
+        if (error || configError || !pattern)
+          throw new Error(
+            error || configError || "No valid pallet layout is available.",
+          );
+        exportReport();
+        return { report_open: true };
+      default:
+        throw new Error(
+          "This interface action is not supported by Pallet calculator. Use inspect first.",
+        );
+    }
+  });
   const configError =
     quantityMode === "manual" &&
     (!Number.isInteger(quantity) || quantity < 1 || quantity > 500)

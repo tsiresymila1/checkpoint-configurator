@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router";
+import { flushSync } from "react-dom";
 import {
   createContext,
   useContext,
@@ -137,8 +138,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       throw new Error(
         "Local edits started during refresh. Reload to review the assistant's changes.",
       );
-    remember(saved);
-    setToolEpoch((value) => value + 1);
+    flushSync(() => {
+      remember(saved);
+      setToolEpoch((value) => value + 1);
+    });
   }
   async function run(action: () => Promise<void>) {
     setBusy(true);

@@ -423,9 +423,28 @@ async def generate(
                             inflight = None
                             return
                         yield event("tool", call=public)
-                        result, cached = await gateway.call(
-                            owner, server, name, arguments, fresh=fresh
-                        )
+                        if (
+                            workspace_id
+                            and server == "workspace"
+                            and name == "interact_active_tool"
+                        ):
+                            from backend.features.chat.ui_actions import wait_for_ui
+
+                            yield event(
+                                "ui_action",
+                                call_id=inflight.id,
+                                arguments=arguments,
+                                workspace_id=workspace_id,
+                                workspace_tool=workspace_tool,
+                            )
+                            result = await wait_for_ui(
+                                request, engine, owner, thread_id, run_id, inflight.id
+                            )
+                            cached = False
+                        else:
+                            result, cached = await gateway.call(
+                                owner, server, name, arguments, fresh=fresh
+                            )
                         saved = save_call(
                             engine,
                             inflight,

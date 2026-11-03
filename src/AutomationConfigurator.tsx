@@ -4,6 +4,7 @@ import {OrbitControls,Line} from '@react-three/drei'
 import * as THREE from 'three'
 import {Download,Maximize2,RotateCcw} from 'lucide-react'
 import {Button} from '@/components/ui/button'
+import {choose,useActiveToolInteraction} from '@/features/chat/tool-interaction'
 import {Input} from '@/components/ui/input'
 import {defaults,geometry,conveyorLayout,laneCenter,rackUprights,limits,normalize,resizeForCapacity,type Configuration} from './automation-model'
 import {frameWarehouse} from './warehouse-camera'
@@ -135,6 +136,15 @@ export default function AutomationConfigurator({storageKey="checkpoint.automatio
   const [config,setConfig]=useState<Configuration>(()=>{try{return normalize(initialSettings??JSON.parse(localStorage.getItem(storageKey)||'null')??defaults)}catch{return defaults}})
   const [reset,setReset]=useState(0),[plan,setPlan]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(true)
   const viewer=useRef<HTMLDivElement>(null),g=geometry(config),ports=conveyorLayout(config)
+  useActiveToolInteraction(action=>{
+    switch(action.action){
+      case 'inspect':return {view:plan?'plan':'3d',views:['3d','plan'],actions:['set_view','reset_camera','calculate'],note:'Changes to saved dimensions and rates use update_active_tool with approval.'}
+      case 'set_view':{const value=choose(action.value,['3d','plan']);setPlan(value==='plan');return {view:value}}
+      case 'reset_camera':setReset(v=>v+1);return {camera_reset:true}
+      case 'calculate':return {geometry:g,ports,units:'Building dimensions in feet; inbound/outbound in pallets/hour.'}
+      default:throw new Error('This interface action is not supported by Automation concept. Use inspect first.')
+    }
+  })
   useEffect(()=>{try{localStorage.setItem(storageKey,JSON.stringify(config));setSaved(true)}catch{setSaved(false)};onSettingsChange?.(config)},[config])
   function change(key:keyof Configuration,value:number){setConfig(c=>normalize({...c,[key]:value}))}
   function control(key:keyof Configuration,label:string,unit:string){const max=key==='inbound'||key==='outbound'?conveyorLayout({...config,inbound:2000,outbound:2000}).filter(p=>p.outbound===(key==='outbound')).length*40:limits[key][1];return <div className="automation-control" key={key}><label htmlFor={'auto-'+key}>{label}</label><div className="automation-value"><NumberControl id={'auto-'+key} min={limits[key][0]} max={max} value={config[key]} onChange={n=>change(key,n)}/><span>{unit}</span></div><input aria-label={label+' slider'} type="range" min={limits[key][0]} max={max} value={config[key]} onChange={e=>change(key,Number(e.target.value))}/></div>}

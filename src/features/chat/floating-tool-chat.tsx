@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import type { ToolChatScope } from "@/pages/chat-page";
 import "./floating-tool-chat.css";
+import { useToolInteraction } from "./tool-interaction";
 
 const ChatPage = lazy(() => import("@/pages/chat-page"));
 export default function FloatingToolChat({
@@ -18,6 +19,7 @@ export default function FloatingToolChat({
   const { project, flush, refreshActiveTool } = useProject();
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState(false);
+  const interact = useToolInteraction();
   if (!project || !(user?.role === "admin" || user?.tools.includes("chat")))
     return null;
   return (
@@ -48,6 +50,7 @@ export default function FloatingToolChat({
               scope={{ workspace_id: project.id, workspace_tool: tool }}
               beforeSend={flush}
               onToolApplied={refreshActiveTool}
+              onUiAction={interact}
             />
           </Suspense>
         </aside>
