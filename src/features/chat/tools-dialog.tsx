@@ -61,7 +61,8 @@ export default function ToolsDialog({
           </p>
           <p>
             Reconnect required means an administrator must renew MCP
-            authorization. Chat approval cannot replace OAuth authorization.
+            authorization with Connect with OAuth in the server settings. Chat
+            approval cannot replace OAuth authorization.
           </p>
         </details>
         <div className="chat-tools-search">

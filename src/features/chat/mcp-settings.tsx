@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import "./mcp-settings.css";
+import OAuthConnect from "./oauth-connect";
 type Connection = {
   id: string;
   label: string;
@@ -13,6 +14,7 @@ type Connection = {
   enabled: boolean;
   has_token: boolean;
   auth_managed: boolean;
+  oauth_connected?: boolean;
   built_in: boolean;
 };
 const blank = {
@@ -175,9 +177,8 @@ export default function McpSettings({ onSaved }: { onSaved: () => void }) {
         </label>
         {current?.auth_managed && (
           <p>
-            Zoho authorization is managed on the server and will be preserved
-            while its URL is unchanged. Additional OAuth servers must be
-            authorized by an administrator before use.
+            OAuth credentials are kept on the server and preserved while the URL
+            is unchanged.
           </p>
         )}
         {(current?.has_token || current?.auth_managed) && (
@@ -211,6 +212,25 @@ export default function McpSettings({ onSaved }: { onSaved: () => void }) {
           {busy ? "Saving..." : "Save connection"}
         </Button>
       </form>
+      {selected && current && (
+        <OAuthConnect
+          key={selected}
+          connectionId={selected}
+          connected={!!current.auth_managed || !!current.oauth_connected}
+          disabled={
+            busy ||
+            !form.enabled ||
+            form.url !== current.url ||
+            form.transport !== current.transport ||
+            !!form.token ||
+            form.clear_token
+          }
+          onConnected={() => {
+            void load().catch((e) => setError(e.message));
+            onSaved();
+          }}
+        />
+      )}
     </section>
   );
 }

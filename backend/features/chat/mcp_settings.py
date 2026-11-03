@@ -13,7 +13,8 @@ from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import AdminDep
 from backend.features.chat.connections import cipher
 from backend.features.chat.mcp_client import servers
-from backend.features.chat.models import ChatCall, McpConnection
+from backend.features.chat.models import ChatCall, McpConnection, McpOAuthFlow
+from backend.features.chat.oauth_flow import ACTIVE, expire
 
 router = APIRouter(prefix="/chat/mcp-connections", tags=["chat"])
 
@@ -51,7 +52,9 @@ def listing(user: AdminDep, session: SessionDep, settings: SettingsDep):
                 )
                 if value
                 else bool(env.get("token_env") or env.get("headers")),
-                "auth_managed": bool(
+                "oauth_connected": bool(value and value.oauth_data),
+                "auth_managed": bool(value and value.oauth_data)
+                or bool(
                     env.get("oauth_file")
                     and (
                         not value
@@ -105,6 +108,18 @@ def save(
         raise ServiceError(
             409, "Resolve this connection's pending actions before editing it."
         )
+    for flow in session.exec(
+        select(McpOAuthFlow).where(
+            McpOAuthFlow.connection_id == connection_id, McpOAuthFlow.status.in_(ACTIVE)
+        )
+    ).all():
+        expire(flow)
+        if flow.status in ACTIVE:
+            raise ServiceError(
+                409,
+                "Cancel the pending OAuth authorization before editing this connection.",
+            )
+        session.add(flow)
     value = session.get(McpConnection, connection_id)
     if value is None and len(session.exec(select(McpConnection.id)).all()) >= 10:
         raise ServiceError(422, "At most ten saved MCP connections are supported.")
@@ -112,7 +127,8 @@ def save(
     old_url = value.url if value else previous.get("url")
     has_credentials = (
         bool(
-            value.secret
+            value.oauth_data
+            or value.secret
             or value.inherit_auth
             and value.url == previous.get("url")
             and (
@@ -150,9 +166,11 @@ def save(
     )
     if payload.clear_token:
         value.secret = ""
+        value.oauth_data = ""
         value.inherit_auth = False
     if payload.token:
         value.secret = cipher(settings).encrypt(payload.token.encode()).decode()
+        value.oauth_data = ""
         value.inherit_auth = False
     session.add(value)
     session.commit()

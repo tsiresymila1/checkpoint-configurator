@@ -14,9 +14,16 @@ import httpx
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.auth.utils import (
+    build_oauth_authorization_server_metadata_discovery_urls,
+)
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
+from mcp.shared.auth import (
+    OAuthClientMetadata,
+    OAuthMetadata,
+    ProtectedResourceMetadata,
+)
 from mcp.types import (
     CallToolRequest,
     CallToolRequestParams,
@@ -28,7 +35,7 @@ from sqlmodel import Session, select
 from backend.core.errors import ServiceError
 from backend.features.chat.connections import cipher
 from backend.features.chat.models import McpConnection
-from backend.features.chat.oauth import FileTokenStorage
+from backend.features.chat.oauth import DatabaseTokenStorage, FileTokenStorage
 
 
 def servers(engine=None, settings=None):
@@ -82,6 +89,7 @@ def servers(engine=None, settings=None):
                     if original.get("url") == value.url
                     and not value.secret
                     and value.inherit_auth
+                    and not value.oauth_data
                     else {}
                 )
                 headers = (
@@ -100,6 +108,8 @@ def servers(engine=None, settings=None):
                     **auth,
                     "headers": headers,
                 }
+                if value.oauth_data and not value.secret:
+                    result[value.id]["oauth_connection"] = value.id
     return result
 
 
@@ -123,8 +133,17 @@ class McpGateway:
                 **headers,
                 "Authorization": "Bearer " + os.getenv(config["token_env"], ""),
             }
-        elif config.get("oauth_file"):
-            storage = FileTokenStorage(config["oauth_file"])
+        elif config.get("oauth_file") or config.get("oauth_connection"):
+            storage = (
+                DatabaseTokenStorage(
+                    self.engine,
+                    self.settings,
+                    config["oauth_connection"],
+                    config["url"],
+                )
+                if config.get("oauth_connection")
+                else FileTokenStorage(config["oauth_file"])
+            )
             info = await storage.get_client_info()
 
             async def reconnect(*args):
@@ -145,6 +164,11 @@ class McpGateway:
                 redirect_handler=reconnect,
                 callback_handler=reconnect,
             )
+            resource_metadata = storage.read().get("resource_metadata")
+            if resource_metadata:
+                auth.context.protected_resource_metadata = (
+                    ProtectedResourceMetadata.model_validate(resource_metadata)
+                )
             # mcp-remote stores expiry in milliseconds; the SDK does not restore token expiry itself.
             expiry = storage.expiry()
             auth.context.token_expiry_time = expiry
@@ -153,11 +177,20 @@ class McpGateway:
                 async with httpx.AsyncClient(
                     timeout=20, follow_redirects=False
                 ) as discovery:
-                    response = await discovery.get(
-                        issuer + "/.well-known/oauth-authorization-server"
-                    )
-                    response.raise_for_status()
-                    discovered = OAuthMetadata.model_validate(response.json())
+                    for url in build_oauth_authorization_server_metadata_discovery_urls(
+                        issuer, config["url"]
+                    ):
+                        response = await discovery.get(url)
+                        if response.status_code == 404:
+                            continue
+                        response.raise_for_status()
+                        discovered = OAuthMetadata.model_validate(response.json())
+                        break
+                    else:
+                        raise ServiceError(
+                            503,
+                            "The OAuth issuer metadata is unavailable. Reconnect this MCP.",
+                        )
                 if str(discovered.issuer).rstrip("/") != issuer:
                     raise ServiceError(
                         503,
@@ -202,6 +235,18 @@ class McpGateway:
 
     def fingerprint(self, config):
         secret = os.getenv(config.get("token_env", ""), "")
+        if config.get("oauth_connection"):
+            secret += (
+                DatabaseTokenStorage(
+                    self.engine,
+                    self.settings,
+                    config["oauth_connection"],
+                    config["url"],
+                )
+                .read()
+                .get("tokens", {})
+                .get("access_token", "")
+            )
         if config.get("oauth_file"):
             secret += (
                 FileTokenStorage(config["oauth_file"])

@@ -58,3 +58,37 @@
 .chat-tools-modal .mcp-manage-toggle {
   margin: 12px 0;
 }
+.mcp-oauth {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.mcp-oauth details {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.mcp-oauth summary {
+  cursor: pointer;
+}
+.mcp-oauth details label {
+  margin-top: 10px;
+}
+.mcp-oauth code {
+  overflow-wrap: anywhere;
+}
+.mcp-oauth-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mcp-oauth > a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.chat-tools-modal .mcp-oauth p {
+  color: var(--muted-foreground);
+}

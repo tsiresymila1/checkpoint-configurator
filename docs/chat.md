@@ -17,7 +17,19 @@ Les clés et jetons enregistrés sont chiffrés côté serveur. Sauvegarder ense
 
 Les connexions sont partagées avec les utilisateurs du Chat. Les secrets ne sont renvoyés ni au navigateur ni au modèle. Changer une URL avec des identifiants enregistrés demande un nouveau jeton ou un effacement explicite. Les actions en attente doivent être résolues avant de modifier leur connexion.
 
-Les serveurs publics et Bearer peuvent être ajoutés directement dans ce formulaire. Zoho conserve son OAuth déjà autorisé. Pour les autres serveurs OAuth, l’autorisation initiale reste une configuration administrateur côté serveur : le chat ne fournit pas encore de parcours OAuth interactif.
+Les serveurs publics et Bearer peuvent être ajoutés directement dans ce formulaire. Pour OAuth, enregistrer la connexion puis cliquer sur **Connect with OAuth** ou **Reconnect with OAuth**.
+
+### Connexion OAuth
+
+1. Enregistrer et activer le MCP, puis cliquer sur **Connect with OAuth**.
+2. Une fenêtre ouvre la page du service. Se connecter et vérifier les permissions demandées. Si le navigateur bloque la fenêtre, utiliser **Open authorization page**.
+3. Après acceptation, le service revient vers l’application. Le chat vérifie la connexion, ferme la fenêtre et rafraîchit les outils. Les jetons restent chiffrés côté serveur et leur renouvellement est automatique.
+
+Les MCP compatibles peuvent enregistrer CPG Studio automatiquement. Si le service exige un client OAuth préenregistré, ouvrir **Registered OAuth client**, fournir son identifiant et son éventuel secret, puis utiliser l’URL de retour affichée : `https://votre-application/api/chat/mcp-oauth/callback`. Les scopes peuvent être précisés si nécessaire.
+
+L’origine publique exacte de l’application doit figurer dans `ALLOWED_ORIGINS`. HTTPS est exigé en production ; HTTP est accepté pour les retours sur localhost en développement. Les serveurs OAuth et leurs endpoints doivent utiliser HTTPS.
+
+Le retour doit arriver dans la même session administrateur CPG Studio que celle qui a commencé la connexion. Le parcours utilise PKCE et une vérification de state, expire après dix minutes et peut être annulé. En cas de redémarrage du serveur, relancer la connexion. Les retours invalides ou déjà utilisés sont rejetés. L’ancienne connexion est conservée jusqu’à la réussite de la nouvelle autorisation.
 
 ### Configuration serveur
 

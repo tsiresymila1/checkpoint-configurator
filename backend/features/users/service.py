@@ -84,6 +84,7 @@ def delete_users(session: Session, ids: list[str]):
         ChatMessage,
         ChatProvider,
         ChatThread,
+        McpOAuthFlow,
     )
     from backend.features.projects.models import Project, ProjectMember
 
@@ -127,5 +128,6 @@ def delete_users(session: Session, ids: list[str]):
         ]
         session.add(connection)
     session.exec(delete(AuthSession).where(AuthSession.user_id.in_(ids)))
+    session.exec(delete(McpOAuthFlow).where(McpOAuthFlow.owner_id.in_(ids)))
     session.exec(delete(User).where(User.id.in_(ids)))
     return file_ids

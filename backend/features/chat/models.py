@@ -89,3 +89,20 @@ class McpConnection(SQLModel, table=True):
     secret: str = ""
     enabled: bool = True
     inherit_auth: bool = True
+    oauth_data: str = ""
+
+
+class McpOAuthFlow(SQLModel, table=True):
+    __tablename__ = "chat_mcp_oauth_flows"
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True)
+    connection_id: str = Field(index=True)
+    owner_id: str = Field(foreign_key="users.id", index=True)
+    session_digest: str
+    server_url: str
+    redirect_uri: str
+    status: str = "starting"
+    state_hash: str | None = Field(default=None, index=True, unique=True)
+    secret: str = ""
+    message: str = ""
+    expires_at: float
+    updated_at: float = Field(default_factory=time.time)
