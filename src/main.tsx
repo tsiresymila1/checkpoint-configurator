@@ -1,4 +1,4 @@
-import { initialTheme } from "./components/theme-switch";
+import { applyTheme } from "./lib/theme";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -6,7 +6,13 @@ import "./styles.css";
 import "./workspace.css";
 import "./theme.css";
 
-document.documentElement.dataset.theme = initialTheme();
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>
+  applyTheme(),
+);
+window.addEventListener("storage", (event) => {
+  if (event.key === "checkpoint.theme" || event.key === null) applyTheme();
+});
 const scrollTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 document.addEventListener(
   "scroll",

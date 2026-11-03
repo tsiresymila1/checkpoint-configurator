@@ -235,7 +235,6 @@ function World({
   );
   return (
     <>
-      <color attach="background" args={["#eef1f2"]} />
       <hemisphereLight args={["#ffffff", "#c7bca9", 2]} />
       <directionalLight
         position={[b.width, b.height * 3, b.length]}

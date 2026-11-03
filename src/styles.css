@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 /* Configurator: the model is the working surface; controls stay in a quiet right rail. */
 .automation-page{padding:22px 24px;background:white;min-height:calc(100vh - 64px)}
 .automation-page .page-heading{margin-bottom:20px}.automation-page .page-heading p{font-size:13px;margin-top:6px}

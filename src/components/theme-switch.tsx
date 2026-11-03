@@ -1,37 +1,56 @@
-import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { useState } from "react";
+import { Moon, Sun, Monitor, Check } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
-export function initialTheme() {
-  try {
-    return (
-      localStorage.getItem("checkpoint.theme") ??
-      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-    );
-  } catch {
-    return "light";
-  }
-}
+import { themePreference, setTheme, type ThemePreference } from "@/lib/theme";
 export default function ThemeSwitch() {
-  const [dark, setDark] = useState(
-    () => document.documentElement.dataset.theme === "dark",
-  );
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    try {
-      localStorage.setItem("checkpoint.theme", dark ? "dark" : "light");
-    } catch {
-      /* Theme works without storage. */
-    }
-  }, [dark]);
+  const [preference, setPreference] = useState(themePreference);
+  const Icon =
+    preference === "system" ? Monitor : preference === "dark" ? Moon : Sun;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      aria-pressed={dark}
-      onClick={() => setDark((v) => !v)}
-    >
-      {dark ? <Sun size={18} /> : <Moon size={18} />}
-    </Button>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Appearance"
+          title={`Appearance: ${preference}`}
+        >
+          <Icon size={18} />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="row-menu theme-menu"
+          align="end"
+          sideOffset={8}
+        >
+          <DropdownMenu.Label>Appearance</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup
+            value={preference}
+            onValueChange={(value) => {
+              setPreference(value as ThemePreference);
+              setTheme(value as ThemePreference);
+            }}
+          >
+            {(
+              [
+                ["light", "Light", Sun],
+                ["dark", "Dark", Moon],
+                ["system", "System", Monitor],
+              ] as const
+            ).map(([value, label, ItemIcon]) => (
+              <DropdownMenu.RadioItem key={value} value={value}>
+                <ItemIcon size={16} />
+                {label}
+                <DropdownMenu.ItemIndicator>
+                  <Check size={14} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

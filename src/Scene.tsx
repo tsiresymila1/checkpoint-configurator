@@ -172,7 +172,6 @@ function World({
   ]);
   return (
     <>
-      <color attach="background" args={["#f1f4f5"]} />
       <ambientLight intensity={2} />
       <directionalLight position={[25, 55, 25]} intensity={2.1} />
       <group position={[0, -2, 0]}>

@@ -318,14 +318,324 @@ html *.is-scrolling::-webkit-scrollbar-thumb {
     display: none;
   }
 }
-[data-theme=dark] :is(.workspace-search,.studio-appbar .appbar-share,.confirm-dialog,.account-menu,.row-menu){background:var(--background);color:var(--foreground);border-color:var(--border)}
-[data-theme=dark] :is(.workspace-name small,.workspace-tools span,.user-list-person small,.workspace-page-title p,.workspace-page-size,.workspace-page-controls,.list-loading,.workspace-empty p){color:var(--muted-foreground)}
-[data-theme=dark] .studio-appbar .header-actions .appbar-share{background:var(--background);color:var(--foreground)}
-[data-theme=dark] [data-slot=button][data-variant=outline]{background:var(--background);color:var(--foreground);border-color:var(--control)}
-[data-theme=dark] [data-slot=button][data-variant=ghost]:hover{background:var(--surface-soft);color:var(--foreground)}
-[data-theme=dark] .tools-layout>main,[data-theme=dark] .study-mode-switch,[data-theme=dark] .warehouse-study,[data-theme=dark] .pallet-page,[data-theme=dark] .account-page{background:var(--background);color:var(--foreground)}
-[data-theme=dark] :is(.warehouse-study,.automation-page,.pallet-page) :is(p,small,label,summary,dt){color:var(--muted-foreground)}
-[data-theme=dark] :is(.study-steps button,.study-mode-switch button,.study-toolbar button){background:transparent;color:var(--muted-foreground)}
-[data-theme=dark] :is(.study-steps button[aria-selected=true],.study-steps button[aria-current=step],.study-mode-switch button[aria-pressed=true],.study-toolbar button[aria-pressed=true]){background:var(--background);color:var(--foreground)}
-[data-theme=dark] :is(.study-item,.study-item details,.study-assumptions,.study-comparison,.study-report,.study-kpis,.automation-controls,.input-tabs-list){background:var(--surface-soft);color:var(--foreground);border-color:var(--border)}
-[data-theme=dark] :is(.study-panel h2,.study-panel h3,.warehouse-study .study-kpis strong){color:var(--foreground)}
+[data-theme="dark"]
+  :is(
+    .workspace-search,
+    .studio-appbar .appbar-share,
+    .confirm-dialog,
+    .account-menu,
+    .row-menu
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .workspace-name small,
+    .workspace-tools span,
+    .user-list-person small,
+    .workspace-page-title p,
+    .workspace-page-size,
+    .workspace-page-controls,
+    .list-loading,
+    .workspace-empty p
+  ) {
+  color: var(--muted-foreground);
+}
+[data-theme="dark"] .studio-appbar .header-actions .appbar-share {
+  background: var(--background);
+  color: var(--foreground);
+}
+[data-theme="dark"] [data-slot="button"][data-variant="outline"] {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--control);
+}
+[data-theme="dark"] [data-slot="button"][data-variant="ghost"]:hover {
+  background: var(--surface-soft);
+  color: var(--foreground);
+}
+[data-theme="dark"] .tools-layout > main,
+[data-theme="dark"] .study-mode-switch,
+[data-theme="dark"] .warehouse-study,
+[data-theme="dark"] .pallet-page,
+[data-theme="dark"] .account-page {
+  background: var(--background);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(.warehouse-study, .automation-page, .pallet-page)
+  :is(p, small, label, summary, dt) {
+  color: var(--muted-foreground);
+}
+[data-theme="dark"]
+  :is(.study-steps button, .study-mode-switch button, .study-toolbar button) {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+[data-theme="dark"]
+  :is(
+    .study-steps button[aria-selected="true"],
+    .study-steps button[aria-current="step"],
+    .study-mode-switch button[aria-pressed="true"],
+    .study-toolbar button[aria-pressed="true"]
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .study-item,
+    .study-item details,
+    .study-assumptions,
+    .study-comparison,
+    .study-report,
+    .study-kpis,
+    .automation-controls,
+    .input-tabs-list
+  ) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(.study-panel h2, .study-panel h3, .warehouse-study .study-kpis strong) {
+  color: var(--foreground);
+}
+:root {
+  --surface-hover: #edf2f4;
+  --viewer-background: #eef1f2;
+  --danger-foreground: #a23e3e;
+}
+:root[data-theme="dark"] {
+  --surface-hover: #2d3d48;
+  --viewer-background: #15212a;
+  --danger-foreground: #ffb0aa;
+}
+.theme-menu {
+  min-width: 180px;
+}
+.theme-menu [role="group"] {
+  display: grid;
+}
+.theme-menu [role="menuitemradio"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  outline: none;
+}
+.theme-menu [role="menuitemradio"] > span:last-child {
+  margin-left: auto;
+}
+.theme-menu [data-radix-collection-item][data-highlighted] {
+  background: var(--surface-hover);
+}
+.theme-menu [role="group"]::before {
+  content: none;
+}
+.theme-menu > div:first-child {
+  font-size: 12px;
+  padding: 8px;
+  color: var(--muted-foreground);
+}
+/* Portals inherit the root palette even outside the application shell. */
+[data-theme="dark"]
+  :is(
+    .ui-select-content,
+    .account-menu,
+    .theme-menu,
+    .row-menu,
+    .study-display-options,
+    [data-slot="tooltip-content"]
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .ui-select-option,
+    .account-menu > a,
+    .account-menu > button,
+    .row-menu [role="menuitem"],
+    .theme-menu [role="menuitemradio"]
+  ) {
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .ui-select-option[data-highlighted],
+    .account-menu > a:hover,
+    .account-menu > button:hover,
+    .row-menu [data-highlighted]
+  ) {
+  background: var(--surface-hover);
+}
+[data-theme="dark"] .account-menu > button {
+  color: var(--danger-foreground);
+}
+[data-theme="dark"]
+  :is(
+    .pallet-preview,
+    .pallet-canvas,
+    .automation-viewer,
+    .study-viewer,
+    .viewer
+  ) {
+  background: var(--viewer-background);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .pallet-summary,
+    .pallet-preview-note,
+    .pallet-preview-toolbar,
+    .pallet-unit-input,
+    .pallet-dimension-label,
+    .study-scene-message,
+    .study-view-options,
+    .study-warnings,
+    .study-result-card,
+    .packaging-options button,
+    .pallet-format-options button,
+    .pallet-alignment-options button
+  ) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .pallet-results dd,
+    .pallet-results dt,
+    .pallet-summary span,
+    .pallet-summary strong,
+    .pallet-alignment-options button > span,
+    .pallet-format-options span,
+    .pallet-inputs h3,
+    .study-facts dt,
+    .study-facts dd,
+    .study-facts span,
+    .study-steps button
+  ) {
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .study-steps button[aria-selected="true"],
+    .study-steps button[aria-pressed="true"],
+    .pallet-segmented button[aria-pressed="true"],
+    .pallet-steps button[aria-current="step"]
+  ) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+[data-theme="dark"] .pallet-unit-input :is(select, .ui-select-trigger) {
+  background: var(--surface-soft) !important;
+  color: var(--foreground);
+}
+[data-theme="dark"] :is(.pallet-warning, .pallet-inputs .pallet-warning) {
+  background: #382d1c;
+  color: #f2cc85;
+  border-color: #736039;
+}
+[data-theme="dark"]
+  :is(
+    .profile-section,
+    .help-page,
+    .auth-page,
+    .auth-page > main,
+    .workspace-share,
+    .share-member,
+    .share-email,
+    .confirm-dialog,
+    .document-row,
+    .document-section
+  ) {
+  background: var(--background);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .account-page p,
+    .account-page label,
+    .help-page p,
+    .auth-page main > p,
+    .auth-hint,
+    .share-footnote,
+    .share-member small,
+    .confirm-dialog p,
+    .row-menu a
+  ) {
+  color: var(--muted-foreground);
+}
+[data-theme="dark"]
+  :is(
+    .view-toggle,
+    .view-toggle > button,
+    .automation-toolbar > div,
+    .viewer-toolbar .viewer-buttons > button
+  ) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .view-toggle > button.selected,
+    .view-toggle > button[aria-pressed="true"]
+  ) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+:root[data-theme="dark"] {
+  --color-secondary: var(--surface-soft);
+  --color-muted: var(--surface-soft);
+  --color-accent: var(--surface-hover);
+  --color-input: var(--control);
+}
+[data-theme="dark"] .row-menu .destructive {
+  color: var(--danger-foreground) !important;
+}
+[data-theme="dark"]
+  :is(
+    .automation-flow-status span,
+    .automation-toolbar > div,
+    .automation-toolbar button,
+    .automation-controls [role="group"],
+    .viewer-buttons button
+  ) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+}
+[data-theme="dark"]
+  :is(
+    .profile-section form,
+    .account-page form,
+    .profile-identity,
+    .profile-note
+  ) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-theme="dark"]
+  :is(
+    .study-metrics span,
+    .study-legend,
+    .study-display-options label,
+    .study-summary-modal p,
+    .automation-flow-status small
+  ) {
+  color: var(--muted-foreground);
+}
+[data-theme="dark"] .study-metrics [data-warning="true"] strong {
+  color: #f2cc85;
+}
+[data-theme=dark] :is(.profile-section small,.pallet-steps button,.pallet-steps button>span){color:var(--muted-foreground)}
+[data-theme=dark] .pallet-steps button[aria-current=step]{color:var(--foreground)}
