@@ -47,9 +47,6 @@
   display: flex;
   flex-direction: column;
 }
-.connections-page {
-  max-width: 1120px;
-}
 .connections-page > .mcp-settings {
   margin: 24px 0;
 }

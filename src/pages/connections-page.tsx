@@ -10,7 +10,7 @@ export default function ConnectionsPage() {
   const [modelsOpen, setModelsOpen] = useState(false);
   if (user?.role !== "admin") return <Navigate to="/workspaces" replace />;
   return (
-    <div className="main-content connections-page">
+    <div className="workspace-page connections-page">
       <div className="workspace-page-title">
         <div>
           <h1>Connections</h1>
