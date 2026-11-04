@@ -168,7 +168,10 @@ function AppLayout() {
         </div>
         <div className="header-actions">
           <ThemeSwitch />
-          <span id="tool-chat-launcher-slot" className="tool-chat-launcher-slot" />
+          <span
+            id="tool-chat-launcher-slot"
+            className="tool-chat-launcher-slot"
+          />
           {project && location.pathname !== "/chat" && (
             <Button
               variant="outline"
@@ -261,13 +264,26 @@ function AppLayout() {
             </Button>
           </div>
         )}
-        {!location.pathname.match(
-          /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
-        ) || project?.id === location.pathname.split("/")[2] ? (
-          <Outlet />
-        ) : (
-          <WorkspaceLoader />
-        )}
+        <div
+          style={{ display: "contents" }}
+          inert={Boolean(
+            project &&
+            location.pathname.match(
+              /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
+            ) &&
+            (busy || project.id !== location.pathname.split("/")[2]),
+          )}
+          aria-busy={busy}
+        >
+          {project ||
+          !location.pathname.match(
+            /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
+          ) ? (
+            <Outlet />
+          ) : (
+            <WorkspaceLoader />
+          )}
+        </div>
       </main>
       {(busy || navigation.state !== "idle") && (
         <div className="operation-status" role="status">
