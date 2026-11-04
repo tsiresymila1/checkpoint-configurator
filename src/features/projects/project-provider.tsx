@@ -55,6 +55,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const key = "checkpoint.project.v2:" + user!.id;
   const initialized = useRef(false);
   const routeAttempt = useRef<string | null>(null);
+  const selectingRoute = useRef<string | null>(null);
   function remember(p: Project) {
     p = { ...p, tool_settings: { ...p.tool_settings, ...pending.current } };
     current.current = p;
@@ -216,20 +217,37 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       /(?:^|\/)(configurator|pallet-calculator)$/,
     )?.[1];
     if (!tool || !project) return;
+    if (selectingRoute.current) {
+      if (
+        routeId !== selectingRoute.current ||
+        project.id !== selectingRoute.current
+      )
+        return;
+      selectingRoute.current = null;
+    }
     if (!routeId)
       navigate(`/workspaces/${project.id}/${tool}`, { replace: true });
     else if (routeId === project.id) routeAttempt.current = null;
     else if (!busy && routeAttempt.current !== routeId) {
       routeAttempt.current = routeId;
-      void select(routeId).catch(() => {});
+      void select(routeId, false).catch(() => {});
     }
   }, [location.pathname, project?.id, busy]);
-  async function select(id: string) {
-    await run(async () => remember(await api<Project>("/projects/" + id)));
+  async function select(id: string, updateRoute = true) {
     const tool = location.pathname.match(
       /(?:^|\/)(configurator|pallet-calculator)$/,
     )?.[1];
-    if (tool) navigate(`/workspaces/${id}/${tool}`);
+    // Ignore the previous route until both the URL and workspace have switched.
+    if (updateRoute && tool) selectingRoute.current = id;
+    try {
+      await run(async () => {
+        remember(await api<Project>("/projects/" + id));
+        if (updateRoute && tool) await navigate(`/workspaces/${id}/${tool}`);
+      });
+    } catch (e) {
+      if (updateRoute) selectingRoute.current = null;
+      throw e;
+    }
   }
   async function create(name = "Untitled workspace") {
     await run(async () => {
