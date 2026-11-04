@@ -96,14 +96,10 @@ export default function ToolsSidebar(p: Props) {
           {project && pathname.startsWith(`/workspaces/${project.id}/`) && (
             <div className="workspace-tool-nav">
               <p className="tool-nav-label">{project.name}</p>
+              {allowed("pallet") &&
+                item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />)}
               {allowed("configurator") &&
                 item("WH Wizard", "/configurator", <Warehouse size={18} />)}
-              {allowed("pallet") &&
-                item(
-                  "SKU Wizard",
-                  "/pallet-calculator",
-                  <Boxes size={18} />,
-                )}
             </div>
           )}
         </nav>

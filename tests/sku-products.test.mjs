@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {skuCatalog,skuProductValues,syncSkuProducts,skuSummary} from '../src/features/projects/sku-products.ts';
+import {skuCatalog,skuProductValues,syncSkuProducts,skuSummary,skuLoadPreviews} from '../src/features/projects/sku-products.ts';
 import {example,palletPatterns,palletTotals} from '../src/pallet-engine.ts';
 import {product} from '../src/warehouse-study.ts';
 const settings={p:{...example},packaging:'tote',quantityMode:'auto',selected:0,overhang:false,alignment:'mirror-x'};
@@ -17,4 +17,20 @@ test('independent SKU configurations supply loaded dimensions and preserve wareh
 });
 test('invalid or non-fitting SKU cannot overwrite a warehouse product',()=>{
  assert.equal(skuProductValues({id:'a',name:'Invalid',sku:'A',settings:{...settings,p:{...example,height:0}}}),undefined);
+});
+
+test('new SKU products auto-load into an existing study once without changing planning',()=>{
+ const existing={...product(),sourceSkuId:'a',demand:777,levels:4};
+ const catalog={version:2,activeProductId:'b',products:[{id:'a',name:'Existing',sku:'A',settings},{id:'b',name:'New tote',sku:'B',settings}]};
+ const result=syncSkuProducts([existing],catalog);assert.equal(result.length,2);assert.equal(result[0].demand,777);assert.equal(result[0].levels,4);assert.equal(result[1].sourceSkuId,'b');
+ assert.deepEqual(syncSkuProducts(result,catalog),result);
+});
+test('WH preview uses the selected SKU pattern, units, layers, packaging and alignment',()=>{
+ const source={id:'b',name:'Tote',sku:'B',settings:{...settings,quantityMode:'manual',quantity:4,alignment:'rotate',p:{...example,layers:3}}};
+ const products=syncSkuProducts([],{version:2,activeProductId:'b',products:[source]});
+ const preview=skuLoadPreviews({building:{width:80,length:100},products},[source]);
+ assert.equal(preview.loads.length,1);assert.deepEqual(preview.loads[0].settings,source.settings);
+ assert.deepEqual(preview.loads[0].pattern,palletPatterns(source.settings.p,{quantity:4,overhang:0})[0]);
+ assert.equal(preview.loads[0].pattern.boxes.length,4);assert.deepEqual(preview.loads[0].position,[40,0,50]);assert.equal(preview.focus.width,products[0].width/12);
+ assert.equal(preview.loads[0].settings.p.layers,3);assert.equal(preview.loads[0].settings.packaging,'tote');assert.equal(preview.loads[0].settings.alignment,'rotate');
 });

@@ -241,6 +241,43 @@ function Dimensions({
     </group>
   );
 }
+export function PalletAssembly({
+  p,
+  pattern,
+  packaging,
+  alignment,
+  single = false,
+  layers = p.layers,
+  showUnits = true,
+}: {
+  p: PalletInput;
+  pattern?: Pattern;
+  packaging: Packaging;
+  alignment: string;
+  single?: boolean;
+  layers?: number;
+  showUnits?: boolean;
+}) {
+  return (
+    <>
+      <group name="sku-pallet">{!single && <WoodenPallet p={p} />}</group>
+      {showUnits && (
+        <group
+          name={`sku-${packaging}-${layers}-layers-${pattern?.boxes.length ?? 1}-per-layer`}
+        >
+          <Packages
+            p={p}
+            pattern={pattern}
+            single={single}
+            layers={layers}
+            packaging={packaging}
+            alignment={alignment}
+          />
+        </group>
+      )}
+    </>
+  );
+}
 export default function PalletScene({
   p,
   pattern,
@@ -293,17 +330,15 @@ export default function PalletScene({
           <Center
             key={`${step}-${p.length}-${p.width}-${p.height}-${p.palletLength}-${p.palletWidth}-${p.layers}-${packaging}`}
           >
-            {!single && <WoodenPallet p={p} />}
-            {step !== 1 && (
-              <Packages
-                p={p}
-                pattern={pattern}
-                single={single}
-                layers={layers}
-                packaging={packaging}
-                alignment={alignment}
-              />
-            )}
+            <PalletAssembly
+              p={p}
+              pattern={pattern}
+              single={single}
+              layers={layers}
+              packaging={packaging}
+              alignment={alignment}
+              showUnits={step !== 1}
+            />
             <Dimensions
               portal={dimensionPortal}
               length={single ? p.length : p.palletLength}

@@ -1,7 +1,7 @@
 import type { palletDefaults } from "../../PalletCalculator";
 import { palletProductDefaults } from "./pallet-product.ts";
 import { palletPatterns, palletTotals } from "../../pallet-engine.ts";
-import type { Product } from "../../warehouse-study.ts";
+import { product, type Product, type Study } from "../../warehouse-study.ts";
 export type SkuSettings = typeof palletDefaults;
 export type SkuProduct = {
   id: string;
@@ -40,11 +40,19 @@ export function syncSkuProducts(
   products: Product[],
   catalog: SkuCatalog,
 ): Product[] {
-  return products.map((p) => {
+  const synced = products.map((p) => {
     const source = catalog.products.find((s) => s.id === p.sourceSkuId);
     const values = source && skuProductValues(source);
     return values ? { ...p, ...values } : p;
   });
+  const missing = catalog.products.filter(
+    (item) => !synced.some((p) => p.sourceSkuId === item.id),
+  );
+  for (const item of missing) {
+    const values = skuProductValues(item);
+    if (values && synced.length < 30) synced.push({ ...product(), ...values });
+  }
+  return synced;
 }
 export function skuSummary(item: SkuProduct) {
   const s = item.settings;
@@ -58,8 +66,67 @@ export function skuSummary(item: SkuProduct) {
   return {
     ...palletTotals(s.p, pattern),
     pattern: pattern.name,
-    packaging: s.packaging,
+    packaging: s.packaging ?? "box",
     layers: s.p.layers,
     unit: s.p,
+  };
+}
+
+export function skuLoadPreviews(study: Study, items: SkuProduct[]) {
+  const widths = study.products.map(
+    (p) => Math.max(p.width, p.palletWidth) / 12,
+  );
+  const width =
+    widths.reduce((a, b) => a + b, 0) + Math.max(0, widths.length - 1) * 8;
+  let x = study.building.width / 2 - width / 2;
+  const loads = study.products.flatMap((p, i) => {
+    const position: [number, number, number] = [
+      x + widths[i] / 2,
+      0,
+      study.building.length / 2,
+    ];
+    x += widths[i] + 8;
+    const source = items.find((s) => s.id === p.sourceSkuId);
+    const raw = source?.settings;
+    const settings = raw
+      ? {
+          ...raw,
+          packaging: raw.packaging ?? "box",
+          alignment: raw.alignment ?? "parallel",
+        }
+      : undefined;
+    if (!settings || !skuProductValues(source!)) return [];
+    const patterns = palletPatterns(settings.p, {
+      quantity:
+        settings.quantityMode === "manual" ? settings.quantity : undefined,
+      overhang: settings.overhang ? settings.allowance : 0,
+    });
+    const pattern =
+      patterns[Math.min(settings.selected ?? 0, patterns.length - 1)];
+    return pattern ? [{ id: p.id, position, settings, pattern }] : [];
+  });
+  const length = Math.max(
+    1,
+    ...study.products.map((p) => Math.max(p.length, p.palletLength) / 12),
+  );
+  const height = Math.max(
+    1,
+    ...study.products.map(
+      (p) =>
+        (p.height / 12 + 0.5) *
+        (loads.some((l) => l.id === p.id) ? 1 : Math.min(4, p.levels)),
+    ),
+  );
+  return {
+    loads,
+    focus: loads.length
+      ? {
+          width,
+          length,
+          height,
+          minX: study.building.width / 2 - width / 2,
+          minZ: study.building.length / 2 - length / 2,
+        }
+      : undefined,
   };
 }

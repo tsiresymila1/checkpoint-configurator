@@ -540,6 +540,7 @@ export default function WarehouseStudy({
                     step
                   ] ?? "storage"
                 }
+                skuProducts={skuProducts}
                 {...{
                   study,
                   motion,
@@ -591,9 +592,9 @@ export default function WarehouseStudy({
           <h2>{steps[step]}</h2>
           {step === 1 && (
             <p className="study-note">
-              Product samples are shown inside the building at the entered
-              dimensions, with up to four stacked levels per SKU. Samples do not
-              represent total demand.
+              SKU products show the configured packaging, pattern and layers
+              inside the building. Each sample is one loaded pallet; rack levels
+              and total demand are configured separately.
             </p>
           )}
           {step === 2 && (
@@ -721,6 +722,17 @@ export default function WarehouseStudy({
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
+              {study.products.length >= 30 &&
+                skuProducts.some(
+                  (x) =>
+                    skuProductValues(x) &&
+                    !study.products.some((p) => p.sourceSkuId === x.id),
+                ) && (
+                  <p className="study-note" role="alert">
+                    This study has reached its 30-product limit. Remove a manual
+                    row to load the remaining SKU products automatically.
+                  </p>
+                )}
               {study.products.map((p, i) => {
                 const allocation = result.allocations[i];
                 const source = skuProducts.find((x) => x.id === p.sourceSkuId);
@@ -750,7 +762,7 @@ export default function WarehouseStudy({
                       />
                       <Button
                         variant="ghost"
-                        disabled={study.products.length === 1}
+                        disabled={linked || study.products.length === 1}
                         onClick={() =>
                           setStudy((s) => ({
                             ...s,
@@ -764,6 +776,7 @@ export default function WarehouseStudy({
                     <label className="study-field">
                       <span>SKU Wizard product</span>
                       <Select
+                        disabled={linked}
                         aria-label={`${p.name} SKU source`}
                         value={p.sourceSkuId ?? "manual"}
                         options={[
@@ -926,34 +939,6 @@ export default function WarehouseStudy({
                   </section>
                 );
               })}
-              <Button
-                variant="outline"
-                disabled={
-                  study.products.length >= 30 ||
-                  !skuProducts.some(
-                    (x) =>
-                      skuProductValues(x) &&
-                      !study.products.some((p) => p.sourceSkuId === x.id),
-                  )
-                }
-                onClick={() =>
-                  setStudy((s) => ({
-                    ...s,
-                    products: [
-                      ...s.products,
-                      ...skuProducts
-                        .filter(
-                          (x) =>
-                            skuProductValues(x) &&
-                            !s.products.some((p) => p.sourceSkuId === x.id),
-                        )
-                        .map((x) => ({ ...product(), ...skuProductValues(x) })),
-                    ].slice(0, 30),
-                  }))
-                }
-              >
-                Add products from SKU Wizard
-              </Button>
               <Button
                 variant="outline"
                 disabled={study.products.length >= 30}

@@ -1,3 +1,9 @@
+import { PalletAssembly } from "./PalletScene";
+import {
+  skuLoadPreviews,
+  type SkuProduct,
+} from "./features/projects/sku-products";
+import { layerBoxes } from "./pallet-engine";
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Line, RoundedBox } from "@react-three/drei";
@@ -169,6 +175,7 @@ function Instances({
   ) : null;
 }
 function World({
+  skuProducts,
   study,
   stage,
   motion,
@@ -179,6 +186,7 @@ function World({
   showColumns,
 }: {
   study: Study;
+  skuProducts: SkuProduct[];
   stage: StudyStage;
   motion: boolean;
   view: View;
@@ -187,7 +195,16 @@ function World({
   showClearances: boolean;
   showColumns: boolean;
 }) {
+  const skuPreview = useMemo(
+    () => skuLoadPreviews(study, skuProducts),
+    [study, skuProducts],
+  );
+  const detailedIds = new Set(
+    stage === "product" ? skuPreview.loads.map((p) => p.id) : [],
+  );
   const preview = useMemo(() => stagePreview(study, stage), [study, stage]);
+  const frame =
+    stage === "product" && skuPreview.focus ? skuPreview.focus : preview;
   const b = study.building,
     g = useMemo(() => buildingResult(study.building), [study.building]),
     r = useMemo(() => layout(study), [study]);
@@ -197,16 +214,16 @@ function World({
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
     const target = frameStudy(
       camera,
-      preview.width,
-      preview.length,
-      preview.height,
+      frame.width,
+      frame.length,
+      frame.height,
       size.width / Math.max(1, size.height),
       view,
     );
-    camera.position.x += preview.minX;
-    camera.position.z += preview.minZ;
-    target.x += preview.minX;
-    target.z += preview.minZ;
+    camera.position.x += frame.minX;
+    camera.position.z += frame.minZ;
+    target.x += frame.minX;
+    target.z += frame.minZ;
     camera.lookAt(target);
     camera.updateMatrixWorld();
     controls.current?.target.copy(target);
@@ -216,11 +233,11 @@ function World({
     camera,
     size.width,
     size.height,
-    preview.width,
-    preview.length,
-    preview.height,
-    preview.minX,
-    preview.minZ,
+    frame.width,
+    frame.length,
+    frame.height,
+    frame.minX,
+    frame.minZ,
     view,
     reset,
     stage,
@@ -350,7 +367,10 @@ function World({
       <group name={`${stage}-equipment`}>
         <PreviewParts
           key={stage}
-          parts={preview.boxes.filter((p) => p.vehicle === undefined)}
+          parts={preview.boxes.filter(
+            (p) =>
+              p.vehicle === undefined && !detailedIds.has(p.productId ?? ""),
+          )}
         />
         {preview.routes.map((route) => (
           <MovingMhe
@@ -361,6 +381,23 @@ function World({
           />
         ))}
       </group>
+      {stage === "product" &&
+        skuPreview.loads.map((load) => (
+          <group
+            key={load.id}
+            name={`sku-product-${load.id}`}
+            position={load.position}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={1000 / 304.8}
+          >
+            <PalletAssembly
+              p={load.settings.p}
+              pattern={load.pattern}
+              packaging={load.settings.packaging}
+              alignment={load.settings.alignment}
+            />
+          </group>
+        ))}
       {preview.routes
         .filter((route) => route.end > route.start)
         .map((route) => (
@@ -604,6 +641,7 @@ function World({
   );
 }
 export default function WarehouseStudyView({
+  skuProducts = [],
   study,
   stage,
   motion,
@@ -615,6 +653,7 @@ export default function WarehouseStudyView({
   showColumns = true,
 }: {
   study: Study;
+  skuProducts?: SkuProduct[];
   stage: StudyStage;
   motion: boolean;
   plan: boolean;
@@ -624,6 +663,13 @@ export default function WarehouseStudyView({
   showClearances: boolean;
   showColumns?: boolean;
 }) {
+  const skuPreview = useMemo(
+    () => skuLoadPreviews(study, skuProducts),
+    [study, skuProducts],
+  );
+  const detailedIds = new Set(
+    stage === "product" ? skuPreview.loads.map((p) => p.id) : [],
+  );
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
     r = useMemo(() => layout(study), [study]),
@@ -638,6 +684,7 @@ export default function WarehouseStudyView({
         <World
           {...{
             study,
+            skuProducts,
             stage,
             motion,
             view,
@@ -760,7 +807,8 @@ export default function WarehouseStudyView({
           strokeDasharray="2 2"
         />
       ))}
-      {[...preview.boxes]
+      {preview.boxes
+        .filter((box) => !detailedIds.has(box.productId ?? ""))
         .sort((a, b) => a.position[1] - b.position[1])
         .map((box, i) => (
           <rect
@@ -775,6 +823,52 @@ export default function WarehouseStudyView({
           >
             <title>{box.name}</title>
           </rect>
+        ))}
+      {stage === "product" &&
+        skuPreview.loads.map((load) => (
+          <g key={load.id}>
+            <rect
+              x={load.position[0] - load.settings.p.palletWidth / 609.6}
+              y={load.position[2] - load.settings.p.palletLength / 609.6}
+              width={load.settings.p.palletWidth / 304.8}
+              height={load.settings.p.palletLength / 304.8}
+              fill="#99754d"
+            />
+            {layerBoxes(
+              load.pattern,
+              load.settings.p,
+              load.settings.p.layers - 1,
+              load.settings.alignment,
+            ).map((box, i) => (
+              <rect
+                key={i}
+                x={
+                  load.position[0] +
+                  (box.y - load.settings.p.palletWidth / 2) / 304.8
+                }
+                y={
+                  load.position[2] +
+                  (load.settings.p.palletLength / 2 - box.x - box.length) /
+                    304.8
+                }
+                width={box.width / 304.8}
+                height={box.length / 304.8}
+                fill={
+                  load.settings.packaging === "tote"
+                    ? "#597f87"
+                    : load.settings.packaging === "bag"
+                      ? "#d7bd8e"
+                      : "#cba16f"
+                }
+                stroke="var(--background)"
+                strokeWidth={0.02}
+              >
+                <title>
+                  {load.settings.packaging} - {load.settings.p.layers} layers
+                </title>
+              </rect>
+            ))}
+          </g>
         ))}
       {showColumns &&
         g.columns.map((c, i) => (

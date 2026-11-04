@@ -18,6 +18,7 @@ export type PreviewBox = {
   opacity?: number;
   metalness?: number;
   vehicle?: number;
+  productId?: string;
 };
 export type MheRoute = {
   id: number;
@@ -33,6 +34,7 @@ export function stagePreview(study: Study, stage: StudyStage) {
   const boxes: PreviewBox[] = [],
     b = study.building;
   const routes: MheRoute[] = [];
+  let productId: string | undefined;
   function box(
     name: string,
     x: number,
@@ -46,6 +48,7 @@ export function stagePreview(study: Study, stage: StudyStage) {
   ) {
     boxes.push({
       name,
+      ...(productId ? { productId } : {}),
       position: [x, y, z],
       size: [w, h, d],
       color,
@@ -84,6 +87,7 @@ export function stagePreview(study: Study, stage: StudyStage) {
       (widths.reduce((a, w) => a + w, 0) + Math.max(0, widths.length - 1) * 8) /
         2;
     for (const [i, p] of study.products.entries()) {
+      productId = p.id;
       const pw = p.palletWidth / 12,
         pl = p.palletLength / 12;
       const w = p.width / 12,
@@ -190,6 +194,7 @@ export function stagePreview(study: Study, stage: StudyStage) {
       x += widths[i] + 8;
     }
   }
+  productId = undefined;
   if (stage === "operation") {
     const flow = activity(study);
     for (const [i, rate] of [flow.inbound, flow.outbound].entries()) {
