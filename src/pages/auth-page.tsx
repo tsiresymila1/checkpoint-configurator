@@ -1,4 +1,5 @@
 import PasswordGenerator from "@/components/password-generator";
+import WorkspaceLoader from "@/components/workspace-loader";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import CpgBrand from "@/components/cpg-brand";
 import { useState } from "react";
@@ -20,12 +21,7 @@ export default function AuthPage() {
   const next = params.get("next"),
     destination =
       next?.startsWith("/") && !next.startsWith("//") ? next : "/workspaces";
-  if (auth.loading)
-    return (
-      <div className="status-page" role="status">
-        Opening workspace…
-      </div>
-    );
+  if (auth.loading) return <WorkspaceLoader />;
   if (auth.user) return <Navigate to={destination} replace />;
   if (auth.error)
     return (

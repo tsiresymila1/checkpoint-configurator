@@ -7,6 +7,7 @@ import { useProject } from "@/features/projects/project-provider";
 import type { ToolChatScope } from "@/pages/chat-page";
 import "./floating-tool-chat.css";
 import { useToolInteraction } from "./tool-interaction";
+import WorkspaceLoader from "@/components/workspace-loader";
 
 const ChatPage = lazy(() => import("@/pages/chat-page"));
 export default function FloatingToolChat({
@@ -64,7 +65,11 @@ export default function FloatingToolChat({
               <X size={17} />
             </Button>
           </header>
-          <Suspense fallback={<p role="status">Opening assistant…</p>}>
+          <Suspense
+            fallback={
+              <WorkspaceLoader fullScreen={false} label="Opening chat…" />
+            }
+          >
             <ChatPage
               key={`${project.id}:${tool}`}
               scope={{ workspace_id: project.id, workspace_tool: tool }}

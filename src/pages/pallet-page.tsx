@@ -4,9 +4,11 @@ import PalletCalculator from "@/PalletCalculator";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import FloatingToolChat from "@/features/chat/floating-tool-chat";
+import WorkspaceLoader from "@/components/workspace-loader";
 export default function PalletPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
+  if (!project && busy) return <WorkspaceLoader />;
   return project ? (
     <ToolInteractionProvider key={project.id}>
       <PalletCalculator
@@ -22,18 +24,12 @@ export default function PalletPage() {
       />
     </ToolInteractionProvider>
   ) : (
-    <div className="main-content" role="status">
-      {busy ? (
-        "Loading workspace..."
-      ) : (
-        <>
-          <h1>Choose a workspace</h1>
-          <p>Open or create a workspace to use this tool.</p>
-          <Link to="/workspaces" className="workspace-empty-link">
-            Go to workspaces
-          </Link>
-        </>
-      )}
+    <div className="main-content">
+      <h1>Choose a workspace</h1>
+      <p>Open or create a workspace to use this tool.</p>
+      <Link to="/workspaces" className="workspace-empty-link">
+        Go to workspaces
+      </Link>
     </div>
   );
 }

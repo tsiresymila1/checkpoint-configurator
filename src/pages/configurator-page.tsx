@@ -7,10 +7,12 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import { palletProductDefaults } from "@/features/projects/pallet-product";
 import FloatingToolChat from "@/features/chat/floating-tool-chat";
+import WorkspaceLoader from "@/components/workspace-loader";
 export default function ConfiguratorPage() {
   const [mode, setMode] = useState<"study" | "automation">("study");
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
+  if (!project && busy) return <WorkspaceLoader />;
   return project ? (
     <ToolInteractionProvider key={`${project.id}:${mode}`}>
       <div className="study-mode-switch">
@@ -53,18 +55,12 @@ export default function ConfiguratorPage() {
       />
     </ToolInteractionProvider>
   ) : (
-    <div className="main-content" role="status">
-      {busy ? (
-        "Loading workspace..."
-      ) : (
-        <>
-          <h1>Choose a workspace</h1>
-          <p>Open or create a workspace to use this tool.</p>
-          <Link to="/workspaces" className="workspace-empty-link">
-            Go to workspaces
-          </Link>
-        </>
-      )}
+    <div className="main-content">
+      <h1>Choose a workspace</h1>
+      <p>Open or create a workspace to use this tool.</p>
+      <Link to="/workspaces" className="workspace-empty-link">
+        Go to workspaces
+      </Link>
     </div>
   );
 }

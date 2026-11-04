@@ -1,4 +1,5 @@
 import ToolsDialog from "@/features/chat/tools-dialog";
+import WorkspaceLoader from "@/components/workspace-loader";
 import type { ToolUiAction } from "@/features/chat/tool-interaction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -705,9 +706,11 @@ export default function ChatPage({
           }}
         >
           {loading ? (
-            <p className="chat-loading" role="status">
-              Opening conversation…
-            </p>
+            <WorkspaceLoader
+              fullScreen={false}
+              label="Opening conversation…"
+              className="chat-loading"
+            />
           ) : !detail?.messages.length ? (
             <div className="chat-welcome">
               <span className="chat-welcome-mark">

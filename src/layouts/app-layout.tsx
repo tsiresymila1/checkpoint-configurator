@@ -1,4 +1,5 @@
 import ThemeSwitch from "@/components/theme-switch";
+import WorkspaceLoader from "@/components/workspace-loader";
 import { Select } from "@/components/ui/select";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Popover } from "radix-ui";
@@ -31,12 +32,7 @@ import {
 export function ProtectedLayout() {
   const auth = useAuth(),
     location = useLocation();
-  if (auth.loading)
-    return (
-      <div className="status-page" role="status">
-        Opening workspace…
-      </div>
-    );
+  if (auth.loading) return <WorkspaceLoader />;
   if (auth.error)
     return (
       <div className="status-page" role="alert">
@@ -270,7 +266,7 @@ function AppLayout() {
         ) || project?.id === location.pathname.split("/")[2] ? (
           <Outlet />
         ) : (
-          <p role="status">Opening workspace?</p>
+          <WorkspaceLoader />
         )}
       </main>
       {(busy || navigation.state !== "idle") && (
