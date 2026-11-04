@@ -3,7 +3,7 @@ import {
   choose,
   useActiveToolInteraction,
 } from "@/features/chat/tool-interaction";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -112,7 +112,9 @@ export default function PalletCalculator({
   storageKey = "checkpoint.pallet.v2",
   initialSettings,
   onSettingsChange,
+  headerActions,
 }: {
+  headerActions?: ReactNode;
   storageKey?: string;
   initialSettings?: typeof palletDefaults;
   onSettingsChange?: (value: typeof palletDefaults) => void;
@@ -356,23 +358,26 @@ export default function PalletCalculator({
           <h1>SKU Wizard</h1>
           <p>Configure your unit, pallet and stacking pattern.</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            if (
-              window.confirm(
-                "Reset this pallet calculation to the example values?",
-              )
-            ) {
-              setState(palletDefaults);
-              changeStep(0);
-              setCustom(false);
-            }
-          }}
-        >
-          <RotateCcw size={15} />
-          <span>Reset</span>
-        </Button>
+        <div className="pallet-heading-actions">
+          {headerActions}
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Reset this pallet calculation to the example values?",
+                )
+              ) {
+                setState(palletDefaults);
+                changeStep(0);
+                setCustom(false);
+              }
+            }}
+          >
+            <RotateCcw size={15} />
+            <span>Reset</span>
+          </Button>
+        </div>
       </div>
       <nav className="pallet-steps" aria-label="Calculation steps">
         {steps.map((name, i) => (

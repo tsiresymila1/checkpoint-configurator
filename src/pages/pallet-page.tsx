@@ -17,11 +17,13 @@ export default function PalletPage() {
   if (!project && busy) return <WorkspaceLoader />;
   return project ? (
     <ToolInteractionProvider key={project.id}>
-      <SkuProductEditor
-        catalog={catalog}
-        onChange={(v) => updateTool("pallet", v)}
-      />
       <PalletCalculator
+        headerActions={
+          <SkuProductEditor
+            catalog={catalog}
+            onChange={(v) => updateTool("pallet", v)}
+          />
+        }
         key={`${project.id}:${active.id}:${toolEpoch}`}
         storageKey={`checkpoint.pallet.v4:${user!.id}:${project.id}${active.id === "legacy" ? "" : ":" + active.id}`}
         initialSettings={active.settings}
