@@ -61,7 +61,7 @@ export default function ToolsSidebar(p: Props) {
         <Link
           to="/workspaces"
           className="sidebar-brand"
-          aria-label="CPG Studio workspaces"
+          aria-label="CPG Studio projects"
           onClick={() => p.onMobileOpenChange(false)}
         >
           <CpgBrand inverse />
@@ -92,7 +92,7 @@ export default function ToolsSidebar(p: Props) {
           </Button>
         </div>
         <nav aria-label="Navigation">
-          {item("Workspaces", "/workspaces", <FolderOpen size={18} />)}
+          {item("Projects", "/workspaces", <FolderOpen size={18} />)}
           {project && pathname.startsWith(`/workspaces/${project.id}/`) && (
             <div className="workspace-tool-nav">
               <p className="tool-nav-label">{project.name}</p>

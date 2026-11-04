@@ -93,22 +93,22 @@ export default function ProjectsPage() {
     <div className="workspace-page">
       <div className="workspace-page-title">
         <div>
-          <h1>Workspaces</h1>
+          <h1>Projects</h1>
           <p>
             Warehouse concepts, pallet plans and the people working on them.
           </p>
         </div>
         <Button onClick={() => setAdding(true)}>
           <Plus size={16} />
-          New workspace
+          New project
         </Button>
       </div>
       <div className="workspace-list-toolbar">
         <div className="workspace-search">
           <Search size={17} />
           <Input
-            aria-label="Search workspaces"
-            placeholder="Search workspaces..."
+            aria-label="Search projects"
+            placeholder="Search projects..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -117,7 +117,7 @@ export default function ProjectsPage() {
           />
         </div>
         <span>
-          {projects.length} workspace{projects.length === 1 ? "" : "s"}
+          {projects.length} project{projects.length === 1 ? "" : "s"}
         </span>
       </div>
       {adding && (
@@ -137,14 +137,14 @@ export default function ProjectsPage() {
         >
           <Input
             autoFocus
-            aria-label="Workspace name"
-            placeholder="Workspace name"
+            aria-label="Project name"
+            placeholder="Project name"
             value={name}
             required
             maxLength={120}
             onChange={(e) => setName(e.target.value)}
           />
-          <Button disabled={busy || !name.trim()}>Create workspace</Button>
+          <Button disabled={busy || !name.trim()}>Create project</Button>
           <Button
             type="button"
             variant="ghost"
@@ -173,7 +173,7 @@ export default function ProjectsPage() {
       <div className="workspace-list selectable-list">
         <div className="workspace-list-head">
           <SelectionCheckbox
-            label="Select workspaces on this page"
+            label="Select projects on this page"
             checked={
               eligible.length > 0 &&
               eligible.every((p) => selected.includes(p.id))
@@ -191,7 +191,7 @@ export default function ProjectsPage() {
               )
             }
           />
-          <span>Workspace</span>
+          <span>Project</span>
           <span>Tools saved</span>
           <span>Access</span>
           <span />
@@ -220,23 +220,23 @@ export default function ProjectsPage() {
           <div className="workspace-empty">
             <h2>
               {query
-                ? "No matching workspaces"
+                ? "No matching projects"
                 : "Your next warehouse starts here"}
             </h2>
             <p>
               {query
-                ? "Try another workspace name."
-                : "Create a workspace to keep your warehouse and pallet settings together."}
+                ? "Try another project name."
+                : "Create a project to keep your warehouse and pallet settings together."}
             </p>
             {!query && (
-              <Button onClick={() => setAdding(true)}>Create workspace</Button>
+              <Button onClick={() => setAdding(true)}>Create project</Button>
             )}
           </div>
         )}
       </div>
       <Pagination
         total={filtered.length}
-        label="Workspaces"
+        label="Projects"
         busy={busy || bulkBusy}
         {...pagination}
       />
@@ -248,9 +248,9 @@ export default function ProjectsPage() {
       >
         <DialogContent className="workspace-rename-dialog">
           <DialogHeader>
-            <DialogTitle>Rename workspace</DialogTitle>
+            <DialogTitle>Rename project</DialogTitle>
             <DialogDescription>
-              Update the name for everyone in this workspace.
+              Update the name for everyone in this project.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -269,7 +269,7 @@ export default function ProjectsPage() {
               }}
             >
               <label>
-                Workspace name
+                Project name
                 <Input
                   autoFocus
                   required
@@ -310,9 +310,9 @@ export default function ProjectsPage() {
         onOpenChange={(value) => {
           if (!value) setDeleting(null);
         }}
-        title="Delete workspace?"
+        title="Delete project?"
         description={`Deleting "${deleting?.name ?? ""}" permanently removes its saved settings, files and shared access.`}
-        confirmLabel="Delete workspace"
+        confirmLabel="Delete project"
         destructive
         busy={busy}
         error={actionError}

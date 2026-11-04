@@ -32,7 +32,7 @@ export default function WorkspaceShare({
         aria-describedby="sharing-description"
       >
         <DialogHeader>
-          <DialogTitle>Share workspace</DialogTitle>
+          <DialogTitle>Share project</DialogTitle>
           <DialogDescription id="sharing-description">
             {project?.name} - members can view documents and edit both tools.
           </DialogDescription>
@@ -76,9 +76,9 @@ export default function WorkspaceShare({
                 {owner ? user!.name.charAt(0) : "O"}
               </span>
               <div>
-                <strong>{owner ? user!.name : "Workspace owner"}</strong>
+                <strong>{owner ? user!.name : "Project owner"}</strong>
                 <small>
-                  {owner ? user!.email : "Manages access to this workspace"}
+                  {owner ? user!.email : "Manages access to this project"}
                 </small>
               </div>
               <span>Owner</span>

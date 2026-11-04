@@ -278,7 +278,7 @@ export default function ChatPage({
                 event.workspace_tool !== scope.workspace_tool
               )
                 throw new Error(
-                  "Open this workspace's floating tool chat to control its interface.",
+                  "Open this project's floating tool chat to control its interface.",
                 );
               await toolRefresh.current;
               const data = await onUiAction(event.arguments as ToolUiAction);
@@ -739,7 +739,7 @@ export default function ChatPage({
                   {
                     title: scope ? "Review this tool" : "Find a CRM record",
                     text: scope
-                      ? "Read this workspace's active tool settings, explain the current configuration and suggest improvements."
+                      ? "Read this project's active tool settings, explain the current configuration and suggest improvements."
                       : "Help me find a record in Zoho CRM.",
                   },
                   {

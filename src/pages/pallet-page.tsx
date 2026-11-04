@@ -25,10 +25,10 @@ export default function PalletPage() {
     </ToolInteractionProvider>
   ) : (
     <div className="main-content">
-      <h1>Choose a workspace</h1>
-      <p>Open or create a workspace to use this tool.</p>
+      <h1>Choose a project</h1>
+      <p>Open or create a project to use this tool.</p>
       <Link to="/workspaces" className="workspace-empty-link">
-        Go to workspaces
+        Go to projects
       </Link>
     </div>
   );

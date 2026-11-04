@@ -24,7 +24,7 @@ export default function SettingsPage() {
       <section className="profile-section">
         <div className="profile-section-heading">
           <h2>Personal details</h2>
-          <p>Your name is visible to people in shared workspaces.</p>
+          <p>Your name is visible to people in shared projects.</p>
         </div>
         <form
           onSubmit={async (e) => {

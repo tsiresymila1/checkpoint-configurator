@@ -22,7 +22,7 @@ def require_project(session: Session, project_id: str) -> Project:
 def require_owner(session, project_id):
     project = require_project(session, project_id)
     if project.owner_id != session.info["principal"].id:
-        raise ServiceError(403, "Only the workspace owner can perform this action.")
+        raise ServiceError(403, "Only the project owner can perform this action.")
     return project
 
 

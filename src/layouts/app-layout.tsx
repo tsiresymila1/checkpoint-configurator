@@ -109,7 +109,7 @@ function AppLayout() {
             : location.pathname === "/admin/connections"
               ? "Administration / Connections"
               : location.pathname === "/workspaces"
-                ? "Workspaces"
+                ? "Projects"
                 : "My profile";
   async function logout() {
     setSigningOut(true);
@@ -141,7 +141,7 @@ function AppLayout() {
         <Link
           className="brand mobile-app-brand"
           to="/workspaces"
-          aria-label="CPG Studio workspaces"
+          aria-label="CPG Studio projects"
         >
           <CpgBrand />
         </Link>
@@ -150,11 +150,11 @@ function AppLayout() {
             <label className="workspace-switch">
               <FolderOpen size={16} />
               <Select
-                aria-label="Current workspace"
+                aria-label="Current project"
                 className="workspace-select"
                 value={project?.id ?? ""}
                 disabled={busy || !projects.length}
-                placeholder="Choose a workspace"
+                placeholder="Choose a project"
                 onValueChange={(id) =>
                   void select(id).catch((e) => setError(e.message))
                 }
@@ -205,7 +205,7 @@ function AppLayout() {
                 </Link>
                 <Link to="/workspaces">
                   <FolderOpen size={16} />
-                  All workspaces
+                  All projects
                 </Link>
                 <button
                   disabled={signingOut}
@@ -254,13 +254,13 @@ function AppLayout() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Reload this workspace? Unsaved changes will be discarded.",
+                    "Reload this project? Unsaved changes will be discarded.",
                   )
                 )
                   window.location.reload();
               }}
             >
-              Reload workspace
+              Reload project
             </Button>
           </div>
         )}

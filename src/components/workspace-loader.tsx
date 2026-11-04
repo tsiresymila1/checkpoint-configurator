@@ -2,7 +2,7 @@ import { LoaderCircle } from "lucide-react";
 
 export default function WorkspaceLoader({
   fullScreen = true,
-  label = "Opening workspace…",
+  label = "Opening project…",
   className = "",
 }: {
   fullScreen?: boolean;

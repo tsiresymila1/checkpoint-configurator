@@ -129,7 +129,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   async function refreshActiveTool() {
     if (Object.keys(pending.current).length || saving.current)
       throw new Error(
-        "The assistant updated the workspace, but local edits are pending. Save or reload before continuing.",
+        "The assistant updated the project, but local edits are pending. Save or reload before continuing.",
       );
     const id = current.current?.id;
     if (!id) return;
@@ -170,7 +170,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const chosen =
         list.find((p) => p.id === id) ?? (routeId ? undefined : list[0]);
       if (routeId && !chosen)
-        throw new Error("Workspace not found or access denied.");
+        throw new Error("Project not found or access denied.");
       if (!chosen) {
         current.current = null;
         setProject(null);
@@ -249,7 +249,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       throw e;
     }
   }
-  async function create(name = "Untitled workspace") {
+  async function create(name = "Untitled project") {
     await run(async () => {
       const p = await api<Project>("/projects", json({}));
       remember(

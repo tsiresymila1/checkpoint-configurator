@@ -58,5 +58,5 @@ class WorkspaceRename(BaseModel):
     @classmethod
     def nonblank(cls, value):
         if not value.strip():
-            raise ValueError("Workspace name must not be blank.")
+            raise ValueError("Project name must not be blank.")
         return value.strip()

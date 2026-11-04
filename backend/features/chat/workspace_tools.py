@@ -18,7 +18,7 @@ TOOLS = [
     UI_TOOL,
     {
         "name": "get_active_tool",
-        "description": "Read the active workspace tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
+        "description": "Read the active project tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -51,7 +51,7 @@ def authorize(session, owner, workspace_id, tool):
         or not user
         or not user.is_active
     ):
-        raise ServiceError(403, "This workspace tool is not available.")
+        raise ServiceError(403, "This project tool is not available.")
     if user.role != "admin" and (
         permission not in user.tools or "chat" not in user.tools
     ):
@@ -85,7 +85,7 @@ class WorkspaceGateway:
                 {
                     **t,
                     "server": "workspace",
-                    "connection": "Active workspace",
+                    "connection": "Active project",
                     "readOnly": t["annotations"]["readOnlyHint"],
                 }
                 for t in TOOLS
@@ -103,11 +103,11 @@ class WorkspaceGateway:
             return await self.gateway.validate(server, name, arguments)
         tool = next((t for t in TOOLS if t["name"] == name), None)
         if not tool:
-            raise ServiceError(422, "Unknown workspace tool.")
+            raise ServiceError(422, "Unknown project tool.")
         try:
             Draft202012Validator(tool["inputSchema"]).validate(arguments)
         except ValidationError:
-            raise ServiceError(422, "Invalid workspace tool arguments.") from None
+            raise ServiceError(422, "Invalid project tool arguments.") from None
         with Session(self.engine) as session:
             authorize(session, self.owner, self.workspace_id, self.tool)
         return tool
@@ -132,7 +132,7 @@ class WorkspaceGateway:
                     )
                 except ValueError:
                     raise ServiceError(
-                        422, "Invalid or oversized workspace changes."
+                        422, "Invalid or oversized project changes."
                     ) from None
                 validate_tool_settings(self.tool, payload.settings)
                 changed = session.execute(
@@ -152,7 +152,7 @@ class WorkspaceGateway:
                 if changed.rowcount != 1:
                     raise ServiceError(
                         409,
-                        "The workspace changed. Read it again and propose a new change.",
+                        "The project changed. Read it again and propose a new change.",
                     )
                 session.commit()
                 settings, revision = payload.settings, revision + 1

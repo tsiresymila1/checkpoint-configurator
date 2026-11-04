@@ -91,10 +91,10 @@ export default function BulkActions({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Share {count} workspaces</DialogTitle>
+            <DialogTitle>Share {count} projects</DialogTitle>
             <DialogDescription>
               {names.join(", ")}. Add an existing user as an editor to each
-              selected workspace.
+              selected project.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

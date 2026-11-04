@@ -48,9 +48,9 @@ def update_project(session: Session, project_id: str, payload: ProjectUpdate):
         payload.name != project.name
         and project.owner_id != session.info["principal"].id
     ):
-        raise ServiceError(403, "Only the owner can rename this workspace.")
+        raise ServiceError(403, "Only the owner can rename this project.")
     if not payload.name.strip():
-        raise ServiceError(422, "Workspace name must not be blank.")
+        raise ServiceError(422, "Project name must not be blank.")
     keys = [r.key for r in payload.requirements]
     if len(keys) != len(set(keys)):
         raise ServiceError(422, "Each requirement must have a unique key.")
@@ -120,7 +120,7 @@ def save_tool(session, project_id, tool, payload):
     validate_tool_settings(tool, payload.settings)
     if project.revision != payload.revision:
         raise ServiceError(
-            409, "This workspace changed in another session. Reload it before saving."
+            409, "This project changed in another session. Reload it before saving."
         )
     project.tool_settings = {**project.tool_settings, tool: payload.settings}
     project.revision += 1

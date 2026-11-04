@@ -592,7 +592,7 @@ export default function WarehouseStudy({
             <>
               <p className="study-note">
                 Describe the building before placing racks. Changes update the
-                view and are saved in this workspace.
+                view and are saved in this project.
               </p>
               <section>
                 <h3>Building envelope</h3>
@@ -1123,7 +1123,7 @@ export default function WarehouseStudy({
                 technical field list.
               </p>
               <dl className="study-facts">
-                <dt>Workspace</dt>
+                <dt>Project</dt>
                 <dd>{name}</dd>
                 <dt>Building</dt>
                 <dd>

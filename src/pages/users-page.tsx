@@ -53,7 +53,7 @@ export default function UsersPage() {
       <div className="workspace-page-title">
         <div>
           <h1>Users</h1>
-          <p>Manage accounts and workspace access.</p>
+          <p>Manage accounts and project access.</p>
         </div>
         <Button onClick={() => edit(null)}>
           <Plus size={16} /> Add user
@@ -89,7 +89,7 @@ export default function UsersPage() {
         names={chosen.map((u) => u.name)}
         busy={busy}
         onClear={() => setSelected([])}
-        description="Accounts, sessions and private chats will be deleted. Owned workspaces will be transferred to you."
+        description="Accounts, sessions and private chats will be deleted. Owned projects will be transferred to you."
         onDelete={async () => {
           setBusy(true);
           try {

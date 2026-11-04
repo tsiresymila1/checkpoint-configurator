@@ -36,7 +36,7 @@ export default function AuthPage() {
       <div className="auth-page">
         <main>
           <CpgBrand />
-          <h1>Workspace setup pending</h1>
+          <h1>Account setup pending</h1>
           <p>
             Your server administrator needs to create the first account before
             you can sign in.
@@ -50,7 +50,7 @@ export default function AuthPage() {
     <div className="auth-page">
       <main>
         <CpgBrand />
-        <h1>{setup ? "Create your workspace" : "Welcome back"}</h1>
+        <h1>{setup ? "Create your account" : "Welcome back"}</h1>
         <p>
           {setup
             ? "Create your administrator account to get started with CPG Studio."
@@ -136,14 +136,14 @@ export default function AuthPage() {
             </p>
           )}
           <Button className="auth-submit" disabled={busy} type="submit">
-            {busy ? "Please wait…" : setup ? "Create workspace" : "Sign in"}
+            {busy ? "Please wait…" : setup ? "Create account" : "Sign in"}
             {!busy && <ArrowRight size={17} />}
           </Button>
         </form>
         <p className="auth-footnote">
           {setup
             ? "Existing local projects will be linked to this account."
-            : "Your workspace. Your projects."}
+            : "Your projects. Your tools."}
         </p>
       </main>
     </div>

@@ -169,7 +169,7 @@ def threads(
 @router.post("/threads", status_code=201)
 def create_thread(payload: NewThread, user: ChatUser, session: SessionDep):
     if bool(payload.workspace_id) != bool(payload.workspace_tool):
-        raise ServiceError(422, "A workspace and tool must be specified together.")
+        raise ServiceError(422, "A project and tool must be specified together.")
     if payload.workspace_id:
         from backend.features.chat.workspace_tools import authorize
 
