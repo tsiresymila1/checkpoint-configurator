@@ -100,7 +100,7 @@ export default function ToolsSidebar(p: Props) {
                 item("WH Wizard", "/configurator", <Warehouse size={18} />)}
               {allowed("pallet") &&
                 item(
-                  "Pallet Wizard",
+                  "SKU Wizard",
                   "/pallet-calculator",
                   <Boxes size={18} />,
                 )}

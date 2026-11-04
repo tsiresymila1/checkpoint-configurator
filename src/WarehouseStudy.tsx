@@ -684,7 +684,7 @@ export default function WarehouseStudy({
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
                 {productDefaults &&
-                  " New products start with the current Pallet Wizard load dimensions, converted from mm to inches."}
+                  " New products start with the current SKU Wizard load dimensions, converted from mm to inches."}
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>

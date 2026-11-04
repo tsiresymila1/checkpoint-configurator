@@ -138,7 +138,7 @@ export default function UserForm({
               ) : (
                 [
                   ["configurator", "WH Wizard"],
-                  ["pallet", "Pallet Wizard"],
+                  ["pallet", "SKU Wizard"],
                   ["chat", "Chat · shared Zoho MCP connection"],
                 ].map(([id, label]) => (
                   <label className="checkbox-label" key={id}>

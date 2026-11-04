@@ -20,7 +20,7 @@ export default function PalletPage() {
       <FloatingToolChat
         key={project.id}
         tool="pallet"
-        title="Pallet Wizard"
+        title="SKU Wizard"
       />
     </ToolInteractionProvider>
   ) : (
