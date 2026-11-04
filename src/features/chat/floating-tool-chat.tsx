@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { MessageSquare, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -20,8 +21,27 @@ export default function FloatingToolChat({
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const interact = useToolInteraction();
+  const [launcherSlot, setLauncherSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setLauncherSlot(document.getElementById("tool-chat-launcher-slot"));
+  }, []);
   if (!project || !(user?.role === "admin" || user?.tools.includes("chat")))
     return null;
+  const launcher = (
+    <Button
+      className="tool-chat-launcher"
+      variant="ghost"
+      size="icon"
+      aria-label="Open tool assistant"
+      title="Ask assistant"
+      onClick={() => {
+        setStarted(true);
+        setOpen(true);
+      }}
+    >
+      <MessageSquare size={20} />
+    </Button>
+  );
   return (
     <>
       {started && (
@@ -55,17 +75,12 @@ export default function FloatingToolChat({
           </Suspense>
         </aside>
       )}
-      {!open && (
-        <Button
-          className="tool-chat-launcher"
-          onClick={() => {
-            setStarted(true);
-            setOpen(true);
-          }}
-        >
-          <MessageSquare size={18} /> Ask assistant
-        </Button>
-      )}
+      {!open &&
+        (launcherSlot ? (
+          createPortal(launcher, launcherSlot)
+        ) : (
+          <div className="tool-chat-inline-launcher">{launcher}</div>
+        ))}
     </>
   );
 }

@@ -639,3 +639,13 @@ html *.is-scrolling::-webkit-scrollbar-thumb {
 }
 [data-theme=dark] :is(.profile-section small,.pallet-steps button,.pallet-steps button>span){color:var(--muted-foreground)}
 [data-theme=dark] .pallet-steps button[aria-current=step]{color:var(--foreground)}
+[data-theme="dark"] .studio-appbar .workspace-select:is(:hover, :focus, :focus-visible, [data-state="open"]) {
+  background: var(--surface-soft);
+  color: var(--foreground);
+}
+[data-theme="dark"] .studio-appbar .tools-menu-button {
+  color: var(--foreground);
+}
+[data-theme="dark"] .auth-page :is(.cpg-brand, .cpg-wordmark, .cpg-wordmark > span) {
+  color: var(--foreground);
+}
