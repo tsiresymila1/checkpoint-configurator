@@ -17,6 +17,7 @@ from backend.features.documents.router import router as documents
 from backend.features.health.router import router as health
 from backend.features.layout.router import router as layout
 from backend.features.projects.router import router as projects
+from backend.features.projects.zoho_router import router as project_zoho
 from backend.features.users.router import router as users
 
 
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         auth,
         users,
         health,
+        project_zoho,
         projects,
         documents,
         analysis,

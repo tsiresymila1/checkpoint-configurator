@@ -349,8 +349,14 @@ class McpGateway:
             ) from None
         return tool
 
-    async def call(self, user_id, server, name, arguments, fresh=False):
+    async def call(
+        self, user_id, server, name, arguments, fresh=False, read_only_required=False
+    ):
         tool = await self.validate(server, name, arguments)
+        if read_only_required and not self.read_only(tool):
+            raise ServiceError(
+                403, "This integration only permits read-only MCP tools."
+            )
         config = self.servers()[server]
         read = self.read_only(tool)
         key = (

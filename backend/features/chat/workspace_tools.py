@@ -12,13 +12,14 @@ from backend.features.projects.models import Project
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ToolSettingsUpdate
 from backend.features.projects.service import validate_tool_settings
+from backend.features.projects.zoho import assistant_references
 from backend.features.users.models import User
 
 TOOLS = [
     UI_TOOL,
     {
         "name": "get_active_tool",
-        "description": "Read the active project tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. SKU Wizard uses a version 2 catalogue: products have stable id, name, sku and settings; activeProductId selects the editor. Each products[].settings contains its own pallet inputs and packaging box/tote/bag. WH products may link via sourceSkuId; keep those identifiers. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
+        "description": "Read the active project tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. SKU Wizard uses a version 2 catalogue: products have stable id, name, sku and settings; activeProductId selects the editor. Each products[].settings contains its own pallet inputs and packaging box/tote/bag. WH products may link via sourceSkuId; keep those identifiers. Also returns verified zoho_link project, CRM deal and WorkDrive folder IDs when this project is linked; use these instead of guessing relationships. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -159,6 +160,7 @@ class WorkspaceGateway:
             return {
                 "workspace_id": project.id,
                 "workspace_name": project.name,
+                "zoho_link": assistant_references(project.zoho_link),
                 "tool": self.tool,
                 "revision": revision,
                 "settings": settings,

@@ -1,15 +1,23 @@
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
 
 from backend.core.database import SessionDep, SettingsDep
-from backend.features.auth.dependencies import current_user, UserDep, configurator_access
+from backend.features.auth.dependencies import (
+    UserDep,
+    configurator_access,
+    current_user,
+)
 from backend.features.projects import handler
 from backend.features.projects.schemas import (
+    ProjectCreate,
     ProjectRead,
     ProjectUpdate,
     ShareInput,
     ToolSettingsUpdate,
     WorkspaceRename,
 )
+from backend.features.users.schemas import UserRead
 
 router = APIRouter(
     prefix="/projects", tags=["projects"], dependencies=[Depends(current_user)]
@@ -17,8 +25,23 @@ router = APIRouter(
 
 
 @router.post("", response_model=ProjectRead)
-def create_project(session: SessionDep):
-    return handler.create(session)
+async def create_project(
+    request: Request,
+    session: SessionDep,
+    user: UserDep,
+    payload: ProjectCreate | None = None,
+):
+    from backend.features.projects.zoho import ZohoReader
+    from backend.features.projects.zoho_router import zoho_access
+
+    payload = payload or ProjectCreate()
+    link = None
+    if payload.zoho:
+        zoho_access(user)
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        link = await reader.snapshot(payload.zoho)
+    name = link["name"] if link and payload.name == "Untitled project" else payload.name
+    return handler.create(session, name, link)
 
 
 @router.get("/{project_id}", response_model=ProjectRead)
@@ -27,12 +50,21 @@ def get_project(project_id: str, session: SessionDep):
 
 
 @router.put("/{project_id}", response_model=ProjectRead)
-def update_project(project_id: str, payload: ProjectUpdate, session: SessionDep, access=Depends(configurator_access)):
+def update_project(
+    project_id: str,
+    payload: ProjectUpdate,
+    session: SessionDep,
+    access: Annotated[UserRead, Depends(configurator_access)],
+):
     return handler.update(session, project_id, payload)
 
 
 @router.post("/{project_id}/sample", response_model=ProjectRead)
-def sample(project_id: str, session: SessionDep, access=Depends(configurator_access)):
+def sample(
+    project_id: str,
+    session: SessionDep,
+    access: Annotated[UserRead, Depends(configurator_access)],
+):
     return handler.sample(session, project_id)
 
 
@@ -45,9 +77,14 @@ def list_projects(session: SessionDep):
 
 @router.put("/{project_id}/tools/{tool}", response_model=ProjectRead)
 def save_tool(
-    project_id: str, tool: str, payload: ToolSettingsUpdate, session: SessionDep, user: UserDep
+    project_id: str,
+    tool: str,
+    payload: ToolSettingsUpdate,
+    session: SessionDep,
+    user: UserDep,
 ):
     from backend.core.errors import ServiceError
+
     permission = "pallet" if tool == "pallet" else "configurator"
     if user.role != "admin" and permission not in user.tools:
         raise ServiceError(403, "Tool access is not assigned to your account.")

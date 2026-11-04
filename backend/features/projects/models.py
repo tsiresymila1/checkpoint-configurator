@@ -19,6 +19,7 @@ class Project(SQLModel, table=True):
         default_factory=dict, sa_column=Column(JSON, nullable=False)
     )
     revision: int = 0
+    zoho_link: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 class ProjectMember(SQLModel, table=True):

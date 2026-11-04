@@ -198,3 +198,22 @@ hidden; existing records and files are retained until their workspace is deleted
 New warehouse configurations start at supported minimum dimensions and throughput.
 The pallet preview uses a dedicated label overlay so all three dimension labels
 survive scene changes and camera resets.
+
+
+## Zoho-linked project creation
+
+The New project modal creates an independent project or links an existing Zoho Projects project. Linking only reads Zoho; it never creates or edits a remote project. References are stored separately from SKU/WH settings. Existing projects remain independent.
+
+Activation uses the existing administrator-managed MCP connection with ID `zoho`. In Zoho MCP, expose read-only operations for:
+
+- Zoho Projects: Get portals, Get projects, Get project details.
+- Related data: Get CRM deals associated with a project, Get project team folder settings.
+- WorkDrive: List files in folder.
+
+Then choose **Refresh Zoho connection** in the creation modal. Missing tools are reported explicitly; independent creation stays available. Supported tool-name aliases and runtime argument mapping are in `backend/features/projects/zoho.py`. An unsupported required argument is rejected rather than guessed. The API schemas and returned data must be verified against the actual MCP after enabling these operations; preparation tests use a simulated MCP.
+
+Zoho selection and live reads require the existing Chat permission (or administrator role). Project members can inspect already-saved references. File listings are scoped to WorkDrive folders verified for the linked project. Files remain in Zoho, with no automatic downloads or document copies. The floating project assistant reads verified IDs through `get_active_tool`; the global chat does not acquire a project scope automatically. Assistant references contain IDs and short names, omitting URLs and refresh timestamps to keep tool context compact and stable.
+
+Project/deal/folder references are refreshed explicitly from the Zoho data dialog. Optional read failures retain the last verified references and show an issue. Listing pages are bounded; project and file selectors offer Load more where the exposed schema supports pagination. The stored summary includes up to 50 deal references and 20 folder references, not full CRM records or file contents.
+
+API references: [Zoho Projects](https://projects.zoho.com/api-docs/projects), [associated CRM deals](https://projects.zoho.com/api-docs/clients_and_customers/project_customers), [project document folders](https://projects.zoho.com/api-docs/documents).

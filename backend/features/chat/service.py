@@ -295,7 +295,7 @@ async def generate(
                 connection["cache_key"] = "cpg-chat-v2-" + owner + "-" + thread_id
                 if workspace_id:
                     connection["workspace_context"] = (
-                        f"You are assisting with the active {workspace_tool} tool in workspace {workspace_id}. Discover server workspace tools first to read or change its actual settings. Use MCP services such as Zoho as needed. Never claim to modify the open tool without a successful approved workspace tool call."
+                        f"You are assisting with the active {workspace_tool} tool in workspace {workspace_id}. Discover server workspace tools first to read or change its actual settings. For a request about this project in Zoho, first read get_active_tool and its zoho_link references; use those verified project, CRM deal and WorkDrive folder IDs instead of guessing a relationship by name. A null zoho_link means this is an independent project. Use MCP services such as Zoho as needed. Never claim to modify the open tool without a successful approved workspace tool call."
                     )
             answered = {
                 v.get("call_id")

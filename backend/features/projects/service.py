@@ -35,8 +35,10 @@ def get_project(session: Session, project_id: str):
 
 
 @transactional
-def create_project(session: Session):
-    project = Project(owner_id=session.info["principal"].id)
+def create_project(session: Session, name="Untitled project", zoho_link=None):
+    project = Project(
+        owner_id=session.info["principal"].id, name=name.strip(), zoho_link=zoho_link
+    )
     session.add(project)
     session.flush()
     return get_project(session, project.id)

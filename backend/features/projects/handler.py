@@ -4,8 +4,8 @@ from backend.features.projects import service
 from backend.features.projects.schemas import ProjectUpdate
 
 
-def create(session: Session):
-    return service.create_project(session)
+def create(session: Session, name="Untitled project", zoho_link=None):
+    return service.create_project(session, name, zoho_link)
 
 
 def retrieve(session: Session, project_id: str):

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from backend.features.documents.schemas import DocumentRead
 
@@ -14,6 +14,20 @@ class Requirement(BaseModel):
     confirmed: bool = False
 
 
+class ZohoSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    portal_id: str = Field(pattern=r"^\d{1,40}$")
+    project_id: str = Field(pattern=r"^\d{1,40}$")
+
+
+class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(
+        default="Untitled project", min_length=1, max_length=120, pattern=r"\S"
+    )
+    zoho: ZohoSelection | None = None
+
+
 class ProjectUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     brief: str = Field(max_length=20000)
@@ -21,6 +35,7 @@ class ProjectUpdate(BaseModel):
 
 
 class ProjectRead(BaseModel):
+    zoho_link: dict | None = None
     id: str
     name: str
     brief: str
