@@ -15,14 +15,33 @@ export type Document = {
   detail: string;
   bytes: number;
 };
+export type ZohoReference = {
+  id: string;
+  name: string;
+  url?: string | null;
+  is_folder?: boolean;
+};
+export type ZohoLink = {
+  connection_id: string;
+  portal_id: string;
+  project_id: string;
+  name: string;
+  url?: string | null;
+  crm_deals: ZohoReference[];
+  workdrive_folders: ZohoReference[];
+  issues: string[];
+  fetched_at: number;
+};
+export type ZohoSelection = { portal_id: string; project_id: string };
 export type Project = {
+  zoho_link?: ZohoLink | null;
   id: string;
   name: string;
   brief: string;
   requirements: Requirement[];
   documents: Document[];
   owner_id: string | null;
-  members: {id: string; name: string; email: string}[];
+  members: { id: string; name: string; email: string }[];
   tool_settings: Record<string, any>;
   revision: number;
 };

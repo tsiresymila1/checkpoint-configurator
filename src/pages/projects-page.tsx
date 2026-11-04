@@ -1,3 +1,5 @@
+import { ZohoProjectDialog } from "@/features/projects/zoho-project-dialog";
+import CreateProjectDialog from "@/features/projects/create-project-dialog";
 import WorkspaceRow from "@/features/projects/workspace-row";
 import { api, json } from "@/api";
 import { Pagination, useTablePage } from "@/features/tables/pagination";
@@ -33,8 +35,8 @@ export default function ProjectsPage() {
     } = useProject(),
     { user } = useAuth(),
     navigate = useNavigate();
+  const [zohoProject, setZohoProject] = useState<Project | null>(null);
   const [query, setQuery] = useState(""),
-    [name, setName] = useState(""),
     [adding, setAdding] = useState(false),
     [error, setError] = useState("");
   const [selected, setSelected] = useState<string[]>([]),
@@ -120,40 +122,24 @@ export default function ProjectsPage() {
           {projects.length} project{projects.length === 1 ? "" : "s"}
         </span>
       </div>
-      {adding && (
-        <form
-          className="workspace-create"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              await create(name.trim());
-              setAdding(false);
-              setName("");
-              navigate("/configurator");
-            } catch (e) {
-              setError((e as Error).message);
-            }
-          }}
-        >
-          <Input
-            autoFocus
-            aria-label="Project name"
-            placeholder="Project name"
-            value={name}
-            required
-            maxLength={120}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Button disabled={busy || !name.trim()}>Create project</Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setAdding(false)}
-          >
-            Cancel
-          </Button>
-        </form>
+      {zohoProject && (
+        <ZohoProjectDialog
+          key={zohoProject.id}
+          project={zohoProject}
+          onClose={() => setZohoProject(null)}
+        />
       )}
+      <CreateProjectDialog
+        open={adding}
+        onOpenChange={setAdding}
+        busy={busy}
+        create={create}
+        onCreated={(p) =>
+          navigate(
+            `/workspaces/${p.id}/${user?.role === "admin" || user?.tools.includes("pallet") ? "pallet-calculator" : "configurator"}`,
+          )
+        }
+      />
       {error && (
         <p role="alert" className="message error">
           {error}
@@ -200,6 +186,7 @@ export default function ProjectsPage() {
           <WorkspaceRow
             key={p.id}
             p={p}
+            onZoho={() => setZohoProject(p)}
             userId={user!.id}
             selected={selected.includes(p.id)}
             busy={busy || bulkBusy}

@@ -21,6 +21,7 @@ export default function WorkspaceRow({
   onOpen,
   onRename,
   onDelete,
+  onZoho,
 }: {
   p: Project;
   userId: string;
@@ -30,6 +31,7 @@ export default function WorkspaceRow({
   onOpen: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onZoho: () => void;
 }) {
   return (
     <div className="workspace-row">
@@ -51,6 +53,7 @@ export default function WorkspaceRow({
             <strong>{p.name}</strong>
             <small>
               {p.owner_id === userId ? "Owner" : "Editor"}
+              {p.zoho_link && " - Zoho linked"}
               <span className="workspace-mobile-access">
                 {p.owner_id !== userId
                   ? " - Shared with you"
@@ -114,6 +117,12 @@ export default function WorkspaceRow({
                 <Pencil size={15} />
                 Rename
               </DropdownMenu.Item>
+              {p.zoho_link && (
+                <DropdownMenu.Item onSelect={onZoho}>
+                  <ArrowUpRight size={15} />
+                  Zoho project data
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item
                 className="destructive"
                 onSelect={() => {

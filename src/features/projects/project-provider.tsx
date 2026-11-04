@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, json } from "@/api";
-import type { Project } from "@/types";
+import type { Project, ZohoSelection } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
 type Tool = "configurator" | "pallet" | "warehouse" | "warehouse_budget";
 type Projects = {
@@ -24,7 +24,7 @@ type Projects = {
   save: (name: string) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
   deleteWorkspace: (id: string) => Promise<void>;
-  create: (name?: string) => Promise<void>;
+  create: (name?: string, zoho?: ZohoSelection) => Promise<Project>;
   upload: (files: File[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
   updateTool: (tool: Tool, settings: any) => void;
@@ -249,13 +249,16 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       throw e;
     }
   }
-  async function create(name = "Untitled project") {
+  async function create(name = "Untitled project", zoho?: ZohoSelection) {
+    let created: Project | undefined;
     await run(async () => {
-      const p = await api<Project>("/projects", json({}));
-      remember(
-        await api<Project>("/projects/" + p.id, json({ name }, "PATCH")),
+      created = await api<Project>(
+        "/projects",
+        json({ name, ...(zoho ? { zoho } : {}) }),
       );
+      remember(created);
     });
+    return created!;
   }
   async function renameWorkspace(id: string, name: string) {
     await run(async () => {

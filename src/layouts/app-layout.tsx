@@ -1,3 +1,4 @@
+import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
 import ThemeSwitch from "@/components/theme-switch";
 import WorkspaceLoader from "@/components/workspace-loader";
 import { Select } from "@/components/ui/select";
@@ -172,6 +173,9 @@ function AppLayout() {
             id="tool-chat-launcher-slot"
             className="tool-chat-launcher-slot"
           />
+          {project && location.pathname !== "/chat" && (
+            <ZohoProjectButton project={project} />
+          )}
           {project && location.pathname !== "/chat" && (
             <Button
               variant="outline"
