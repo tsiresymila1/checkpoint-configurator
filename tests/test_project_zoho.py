@@ -8,7 +8,7 @@ from test_auth import workspace as workspace  # noqa: PLC0414
 
 from backend.core.errors import ServiceError
 from backend.features.chat.mcp_client import McpGateway
-from backend.features.projects.zoho import safe_url, unpack
+from backend.features.projects.zoho import ZohoReader, safe_url, unpack
 
 NAMES = {
     "portals": "ZohoProjects_get_portals",
@@ -359,3 +359,27 @@ def test_project_assistant_receives_verified_refs_without_another_external_read(
     assert data["zoho_link"]["crm_deals"][0]["id"] == "900"
     assert data["zoho_link"]["workdrive_folders"][0]["id"] == "folder-A"
     assert len(g.calls) == before
+
+
+def test_live_projects_tool_names_are_recognized_but_team_folder_files_are_not_misused():
+    catalog = [
+        {"name": name, "annotations": {"readOnlyHint": True}}
+        for name in (
+            "ZohoProjects_get_projects_list",
+            "ZohoProjects_get_project_detail",
+            "ZohoWorkdrive_Get_Team_Folder_Files",
+        )
+    ]
+    reader = ZohoReader(Gateway(), "u", catalog)
+    assert reader.tool("projects")["name"] == "ZohoProjects_get_projects_list"
+    assert reader.tool("project")["name"] == "ZohoProjects_get_project_detail"
+    assert reader.capabilities()["missing"] == ["Get portals"]
+    # Project folders may be subfolders; a team-folder-only endpoint is not a generic folder listing.
+    assert reader.tool("files") is None
+    catalog.append(
+        {
+            "name": "ZohoWorkdrive_Get_Files_And_Folders",
+            "annotations": {"readOnlyHint": True},
+        }
+    )
+    assert reader.tool("files")["name"] == "ZohoWorkdrive_Get_Files_And_Folders"

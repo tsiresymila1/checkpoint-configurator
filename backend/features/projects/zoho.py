@@ -8,8 +8,18 @@ from backend.core.errors import ServiceError
 
 OPERATIONS = {
     "portals": ("get_portals", "get_all_portals", "get_all_portals_with_details"),
-    "projects": ("get_projects", "get_all_projects", "list_projects"),
-    "project": ("get_project", "get_project_details", "get_project_details_by_id"),
+    "projects": (
+        "get_projects",
+        "get_all_projects",
+        "list_projects",
+        "get_projects_list",
+    ),
+    "project": (
+        "get_project",
+        "get_project_details",
+        "get_project_details_by_id",
+        "get_project_detail",
+    ),
     "deals": (
         "get_crm_deals_associated_with_a_project",
         "get_crm_deals_associated_with_project",
@@ -26,6 +36,8 @@ OPERATIONS = {
         "get_a_list_of_files",
         "list_files",
         "get_files",
+        "get_files_and_folders",
+        "get_folder_files",
     ),
 }
 LABELS = {
