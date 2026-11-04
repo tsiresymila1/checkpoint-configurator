@@ -604,6 +604,13 @@ export default function WarehouseStudy({
               are not simulated.
             </p>
           )}
+          {step >= 4 && skuProducts.length > 0 && (
+            <p className="study-note">
+              Racked pallets use the SKU packaging, pattern and layers. Zoom in
+              to see individual units; distant pallets use a simplified outline
+              for performance.
+            </p>
+          )}
           {step === 4 && (
             <Button
               variant="outline"

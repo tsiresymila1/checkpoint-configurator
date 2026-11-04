@@ -1,87 +1,132 @@
 import {
+  palletBoards,
+  packageParts,
+  oneLoad,
+  type LoadOrigin,
+  type LoadPart,
+} from "./pallet-load";
+import {
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   type RefObject,
 } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Bounds, Center, Html, Line, OrbitControls } from "@react-three/drei";
 import {
   BoxGeometry,
   InstancedMesh,
   MeshStandardMaterial,
   Object3D,
+  Matrix4,
+  Quaternion,
+  Euler,
+  Vector3,
+  type BufferGeometry,
+  type Material,
 } from "three";
 import { packagingTexture as texture } from "./packaging-textures";
 import { createBagGeometry, createToteGeometry } from "./pallet-geometry";
-import { layerBoxes, type PalletInput, type Pattern } from "./pallet-engine";
+import { type PalletInput, type Pattern } from "./pallet-engine";
 
 export type Packaging = "box" | "tote" | "bag";
 
-function WoodenPallet({ p }: { p: PalletInput }) {
-  const map = useMemo(() => texture("wood"), []);
-  useEffect(() => () => map.dispose(), [map]);
-  const l = p.palletLength / 1000,
-    w = p.palletWidth / 1000,
-    h = p.palletHeight / 1000,
-    t = h * 0.13;
-  const plank = (
-    key: string,
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    b: number,
-    c: number,
-  ) => (
-    <mesh key={key} position={[x, y, z]}>
-      <boxGeometry args={[a, b, c]} />
-      <meshStandardMaterial map={map} roughness={0.9} />
-    </mesh>
+export function LoadBatch({
+  geometry,
+  materials,
+  parts,
+  origins,
+}: {
+  geometry: BufferGeometry;
+  materials: Material | Material[];
+  parts: LoadPart[];
+  origins: LoadOrigin[];
+}) {
+  const mesh = useRef<InstancedMesh>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    const dummy = new Object3D(),
+      origin = new Matrix4(),
+      combined = new Matrix4(),
+      q = new Quaternion(),
+      tilt = new Quaternion(),
+      position = new Vector3();
+    let index = 0;
+    for (const load of origins) {
+      q.setFromEuler(new Euler(0, load.rotation, 0));
+      tilt.setFromAxisAngle(new Vector3(0, 0, 1), load.tilt ?? 0);
+      q.premultiply(tilt);
+      origin.compose(position.set(...load.position), q, new Vector3(1, 1, 1));
+      for (const part of parts) {
+        dummy.position.set(...part.position);
+        dummy.scale.set(...part.size);
+        dummy.updateMatrix();
+        combined.multiplyMatrices(origin, dummy.matrix);
+        mesh.current.setMatrixAt(index++, combined);
+      }
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+    invalidate();
+  }, [parts, origins, geometry, materials, invalidate]);
+  useEffect(() => {
+    const instance = mesh.current;
+    return () => {
+      instance?.dispose();
+    };
+  }, [geometry, materials, parts.length * origins.length]);
+  return parts.length && origins.length ? (
+    <instancedMesh
+      ref={mesh}
+      key={parts.length * origins.length}
+      args={[geometry, materials, parts.length * origins.length]}
+      dispose={null}
+    />
+  ) : null;
+}
+export function WoodenPallet({
+  p,
+  origins = oneLoad,
+}: {
+  p: PalletInput;
+  origins?: LoadOrigin[];
+}) {
+  const resources = useMemo(() => {
+    const map = texture("wood");
+    return {
+      map,
+      geometry: new BoxGeometry(1, 1, 1),
+      material: new MeshStandardMaterial({ map, roughness: 0.9 }),
+    };
+  }, []);
+  const parts = useMemo(() => palletBoards(p), [p]);
+  useEffect(
+    () => () => {
+      resources.map.dispose();
+      resources.geometry.dispose();
+      resources.material.dispose();
+    },
+    [resources],
   );
   return (
-    <group>
-      {Array.from({ length: 7 }, (_, i) =>
-        plank(
-          "deck" + i,
-          0,
-          h - t / 2,
-          -w / 2 + (w / 7) * (i + 0.5),
-          l,
-          t,
-          (w / 7) * 0.82,
-        ),
-      )}
-      {[-1, 0, 1].map((v, i) =>
-        plank("bottom" + i, 0, t / 2, v * (w / 2 - w * 0.08), l, t, w * 0.16),
-      )}
-      {[-1, 0, 1].map((v, i) =>
-        plank("cross" + i, v * l * 0.4, h - t * 1.5, 0, l * 0.15, t, w),
-      )}
-      {[-1, 0, 1].flatMap((x, i) =>
-        [-1, 0, 1].map((z, j) =>
-          plank(
-            `block${i}${j}`,
-            x * l * 0.4,
-            h * 0.435,
-            z * w * 0.4,
-            l * 0.15,
-            h * 0.61,
-            w * 0.16,
-          ),
-        ),
-      )}
-    </group>
+    <LoadBatch
+      geometry={resources.geometry}
+      materials={resources.material}
+      parts={parts}
+      origins={origins}
+    />
   );
 }
-function Packages({
+export function Packages({
   p,
   pattern,
   layers,
   packaging,
   alignment,
   single,
+  origins = oneLoad,
 }: {
   p: PalletInput;
   pattern?: Pattern;
@@ -89,8 +134,8 @@ function Packages({
   packaging: Packaging;
   alignment: string;
   single: boolean;
+  origins?: LoadOrigin[];
 }) {
-  const mesh = useRef<InstancedMesh>(null);
   const resources = useMemo(() => {
     const maps =
       packaging === "tote"
@@ -135,50 +180,20 @@ function Packages({
     },
     [resources],
   );
-  const items = useMemo(
-    () =>
-      single
-        ? [{ x: 0, y: 0, length: p.length, width: p.width, layer: 0 }]
-        : Array.from({ length: layers }, (_, layer) =>
-            pattern
-              ? layerBoxes(pattern, p, layer, alignment).map((b) => ({
-                  ...b,
-                  layer,
-                }))
-              : [],
-          ).flat(),
-    [single, p, pattern, layers, alignment],
+  const parts = useMemo(
+    () => packageParts(p, pattern, layers, alignment, single),
+    [p, pattern, layers, alignment, single],
   );
-  useLayoutEffect(() => {
-    if (!mesh.current) return;
-    const dummy = new Object3D();
-    items.forEach((b, i) => {
-      dummy.position.set(
-        single ? 0 : (b.x + b.length / 2 - p.palletLength / 2) / 1000,
-        (single ? 0 : p.palletHeight / 1000) +
-          ((b.layer + 0.5) * p.height) / 1000,
-        single ? 0 : (b.y + b.width / 2 - p.palletWidth / 2) / 1000,
-      );
-      dummy.scale.set(
-        (b.length - 1) / 1000,
-        (p.height - 1) / 1000,
-        (b.width - 1) / 1000,
-      );
-      dummy.updateMatrix();
-      mesh.current!.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.current.instanceMatrix.needsUpdate = true;
-    mesh.current.computeBoundingSphere();
-  }, [items, p, single, resources]);
   return (
-    <instancedMesh
-      key={packaging + items.length}
-      ref={mesh}
-      args={[resources.geometry, resources.materials, items.length]}
-      dispose={null}
+    <LoadBatch
+      geometry={resources.geometry}
+      materials={resources.materials}
+      parts={parts}
+      origins={origins}
     />
   );
 }
+
 function Dimensions({
   length,
   width,

@@ -1,3 +1,5 @@
+import StorageSkuLoads from "./StorageSkuLoads";
+import type { LoadOrigin } from "./pallet-load";
 import { PalletAssembly } from "./PalletScene";
 import {
   skuLoadPreviews,
@@ -415,6 +417,8 @@ function World({
           />
         ))}
       {(stage === "storage" ? study.products : []).map((p, index) => {
+        const sourceLoad = skuPreview.loads.find((load) => load.id === p.id);
+        const origins: LoadOrigin[] = [];
         const parts = r.bays.filter((x) => x.productId === p.id),
           pitch = levelPitch(p, study.system),
           rules = storageRules[study.system];
@@ -482,6 +486,15 @@ function World({
                 cell++, remaining--
               ) {
                 const { x, z, rise } = cells[cell];
+                origins.push({
+                  position: [
+                    x * 0.3048,
+                    (level * pitch + 0.31 + rise) * 0.3048,
+                    z * 0.3048,
+                  ],
+                  rotation: bay.crosswise ? Math.PI / 2 : 0,
+                  tilt: -Math.atan(bay.incline),
+                });
                 pallets.push([x, level * pitch + 0.23 + rise, z]);
                 loads.push([x, level * pitch + 0.45 + p.height / 24 + rise, z]);
               }
@@ -604,28 +617,38 @@ function World({
                 </mesh>
               </group>
             )}
-            {showPallets && (
-              <>
-                <Instances
-                  positions={pallets}
-                  size={
-                    parts[0]?.crosswise
-                      ? [p.palletWidth / 12, 0.3, p.palletLength / 12]
-                      : [p.palletLength / 12, 0.3, p.palletWidth / 12]
-                  }
-                  color="#9d825c"
+            {showPallets &&
+              (sourceLoad ? (
+                <StorageSkuLoads
+                  settings={sourceLoad.settings}
+                  pattern={sourceLoad.pattern}
+                  origins={origins}
+                  budget={Math.floor(
+                    20000 / Math.max(1, skuPreview.loads.length),
+                  )}
                 />
-                <Instances
-                  positions={loads}
-                  size={
-                    parts[0]?.crosswise
-                      ? [p.width / 12, p.height / 12, p.length / 12]
-                      : [p.length / 12, p.height / 12, p.width / 12]
-                  }
-                  color={productColors[index % 4]}
-                />
-              </>
-            )}
+              ) : (
+                <>
+                  <Instances
+                    positions={pallets}
+                    size={
+                      parts[0]?.crosswise
+                        ? [p.palletWidth / 12, 0.3, p.palletLength / 12]
+                        : [p.palletLength / 12, 0.3, p.palletWidth / 12]
+                    }
+                    color="#9d825c"
+                  />
+                  <Instances
+                    positions={loads}
+                    size={
+                      parts[0]?.crosswise
+                        ? [p.width / 12, p.height / 12, p.length / 12]
+                        : [p.length / 12, p.height / 12, p.width / 12]
+                    }
+                    color={productColors[index % 4]}
+                  />
+                </>
+              ))}
           </group>
         );
       })}
