@@ -22,7 +22,7 @@ export default function ConfiguratorPage() {
         initialBudget={project.tool_settings.warehouse_budget}
         onBudgetChange={(v) => updateTool("warehouse_budget", v)}
       />
-      <FloatingToolChat key={project.id} tool="warehouse" title="WP Wizard" />
+      <FloatingToolChat key={project.id} tool="warehouse" title="WH Wizard" />
     </ToolInteractionProvider>
   ) : (
     <div className="main-content">

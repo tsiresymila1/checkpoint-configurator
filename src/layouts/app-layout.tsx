@@ -103,7 +103,7 @@ function AppLayout() {
       : location.pathname.endsWith("/pallet-calculator")
         ? "Pallet Wizard"
         : location.pathname.endsWith("/configurator")
-          ? "WP Wizard"
+          ? "WH Wizard"
           : location.pathname === "/users"
             ? "User management"
             : location.pathname === "/admin/connections"

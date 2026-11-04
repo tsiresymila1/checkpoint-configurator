@@ -97,7 +97,7 @@ export default function ToolsSidebar(p: Props) {
             <div className="workspace-tool-nav">
               <p className="tool-nav-label">{project.name}</p>
               {allowed("configurator") &&
-                item("WP Wizard", "/configurator", <Warehouse size={18} />)}
+                item("WH Wizard", "/configurator", <Warehouse size={18} />)}
               {allowed("pallet") &&
                 item(
                   "Pallet Wizard",

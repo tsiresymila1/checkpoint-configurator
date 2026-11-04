@@ -137,7 +137,7 @@ export default function UserForm({
                 <p>Administrators can access all tools.</p>
               ) : (
                 [
-                  ["configurator", "WP Wizard"],
+                  ["configurator", "WH Wizard"],
                   ["pallet", "Pallet Wizard"],
                   ["chat", "Chat · shared Zoho MCP connection"],
                 ].map(([id, label]) => (

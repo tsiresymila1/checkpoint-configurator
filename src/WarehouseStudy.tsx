@@ -254,7 +254,7 @@ export default function WarehouseStudy({
         };
       default:
         throw new Error(
-          "This interface action is not supported by WP Wizard. Use inspect first.",
+          "This interface action is not supported by WH Wizard. Use inspect first.",
         );
     }
   });
@@ -320,7 +320,7 @@ export default function WarehouseStudy({
     <div className="warehouse-study">
       <header className="study-heading">
         <div>
-          <h1>WP Wizard</h1>
+          <h1>WH Wizard</h1>
           <p>
             {name} · {study.system} · Concept · ft / in
           </p>
@@ -338,7 +338,7 @@ export default function WarehouseStudy({
           </Button>
         </div>
       </header>
-      <nav className="study-steps" aria-label="WP Wizard steps">
+      <nav className="study-steps" aria-label="WH Wizard steps">
         {steps.map((label, i) => {
           const Icon = stepIcons[!canBudget && label === "Report" ? 6 : i];
           return (
