@@ -45,7 +45,7 @@ const formats = [
   { name: "Industrial", label: "1200 × 1000 mm", l: 1200, w: 1000 },
   { name: "Europallet", label: "1200 × 800 mm", l: 1200, w: 800 },
 ];
-const defaults = {
+export const palletDefaults = {
   p: example,
   packaging: "box" as Packaging,
   alignment: "parallel",
@@ -59,8 +59,8 @@ const defaults = {
 };
 function read(
   storageKey: string,
-  initialSettings?: typeof defaults,
-): typeof defaults {
+  initialSettings?: typeof palletDefaults,
+): typeof palletDefaults {
   try {
     const saved =
       initialSettings ?? JSON.parse(localStorage.getItem(storageKey) ?? "null");
@@ -70,9 +70,11 @@ function read(
       !validatePallet(saved.p)
     )
       return {
-        ...defaults,
+        ...palletDefaults,
         ...saved,
-        packaging: saved.packaging === "bag" ? "bag" : "box",
+        packaging: ["bag", "tote"].includes(saved.packaging)
+          ? saved.packaging
+          : "box",
       };
   } catch {}
   if (storageKey === "checkpoint.pallet.v2")
@@ -80,12 +82,22 @@ function read(
       const p = JSON.parse(
         localStorage.getItem("checkpoint.pallet.v1") ?? "null",
       );
-      if (p && !validatePallet(p)) return { ...defaults, p };
+      if (p && !validatePallet(p)) return { ...palletDefaults, p };
     } catch {}
-  return defaults;
+  return palletDefaults;
 }
-function PackagingIcon({ bag = false }: { bag?: boolean }) {
-  return bag ? (
+function PackagingIcon({
+  bag = false,
+  tote = false,
+}: {
+  bag?: boolean;
+  tote?: boolean;
+}) {
+  return tote ? (
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M5 12 43 12 38 40 10 40 Z M5 12 12 6 36 6 43 12 M15 20 33 20 M15 25 33 25" />
+    </svg>
+  ) : bag ? (
     <svg viewBox="0 0 48 48" aria-hidden="true">
       <path d="M13 7 Q24 3 35 7 L38 38 Q24 45 10 38 Z" />
       <path d="M13 10 Q24 7 35 10 M11 35 Q24 40 37 35 M16 9 L15 35" />
@@ -102,8 +114,8 @@ export default function PalletCalculator({
   onSettingsChange,
 }: {
   storageKey?: string;
-  initialSettings?: typeof defaults;
-  onSettingsChange?: (value: typeof defaults) => void;
+  initialSettings?: typeof palletDefaults;
+  onSettingsChange?: (value: typeof palletDefaults) => void;
 }) {
   const [state, setState] = useState(() => read(storageKey, initialSettings)),
     [step, setStep] = useState(0),
@@ -124,7 +136,7 @@ export default function PalletCalculator({
     units,
     heightMode,
   } = state;
-  const patch = (values: Partial<typeof defaults>) =>
+  const patch = (values: Partial<typeof palletDefaults>) =>
     setState((s) => ({ ...s, ...values }));
   const update = (key: keyof PalletInput, value: number) =>
     setState((s) => ({ ...s, p: { ...s.p, [key]: value }, selected: 0 }));
@@ -156,7 +168,7 @@ export default function PalletCalculator({
             "open_report",
           ],
           saved_selections: {
-            packaging: ["box", "bag"],
+            packaging: ["box", "tote", "bag"],
             alignment: ["parallel", "mirror-x", "mirror-y", "rotate"],
             patterns: patterns.map((v, index) => ({
               index,
@@ -289,7 +301,10 @@ export default function PalletCalculator({
   const wt = (n: number) =>
     `${number(metric ? n : n / 0.45359237)} ${metric ? "kg" : "lbs"}`;
   const results = [
-    ["Unit packaging", packaging === "bag" ? "Bag" : "Box"],
+    [
+      "Unit packaging",
+      packaging === "bag" ? "Bag" : packaging === "tote" ? "Tote" : "Box",
+    ],
     [
       "Unit dimensions",
       `${len(p.length)} × ${len(p.width)} × ${len(p.height)}`,
@@ -349,7 +364,7 @@ export default function PalletCalculator({
                 "Reset this pallet calculation to the example values?",
               )
             ) {
-              setState(defaults);
+              setState(palletDefaults);
               changeStep(0);
               setCustom(false);
             }
@@ -380,14 +395,23 @@ export default function PalletCalculator({
               <p>Enter the dimensions and weight of each unit.</p>
               <h3>Unit Packaging</h3>
               <div className="packaging-options">
-                {(["box", "bag"] as const).map((kind) => (
+                {(["box", "tote", "bag"] as const).map((kind) => (
                   <button
                     key={kind}
                     aria-pressed={packaging === kind}
                     onClick={() => patch({ packaging: kind })}
                   >
-                    <PackagingIcon bag={kind === "bag"} />
-                    <span>{kind === "bag" ? "Bag" : "Box"}</span>
+                    <PackagingIcon
+                      bag={kind === "bag"}
+                      tote={kind === "tote"}
+                    />
+                    <span>
+                      {kind === "bag"
+                        ? "Bag"
+                        : kind === "tote"
+                          ? "Tote"
+                          : "Box"}
+                    </span>
                     {packaging === kind && <Check size={15} />}
                   </button>
                 ))}
@@ -748,7 +772,7 @@ export default function PalletCalculator({
                   className="pallet-plan"
                   viewBox={`-180 -180 ${p.palletLength + 360} ${p.palletWidth + 360}`}
                   role="img"
-                  aria-label={`${packaging === "bag" ? "Bag" : "Box"} layer plan`}
+                  aria-label={`${packaging === "bag" ? "Bag" : packaging === "tote" ? "Tote" : "Box"} layer plan`}
                 >
                   <defs>
                     <pattern
@@ -781,7 +805,13 @@ export default function PalletCalculator({
                         }
                         width={Math.max(1, b.length - 4)}
                         height={Math.max(1, b.width - 4)}
-                        fill={packaging === "bag" ? "#d7bd8e" : "#cba16f"}
+                        fill={
+                          packaging === "tote"
+                            ? "#597f87"
+                            : packaging === "bag"
+                              ? "#d7bd8e"
+                              : "#cba16f"
+                        }
                         stroke="#99764a"
                         strokeWidth={2}
                       />
@@ -835,7 +865,9 @@ export default function PalletCalculator({
             {step === 0
               ? packaging === "bag"
                 ? "Filled bag"
-                : "Carton"
+                : packaging === "tote"
+                  ? "Plastic tote"
+                  : "Carton"
               : step === 1
                 ? "Wooden pallet"
                 : step === 2

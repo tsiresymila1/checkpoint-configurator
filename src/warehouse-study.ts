@@ -15,6 +15,7 @@ export type Building = {
   right: number;
 };
 export type Product = {
+  sourceSkuId?: string;
   id: string;
   name: string;
   width: number;

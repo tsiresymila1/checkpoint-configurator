@@ -9,8 +9,10 @@ export default function StudyNumber({
   step = 0.5,
   unit = "",
   onChange,
+  disabled = false,
 }: {
   label: string;
+  disabled?: boolean;
   value: number;
   min?: number;
   max?: number;
@@ -35,6 +37,7 @@ export default function StudyNumber({
       </span>
       <Input
         type="number"
+        disabled={disabled}
         min={min}
         max={max}
         step={step}

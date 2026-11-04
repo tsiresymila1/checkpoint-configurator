@@ -1,3 +1,9 @@
+import {
+  skuProductValues,
+  syncSkuProducts,
+  skuSummary,
+  type SkuProduct,
+} from "@/features/projects/sku-products";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
@@ -73,6 +79,7 @@ export default function WarehouseStudy({
   initialBudget,
   onBudgetChange,
   productDefaults,
+  skuProducts = [],
 }: {
   initialSettings?: Study;
   name: string;
@@ -81,15 +88,41 @@ export default function WarehouseStudy({
   initialBudget?: Budget;
   onBudgetChange?: (b: Budget) => void;
   productDefaults?: Partial<Product>;
+  skuProducts?: SkuProduct[];
 }) {
   const [study, setStudy] = useState<Study>(() => {
-    if (initialSettings?.version === 1) return initialSettings;
+    if (initialSettings?.version === 1)
+      return {
+        ...initialSettings,
+        products: syncSkuProducts(initialSettings.products, {
+          version: 2,
+          activeProductId: "",
+          products: skuProducts,
+        }),
+      };
     const study = newStudy();
     return {
       ...study,
-      products: study.products.map((p) => ({ ...p, ...productDefaults })),
+      products: skuProducts.some((p) => skuProductValues(p))
+        ? skuProducts.flatMap((item) => {
+            const values = skuProductValues(item);
+            return values ? [{ ...product(), ...values }] : [];
+          })
+        : study.products.map((p) => ({ ...p, ...productDefaults })),
     };
   });
+  useEffect(() => {
+    setStudy((s) => {
+      const products = syncSkuProducts(s.products, {
+        version: 2,
+        activeProductId: "",
+        products: skuProducts,
+      });
+      return JSON.stringify(products) === JSON.stringify(s.products)
+        ? s
+        : { ...s, products };
+    });
+  }, [skuProducts]);
   const [step, setStep] = useState(0),
     [plan, setPlan] = useState(false),
     [view, setView] = useState<View>("Isometric"),
@@ -684,12 +717,15 @@ export default function WarehouseStudy({
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
                 {productDefaults &&
-                  " New products start with the current SKU Wizard load dimensions, converted from mm to inches."}
+                  " Link a SKU Wizard product to use its saved load configuration, converted from mm to inches."}
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
               {study.products.map((p, i) => {
                 const allocation = result.allocations[i];
+                const source = skuProducts.find((x) => x.id === p.sourceSkuId);
+                const linked = !!(source && skuProductValues(source));
+                const summary = source && skuSummary(source);
                 return (
                   <section
                     className="study-item"
@@ -703,6 +739,7 @@ export default function WarehouseStudy({
                   >
                     <div className="study-item-header">
                       <Input
+                        disabled={linked}
                         aria-label={`Product ${i + 1} name`}
                         maxLength={80}
                         value={p.name}
@@ -724,10 +761,55 @@ export default function WarehouseStudy({
                         Remove
                       </Button>
                     </div>
+                    <label className="study-field">
+                      <span>SKU Wizard product</span>
+                      <Select
+                        aria-label={`${p.name} SKU source`}
+                        value={p.sourceSkuId ?? "manual"}
+                        options={[
+                          { value: "manual", label: "Manual product" },
+                          ...skuProducts
+                            .filter((x) => skuProductValues(x))
+                            .map((x) => ({
+                              value: x.id,
+                              label: `${x.name} - ${x.sku}`,
+                            })),
+                          ...(p.sourceSkuId && !source
+                            ? [
+                                {
+                                  value: p.sourceSkuId,
+                                  label:
+                                    "Removed product (last dimensions retained)",
+                                },
+                              ]
+                            : []),
+                        ]}
+                        onValueChange={(id) => {
+                          const item = skuProducts.find((x) => x.id === id);
+                          updateProduct(
+                            p.id,
+                            item
+                              ? skuProductValues(item)!
+                              : { sourceSkuId: undefined },
+                          );
+                        }}
+                      />
+                    </label>
+                    {summary && (
+                      <p className="study-note">
+                        {source!.sku} - {summary.packaging} - Unit{" "}
+                        {summary.unit.length} - {summary.unit.width} -{" "}
+                        {summary.unit.height} mm - {summary.unit.weight} kg/unit
+                        - {summary.units} units/pallet - {summary.layers} layers
+                        - {summary.weight} kg loaded - {summary.pattern}.
+                        Configuration managed in SKU Wizard.
+                      </p>
+                    )}
                     <div className="study-fields">
                       {(["width", "length", "height"] as const).map((key) => (
                         <StudyNumber
                           key={key}
+                          disabled={linked}
                           label={`Charge ${key}`}
                           value={p[key]}
                           min={1}
@@ -778,6 +860,7 @@ export default function WarehouseStudy({
                       <label className="study-field">
                         <span>Pallet type</span>
                         <Select
+                          disabled={linked}
                           aria-label={`${p.name} pallet type`}
                           value={p.pallet}
                           onValueChange={(value) => {
@@ -810,6 +893,7 @@ export default function WarehouseStudy({
                       {p.pallet === "Custom" && (
                         <>
                           <StudyNumber
+                            disabled={linked}
                             label="Pallet width"
                             min={1}
                             max={240}
@@ -820,6 +904,7 @@ export default function WarehouseStudy({
                             }
                           />
                           <StudyNumber
+                            disabled={linked}
                             label="Pallet length"
                             min={1}
                             max={240}
@@ -841,6 +926,34 @@ export default function WarehouseStudy({
                   </section>
                 );
               })}
+              <Button
+                variant="outline"
+                disabled={
+                  study.products.length >= 30 ||
+                  !skuProducts.some(
+                    (x) =>
+                      skuProductValues(x) &&
+                      !study.products.some((p) => p.sourceSkuId === x.id),
+                  )
+                }
+                onClick={() =>
+                  setStudy((s) => ({
+                    ...s,
+                    products: [
+                      ...s.products,
+                      ...skuProducts
+                        .filter(
+                          (x) =>
+                            skuProductValues(x) &&
+                            !s.products.some((p) => p.sourceSkuId === x.id),
+                        )
+                        .map((x) => ({ ...product(), ...skuProductValues(x) })),
+                    ].slice(0, 30),
+                  }))
+                }
+              >
+                Add products from SKU Wizard
+              </Button>
               <Button
                 variant="outline"
                 disabled={study.products.length >= 30}

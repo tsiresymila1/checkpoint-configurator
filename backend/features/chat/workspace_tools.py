@@ -18,7 +18,7 @@ TOOLS = [
     UI_TOOL,
     {
         "name": "get_active_tool",
-        "description": "Read the active project tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
+        "description": "Read the active project tool settings and revision before changing anything. Warehouse dimensions are feet, product/pallet dimensions inches; pallet calculator dimensions are mm and weights kg. SKU Wizard uses a version 2 catalogue: products have stable id, name, sku and settings; activeProductId selects the editor. Each products[].settings contains its own pallet inputs and packaging box/tote/bag. WH products may link via sourceSkuId; keep those identifiers. Includes current building, products, MHE, storage or pallet inputs as appropriate.",
         "inputSchema": {
             "type": "object",
             "properties": {},

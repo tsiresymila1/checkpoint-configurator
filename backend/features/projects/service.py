@@ -18,7 +18,8 @@ def get_project(session: Session, project_id: str):
     return {
         **project.model_dump(),
         "tool_settings": {
-            key: value for key, value in project.tool_settings.items()
+            key: value
+            for key, value in project.tool_settings.items()
             if key != "warehouse_budget" or session.info["principal"].role == "admin"
         },
         "documents": [d.model_dump(exclude={"project_id", "extracted"}) for d in docs],
@@ -172,13 +173,54 @@ def unshare(session, project_id, user_id):
 
 
 def validate_tool_settings(tool, settings):
+    if tool == "pallet" and "version" in settings:
+        items = settings.get("products")
+        if (
+            type(settings.get("version")) is not int
+            or settings["version"] != 2
+            or set(settings) != {"version", "products", "activeProductId"}
+            or not isinstance(items, list)
+            or not 1 <= len(items) <= 20
+        ):
+            raise ServiceError(422, "Invalid SKU product catalogue.")
+        ids = []
+        for item in items:
+            if (
+                not isinstance(item, dict)
+                or set(item) - {"id", "name", "sku", "settings"}
+                or any(
+                    not isinstance(item.get(k), str)
+                    or not item[k].strip()
+                    or len(item[k]) > 80
+                    for k in ("id", "name", "sku")
+                )
+            ):
+                raise ServiceError(422, "Invalid SKU product.")
+            ids.append(item["id"])
+            if "settings" in item:
+                if (
+                    not isinstance(item["settings"], dict)
+                    or "version" in item["settings"]
+                    or "p" not in item["settings"]
+                ):
+                    raise ServiceError(422, "Invalid SKU configuration.")
+                validate_tool_settings("pallet", item["settings"])
+        if len(set(ids)) != len(ids) or settings.get("activeProductId") not in ids:
+            raise ServiceError(422, "Invalid active or duplicate SKU product.")
+        return
     if tool in {"warehouse", "warehouse_budget"}:
         from pydantic import ValidationError
-        from backend.features.layout.study import WarehouseStudy, WarehouseBudget
+
+        from backend.features.layout.study import WarehouseBudget, WarehouseStudy
+
         try:
-            (WarehouseStudy if tool == "warehouse" else WarehouseBudget).model_validate(settings)
+            (WarehouseStudy if tool == "warehouse" else WarehouseBudget).model_validate(
+                settings
+            )
         except ValidationError as exc:
-            raise ServiceError(422, "Invalid warehouse study: " + exc.errors()[0]["msg"]) from exc
+            raise ServiceError(
+                422, "Invalid warehouse study: " + exc.errors()[0]["msg"]
+            ) from exc
         return
 
     def number(value, low, high, integer=False):
@@ -218,7 +260,7 @@ def validate_tool_settings(tool, settings):
         if set(settings) - allowed:
             raise ServiceError(422, "Unknown pallet parameter.")
         for key, values in {
-            "packaging": {"box", "bag"},
+            "packaging": {"box", "tote", "bag"},
             "alignment": {"parallel", "mirror-x", "mirror-y", "rotate"},
             "quantityMode": {"auto", "manual"},
             "heightMode": {"layers", "height"},

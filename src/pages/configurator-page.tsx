@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { skuCatalog } from "@/features/projects/sku-products";
 import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 import { Link } from "react-router";
 import WarehouseStudy from "@/WarehouseStudy";
@@ -9,6 +11,10 @@ import WorkspaceLoader from "@/components/workspace-loader";
 export default function ConfiguratorPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
+  const catalog = useMemo(
+    () => skuCatalog(project?.tool_settings.pallet),
+    [project?.tool_settings.pallet],
+  );
   if (!project && busy) return <WorkspaceLoader />;
   return project ? (
     <ToolInteractionProvider key={project.id}>
@@ -16,7 +22,11 @@ export default function ConfiguratorPage() {
         key={`${project.id}:${toolEpoch}`}
         name={project.name}
         initialSettings={project.tool_settings.warehouse}
-        productDefaults={palletProductDefaults(project.tool_settings.pallet)}
+        skuProducts={catalog.products}
+        productDefaults={palletProductDefaults(
+          catalog.products.find((p) => p.id === catalog.activeProductId)
+            ?.settings,
+        )}
         onChange={(v) => updateTool("warehouse", v)}
         canBudget={user?.role === "admin"}
         initialBudget={project.tool_settings.warehouse_budget}

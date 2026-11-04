@@ -31,6 +31,7 @@ class Building(StrictInput):
 
 
 class Product(StrictInput):
+    sourceSkuId: str | None = Field(default=None, min_length=1, max_length=80)
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=80, pattern=r"\S")
     width: float = Field(gt=0, le=240)

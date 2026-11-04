@@ -14,10 +14,10 @@ import {
   Object3D,
 } from "three";
 import { packagingTexture as texture } from "./packaging-textures";
-import { createBagGeometry } from "./pallet-geometry";
+import { createBagGeometry, createToteGeometry } from "./pallet-geometry";
 import { layerBoxes, type PalletInput, type Pattern } from "./pallet-engine";
 
-export type Packaging = "box" | "bag";
+export type Packaging = "box" | "tote" | "bag";
 
 function WoodenPallet({ p }: { p: PalletInput }) {
   const map = useMemo(() => texture("wood"), []);
@@ -93,15 +93,25 @@ function Packages({
   const mesh = useRef<InstancedMesh>(null);
   const resources = useMemo(() => {
     const maps =
-      packaging === "box"
-        ? [texture("carton"), texture("top")]
-        : [texture("bag")];
+      packaging === "tote"
+        ? []
+        : packaging === "box"
+          ? [texture("carton"), texture("top")]
+          : [texture("bag")];
     const materials = maps.map(
       (map) => new MeshStandardMaterial({ map, roughness: 0.9 }),
     );
+    if (packaging === "tote")
+      materials.push(
+        new MeshStandardMaterial({ color: "#597f87", roughness: 0.55 }),
+      );
     return {
       geometry:
-        packaging === "box" ? new BoxGeometry(1, 1, 1) : createBagGeometry(),
+        packaging === "bag"
+          ? createBagGeometry()
+          : packaging === "tote"
+            ? createToteGeometry()
+            : new BoxGeometry(1, 1, 1),
       materials:
         packaging === "box"
           ? [
