@@ -197,7 +197,7 @@ export default function PalletCalculator({
         return { report_open: true };
       default:
         throw new Error(
-          "This interface action is not supported by Pallet calculator. Use inspect first.",
+          "This interface action is not supported by Pallet Wizard. Use inspect first.",
         );
     }
   });
@@ -338,7 +338,7 @@ export default function PalletCalculator({
     <div className="main-content pallet-page">
       <div className="page-heading">
         <div>
-          <h1>Pallet calculator</h1>
+          <h1>Pallet Wizard</h1>
           <p>Configure your unit, pallet and stacking pattern.</p>
         </div>
         <Button

@@ -137,8 +137,8 @@ export default function UserForm({
                 <p>Administrators can access all tools.</p>
               ) : (
                 [
-                  ["configurator", "Configurator"],
-                  ["pallet", "Pallet calculator"],
+                  ["configurator", "WP Wizard"],
+                  ["pallet", "Pallet Wizard"],
                   ["chat", "Chat · shared Zoho MCP connection"],
                 ].map(([id, label]) => (
                   <label className="checkbox-label" key={id}>

@@ -101,9 +101,9 @@ function AppLayout() {
     location.pathname === "/chat"
       ? "Chat"
       : location.pathname.endsWith("/pallet-calculator")
-        ? "Pallet calculator"
+        ? "Pallet Wizard"
         : location.pathname.endsWith("/configurator")
-          ? "Warehouse configurator"
+          ? "WP Wizard"
           : location.pathname === "/users"
             ? "User management"
             : location.pathname === "/admin/connections"

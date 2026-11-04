@@ -254,7 +254,7 @@ export default function WarehouseStudy({
         };
       default:
         throw new Error(
-          "This interface action is not supported by Warehouse study. Use inspect first.",
+          "This interface action is not supported by WP Wizard. Use inspect first.",
         );
     }
   });
@@ -320,7 +320,7 @@ export default function WarehouseStudy({
     <div className="warehouse-study">
       <header className="study-heading">
         <div>
-          <h1>Warehouse study</h1>
+          <h1>WP Wizard</h1>
           <p>
             {name} · {study.system} · Concept · ft / in
           </p>
@@ -338,7 +338,7 @@ export default function WarehouseStudy({
           </Button>
         </div>
       </header>
-      <nav className="study-steps" aria-label="Warehouse study steps">
+      <nav className="study-steps" aria-label="WP Wizard steps">
         {steps.map((label, i) => {
           const Icon = stepIcons[!canBudget && label === "Report" ? 6 : i];
           return (
@@ -684,7 +684,7 @@ export default function WarehouseStudy({
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
                 {productDefaults &&
-                  " New products start with the current Pallet Calculator load dimensions, converted from mm to inches."}
+                  " New products start with the current Pallet Wizard load dimensions, converted from mm to inches."}
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
