@@ -172,6 +172,7 @@ function AppLayout() {
         </div>
         <div className="header-actions">
           <ThemeSwitch />
+          <span id="tool-chat-launcher-slot" className="tool-chat-launcher-slot" />
           {project && location.pathname !== "/chat" && (
             <Button
               variant="outline"
