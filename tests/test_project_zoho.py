@@ -383,3 +383,5 @@ def test_live_projects_tool_names_are_recognized_but_team_folder_files_are_not_m
         }
     )
     assert reader.tool("files")["name"] == "ZohoWorkdrive_Get_Files_And_Folders"
+    catalog[-1]["name"] = "ZohoWorkdrive_Get_File_List"
+    assert reader.tool("files")["name"] == "ZohoWorkdrive_Get_File_List"

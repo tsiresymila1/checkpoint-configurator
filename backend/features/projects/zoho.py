@@ -38,6 +38,7 @@ OPERATIONS = {
         "get_files",
         "get_files_and_folders",
         "get_folder_files",
+        "get_file_list",
     ),
 }
 LABELS = {
