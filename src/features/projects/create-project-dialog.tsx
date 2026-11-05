@@ -3,6 +3,7 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +16,7 @@ import {
 import type { Project, ZohoReference, ZohoSelection } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Link } from "react-router";
+import { Loader2 } from "lucide-react";
 type Capabilities = {
   ready: boolean;
   configured: boolean;
@@ -48,8 +50,7 @@ export default function CreateProjectDialog({
     [projects, setProjects] = useState<ZohoReference[]>([]),
     [selected, setSelected] = useState(""),
     [page, setPage] = useState(1),
-    [more, setMore] = useState(false),
-    [search, setSearch] = useState("");
+    [more, setMore] = useState(false);
   useEffect(() => {
     if (open) {
       setMode("local");
@@ -62,7 +63,6 @@ export default function CreateProjectDialog({
       setProjects([]);
       setPage(1);
       setRetry(0);
-      setSearch("");
     }
   }, [open]);
   useEffect(() => {
@@ -149,9 +149,13 @@ export default function CreateProjectDialog({
       if (scope === requestScope.current) setLoading(false);
     }
   }
-  const filtered = projects.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  const loadingMessage = !cap
+    ? "Connecting to Zoho..."
+    : !portals.length
+      ? "Loading Zoho portals..."
+      : !projects.length
+        ? "Loading Zoho projects..."
+        : "Loading more projects...";
   return (
     <Dialog
       open={open}
@@ -212,6 +216,7 @@ export default function CreateProjectDialog({
                     setMode("zoho");
                     setName("");
                     setError("");
+                    setLoading(true);
                   }}
                 />{" "}
                 From Zoho Projects
@@ -223,6 +228,16 @@ export default function CreateProjectDialog({
               </p>
             ) : (
               <>
+                {loading && (
+                  <div
+                    className="zoho-loading"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <Loader2 size={16} className="spin" aria-hidden="true" />
+                    <span>{loadingMessage}</span>
+                  </div>
+                )}
                 {cap && !cap.ready && (
                   <div className="project-source-notice" role="status">
                     <strong>Zoho integration is not ready</strong>
@@ -247,7 +262,9 @@ export default function CreateProjectDialog({
                         aria-label="Zoho portal"
                         value={portal}
                         disabled={loading || busy}
-                        placeholder="Choose a portal"
+                        placeholder={
+                          loading ? "Loading portals..." : "Choose a portal"
+                        }
                         options={portals.map((p) => ({
                           value: p.id,
                           label: p.name,
@@ -262,30 +279,38 @@ export default function CreateProjectDialog({
                       />
                     </label>
                     <label>
-                      Find a Zoho project
-                      <Input
-                        aria-label="Search Zoho projects"
-                        value={search}
-                        disabled={busy}
-                        placeholder="Filter loaded projects"
-                        onChange={(e) => {
-                          setSearch(e.target.value);
-                          setSelected("");
-                          setName("");
-                        }}
-                      />
-                    </label>
-                    <label>
                       Zoho project
-                      <Select
+                      <Combobox
                         aria-label="Zoho project"
                         value={selected}
                         disabled={loading || busy}
-                        placeholder="Choose a project"
-                        options={filtered.map((p) => ({
+                        placeholder={
+                          loading && !projects.length
+                            ? "Loading projects..."
+                            : "Choose a project"
+                        }
+                        searchPlaceholder="Find a Zoho project"
+                        emptyText={
+                          more
+                            ? "No loaded project matches. Load more projects."
+                            : "No project matches"
+                        }
+                        options={projects.map((p) => ({
                           value: p.id,
                           label: p.name,
                         }))}
+                        footer={
+                          more && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={loading || busy}
+                              onClick={() => void loadMore()}
+                            >
+                              Load more projects
+                            </Button>
+                          )
+                        }
                         onValueChange={(id) => {
                           setSelected(id);
                           setName(
@@ -298,16 +323,6 @@ export default function CreateProjectDialog({
                     </label>
                     {!loading && !projects.length && (
                       <p>No projects were returned for this portal.</p>
-                    )}
-                    {more && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={loading || busy}
-                        onClick={() => void loadMore()}
-                      >
-                        Load more projects
-                      </Button>
                     )}
                     <p className="form-note">
                       Available CRM deal IDs and WorkDrive folders will be
@@ -324,7 +339,6 @@ export default function CreateProjectDialog({
                 >
                   Refresh Zoho connection
                 </Button>
-                {loading && <p role="status">Loading Zoho projects...</p>}
               </>
             )}
             {(mode === "local" || selected) && (

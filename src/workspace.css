@@ -890,6 +890,69 @@ body:has(.tools-layout) {
   max-height: min(340px, var(--radix-select-content-available-height));
   overflow: hidden;
 }
+.zoho-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-soft, var(--muted));
+  color: var(--foreground);
+  font-size: 13px;
+}
+.zoho-loading svg {
+  flex-shrink: 0;
+  color: #278c86;
+}
+.ui-combobox-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-height: min(380px, var(--radix-popover-content-available-height, 380px));
+}
+.ui-combobox-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 8px;
+  margin: 0 -5px 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.ui-combobox-search input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.ui-combobox-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ui-combobox-list .ui-select-option {
+  max-width: none;
+}
+.ui-combobox-empty {
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.ui-combobox-footer {
+  padding-top: 5px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.ui-combobox-footer > button {
+  width: 100%;
+}
 .ui-select-option {
   position: relative;
   display: flex;
