@@ -36,7 +36,7 @@ export function validatePallet(p: PalletInput) {
     Math.min(p.length, p.width, p.height) < 20 ||
     Math.max(p.palletLength, p.palletWidth) > 3000
   )
-    return "Carton dimensions must be at least 20 mm; pallet dimensions cannot exceed 3,000 mm.";
+    return "Carton dimensions must be at least 0.79 inch; pallet dimensions cannot exceed 118.11 inch.";
   return "";
 }
 // Compare uniform and split-strip patterns; this is not an exhaustive packing solver.

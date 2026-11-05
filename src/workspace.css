@@ -957,6 +957,16 @@ body:has(.tools-layout) {
   padding: 0 8px;
   justify-content: center;
 }
+.pallet-unit-input .pallet-unit-fixed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  flex-shrink: 0;
+  background: #f7f9fa;
+  color: #536976;
+  font-size: 12px;
+}
 .pallet-unit-select > span:last-child svg {
   width: 12px;
 }

@@ -725,7 +725,7 @@ export default function WarehouseStudy({
                 Charge dimensions and pallet dimensions are separate. Each
                 product gets dedicated rack rows in this concept.
                 {productDefaults &&
-                  " Link a SKU Wizard product to use its saved load configuration, converted from mm to inches."}
+                  " Link a SKU Wizard product to use its saved load configuration."}
                 {storageRules[study.system]?.singleChannel &&
                   " This system uses one SKU per channel; the beam bay mode is not applied."}
               </p>
@@ -818,8 +818,10 @@ export default function WarehouseStudy({
                     {summary && (
                       <p className="study-note">
                         {source!.sku} - {summary.packaging} - Unit{" "}
-                        {summary.unit.length} - {summary.unit.width} -{" "}
-                        {summary.unit.height} mm - {summary.unit.weight} kg/unit
+                        {Math.round((summary.unit.length / 25.4) * 100) / 100} -{" "}
+                        {Math.round((summary.unit.width / 25.4) * 100) / 100} -{" "}
+                        {Math.round((summary.unit.height / 25.4) * 100) / 100}{" "}
+                        inch - {summary.unit.weight} kg/unit
                         - {summary.units} units/pallet - {summary.layers} layers
                         - {summary.weight} kg loaded - {summary.pattern}.
                         Configuration managed in SKU Wizard.

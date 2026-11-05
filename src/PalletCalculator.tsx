@@ -42,9 +42,14 @@ const steps = [
 const formats = [
   { name: "Pallet", label: "48 × 40 inch", l: 1219.2, w: 1016 },
   { name: "Pallet", label: "54 × 40 inch", l: 1371.6, w: 1016 },
-  { name: "Industrial", label: "1200 × 1000 mm", l: 1200, w: 1000 },
-  { name: "Europallet", label: "1200 × 800 mm", l: 1200, w: 800 },
+  { name: "Industrial", label: "47.24 × 39.37 inch", l: 1200, w: 1000 },
+  { name: "Europallet", label: "47.24 × 31.5 inch", l: 1200, w: 800 },
 ];
+// Stored values, the packing engine and the 3D scene stay in mm; the interface shows inches.
+const MM_PER_INCH = 25.4;
+const MAX_OVERHANG_MM = 150;
+const inchValue = (mm: number) =>
+  Number.isFinite(mm) ? Number((mm / MM_PER_INCH).toFixed(4)) : "";
 export const palletDefaults = {
   p: example,
   packaging: "box" as Packaging,
@@ -179,7 +184,7 @@ export default function PalletCalculator({
             })),
             selected_pattern: selected,
             pallet_formats: formats,
-            note: "Use update_active_tool with approval to change saved selections. Pallet dimensions are in mm; weights in kg.",
+            note: "Use update_active_tool with approval to change saved selections. Stored pallet dimensions are in mm (the interface displays inches); weights in kg.",
           },
         };
       case "set_step": {
@@ -220,8 +225,10 @@ export default function PalletCalculator({
     (!Number.isInteger(quantity) || quantity < 1 || quantity > 500)
       ? "Enter a whole quantity between 1 and 500."
       : overhang &&
-          (!Number.isFinite(allowance) || allowance < 0 || allowance > 150)
-        ? "Overhang allowance must be between 0 and 150 mm per side."
+          (!Number.isFinite(allowance) ||
+            allowance < 0 ||
+            allowance > MAX_OVERHANG_MM)
+        ? "Overhang allowance must be between 0 and 5.9 inch per side."
         : "";
   useEffect(() => {
     if (!error && !configError) {
@@ -231,10 +238,11 @@ export default function PalletCalculator({
       onSettingsChange?.(state);
     }
   }, [state, error, configError]);
-  const lengthUnit = (units.length ?? "mm") as "mm" | "inch";
+  const lengthUnit = "inch" as const;
   const dimension = (key: keyof PalletInput, label: string, weight = false) => {
-    const u = units[key] ?? (weight ? "kg" : "mm"),
-      factor = u === "inch" ? 25.4 : u === "lbs" ? 0.45359237 : 1;
+    // Lengths are always entered in inches; only weights keep a kg/lbs choice.
+    const u = weight ? (units[key] ?? "kg") : "inch",
+      factor = u === "inch" ? MM_PER_INCH : u === "lbs" ? 0.45359237 : 1;
     return (
       <label className="pallet-field" key={key}>
         <span>{label}</span>
@@ -256,18 +264,22 @@ export default function PalletCalculator({
               )
             }
           />
-          <Select
-            aria-label={label + " unit"}
-            className="pallet-unit-select"
-            value={u}
-            onValueChange={(value) =>
-              patch({ units: { ...units, [key]: value } })
-            }
-            options={(weight ? ["kg", "lbs"] : ["mm", "inch"]).map((value) => ({
-              value,
-              label: value,
-            }))}
-          />
+          {weight ? (
+            <Select
+              aria-label={label + " unit"}
+              className="pallet-unit-select"
+              value={u}
+              onValueChange={(value) =>
+                patch({ units: { ...units, [key]: value } })
+              }
+              options={["kg", "lbs"].map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+          ) : (
+            <span className="pallet-unit-fixed">inch</span>
+          )}
         </div>
       </label>
     );
@@ -298,8 +310,11 @@ export default function PalletCalculator({
     Number.isFinite(n)
       ? n.toLocaleString("en", { maximumFractionDigits: 1 })
       : "—";
-  const len = (n: number) =>
-    `${number(metric ? n : n / 25.4)} ${metric ? "mm" : "inch"}`;
+  const inches = (mm: number) =>
+    Number.isFinite(mm)
+      ? (mm / MM_PER_INCH).toLocaleString("en", { maximumFractionDigits: 2 })
+      : "—";
+  const len = (n: number) => `${inches(n)} inch`;
   const wt = (n: number) =>
     `${number(metric ? n : n / 0.45359237)} ${metric ? "kg" : "lbs"}`;
   const results = [
@@ -438,7 +453,7 @@ export default function PalletCalculator({
             <>
               <p>
                 Select a pallet format or enter custom dimensions. Default
-                pallet height: 152 mm / 6 inch.
+                pallet height: 6 inch.
               </p>
               <h3>Pallet Type</h3>
               <div className="pallet-format-options">
@@ -529,18 +544,21 @@ export default function PalletCalculator({
               {overhang && (
                 <label className="pallet-field">
                   <span>
-                    Maximum overhang per side<small>mm</small>
+                    Maximum overhang per side<small>inch</small>
                   </span>
                   <Input
                     aria-label="Maximum overhang per side"
                     type="number"
                     min={0}
-                    max={150}
-                    value={Number.isFinite(allowance) ? allowance : ""}
+                    max={5.9}
+                    step="any"
+                    value={inchValue(allowance)}
                     onChange={(e) =>
                       patch({
                         allowance:
-                          e.target.value === "" ? NaN : Number(e.target.value),
+                          e.target.value === ""
+                            ? NaN
+                            : Number(e.target.value) * MM_PER_INCH,
                         selected: 0,
                       })
                     }
@@ -633,16 +651,19 @@ export default function PalletCalculator({
               ) : (
                 <label className="pallet-field">
                   <span>
-                    Maximum load height, including pallet<small>mm</small>
+                    Maximum load height, including pallet<small>inch</small>
                   </span>
                   <Input
                     aria-label="Maximum load height including pallet"
                     type="number"
-                    min={p.palletHeight + p.height}
-                    value={Number.isFinite(p.maxHeight) ? p.maxHeight : ""}
+                    min={inchValue(p.palletHeight + p.height)}
+                    step="any"
+                    value={inchValue(p.maxHeight)}
                     onChange={(e) => {
                       const maxHeight =
-                        e.target.value === "" ? NaN : Number(e.target.value);
+                        e.target.value === ""
+                          ? NaN
+                          : Number(e.target.value) * MM_PER_INCH;
                       patch({
                         p: {
                           ...p,
@@ -689,10 +710,10 @@ export default function PalletCalculator({
           {step === 4 && (
             <>
               {toggle(
-                "Measurement system",
+                "Weight unit",
                 [
-                  { value: "imperial", label: "Imperial" },
-                  { value: "metric", label: "Metric" },
+                  { value: "imperial", label: "lbs" },
+                  { value: "metric", label: "kg" },
                 ],
                 metric ? "metric" : "imperial",
                 (v) => setMetric(v === "metric"),
@@ -862,7 +883,7 @@ export default function PalletCalculator({
                 <strong>{error ? "—" : totals.units}</strong> total units
               </span>
               <span>
-                <strong>{error ? "—" : number(totals.height)}</strong> mm high
+                <strong>{error ? "—" : inches(totals.height)}</strong> inch high
               </span>
             </div>
           )}
