@@ -2,7 +2,7 @@
 
 État au 2 novembre 2026. Référence : [cahier des charges](cahier-des-charges.md).
 
-Le configurateur propose **Warehouse study** pour décrire un bâtiment et **Automation concept** pour retrouver le concept automatisé existant. Les sauvegardes existantes restent indépendantes. Aucun Register n'a été ajouté.
+Le configurateur propose **Warehouse study** pour décrire un bâtiment et **ASRS Simulator** pour retrouver le concept automatisé existant. Les sauvegardes existantes restent indépendantes. Aucun Register n'a été ajouté.
 
 Sur ordinateur, l'étude occupe la hauteur disponible : la vue 3D n'a aucun bloc en dessous. Les indicateurs sont au-dessus, les avertissements et comparatifs s'ouvrent à la demande, et le menu Display regroupe les options et la légende. Les formulaires longs défilent verticalement dans le panneau ; les boutons de grille s'adaptent à sa largeur. Sur mobile, les saisies précèdent la vue pour conserver cette même séparation.
 
@@ -71,7 +71,7 @@ Ces profondeurs, les pentes de 2 % et les restrictions de chariots sont **des ch
 
 La voie centrale quatre directions a une largeur égale au maximum de 4 ft et du pas de profondeur de la palette. Elle ne contient aucune position palette et sépare réellement les blocs dans le plan et la 3D. Les poteaux restent exclus des enveloppes complètes des baies ; le moteur n'optimise pas le routage de cette voie entre les baies bloquées. Le rapport donne séparément la surface des allées d'accès et celle des voies de transfert.
 
-Le calcul de flotte des systèmes à navettes concerne uniquement les chariots d'alimentation au sol. La portée de levée de ces chariots ne limite pas les niveaux automatiques, qui utilisent le lift conceptuel. Leur débit automatisé et le nombre de navettes ou de lifts ne sont pas calculés. Le budget indique explicitement que voitures navettes, lifts, convoyeurs et logiciel de pilotage sont exclus. L'animation existante reste accessible dans Automation concept ; les nouveaux équipements sont des représentations statiques.
+Le calcul de flotte des systèmes à navettes concerne uniquement les chariots d'alimentation au sol. La portée de levée de ces chariots ne limite pas les niveaux automatiques, qui utilisent le lift conceptuel. Leur débit automatisé et le nombre de navettes ou de lifts ne sont pas calculés. Le budget indique explicitement que voitures navettes, lifts, convoyeurs et logiciel de pilotage sont exclus. L'animation existante reste accessible dans ASRS Simulator ; les nouveaux équipements sont des représentations statiques.
 
 Le comparatif montre les sept systèmes avec le même chariot sélectionné. Une incompatibilité bloque le placement et indique les chariots requis. Les hypothèses sélectionnées et le périmètre de manutention accompagnent les exports client et interne.
 

@@ -14,6 +14,13 @@ const Appearance=createContext<ReturnType<typeof warehouseAppearance>|null>(null
 
 
 const fmt=(n:number)=>n.toLocaleString('en-CA')
+// Follows the app theme (data-theme on <html>) so the 3D floor and 2D plan match dark mode.
+function useDarkTheme(){
+  const read=()=>document.documentElement.dataset.theme==='dark'
+  const [dark,setDark]=useState(read)
+  useEffect(()=>{const o=new MutationObserver(()=>setDark(read()));o.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});return()=>o.disconnect()},[])
+  return dark
+}
 function NumberControl({value,min,max,onChange,id}:{value:number;min:number;max:number;onChange:(n:number)=>void;id:string}){
   const [draft,setDraft]=useState(String(value))
   useEffect(()=>setDraft(String(value)),[value])
@@ -83,6 +90,7 @@ function Parts({positions,size,color,material,geometry}:{positions:[number,numbe
   return <instancedMesh key={positions.length} ref={ref} args={[geometry,material,positions.length]} castShadow={!geometry} receiveShadow>{!geometry&&<boxGeometry args={size}/ >}{!material&&<meshStandardMaterial color={color} roughness={.5} metalness={.45}/>}</instancedMesh>
 }
 function RackWorld({config,reset}:{config:Configuration;reset:number}){
+  const dark=useDarkTheme()
   const [detailed,setDetailed]=useState(false)
   const appearance=useMemo(()=>warehouseAppearance(),[])
   useEffect(()=>()=>appearance.dispose(),[appearance])
@@ -110,9 +118,9 @@ function RackWorld({config,reset}:{config:Configuration;reset:number}){
   },[config.length,config.width,config.height,config.inbound,config.outbound])
   useEffect(()=>{if(camera instanceof THREE.PerspectiveCamera){const target=frameWarehouse(camera,config.width+10,config.length+20,config.height,size.width/Math.max(1,size.height));controls.current?.target.copy(target);controls.current?.update();invalidate()}},[camera,size.width,size.height,config.length,config.width,config.height,reset,invalidate])
   return <>
-    <color attach="background" args={['#f1f4f5']}/><hemisphereLight args={['#eaf3ff','#9b8870',1.15]}/><ambientLight intensity={.45}/><directionalLight position={[40,90,30]} intensity={2.5} castShadow shadow-mapSize={[2048,2048]} shadow-camera-left={-130} shadow-camera-right={130} shadow-camera-top={130} shadow-camera-bottom={-130} shadow-camera-far={400} shadow-bias={-.0003} shadow-normalBias={.08}/>
+    <hemisphereLight args={['#eaf3ff','#9b8870',1.15]}/><ambientLight intensity={.45}/><directionalLight position={[40,90,30]} intensity={2.5} castShadow shadow-mapSize={[2048,2048]} shadow-camera-left={-130} shadow-camera-right={130} shadow-camera-top={130} shadow-camera-bottom={-130} shadow-camera-far={400} shadow-bias={-.0003} shadow-normalBias={.08}/>
     <Appearance.Provider value={appearance}><group position={[0,-2,0]}>
-      <mesh position={[0,-.25,0]} receiveShadow><boxGeometry args={[config.width+10,.5,config.length+20]}/><meshStandardMaterial color="#dce2e4"/></mesh>
+      <mesh position={[0,-.25,0]} receiveShadow><boxGeometry args={[config.width+10,.5,config.length+20]}/><meshStandardMaterial color={dark?'#2f3e49':'#dce2e4'}/></mesh>
       <Parts positions={parts.boxes} size={[.92,1.35,1.08]} color="#d3b887" material={appearance.carton}/>
       <Parts positions={parts.bases} size={[1.02,.12,1.18]} color="#a58e69" material={appearance.wood} geometry={detailed?appearance.pallet:undefined}/>
       <Parts positions={parts.rails} size={[.045,.09,1.35]} color="#71858e"/>
@@ -134,6 +142,7 @@ function RackWorld({config,reset}:{config:Configuration;reset:number}){
 }
 export default function AutomationConfigurator({storageKey="checkpoint.automation.v1",initialSettings,onSettingsChange}:{storageKey?:string;initialSettings?:any;onSettingsChange?:(value:any)=>void}){
   const [config,setConfig]=useState<Configuration>(()=>{try{return normalize(initialSettings??JSON.parse(localStorage.getItem(storageKey)||'null')??defaults)}catch{return defaults}})
+  const dark=useDarkTheme(),floor=dark?'#2f3e49':'#dce2e4'
   const [reset,setReset]=useState(0),[plan,setPlan]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(true)
   const viewer=useRef<HTMLDivElement>(null),g=geometry(config),ports=conveyorLayout(config)
   useActiveToolInteraction(action=>{
@@ -149,11 +158,11 @@ export default function AutomationConfigurator({storageKey="checkpoint.automatio
   function change(key:keyof Configuration,value:number){setConfig(c=>normalize({...c,[key]:value}))}
   function control(key:keyof Configuration,label:string,unit:string){const max=key==='inbound'||key==='outbound'?conveyorLayout({...config,inbound:2000,outbound:2000}).filter(p=>p.outbound===(key==='outbound')).length*40:limits[key][1];return <div className="automation-control" key={key}><label htmlFor={'auto-'+key}>{label}</label><div className="automation-value"><NumberControl id={'auto-'+key} min={limits[key][0]} max={max} value={config[key]} onChange={n=>change(key,n)}/><span>{unit}</span></div><input aria-label={label+' slider'} type="range" min={limits[key][0]} max={max} value={config[key]} onChange={e=>change(key,Number(e.target.value))}/></div>}
   function exportConfig(){const blob=new Blob([JSON.stringify({configuration:config,concept:g,classification:'Illustrative automation concept; capacity uses unvalidated geometry assumptions; throughput values are targets, not calculated performance.'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='checkpoint-automation-concept.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-  return <div className="automation-page"><div className="page-heading"><div><h1>Warehouse configurator</h1><p>Automated pallet storage · Concept study</p></div><Button variant="outline" onClick={exportConfig}><Download size={15}/> Export</Button></div>
+  return <div className="automation-page"><div className="page-heading"><div><h1>ASRS Simulator</h1><p>Automated pallet storage · Concept study</p></div><Button variant="outline" onClick={exportConfig}><Download size={15}/> Export</Button></div>
     <div className="automation-workspace">
       <div className="automation-viewer" ref={viewer}>
         <div className="automation-toolbar"><div className="view-toggle"><Button variant="ghost" className={!plan?'selected':''} aria-pressed={!plan} onClick={()=>setPlan(false)}>3D view</Button><Button variant="ghost" className={plan?'selected':''} aria-pressed={plan} onClick={()=>setPlan(true)}>2D plan</Button></div><div><Button variant="ghost" size="icon" aria-label="Reset camera" onClick={()=>setReset(r=>r+1)}><RotateCcw size={17}/></Button><Button variant="ghost" size="icon" aria-label="Toggle fullscreen" onClick={()=>{const result=document.fullscreenElement?document.exitFullscreen():viewer.current?.requestFullscreen();result?.catch(()=>setError('Fullscreen is unavailable in this browser.'))}}><Maximize2 size={17}/></Button></div></div>
-        {plan?<svg className="automation-plan" viewBox={`${-config.width/2-10} ${-config.length/2-10} ${config.width+20} ${config.length+24}`} role="img" aria-label="Top view of automated racking"><rect x={-config.width/2-5} y={-config.length/2-6} width={config.width+10} height={config.length+20} fill="#dce2e4"/>{Array.from({length:g.lanes},(_,i)=><rect key={i} x={laneCenter(i,g.lanes)-.5} y={-g.rackLength/2} width="1" height={g.rackLength} fill="#d3b887" stroke="#347d87" strokeWidth=".08"/>)}{g.aisleBays.map(bay=><g key={bay}><rect x={-g.rackWidth/2} y={bay*1.35-g.rackLength/2} width={g.rackWidth} height="1.35" fill="#dce2e4"/><path d={`M${-g.rackWidth/2},${(bay+.5)*1.35-g.rackLength/2} h${g.rackWidth}`} stroke="#71858e" strokeWidth=".12"/></g>)}{ports.map(p=><g key={p.lane}><rect x={p.x-.56} y={g.rackLength/2-1} width="1.12" height="8" fill={p.outbound?"#003144":"#34bab0"}/><g transform={`translate(${p.x} ${g.rackLength/2+8.3}) rotate(${p.outbound?0:180})`} fill="none" stroke={p.outbound?'#003144':'#168078'} strokeWidth=".18" strokeLinecap="round" strokeLinejoin="round"><path d="M0,-.8 V.8 M-.5,.2 L0,.8 L.5,.2"/></g></g>)}<text x="0" y={config.length/2+11} textAnchor="middle" fontSize="3" fill="#003144">{config.width} × {config.length} m</text></svg>:<Canvas shadows frameloop="demand" camera={{fov:38,near:.1,far:3000}} dpr={[1,1.5]}><RackWorld config={config} reset={reset}/></Canvas>}
+        {plan?<svg className="automation-plan" viewBox={`${-config.width/2-10} ${-config.length/2-10} ${config.width+20} ${config.length+24}`} role="img" aria-label="Top view of automated racking"><rect x={-config.width/2-5} y={-config.length/2-6} width={config.width+10} height={config.length+20} fill={floor}/>{Array.from({length:g.lanes},(_,i)=><rect key={i} x={laneCenter(i,g.lanes)-.5} y={-g.rackLength/2} width="1" height={g.rackLength} fill="#d3b887" stroke="#347d87" strokeWidth=".08"/>)}{g.aisleBays.map(bay=><g key={bay}><rect x={-g.rackWidth/2} y={bay*1.35-g.rackLength/2} width={g.rackWidth} height="1.35" fill={floor}/><path d={`M${-g.rackWidth/2},${(bay+.5)*1.35-g.rackLength/2} h${g.rackWidth}`} stroke="#71858e" strokeWidth=".12"/></g>)}{ports.map(p=><g key={p.lane}><rect x={p.x-.56} y={g.rackLength/2-1} width="1.12" height="8" fill={p.outbound?"#003144":"#34bab0"}/><g transform={`translate(${p.x} ${g.rackLength/2+8.3}) rotate(${p.outbound?0:180})`} fill="none" stroke={p.outbound?'#003144':'#168078'} strokeWidth=".18" strokeLinecap="round" strokeLinejoin="round"><path d="M0,-.8 V.8 M-.5,.2 L0,.8 L.5,.2"/></g></g>)}<text x="0" y={config.length/2+11} textAnchor="middle" fontSize="3" fill="#003144">{config.width} × {config.length} m</text></svg>:<Canvas shadows frameloop="demand" camera={{fov:38,near:.1,far:3000}} dpr={[1,1.5]}><RackWorld config={config} reset={reset}/></Canvas>}
         <div className="automation-flow-status" aria-live="polite"><span>In <strong>{config.inbound}</strong> pallets/h</span><span>Out <strong>{config.outbound}</strong> pallets/h</span><small>{ports.filter(p=>!p.outbound).length} in / {ports.filter(p=>p.outbound).length} out conveyors · Preview 60×</small></div>
         <div className="automation-view-caption"><span>{config.length} × {config.width} × {config.height} m</span><span>Drag to orbit · Scroll to zoom · Right drag to pan</span></div>
       </div>

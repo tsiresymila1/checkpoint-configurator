@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="290 190 220 220" role="img" aria-label="CPG Studio">
+  <defs>
+    <mask id="cut">
+      <rect x="290" y="190" width="220" height="220" fill="#fff"/>
+      <circle cx="400" cy="300" r="42" fill="#000"/>
+      <rect x="420" y="288" width="100" height="24" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="290" y="190" width="220" height="220" rx="40" fill="#fff"/>
+  <polygon points="400,204 484,252 484,348 400,396 316,348 316,252" fill="#1f3a5a" stroke="#1f3a5a" stroke-width="12" stroke-linejoin="round" mask="url(#cut)"/>
+  <circle cx="400" cy="300" r="17" fill="#34bab0"/>
+</svg>
