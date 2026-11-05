@@ -44,6 +44,26 @@ Repository variables `DEPLOY_HOST` and `DEPLOY_USER` are already set. Enable
 `DEPLOY_ENABLED=true` after the server and secrets are ready. No registry token
 is forwarded through SSH: the server uses its existing Docker registry login.
 
+## Second deployment: cpg-ovh
+
+A second, independent instance runs on `cicd@148.113.156.87` (SSH alias
+`cpg-ovh`) in `~/apps/studio`, served at `https://cpg-studio.omni-point.ca`
+through the host Caddy (`reverse_proxy 127.0.0.1:18080`). It has its own
+`.env.vps` and its own `.cpg-studio/` data (SQLite and uploads): the two
+instances do not share data. Set `COOKIE_SECURE=true`,
+`ALLOWED_ORIGINS=https://cpg-studio.omni-point.ca` and
+`CHECKPOINT_SETUP_ENABLED=false` in that `.env.vps`.
+
+Server prerequisites: `cicd` must belong to the `docker` group, and
+`docker login ghcr.io` must be done once with a read-only (`read:packages`)
+token. Do not embed a token in the Git remote URL; use a read-only deploy key.
+
+The workflow job `deploy-ovh` runs in parallel with `deploy`, in the GitHub
+environment `production-ovh`. Configure there the secrets `VPS_SSH_KEY` and
+`VPS_KNOWN_HOSTS` (dedicated key, verified host key), and the variables
+`DEPLOY_HOST=148.113.156.87` and `DEPLOY_USER=cicd`. It runs on every push to
+`master`, with no enable variable.
+
 ## First administrator
 
 Public account setup is disabled in production. After the first deploy:
