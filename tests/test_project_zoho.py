@@ -8,7 +8,7 @@ from test_auth import workspace as workspace  # noqa: PLC0414
 
 from backend.core.errors import ServiceError
 from backend.features.chat.mcp_client import McpGateway
-from backend.features.projects.zoho import ZohoReader, safe_url, unpack
+from backend.features.projects.zoho import ZohoReader, rows, safe_url, unpack
 
 NAMES = {
     "portals": "ZohoProjects_get_portals",
@@ -385,3 +385,49 @@ def test_live_projects_tool_names_are_recognized_but_team_folder_files_are_not_m
     assert reader.tool("files")["name"] == "ZohoWorkdrive_Get_Files_And_Folders"
     catalog[-1]["name"] = "ZohoWorkdrive_Get_File_List"
     assert reader.tool("files")["name"] == "ZohoWorkdrive_Get_File_List"
+
+
+def test_listing_reads_use_small_pages_and_a_large_response_limit():
+    """A real Zoho project row is ~7 KB; the 80 KB chat limit used to cut a page of 50."""
+    gateway = Gateway()
+    reader = asyncio.run(ZohoReader.load(gateway, 1))
+    asyncio.run(reader.listing("projects", {"portal_id": "100"}))
+    kwargs = gateway.calls[-1][3]
+    arguments = gateway.calls[-1][2]["query_params"]
+    assert kwargs["max_chars"] >= 300000
+    assert arguments["per_page"] <= 25
+
+
+def test_projects_listing_accepts_the_result_key_used_by_zoho_projects_v3():
+    body = unpack(
+        {
+            "isError": False,
+            "content": {
+                "structuredContent": {
+                    "status": "success",
+                    "data": {"result": [{"id": "5", "name": "D-0583 - Rack"}]},
+                }
+            },
+        }
+    )
+    assert [r["id"] for r in rows(body, ("projects",))] == ["5"]
+
+
+def test_oauth_scope_errors_explain_how_to_fix_them():
+    refused = {
+        "isError": True,
+        "content": {
+            "structuredContent": {
+                "status": "failure",
+                "data": {
+                    "error": {"status_code": "401", "title": "INVALID_OAUTHSCOPE"}
+                },
+            }
+        },
+    }
+    with pytest.raises(ServiceError) as caught:
+        unpack(refused)
+    assert "reconnect Zoho" in caught.value.detail
+    with pytest.raises(ServiceError) as other:
+        unpack({"isError": True, "content": {"text": "boom"}})
+    assert "reconnect" not in other.value.detail

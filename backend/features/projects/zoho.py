@@ -41,6 +41,8 @@ OPERATIONS = {
         "get_file_list",
     ),
 }
+PAGE_SIZE = 25
+MAX_RESPONSE_CHARS = 400000
 LABELS = {
     "portals": "Get portals",
     "projects": "Get projects",
@@ -82,6 +84,15 @@ def safe_url(value):
 
 
 def unpack(result):
+    if result.get("isError") and "INVALID_OAUTHSCOPE" in json.dumps(
+        result.get("content", ""), default=str
+    ):
+        raise ServiceError(
+            502,
+            "Zoho refused this request: the saved Zoho authorization does not include the "
+            "permission needed to read this data (INVALID_OAUTHSCOPE). An administrator must "
+            "reconnect Zoho with OAuth in Connections to grant the current permissions.",
+        )
     if result.get("isError") or result.get("truncated"):
         raise ServiceError(
             502,
@@ -204,6 +215,9 @@ class ZohoReader:
             args,
             fresh=fresh,
             read_only_required=True,
+            # Parsed server-side, never sent to a model: a Zoho project row is ~7 KB
+            # (returned twice by MCP), so the 80 KB chat limit would cut a page of 50.
+            max_chars=MAX_RESPONSE_CHARS,
         )
         return unpack(result)
 
@@ -211,13 +225,13 @@ class ZohoReader:
         values = {
             **(values or {}),
             "page": page,
-            "per_page": 50,
-            "range": 50,
-            "index": (page - 1) * 50,
-            "limit": 50,
-            "offset": (page - 1) * 50,
-            "page[limit]": 50,
-            "page[offset]": (page - 1) * 50,
+            "per_page": PAGE_SIZE,
+            "range": PAGE_SIZE,
+            "index": (page - 1) * PAGE_SIZE,
+            "limit": PAGE_SIZE,
+            "offset": (page - 1) * PAGE_SIZE,
+            "page[limit]": PAGE_SIZE,
+            "page[offset]": (page - 1) * PAGE_SIZE,
         }
         body = await self.read(operation, values, fresh=fresh)
         keys = {
@@ -242,7 +256,11 @@ class ZohoReader:
         )
         info = body.get("page_info", {}) if isinstance(body, dict) else {}
         flag = info.get("has_next_page", info.get("more_records"))
-        more = (str(flag).lower() == "true") if flag is not None else len(items) >= 50
+        more = (
+            (str(flag).lower() == "true")
+            if flag is not None
+            else len(items) >= PAGE_SIZE
+        )
         return {"items": items[:100], "page": page, "has_more": paging and more}
 
     async def snapshot(self, selection, fresh=False):

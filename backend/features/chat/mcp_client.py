@@ -350,7 +350,14 @@ class McpGateway:
         return tool
 
     async def call(
-        self, user_id, server, name, arguments, fresh=False, read_only_required=False
+        self,
+        user_id,
+        server,
+        name,
+        arguments,
+        fresh=False,
+        read_only_required=False,
+        max_chars=80000,
     ):
         tool = await self.validate(server, name, arguments)
         if read_only_required and not self.read_only(tool):
@@ -395,11 +402,11 @@ class McpGateway:
                 ),
             }
             raw = json.dumps(result, ensure_ascii=False)
-            if len(raw) > 80000:
+            if len(raw) > max_chars:
                 result = {
                     "truncated": True,
                     "isError": failed,
-                    "excerpt": raw[:78000],
+                    "excerpt": raw[: max_chars - 2000],
                     "instruction": "Narrow the query or paginate to retrieve the remaining data.",
                 }
             if read and not failed and epoch == self.epoch:
