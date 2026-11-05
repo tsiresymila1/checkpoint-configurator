@@ -112,7 +112,7 @@ def rows(body, keys):
         return [v for v in body if isinstance(v, dict)]
     if not isinstance(body, dict):
         return []
-    for key in (*keys, "data"):
+    for key in (*keys, "data", "result"):
         if isinstance(body.get(key), list):
             return [v for v in body[key] if isinstance(v, dict)]
     return []
