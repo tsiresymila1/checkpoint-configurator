@@ -13,6 +13,7 @@ from backend.features.chat.mcp_client import McpGateway
 from backend.features.chat.mcp_settings import router as mcp_settings
 from backend.features.chat.oauth_flow import router as mcp_oauth
 from backend.features.chat.router import router as chat
+from backend.features.data_analysis.router import router as data_analysis
 from backend.features.documents.router import router as documents
 from backend.features.health.router import router as health
 from backend.features.layout.router import router as layout
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         users,
         health,
         project_zoho,
+        data_analysis,
         projects,
         documents,
         analysis,
