@@ -25,7 +25,9 @@ AdminDep = Annotated[UserRead, Depends(administrator)]
 
 def analysis_access(user: UserDep):
     if user.role != "admin" and "analysis" not in user.tools:
-        raise ServiceError(403, "Data Analysis access is not assigned to your account.")
+        raise ServiceError(
+            403, "Data & Operation Analysis access is not assigned to your account."
+        )
     return user
 
 

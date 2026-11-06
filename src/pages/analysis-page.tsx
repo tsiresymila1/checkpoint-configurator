@@ -22,11 +22,11 @@ export default function AnalysisPage() {
   if (!project.zoho_link || !allowed)
     return (
       <div className="main-content">
-        <h1>Data Analysis</h1>
+        <h1>Data & Operation Analysis</h1>
         <p>
           {!project.zoho_link
-            ? "Data Analysis is available for projects created from Zoho Projects."
-            : "Data Analysis is not assigned to your account."}
+            ? "Data & Operation Analysis is available for projects created from Zoho Projects."
+            : "Data & Operation Analysis is not assigned to your account."}
         </p>
       </div>
     );

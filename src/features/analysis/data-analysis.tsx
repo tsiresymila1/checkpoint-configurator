@@ -234,7 +234,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
     <div className="main-content analysis-page an">
       <div className="page-heading">
         <div>
-          <h1>Data Analysis</h1>
+          <h1>Data & Operation Analysis</h1>
           <p>
             {project.name}
             {deal?.pipeline ? ` · ${deal.pipeline}` : ""}

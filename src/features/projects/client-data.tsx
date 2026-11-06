@@ -120,7 +120,7 @@ export function ClientDataSection({
     <section>
       <h3>Client Data</h3>
       {!canRead ? (
-        <p>Reading Client Data requires the Data Analysis tool on your account.</p>
+        <p>Reading Client Data requires the Data & Operation Analysis tool on your account.</p>
       ) : (
         <>
           {data?.path && (

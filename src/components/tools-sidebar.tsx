@@ -103,7 +103,7 @@ export default function ToolsSidebar(p: Props) {
                 item("WH Wizard", "/configurator", <Warehouse size={18} />)}
               {project.zoho_link &&
                 allowed("analysis") &&
-                item("Data Analysis", "/data-analysis", <ChartColumn size={18} />)}
+                item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
             </div>
           )}
         </nav>

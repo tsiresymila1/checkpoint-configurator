@@ -108,7 +108,7 @@ function AppLayout() {
         : location.pathname.endsWith("/configurator")
           ? "WH Wizard"
           : location.pathname.endsWith("/data-analysis")
-            ? "Data Analysis"
+            ? "Data & Operation Analysis"
             : location.pathname === "/users"
             ? "User management"
             : location.pathname === "/admin/connections"
