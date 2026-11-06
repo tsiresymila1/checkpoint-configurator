@@ -15,6 +15,11 @@ type Props = {
   id?: string;
   /** Shown under the list, e.g. a "Load more" button. */
   footer?: ReactNode;
+  /** Search on the server: the options already match the typed text, so they are not filtered again.
+   * Called after a short pause in typing, and with "" when the list opens. */
+  onSearch?: (query: string) => void;
+  /** A server search is running. */
+  searching?: boolean;
   "aria-label": string;
 };
 
@@ -30,6 +35,8 @@ export function Combobox({
   className,
   id,
   footer,
+  onSearch,
+  searching,
   "aria-label": label,
 }: Props) {
   const listId = useId();
@@ -38,11 +45,16 @@ export function Combobox({
     [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
+  // The label of the chosen option must survive a server search that no longer lists it.
+  const chosen = useRef<{ value: string; label: string } | undefined>(undefined);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (onSearch) return options;
     return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   }, [options, query]);
-  const selected = options.find((o) => o.value === value);
+  const selected =
+    options.find((o) => o.value === value) ??
+    (chosen.current?.value === value ? chosen.current : undefined);
   useEffect(() => {
     if (!open) return;
     setQuery("");
@@ -50,6 +62,13 @@ export function Combobox({
     setActive(Math.max(0, index));
   }, [open]);
   useEffect(() => setActive(0), [query]);
+  const search = useRef(onSearch);
+  search.current = onSearch;
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => search.current?.(query.trim()), query ? 350 : 0);
+    return () => clearTimeout(timer);
+  }, [query, open]);
   useEffect(() => {
     list.current
       ?.querySelector<HTMLElement>('[data-active="true"]')
@@ -57,6 +76,7 @@ export function Combobox({
   }, [active, open, filtered.length]);
   function choose(option?: { value: string }) {
     if (!option) return;
+    chosen.current = options.find((o) => o.value === option.value);
     onValueChange(option.value);
     setOpen(false);
   }
@@ -157,7 +177,7 @@ export function Combobox({
             ))}
             {!filtered.length && (
               <p className="ui-combobox-empty" role="status">
-                {emptyText}
+                {searching ? "Searching..." : emptyText}
               </p>
             )}
           </div>

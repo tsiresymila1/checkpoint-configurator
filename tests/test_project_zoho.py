@@ -28,6 +28,7 @@ class Gateway:
         self.missing = set()
         self.fail = set()
         self.wrong_id = False
+        self.filters = False
 
     async def tools(self, server, fresh=False):
         assert server == "zoho"
@@ -50,6 +51,8 @@ class Gateway:
                     "additionalProperties": False,
                 }
             }
+            if operation == "projects" and self.filters:
+                props["query_params"]["properties"]["filter"] = {"type": "string"}
             required = []
             if path:
                 props["path_variables"] = {
@@ -189,6 +192,27 @@ def test_linked_creation_discovers_real_ids_and_safe_metadata(workspace):
     refreshed = client.post(f"/api/projects/{p['id']}/zoho/refresh")
     assert refreshed.status_code == 200, refreshed.text
     assert client.get(f"/api/projects/{p['id']}").json()["revision"] == rev
+
+
+def test_project_search_asks_zoho_when_the_tool_can_filter(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    app.state.chat_mcp = g
+    url = "/api/projects/sources/zoho/projects?portal_id=100&search="
+    # Without a filter parameter the loaded page is narrowed instead.
+    assert len(client.get(url + "CENTRE").json()["items"]) == 1
+    assert client.get(url + "warehouse").json()["items"] == []
+    assert not any("filter" in str(c[2]) for c in g.calls)
+    g.filters = True
+    assert len(client.get(url + "  rack   yard ").json()["items"]) == 1
+    sent = g.calls[-1][2]["query_params"]["filter"]
+    assert (
+        '"value": ["rack yard"]' in sent and '"criteria_condition": "contains"' in sent
+    )
+    assert client.get(url).status_code == 200
+    assert "filter" not in g.calls[-1][2]["query_params"]
+    assert client.get(url + "x" * 101).status_code == 422
 
 
 def test_unavailable_tools_are_reported_without_fake_projects_or_partial_creation(

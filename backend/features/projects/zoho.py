@@ -320,9 +320,33 @@ class ZohoReader:
             )
         return data
 
-    async def listing(self, operation, values=None, page=1, fresh=False):
+    def can_filter(self, operation):
+        tool = self.tool(operation)
+        return bool(tool) and '"filter"' in json.dumps(tool.get("inputSchema", {}))
+
+    async def listing(self, operation, values=None, page=1, fresh=False, search=""):
+        search = " ".join(str(search or "").split())[:100]
+        remote = bool(search) and operation == "projects" and self.can_filter(operation)
         values = {
             **(values or {}),
+            **(
+                {
+                    "filter": json.dumps(
+                        {
+                            "criteria": [
+                                {
+                                    "field_name": "name",
+                                    "criteria_condition": "contains",
+                                    "value": [search],
+                                }
+                            ],
+                            "pattern": "1",
+                        }
+                    )
+                }
+                if remote
+                else {}
+            ),
             "page": page,
             "per_page": PAGE_SIZE,
             "range": PAGE_SIZE,
@@ -353,6 +377,9 @@ class ZohoReader:
             '"' + key + '"' in schema
             for key in ("page", "index", "offset", "page[offset]")
         )
+        if search and not remote:
+            # The Zoho tool cannot filter: narrow what this page returned.
+            items = [i for i in items if search.casefold() in i["name"].casefold()]
         info = body.get("page_info", {}) if isinstance(body, dict) else {}
         flag = info.get("has_next_page", info.get("more_records"))
         more = (

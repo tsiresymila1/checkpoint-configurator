@@ -50,7 +50,10 @@ export default function CreateProjectDialog({
     [projects, setProjects] = useState<ZohoReference[]>([]),
     [selected, setSelected] = useState(""),
     [page, setPage] = useState(1),
-    [more, setMore] = useState(false);
+    [more, setMore] = useState(false),
+    // What the user typed in the project search: it is looked up in Zoho, not only in the loaded list.
+    [term, setTerm] = useState(""),
+    [searching, setSearching] = useState(false);
   useEffect(() => {
     if (open) {
       setMode("local");
@@ -63,6 +66,8 @@ export default function CreateProjectDialog({
       setProjects([]);
       setPage(1);
       setRetry(0);
+      setTerm("");
+      setSearching(false);
     }
   }, [open]);
   useEffect(() => {
@@ -99,14 +104,12 @@ export default function CreateProjectDialog({
   useEffect(() => {
     if (!open || mode !== "zoho" || !cap?.ready || !portal) return;
     let live = true;
-    setProjects([]);
-    setSelected("");
     setPage(1);
     setMore(false);
     setLoading(true);
     setError("");
     void api<Page>(
-      `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=1`,
+      `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=1&search=${encodeURIComponent(term)}`,
     )
       .then((p) => {
         if (live) {
@@ -118,21 +121,29 @@ export default function CreateProjectDialog({
         if (live) setError(e.message);
       })
       .finally(() => {
-        if (live) setLoading(false);
+        if (live) {
+          setLoading(false);
+          setSearching(false);
+        }
       });
     return () => {
       live = false;
     };
-  }, [open, mode, portal, cap]);
+  }, [open, mode, portal, cap, term]);
+  useEffect(() => {
+    setSelected("");
+    setTerm("");
+    setSearching(false);
+  }, [portal]);
   const requestScope = useRef("");
-  requestScope.current = `${open}:${mode}:${portal}`;
+  requestScope.current = `${open}:${mode}:${portal}:${term}`;
   async function loadMore() {
     const scope = requestScope.current;
     setLoading(true);
     setError("");
     try {
       const p = await api<Page>(
-        `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=${page + 1}`,
+        `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=${page + 1}&search=${encodeURIComponent(term)}`,
       );
       if (scope !== requestScope.current) return;
       setProjects((v) => [
@@ -149,7 +160,9 @@ export default function CreateProjectDialog({
       if (scope === requestScope.current) setLoading(false);
     }
   }
-  const loadingMessage = !cap
+  const loadingMessage = searching
+    ? "Searching Zoho projects..."
+    : !cap
     ? "Connecting to Zoho..."
     : !portals.length
       ? "Loading Zoho portals..."
@@ -283,18 +296,20 @@ export default function CreateProjectDialog({
                       <Combobox
                         aria-label="Zoho project"
                         value={selected}
-                        disabled={loading || busy}
+                        disabled={(loading && !searching) || busy}
                         placeholder={
                           loading && !projects.length
                             ? "Loading projects..."
                             : "Choose a project"
                         }
-                        searchPlaceholder="Find a Zoho project"
-                        emptyText={
-                          more
-                            ? "No loaded project matches. Load more projects."
-                            : "No project matches"
-                        }
+                        searchPlaceholder="Search all Zoho projects"
+                        searching={loading}
+                        onSearch={(q) => {
+                          if (q === term) return;
+                          setSearching(true);
+                          setTerm(q);
+                        }}
+                        emptyText="No project matches"
                         options={projects.map((p) => ({
                           value: p.id,
                           label: p.name,
@@ -321,7 +336,7 @@ export default function CreateProjectDialog({
                         }}
                       />
                     </label>
-                    {!loading && !projects.length && (
+                    {!loading && !projects.length && !term && (
                       <p>No projects were returned for this portal.</p>
                     )}
                     <p className="form-note">

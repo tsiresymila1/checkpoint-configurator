@@ -57,9 +57,12 @@ async def projects(
     user: ZohoUser,
     portal_id: Annotated[str, Query(pattern=r"^\d{1,40}$")],
     page: Annotated[int, Query(ge=1, le=2000)] = 1,
+    search: Annotated[str, Query(max_length=100)] = "",
 ):
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
-    return await reader.listing("projects", {"portal_id": portal_id}, page)
+    return await reader.listing(
+        "projects", {"portal_id": portal_id}, page, search=search
+    )
 
 
 @router.get("/{project_id}/zoho")
