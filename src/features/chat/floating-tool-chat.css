@@ -1,20 +1,37 @@
-.tool-chat-launcher-slot {
-  display: inline-flex;
-  align-items: center;
+.tool-chat-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  color: var(--primary-foreground, #fff);
+  background: var(--primary, #12a094);
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
-.tool-chat-launcher-slot:empty {
-  display: none;
+.tool-chat-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px -8px rgb(0 0 0 / 0.5);
 }
-.studio-appbar .tool-chat-launcher[data-slot="button"] {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  color: var(--foreground);
+.tool-chat-fab:active {
+  transform: scale(0.96);
 }
-.tool-chat-inline-launcher {
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 20px;
+.tool-chat-fab:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-chat-fab {
+    transition: none;
+  }
 }
 .tool-chat-panel {
   position: fixed;
@@ -112,7 +129,36 @@
     width: calc(100vw - 16px);
     height: calc(100dvh - 76px);
   }
-  .studio-appbar:has(.tool-chat-launcher) .header-actions {
-    gap: 6px;
+  .tool-chat-fab {
+    right: 16px;
+    bottom: 16px;
   }
+}
+
+/* The history of a tool assistant opens inside its panel, not as a page-wide modal. */
+.chat-embedded {
+  position: relative;
+}
+.chat-history-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--background);
+}
+.chat-history-sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.chat-history-sheet .chat-history-content {
+  flex: 1;
+  padding: 12px;
 }

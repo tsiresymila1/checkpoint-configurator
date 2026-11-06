@@ -167,7 +167,9 @@ export type Chart =
 
 export type AnalysisResult = {
   sample: boolean;
-  steps: string[];
+  title: string;
+  /** One or two sentences that say the answer in words. */
+  summary: string;
   kpis: { id: string; label: string; value: string; note: string }[];
   charts: Chart[];
   computation: {
@@ -214,43 +216,6 @@ export function toCsv(table: { head: string[]; body: string[][] }) {
     return /[",\n;]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
   };
   return [table.head, ...table.body].map((row) => row.map(cell).join(",")).join("\n");
-}
-
-export type Cell = { c: number; r: number; n: number };
-
-/**
- * Grid cells for the results board: desktop columns `c` (of 12), rows `r`, and columns on
- * narrow screens `n` (of 6). The cells always fill whole rows, so the board has no holes.
- * Items are returned in DOM order: first chart, KPIs, the other charts, then the method card.
- */
-export function layoutFor(kpiCount: number, chartCount: number) {
-  const kpis = Math.min(4, kpiCount);
-  if (kpis === 2 && chartCount === 4)
-    return {
-      kpis: [{ c: 5, r: 1, n: 3 }, { c: 5, r: 1, n: 3 }] as Cell[],
-      charts: [
-        { c: 7, r: 2, n: 6 },
-        { c: 5, r: 2, n: 3 },
-        { c: 7, r: 2, n: 6 },
-        { c: 7, r: 2, n: 3 },
-      ] as Cell[],
-      method: { c: 5, r: 2, n: 6 } as Cell,
-    };
-  const span = kpis ? 12 / (kpis === 3 ? 3 : kpis) : 0;
-  return {
-    // On narrow screens KPIs pair up; an odd one out takes the full width.
-    kpis: Array.from({ length: kpis }, (_, i) => ({
-      c: span,
-      r: 1,
-      n: kpis % 2 && i === kpis - 1 ? 6 : 3,
-    })),
-    charts: Array.from({ length: chartCount }, (_, i) => ({
-      c: i === chartCount - 1 && chartCount % 2 ? 12 : 6,
-      r: 2,
-      n: 6,
-    })),
-    method: { c: 12, r: 2, n: 6 } as Cell,
-  };
 }
 
 export type ColumnProfile = {

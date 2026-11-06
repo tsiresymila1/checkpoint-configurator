@@ -110,12 +110,17 @@ function AppLayout() {
           : location.pathname.endsWith("/data-analysis")
             ? "Data & Operation Analysis"
             : location.pathname === "/users"
-            ? "User management"
-            : location.pathname === "/admin/connections"
-              ? "Administration / Connections"
-              : location.pathname === "/workspaces"
-                ? "Projects"
-                : "My profile";
+              ? "User management"
+              : location.pathname === "/admin/connections"
+                ? "Administration / Connections"
+                : location.pathname === "/workspaces"
+                  ? "Projects"
+                  : "My profile";
+  // Actions on the current project make no sense on the project list or the global chat.
+  const showProjectActions =
+    project &&
+    location.pathname !== "/chat" &&
+    location.pathname !== "/workspaces";
   async function logout() {
     setSigningOut(true);
     setLogoutError("");
@@ -151,7 +156,8 @@ function AppLayout() {
           <CpgBrand />
         </Link>
         <div className="appbar-context">
-          {location.pathname !== "/chat" ? (
+          {location.pathname === "/workspaces" ? null : location.pathname !==
+            "/chat" ? (
             <label className="workspace-switch">
               <FolderOpen size={16} />
               <Select
@@ -173,14 +179,12 @@ function AppLayout() {
         </div>
         <div className="header-actions">
           <ThemeSwitch />
-          <span
-            id="tool-chat-launcher-slot"
-            className="tool-chat-launcher-slot"
-          />
-          {project && location.pathname !== "/chat" && (
-            <ZohoProjectButton project={project} />
-          )}
-          {project && location.pathname !== "/chat" && (
+          {/* Data & Operation Analysis shows this button next to its own actions. */}
+          {showProjectActions &&
+            !location.pathname.endsWith("/data-analysis") && (
+              <ZohoProjectButton project={project} />
+            )}
+          {showProjectActions && (
             <Button
               variant="outline"
               className="appbar-share"

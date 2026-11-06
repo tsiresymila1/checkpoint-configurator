@@ -206,6 +206,11 @@ export function ZohoProjectDialog({
                   data={link.client_data}
                   canRead={!!canAnalyze}
                   hasDeal={!!link.deal}
+                  onLink={(value) =>
+                    setLink((v) =>
+                      v ? { ...value, client_data: v.client_data } : v,
+                    )
+                  }
                   onScanned={(value) =>
                     setLink((v) => (v ? { ...v, client_data: value } : v))
                   }
@@ -298,19 +303,26 @@ export function ZohoProjectDialog({
     </Dialog>
   );
 }
-export default function ZohoProjectButton({ project }: { project: Project }) {
+export default function ZohoProjectButton({
+  project,
+  label = "Zoho data",
+}: {
+  project: Project;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   if (!project.zoho_link) return null;
   return (
     <>
       <Button
-        variant="ghost"
-        size="icon"
+        variant="outline"
+        className="zoho-data-button"
         aria-label="Zoho project data"
-        title="Zoho project data"
+        title="Zoho project data: deal, folders and files"
         onClick={() => setOpen(true)}
       >
-        <Link2 size={19} />
+        <Link2 size={16} />
+        <span>{label}</span>
       </Button>
       {open && (
         <ZohoProjectDialog

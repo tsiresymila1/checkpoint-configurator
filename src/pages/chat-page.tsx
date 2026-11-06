@@ -62,7 +62,7 @@ function normalize(detail: Detail) {
 }
 export type ToolChatScope = {
   workspace_id: string;
-  workspace_tool: "pallet" | "warehouse" | "configurator";
+  workspace_tool: "pallet" | "warehouse" | "configurator" | "analysis";
 };
 export default function ChatPage({
   scope,
@@ -961,6 +961,30 @@ export default function ChatPage({
           </p>
         </div>
       </div>
+      {scope ? (
+        historyOpen && (
+          // Inside the floating assistant a modal would cover the whole page: the history opens in the panel.
+          <div
+            className="chat-history-sheet"
+            role="dialog"
+            aria-label="Chat history"
+            onKeyDown={(e) => e.key === "Escape" && setHistoryOpen(false)}
+          >
+            <header>
+              <strong>Chat history</strong>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close chat history"
+                onClick={() => setHistoryOpen(false)}
+              >
+                <X size={17} />
+              </Button>
+            </header>
+            {history}
+          </div>
+        )
+      ) : (
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent
           className="chat-history-modal"
@@ -973,6 +997,7 @@ export default function ChatPage({
           <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
+      )}
       <ToolsDialog
         open={toolsOpen}
         onOpenChange={setToolsOpen}

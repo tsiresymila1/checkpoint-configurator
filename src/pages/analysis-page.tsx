@@ -1,8 +1,10 @@
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import DataAnalysis from "@/features/analysis/data-analysis";
 import WorkspaceLoader from "@/components/workspace-loader";
+import FloatingToolChat from "@/features/chat/floating-tool-chat";
+import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 
 export default function AnalysisPage() {
   const { user } = useAuth(),
@@ -18,17 +20,33 @@ export default function AnalysisPage() {
         </Link>
       </div>
     );
-  const allowed = user?.role === "admin" || user?.tools.includes("analysis");
-  if (!project.zoho_link || !allowed)
+  const can = (tool: "pallet" | "configurator" | "analysis") =>
+    user?.role === "admin" || user?.tools.includes(tool);
+  // Only projects created from Zoho have Client Data: open the first tool the user has instead.
+  if (!project.zoho_link)
+    return (
+      <Navigate
+        to={
+          can("pallet")
+            ? `/workspaces/${project.id}/pallet-calculator`
+            : can("configurator")
+              ? `/workspaces/${project.id}/configurator`
+              : "/workspaces"
+        }
+        replace
+      />
+    );
+  if (!can("analysis"))
     return (
       <div className="main-content">
         <h1>Data & Operation Analysis</h1>
-        <p>
-          {!project.zoho_link
-            ? "Data & Operation Analysis is available for projects created from Zoho Projects."
-            : "Data & Operation Analysis is not assigned to your account."}
-        </p>
+        <p>Data & Operation Analysis is not assigned to your account.</p>
       </div>
     );
-  return <DataAnalysis key={project.id} project={project} />;
+  return (
+    <ToolInteractionProvider key={project.id}>
+      <DataAnalysis project={project} />
+      <FloatingToolChat tool="analysis" title="Data & Operation Analysis" />
+    </ToolInteractionProvider>
+  );
 }

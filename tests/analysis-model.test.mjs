@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {availability,chartTable,describeProfile,isAnalyzable,layoutFor,level,niceScale,promptLibrary,tagsOf,toCsv} from '../src/features/analysis/analysis-model.ts'
+import {availability,chartTable,describeProfile,isAnalyzable,level,niceScale,promptLibrary,tagsOf,toCsv} from '../src/features/analysis/analysis-model.ts'
 import {sampleFiles,sampleResult} from '../src/features/analysis/analysis-api.ts'
 
 const file=(name,folder='')=>({id:name,name,folder,ext:name.split('.').pop()})
@@ -38,21 +38,10 @@ test('heat levels stay inside the six steps',()=>{
   assert.equal(level(0,100),0);assert.equal(level(100,100),5);assert.equal(level(50,100),3);assert.equal(level(5,0),0)
 })
 
-test('result boards always fill whole rows, so the grid has no holes',()=>{
-  const area=({kpis,charts,method})=>[...kpis,...charts,method].reduce((n,c)=>n+c.c*c.r,0)
-  const narrow=({kpis,charts,method})=>[...kpis,...charts,method].reduce((n,c)=>n+c.n*c.r,0)
-  const designed=layoutFor(2,4)
-  assert.equal(area(designed),72);assert.equal(narrow(designed)%6,0)
-  for(let kpis=0;kpis<=4;kpis++)for(let charts=1;charts<=7;charts++){
-    const l=layoutFor(kpis,charts)
-    assert.equal(area(l)%12,0,`desktop ${kpis}/${charts}`)
-    assert.equal(narrow(l)%6,0,`narrow ${kpis}/${charts}`)
-  }
-})
-
-test('the sample result matches the designed board and exports to safe CSV',()=>{
-  const r=sampleResult(4)
+test('the sample result keeps its shape and exports to safe CSV',()=>{
+  const r=sampleResult()
   assert.equal(r.sample,true);assert.equal(r.kpis.length,2);assert.equal(r.charts.length,4)
+  assert(r.title&&r.summary.includes('2,070'),'the result says its answer in words')
   const bars=chartTable(r.charts[0])
   assert.deepEqual(bars.head,['Category','Pallets','Totes']);assert.deepEqual(bars.body[1],['Reserve','1180','240'])
   assert.equal(toCsv(bars).split('\n').length,5)

@@ -32,7 +32,7 @@
 .an small,
 .an-why,
 .an-empty p,
-.an-method p {
+.an-meta {
   color: var(--muted-foreground);
 }
 .an-error {
@@ -52,33 +52,46 @@
   }
 }
 
-/* Layout: sources rail beside the work area, one column on narrow screens. */
-.an-shell {
+/* One calm, centred column: the files, then the report. */
+/* Same content width as the Projects and Users lists: .workspace-page is 1500px wide
+   including its 28px side padding, so its content is 1444px. */
+.an.main-content > * {
+  width: 100%;
+  max-width: calc(1500px - 2 * 28px);
+  margin-inline: auto;
+}
+.an-flow {
   display: grid;
-  gap: 20px;
-  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  max-width: calc(1500px - 2 * 28px);
+  margin-inline: auto;
 }
-.an-rail h2 {
-  margin-bottom: 10px;
+/* Like WH Wizard, the page itself does not scroll: the heading stays and the content scrolls. */
+@media (min-width: 801px) and (min-height: 560px) {
+  .an.main-content {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 74px);
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .an.main-content > .page-heading {
+    flex: none;
+  }
+  .an.main-content > .an-scroll {
+    flex: 1;
+    min-height: 0;
+    max-width: none;
+    margin-inline: -28px;
+    padding: 0 28px 28px;
+    overflow-y: auto;
+  }
 }
-.an-list {
-  display: grid;
-  gap: 8px;
-  align-items: start;
-  grid-template-columns: 1fr 1fr;
-}
-@container an (min-width: 1040px) {
-  .an-shell {
-    grid-template-columns: 252px minmax(0, 1fr);
-  }
-  .an-rail {
-    position: sticky;
-    top: 12px;
-    align-self: start;
-  }
-  .an-list {
-    grid-template-columns: 1fr;
-  }
+.an-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
 .an-empty {
   display: grid;
@@ -91,30 +104,52 @@
   margin: 0;
 }
 
-/* Source tiles */
+/* Zoho project data button beside Scan Client Data */
+.zoho-data-button {
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .studio-appbar .zoho-data-button > span {
+    display: none;
+  }
+}
+.an-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Source rows */
+.an-list {
+  border-top: 1px solid var(--border);
+}
+.an-file-wrap {
+  border-bottom: 1px solid var(--border);
+}
 .an-file {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 14px;
-  gap: 10px;
+  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  gap: 12px;
   align-items: center;
   width: 100%;
-  padding: 10px 12px;
+  padding: 10px 4px;
   text-align: left;
   color: var(--foreground);
-  background: var(--an-card);
-  border: 1px solid var(--border);
-  border-radius: var(--an-radius);
-  transition:
-    transform 0.22s,
-    border-color 0.22s;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.2s;
+}
+.an-file-wrap > .an-file {
+  border-bottom: 0;
 }
 button.an-file:not(:disabled):hover {
-  transform: translateY(-2px);
-  border-color: var(--control);
+  background: var(--surface-soft);
 }
 .an-file b {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -122,14 +157,14 @@ button.an-file:not(:disabled):hover {
 }
 .an-file small {
   display: block;
-  font-size: 11.5px;
+  font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .an-file-icon {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
 }
 .an-glyph {
   color: var(--muted-foreground);
@@ -140,199 +175,106 @@ button.an-file:not(:disabled):hover {
   border-radius: 50%;
   border: 1.5px solid var(--control);
 }
-.an-file[data-on="true"] {
-  border-color: var(--an-c1);
-  background: color-mix(in srgb, var(--an-c1) 9%, var(--an-card));
-}
 .an-file[data-on="true"] .an-check {
   background: var(--an-c1);
   border-color: var(--an-c1);
-  box-shadow: inset 0 0 0 3px var(--an-card);
+  box-shadow: inset 0 0 0 3px var(--background);
 }
 .an-file:disabled,
 .an-off {
-  border-style: dashed;
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
+.an-source-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
 
-/* Prompt bar */
-.an-stage {
-  margin-bottom: 12px;
-  padding: 20px 16px 14px;
+/* The report */
+.an-report {
+  padding: 26px 28px;
+  background: var(--an-card);
   border: 1px solid var(--border);
   border-radius: calc(var(--an-radius) + 6px);
-  background: radial-gradient(
-    70% 150% at 50% -20%,
-    color-mix(in srgb, var(--an-c1) 15%, transparent),
-    transparent 70%
-  );
 }
-.an-pill {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 6px 6px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--an-card) 92%, var(--background));
-  box-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.5);
+.an-report > h2 {
+  font-size: 22px;
+  letter-spacing: -0.015em;
+  margin-bottom: 4px;
 }
-.an-pill > svg {
-  width: 18px;
-  height: 18px;
-  color: var(--an-c1);
-}
-.an .an-pill input {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  padding: 0;
-  font-size: 15px;
-  color: var(--foreground);
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  outline: 0;
-}
-.an .an-run {
-  border-radius: 999px;
-  height: 38px;
-  padding: 0 18px;
-}
-.an-chips {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-.an-chips::-webkit-scrollbar {
-  display: none;
-}
-.an-chip {
-  flex: none;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  padding: 5px 12px;
+.an-meta {
+  margin: 0 0 20px;
   font-size: 13px;
-  color: var(--foreground);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  transition:
-    transform 0.2s,
-    border-color 0.2s;
-}
-.an-chip i {
-  font-style: normal;
-  font-size: 11.5px;
   color: var(--muted-foreground);
 }
-.an-chip:not(:disabled):hover {
-  transform: translateY(-1px);
-  border-color: var(--an-c1);
+.an-summary {
+  max-width: 620px;
+  margin: 0 0 26px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--foreground);
 }
-.an-chip:disabled {
-  border-style: dashed;
-  opacity: 0.5;
-}
-
-/* Run status */
-.an-runbar {
+.an-nums {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 0 2px 12px;
-  font-size: 12.5px;
+  gap: 18px 44px;
+  margin-bottom: 26px;
+}
+.an-nums small {
+  display: block;
+  font-size: 13px;
   color: var(--muted-foreground);
 }
-.an-runbar span::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 7px;
-  vertical-align: 1px;
-  border-radius: 50%;
-  background: var(--an-c1);
-}
-.an-runbar .an-running::before {
-  display: none;
-}
-.an-running {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--foreground);
-}
-.an-running svg {
-  width: 14px;
-  height: 14px;
-}
-.an-sample {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  font-size: 12.5px;
-  color: var(--an-warn);
-  border: 1px dashed currentColor;
-  border-radius: var(--an-radius);
-}
-.an-sample svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* Results board: dense grid, cells fill whole rows (see layoutFor). */
-.an-bento {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  grid-auto-rows: 136px;
-  grid-auto-flow: dense;
-  gap: 12px;
-}
-.an-item {
-  grid-column: span var(--n, 6);
-  grid-row: span var(--r, 2);
-}
-/* Very narrow screens: every chart takes the full width. */
-@container an (max-width: 600px) {
-  .an-chart {
-    grid-column: span 6;
-  }
-}
-@container an (min-width: 820px) {
-  .an-bento {
-    grid-template-columns: repeat(12, 1fr);
-  }
-  .an-item {
-    grid-column: span var(--c, 12);
-  }
-}
-.an-card {
+.an-chart {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-  padding: 14px 16px;
-  background: var(--an-card);
-  border: 1px solid var(--border);
-  border-radius: var(--an-radius);
-  transition:
-    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 0.25s,
-    box-shadow 0.25s;
 }
-.an-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--control);
-  box-shadow: 0 14px 28px -18px rgb(0 0 0 / 0.5);
+.an-chart:not([data-main="true"]) {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
 }
+.an-chart .an-plot {
+  flex: none;
+  height: 230px;
+}
+.an-chart .an-table-wrap {
+  max-height: 260px;
+}
+.an-how {
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.an-how summary {
+  display: flex;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted-foreground);
+}
+.an-how summary::-webkit-details-marker {
+  display: none;
+}
+.an-how summary::after {
+  content: "\203A";
+  margin-left: 8px;
+  transition: transform 0.2s;
+}
+.an-how summary span {
+  margin-left: auto;
+}
+.an-how[open] summary::after {
+  transform: rotate(90deg);
+}
+.an-how > p {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+
 .an-head {
   display: flex;
   align-items: flex-start;
@@ -372,8 +314,8 @@ button.an-file:not(:disabled):hover {
   opacity: 0;
   transition: opacity 0.2s;
 }
-.an-card:hover .an-tools,
-.an-card:focus-within .an-tools {
+.an-chart:hover .an-tools,
+.an-chart:focus-within .an-tools {
   opacity: 1;
 }
 .an-why {
@@ -383,23 +325,10 @@ button.an-file:not(:disabled):hover {
   margin: 3px 0 4px;
   font-size: 12.5px;
 }
-.an-why svg {
-  width: 13px;
-  height: 13px;
-  margin-top: 2px;
-  color: var(--an-c1);
-}
-.an-kpi {
-  justify-content: space-between;
-}
-.an-kpi > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
 .an-num {
+  display: block;
   font-size: 40px;
-  line-height: 1;
+  line-height: 1.1;
   font-weight: 500;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -438,14 +367,6 @@ button.an-file:not(:disabled):hover {
 .an-map em[data-status="confirm"] {
   color: var(--an-warn);
 }
-.an-method > p {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-}
-.an-method > div:last-child {
-  margin-top: auto;
-}
-
 /* Chart canvas */
 .an-plot {
   position: relative;
@@ -558,10 +479,6 @@ button.an-file:not(:disabled):hover {
 }
 
 /* Per-file column profile */
-.an-file-wrap {
-  display: grid;
-  gap: 4px;
-}
 .an-cols {
   margin: 0 4px 4px;
   font-size: 12px;
@@ -595,7 +512,4 @@ button.an-file:not(:disabled):hover {
 .an-cols b {
   color: var(--heading);
   font-weight: 600;
-}
-.an-rail > button {
-  margin-top: 10px;
 }

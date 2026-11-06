@@ -1,46 +1,42 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowUp,
   Download,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   Loader2,
-  RefreshCw,
-  Sparkles,
   Table2,
-  TriangleAlert,
 } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import type { ClientData, Project } from "@/types";
 import { ChartView } from "./charts";
 import {
-  availability,
   chartTable,
   describeProfile,
   isAnalyzable,
-  layoutFor,
-  promptLibrary,
   toCsv,
-  type AnalysisResult,
-  type Cell,
   type Chart,
   type FileProfile,
   type SourceFile,
 } from "./analysis-model";
-import { runAnalysis, sampleEmptyFolders, sampleFiles, sampleProfile } from "./analysis-api";
+import {
+  sampleEmptyFolders,
+  sampleFiles,
+  sampleProfile,
+  sampleResult,
+} from "./analysis-api";
+import { useProject } from "@/features/projects/project-provider";
+import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
 import { readProfile } from "./analysis-client";
 import "./analysis.css";
-
-const cellStyle = (cell: Cell) =>
-  ({ "--c": cell.c, "--r": cell.r, "--n": cell.n }) as CSSProperties;
 
 function FileIcon({ ext }: { ext: string }) {
   const e = ext.toLowerCase();
   if (["xlsx", "xlsm", "xls"].includes(e))
     return <img className="an-file-icon" src="/brand/file-xlsx.svg" alt="" />;
-  if (e === "pdf") return <img className="an-file-icon" src="/brand/file-pdf.svg" alt="" />;
+  if (e === "pdf")
+    return <img className="an-file-icon" src="/brand/file-pdf.svg" alt="" />;
   return e === "csv" || e === "tsv" ? (
     <FileSpreadsheet className="an-file-icon an-glyph" aria-hidden="true" />
   ) : (
@@ -48,11 +44,13 @@ function FileIcon({ ext }: { ext: string }) {
   );
 }
 
-function ChartCard({ chart, cell }: { chart: Chart; cell: Cell }) {
+function ChartBlock({ chart, main }: { chart: Chart; main?: boolean }) {
   const [table, setTable] = useState(false);
   const data = useMemo(() => chartTable(chart), [chart]);
   function download() {
-    const url = URL.createObjectURL(new Blob([toCsv(data)], { type: "text/csv" }));
+    const url = URL.createObjectURL(
+      new Blob([toCsv(data)], { type: "text/csv" }),
+    );
     const link = document.createElement("a");
     link.href = url;
     link.download = `${chart.id}.csv`;
@@ -60,7 +58,7 @@ function ChartCard({ chart, cell }: { chart: Chart; cell: Cell }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <article className="an-card an-item an-chart" style={cellStyle(cell)}>
+    <article className="an-chart" data-main={main}>
       <div className="an-head">
         <h2>{chart.title}</h2>
         {chart.kind === "bars" && (
@@ -96,15 +94,18 @@ function ChartCard({ chart, cell }: { chart: Chart; cell: Cell }) {
           >
             <Table2 />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Download CSV" title="Download CSV" onClick={download}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Download CSV"
+            title="Download CSV"
+            onClick={download}
+          >
             <Download />
           </Button>
         </div>
       </div>
-      <p className="an-why">
-        <Sparkles aria-hidden="true" />
-        {chart.insight}
-      </p>
+      {!main && <p className="an-why">{chart.insight}</p>}
       {table ? (
         <div className="an-table-wrap">
           <table className="an-table">
@@ -133,29 +134,39 @@ function ChartCard({ chart, cell }: { chart: Chart; cell: Cell }) {
   );
 }
 
-type ProfileState = { state: "loading" | "done" | "error"; profile?: FileProfile; error?: string };
+type ProfileState = {
+  state: "loading" | "done" | "error";
+  profile?: FileProfile;
+  error?: string;
+};
 
 function emptyFolders(scan: ClientData | null) {
   if (!scan) return [];
   const used = new Set(scan.files.map((f) => f.folder));
   return scan.folders
     .map((f) => f.path)
-    .filter((path) => ![...used].some((folder) => folder === path || folder.startsWith(path + "/")))
+    .filter(
+      (path) =>
+        ![...used].some(
+          (folder) => folder === path || folder.startsWith(path + "/"),
+        ),
+    )
     .slice(0, 6);
 }
 
 export default function DataAnalysis({ project }: { project: Project }) {
   const link = project.zoho_link;
-  const [scan, setScan] = useState<ClientData | null>(link?.client_data ?? null),
+  const [scan, setScan] = useState<ClientData | null>(
+      link?.client_data ?? null,
+    ),
     [scanning, setScanning] = useState(false),
     [error, setError] = useState(""),
     [sample, setSample] = useState(false),
     [selected, setSelected] = useState<Set<string>>(new Set()),
-    [prompt, setPrompt] = useState(""),
-    [step, setStep] = useState<string | null>(null),
-    [result, setResult] = useState<AnalysisResult | null>(null),
     [profiles, setProfiles] = useState<Record<string, ProfileState>>({});
-  const input = useRef<HTMLInputElement>(null);
+  const { refreshActiveTool } = useProject();
+  // Until the analysis engine exists, the report only shows with the sample data.
+  const result = useMemo(() => (sample ? sampleResult() : null), [sample]);
   const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
   const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
   const chosen = files.filter((f) => selected.has(f.id) && isAnalyzable(f));
@@ -171,7 +182,9 @@ export default function DataAnalysis({ project }: { project: Project }) {
   }, [project.id]);
   useEffect(() => {
     const onScanned = (event: Event) => {
-      const detail = (event as CustomEvent<{ projectId: string; value: ClientData }>).detail;
+      const detail = (
+        event as CustomEvent<{ projectId: string; value: ClientData }>
+      ).detail;
       if (detail.projectId === project.id) setScan(detail.value);
     };
     window.addEventListener("client-data:scanned", onScanned);
@@ -179,7 +192,6 @@ export default function DataAnalysis({ project }: { project: Project }) {
   }, [project.id]);
   useEffect(() => {
     setSelected(new Set(files.filter(isAnalyzable).map((f) => f.id)));
-    setResult(null);
     setProfiles({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample, scan]);
@@ -188,7 +200,14 @@ export default function DataAnalysis({ project }: { project: Project }) {
     setScanning(true);
     setError("");
     try {
-      setScan(await api<ClientData>(`/projects/${project.id}/zoho/client-data/refresh`, json({})));
+      setScan(
+        await api<ClientData>(
+          `/projects/${project.id}/zoho/client-data/refresh`,
+          json({}),
+        ),
+      );
+      // The server looks the CRM deal up when the project had none: show it.
+      if (!link?.deal) await refreshActiveTool().catch(() => undefined);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -200,12 +219,19 @@ export default function DataAnalysis({ project }: { project: Project }) {
     setError("");
     setProfiles((current) => ({
       ...current,
-      ...Object.fromEntries(todo.map((f) => [f.id, { state: "loading" } as ProfileState])),
+      ...Object.fromEntries(
+        todo.map((f) => [f.id, { state: "loading" } as ProfileState]),
+      ),
     }));
     for (const file of todo) {
       try {
-        const profile = sample ? await sampleProfile(file) : await readProfile(project.id, file.id);
-        setProfiles((current) => ({ ...current, [file.id]: { state: "done", profile } }));
+        const profile = sample
+          ? await sampleProfile(file)
+          : await readProfile(project.id, file.id);
+        setProfiles((current) => ({
+          ...current,
+          [file.id]: { state: "done", profile },
+        }));
       } catch (e) {
         setProfiles((current) => ({
           ...current,
@@ -214,22 +240,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
       }
     }
   }
-  async function run() {
-    if (!chosen.length || !prompt.trim() || step) return;
-    setResult(null);
-    setError("");
-    setStep("Starting");
-    try {
-      setResult(await runAnalysis(prompt.trim(), chosen, setStep));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setStep(null);
-    }
-  }
-  const layout = result && layoutFor(result.kpis.length, result.charts.length);
   const deal = link?.deal;
-
   return (
     <div className="main-content analysis-page an">
       <div className="page-heading">
@@ -241,10 +252,17 @@ export default function DataAnalysis({ project }: { project: Project }) {
             {deal?.stage ? ` · ${deal.stage}` : ""}
           </p>
         </div>
-        <Button variant="outline" disabled={scanning} onClick={() => void scanFolder()}>
-          {scanning ? <Loader2 className="an-spin" /> : <FolderOpen />}
-          {scanning ? "Scanning..." : "Scan Client Data"}
-        </Button>
+        <div className="an-heading-actions">
+          <ZohoProjectButton project={project} label="Zoho project data" />
+          <Button
+            variant="outline"
+            disabled={scanning}
+            onClick={() => void scanFolder()}
+          >
+            {scanning ? <Loader2 className="an-spin" /> : <FolderOpen />}
+            {scanning ? "Scanning..." : "Scan Client Data"}
+          </Button>
+        </div>
       </div>
       {error && (
         <p className="an-error" role="alert">
@@ -252,227 +270,203 @@ export default function DataAnalysis({ project }: { project: Project }) {
         </p>
       )}
 
-      <div className="an-shell">
-        <aside className="an-rail" aria-label="Data sources">
-          <h2>Sources</h2>
-          {!files.length && (
-            <div className="an-empty">
-              <p>
-                {!scan
-                  ? "Client Data has not been scanned yet."
-                  : scan.status === "found"
-                    ? "No files yet. Folders appear as files are added to Client Data."
-                    : scan.message}
-              </p>
-              {!scan && !deal && <p>A CRM deal is needed to locate the project folder.</p>}
-              <Button variant="outline" size="sm" onClick={() => setSample(true)}>
-                Preview with sample data
-              </Button>
-            </div>
-          )}
-          <div className="an-list">
-            {files.map((file) => {
-              const ok = isAnalyzable(file),
-                on = selected.has(file.id) && ok;
-              const state = profiles[file.id];
-              return (
-                <div key={file.id} className="an-file-wrap">
-                <button
-                  type="button"
-                  className="an-file"
-                  data-on={on}
-                  disabled={!ok}
-                  aria-pressed={ok ? on : undefined}
-                  onClick={() =>
-                    setSelected((current) => {
-                      const next = new Set(current);
-                      if (next.has(file.id)) next.delete(file.id);
-                      else next.add(file.id);
-                      return next;
-                    })
-                  }
-                >
-                  <FileIcon ext={file.ext} />
-                  <span>
-                    <b>{file.name}</b>
-                    <small>
-                      {!ok
-                        ? "Readable, not analyzed"
-                        : state?.state === "loading"
-                          ? "Reading..."
-                          : state?.state === "error"
-                            ? state.error
-                            : state?.profile
-                              ? describeProfile(state.profile)
-                              : file.folder || "Client Data"}
-                    </small>
-                  </span>
-                  <i className="an-check" aria-hidden="true" />
-                </button>
-                {state?.profile && (
-                  <details className="an-cols">
-                    <summary>Columns</summary>
-                    {state.profile.tables.map((table) => (
-                      <div key={table.name}>
-                        {state.profile!.tables.length > 1 && <b>{table.name}</b>}
-                        <ul>
-                          {table.columns.map((column) => (
-                            <li key={column.name}>
-                              <span>{column.name}</span>
-                              <em>{column.type}</em>
-                              {column.nulls > 0 && <small>{column.nulls.toLocaleString("en-US")} empty</small>}
-                            </li>
-                          ))}
-                        </ul>
-                        {table.truncated && <small>Only the first rows were read.</small>}
-                      </div>
-                    ))}
-                  </details>
+      <div className="an-scroll">
+        <div className="an-flow">
+          <section className="an-sources" aria-label="Data sources">
+            {!files.length && (
+              <div className="an-empty">
+                <p>
+                  {!scan
+                    ? "Client Data has not been scanned yet."
+                    : scan.status === "found"
+                      ? "No files yet. Folders appear as files are added to Client Data."
+                      : scan.message}
+                </p>
+                {!scan && !deal && (
+                  <p>A CRM deal is needed to locate the project folder.</p>
                 )}
-                </div>
-              );
-            })}
-            {empty.map((folder) => (
-              <div key={folder} className="an-file an-off">
-                <FolderOpen className="an-file-icon an-glyph" aria-hidden="true" />
-                <span>
-                  <b>{folder}</b>
-                  <small>Empty for now</small>
-                </span>
-                <i />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSample(true)}
+                >
+                  Preview with sample data
+                </Button>
               </div>
-            ))}
-          </div>
-          {chosen.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={chosen.some((f) => profiles[f.id]?.state === "loading")}
-              onClick={() => void readFiles()}
-            >
-              {chosen.some((f) => profiles[f.id]?.state === "loading") ? (
-                <Loader2 className="an-spin" />
-              ) : (
-                <FileSpreadsheet />
+            )}
+            {(files.length > 0 || empty.length > 0) && (
+              <div className="an-list">
+                {files.map((file) => {
+                  const ok = isAnalyzable(file),
+                    on = selected.has(file.id) && ok;
+                  const state = profiles[file.id];
+                  return (
+                    <div key={file.id} className="an-file-wrap">
+                      <button
+                        type="button"
+                        className="an-file"
+                        data-on={on}
+                        disabled={!ok}
+                        aria-pressed={ok ? on : undefined}
+                        onClick={() =>
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            if (next.has(file.id)) next.delete(file.id);
+                            else next.add(file.id);
+                            return next;
+                          })
+                        }
+                      >
+                        <FileIcon ext={file.ext} />
+                        <span>
+                          <b>{file.name}</b>
+                          <small>
+                            {!ok
+                              ? "Not analyzed yet"
+                              : state?.state === "loading"
+                                ? "Reading..."
+                                : state?.state === "error"
+                                  ? state.error
+                                  : state?.profile
+                                    ? describeProfile(state.profile)
+                                    : file.folder || "Client Data"}
+                          </small>
+                        </span>
+                        <i className="an-check" aria-hidden="true" />
+                      </button>
+                      {state?.profile && (
+                        <details className="an-cols">
+                          <summary>Columns</summary>
+                          {state.profile.tables.map((table) => (
+                            <div key={table.name}>
+                              {state.profile!.tables.length > 1 && (
+                                <b>{table.name}</b>
+                              )}
+                              <ul>
+                                {table.columns.map((column) => (
+                                  <li key={column.name}>
+                                    <span>{column.name}</span>
+                                    <em>{column.type}</em>
+                                    {column.nulls > 0 && (
+                                      <small>
+                                        {column.nulls.toLocaleString("en-US")}{" "}
+                                        empty
+                                      </small>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                              {table.truncated && (
+                                <small>Only the first rows were read.</small>
+                              )}
+                            </div>
+                          ))}
+                        </details>
+                      )}
+                    </div>
+                  );
+                })}
+                {empty.map((folder) => (
+                  <div key={folder} className="an-file an-off">
+                    <FolderOpen
+                      className="an-file-icon an-glyph"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <b>{folder}</b>
+                      <small>Empty for now</small>
+                    </span>
+                    <i />
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="an-source-actions">
+              {chosen.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={chosen.some(
+                    (f) => profiles[f.id]?.state === "loading",
+                  )}
+                  onClick={() => void readFiles()}
+                >
+                  {chosen.some((f) => profiles[f.id]?.state === "loading") ? (
+                    <Loader2 className="an-spin" />
+                  ) : (
+                    <FileSpreadsheet />
+                  )}
+                  {chosen.every((f) => profiles[f.id]?.state === "done")
+                    ? "Read files again"
+                    : "Read files"}
+                </Button>
               )}
-              {chosen.every((f) => profiles[f.id]?.state === "done") ? "Read files again" : "Read files"}
-            </Button>
-          )}
-          {sample && (
-            <Button variant="ghost" size="sm" onClick={() => setSample(false)}>
-              Leave sample data
-            </Button>
-          )}
-        </aside>
-
-        <section className="an-work">
-          <div className="an-stage">
-            <form
-              className="an-pill"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run();
-              }}
-            >
-              <Sparkles aria-hidden="true" />
-              <input
-                ref={input}
-                aria-label="Ask about your data"
-                placeholder="Ask about your data, or pick a prompt below"
-                value={prompt}
-                maxLength={1000}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-              <Button type="submit" className="an-run" disabled={!chosen.length || !prompt.trim() || !!step}>
-                {step ? <Loader2 className="an-spin" /> : null}
-                Run analysis
-                {!step && <ArrowUp />}
-              </Button>
-            </form>
-            <div className="an-chips" aria-label="Suggested prompts">
-              {promptLibrary.map((template) => {
-                const state = availability(template, chosen);
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    className="an-chip"
-                    disabled={!state.ok}
-                    title={state.ok ? template.text : `Needs ${state.missing.join(", ")} files`}
-                    onClick={() => {
-                      setPrompt(template.text);
-                      input.current?.focus();
-                    }}
-                  >
-                    <i>{template.group}</i>
-                    {template.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {(step || result) && (
-            <div className="an-runbar" role="status" aria-live="polite">
-              {step ? (
-                <span className="an-running">
-                  <Loader2 className="an-spin" aria-hidden="true" />
-                  {step}...
-                </span>
-              ) : (
-                result?.steps.map((s) => <span key={s}>{s}</span>)
+              {sample && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSample(false)}
+                >
+                  Leave sample data
+                </Button>
               )}
             </div>
-          )}
-          {result?.sample && (
-            <p className="an-sample" role="note">
-              <TriangleAlert aria-hidden="true" />
-              Sample results: the analysis engine is not connected yet, so these numbers are not
-              computed from your files.
+          </section>
+
+          {files.length > 0 && !result && (
+            <p className="an-hint">
+              Ask the assistant what to analyze in these files. It opens from
+              the button at the bottom right.
             </p>
           )}
 
-          {result && layout && (
-            <div className="an-bento">
-              <ChartCard chart={result.charts[0]} cell={layout.charts[0]} />
-              {result.kpis.slice(0, layout.kpis.length).map((kpi, i) => (
-                <article key={kpi.id} className="an-card an-item an-kpi" style={cellStyle(layout.kpis[i])}>
-                  <small>{kpi.label}</small>
-                  <div>
-                    <span className="an-num">{kpi.value}</span>
-                    <small>{kpi.note}</small>
-                  </div>
-                </article>
+          {result && (
+            <article className="an-report">
+              <h2>{result.title}</h2>
+              <p className="an-meta">
+                From {chosen.length} file{chosen.length === 1 ? "" : "s"} ·{" "}
+                {result.computation.rows.toLocaleString("en-US")} rows
+                {result.sample
+                  ? " · sample numbers, the analysis engine is not connected yet"
+                  : ""}
+              </p>
+              <p className="an-summary">{result.summary}</p>
+              {result.kpis.length > 0 && (
+                <div className="an-nums">
+                  {result.kpis.map((kpi) => (
+                    <div key={kpi.id}>
+                      <small>{kpi.label}</small>
+                      <span className="an-num">{kpi.value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {result.charts.map((chart, i) => (
+                <ChartBlock key={chart.id} chart={chart} main={i === 0} />
               ))}
-              {result.charts.slice(1).map((chart, i) => (
-                <ChartCard key={chart.id} chart={chart} cell={layout.charts[i + 1]} />
-              ))}
-              <article className="an-card an-item an-method" style={cellStyle(layout.method)}>
-                <h2>How it was computed</h2>
+              <details className="an-how">
+                <summary>
+                  How it was computed
+                  <span>
+                    {result.computation.rows.toLocaleString("en-US")} rows
+                  </span>
+                </summary>
                 <ul className="an-map">
                   {result.computation.mapping.map((m) => (
                     <li key={m.column}>
                       <code>{m.column}</code>
-                      <span>to {m.as}</span>
+                      <span>is {m.as}</span>
                       <em data-status={m.status}>
                         {m.status === "matched" ? "Matched" : "Confirm"}
                       </em>
                     </li>
                   ))}
                 </ul>
-                <p>
-                  {result.computation.method} Rows read: {result.computation.rows.toLocaleString("en-US")}.
-                </p>
-                <div>
-                  <Button variant="outline" size="sm" disabled={!!step} onClick={() => void run()}>
-                    <RefreshCw />
-                    Re-run
-                  </Button>
-                </div>
-              </article>
-            </div>
+                <p>{result.computation.method}</p>
+              </details>
+            </article>
           )}
-        </section>
+        </div>
       </div>
     </div>
   );

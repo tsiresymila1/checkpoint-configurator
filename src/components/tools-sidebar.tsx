@@ -13,7 +13,7 @@ import {
   Plug,
   Users,
   Warehouse,
-  MessageSquare,
+  Sparkles,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -109,7 +109,7 @@ export default function ToolsSidebar(p: Props) {
         </nav>
         <nav className="tool-utilities" aria-label="General">
           {allowed("chat") &&
-            item("Chat", "/chat", <MessageSquare size={18} />)}
+            item("Chat", "/chat", <Sparkles size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}

@@ -2,7 +2,12 @@ import { useState } from "react";
 import { Download, Eye, FolderOpen, Loader2, RefreshCw } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
-import type { ClientData, ClientDataFile, ZohoDeal } from "@/types";
+import type {
+  ClientData,
+  ClientDataFile,
+  ZohoDeal,
+  ZohoLink,
+} from "@/types";
 
 type Preview = {
   name: string;
@@ -70,12 +75,15 @@ export function ClientDataSection({
   canRead,
   hasDeal,
   onScanned,
+  onLink,
 }: {
   projectId: string;
   data?: ClientData | null;
   canRead: boolean;
   hasDeal: boolean;
   onScanned: (value: ClientData) => void;
+  /** Called with the project's refreshed Zoho link when scanning had to look the CRM deal up. */
+  onLink?: (link: ZohoLink) => void;
 }) {
   const [scanning, setScanning] = useState(false),
     [error, setError] = useState(""),
@@ -88,6 +96,8 @@ export function ClientDataSection({
     try {
       const value = await api<ClientData>(base + "/refresh", json({}));
       onScanned(value);
+      if (!hasDeal && onLink)
+        onLink(await api<ZohoLink>(`/projects/${projectId}/zoho`));
       // Other screens showing this project's Client Data (Data Analysis) stay in sync.
       window.dispatchEvent(
         new CustomEvent("client-data:scanned", { detail: { projectId, value } }),
@@ -137,7 +147,7 @@ export function ClientDataSection({
             <p>
               {hasDeal
                 ? "Not scanned yet."
-                : "A CRM deal is needed to locate the project folder."}
+                : "No CRM deal is linked yet. Scanning looks it up in Zoho first."}
             </p>
           )}
           {scanning && (
@@ -232,7 +242,7 @@ export function ClientDataSection({
             <Button
               type="button"
               variant="outline"
-              disabled={scanning || !hasDeal}
+              disabled={scanning}
               onClick={() => void scan()}
             >
               <RefreshCw size={15} />{" "}

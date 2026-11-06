@@ -71,6 +71,11 @@ body:has(.tools-layout) {
   padding-left: 14px;
   white-space: nowrap;
 }
+/* Without a project selector before it (the project list), the tool name needs no separator. */
+.appbar-context > .appbar-tool:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
 .studio-appbar .header-actions {
   display: flex;
   align-items: center;
@@ -1449,3 +1454,42 @@ body:has(.tools-layout) {
 .tools-sidebar.is-collapsed .workspace-tool-nav { margin-left: 0; padding-left: 0; border-left: 0; }
 
 .workspace-tool-nav .tool-nav-item + .tool-nav-item { margin-top: 6px; }
+
+/* SKU Wizard fits the viewport like WH Wizard: the page does not scroll, the input column does. */
+@media (min-width: 801px) and (min-height: 600px) {
+  .tools-layout .pallet-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 74px);
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .tools-layout .pallet-page > .page-heading,
+  .tools-layout .pallet-page > .pallet-steps {
+    flex: none;
+  }
+  .tools-layout .pallet-page .pallet-workspace {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .tools-layout .pallet-page .pallet-inputs {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 8px 24px 0;
+  }
+  .tools-layout .pallet-page .pallet-preview {
+    position: relative;
+    top: auto;
+    align-self: stretch;
+    min-height: 0;
+    margin-bottom: 24px;
+    overflow-y: auto;
+  }
+  .tools-layout .pallet-page .pallet-preview .pallet-canvas {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 240px;
+  }
+}
