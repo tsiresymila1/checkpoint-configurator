@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {availability,chartTable,isAnalyzable,layoutFor,level,niceScale,promptLibrary,tagsOf,toCsv} from '../src/features/analysis/analysis-model.ts'
+import {availability,chartTable,describeProfile,isAnalyzable,layoutFor,level,niceScale,promptLibrary,tagsOf,toCsv} from '../src/features/analysis/analysis-model.ts'
 import {sampleFiles,sampleResult} from '../src/features/analysis/analysis-api.ts'
 
 const file=(name,folder='')=>({id:name,name,folder,ext:name.split('.').pop()})
@@ -58,4 +58,13 @@ test('the sample result matches the designed board and exports to safe CSV',()=>
   assert.equal(toCsv(bars).split('\n').length,5)
   assert.equal(toCsv({head:['a','b'],body:[['=1+1','x,"y"'],['-5','@cmd']]}),"a,b\n'=1+1,\"x,\"\"y\"\"\"\n-5,'@cmd")
   for(const chart of r.charts){const t=chartTable(chart);assert(t.body.length>0&&t.body.every(row=>row.length===t.head.length))}
+})
+
+test('a file profile is summarised in plain words',async()=>{
+  const {sampleProfile}=await import('../src/features/analysis/analysis-api.ts')
+  const profile=await sampleProfile(sampleFiles[0])
+  assert.equal(describeProfile(profile),'12,480 rows · 5 columns')
+  const book={file:'b.xlsx',size:1,sha256:'x',tables:[{name:'A',rows:1,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0}]},{name:'B',rows:2,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0},{name:'b',type:'integer',nulls:0}]}]}
+  assert.equal(describeProfile(book),'3 rows · 2 columns · 2 sheets')
+  assert.equal(describeProfile({file:'e',size:0,sha256:'',tables:[]}),'0 rows · 0 columns')
 })

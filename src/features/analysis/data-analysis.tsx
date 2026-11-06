@@ -18,6 +18,7 @@ import { ChartView } from "./charts";
 import {
   availability,
   chartTable,
+  describeProfile,
   isAnalyzable,
   layoutFor,
   promptLibrary,
@@ -25,9 +26,11 @@ import {
   type AnalysisResult,
   type Cell,
   type Chart,
+  type FileProfile,
   type SourceFile,
 } from "./analysis-model";
-import { runAnalysis, sampleEmptyFolders, sampleFiles } from "./analysis-api";
+import { runAnalysis, sampleEmptyFolders, sampleFiles, sampleProfile } from "./analysis-api";
+import { readProfile } from "./analysis-client";
 import "./analysis.css";
 
 const cellStyle = (cell: Cell) =>
@@ -130,6 +133,8 @@ function ChartCard({ chart, cell }: { chart: Chart; cell: Cell }) {
   );
 }
 
+type ProfileState = { state: "loading" | "done" | "error"; profile?: FileProfile; error?: string };
+
 function emptyFolders(scan: ClientData | null) {
   if (!scan) return [];
   const used = new Set(scan.files.map((f) => f.folder));
@@ -148,7 +153,8 @@ export default function DataAnalysis({ project }: { project: Project }) {
     [selected, setSelected] = useState<Set<string>>(new Set()),
     [prompt, setPrompt] = useState(""),
     [step, setStep] = useState<string | null>(null),
-    [result, setResult] = useState<AnalysisResult | null>(null);
+    [result, setResult] = useState<AnalysisResult | null>(null),
+    [profiles, setProfiles] = useState<Record<string, ProfileState>>({});
   const input = useRef<HTMLInputElement>(null);
   const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
   const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
@@ -174,6 +180,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
   useEffect(() => {
     setSelected(new Set(files.filter(isAnalyzable).map((f) => f.id)));
     setResult(null);
+    setProfiles({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample, scan]);
 
@@ -186,6 +193,25 @@ export default function DataAnalysis({ project }: { project: Project }) {
       setError((e as Error).message);
     } finally {
       setScanning(false);
+    }
+  }
+  async function readFiles() {
+    const todo = chosen;
+    setError("");
+    setProfiles((current) => ({
+      ...current,
+      ...Object.fromEntries(todo.map((f) => [f.id, { state: "loading" } as ProfileState])),
+    }));
+    for (const file of todo) {
+      try {
+        const profile = sample ? await sampleProfile(file) : await readProfile(project.id, file.id);
+        setProfiles((current) => ({ ...current, [file.id]: { state: "done", profile } }));
+      } catch (e) {
+        setProfiles((current) => ({
+          ...current,
+          [file.id]: { state: "error", error: (e as Error).message },
+        }));
+      }
     }
   }
   async function run() {
@@ -248,9 +274,10 @@ export default function DataAnalysis({ project }: { project: Project }) {
             {files.map((file) => {
               const ok = isAnalyzable(file),
                 on = selected.has(file.id) && ok;
+              const state = profiles[file.id];
               return (
+                <div key={file.id} className="an-file-wrap">
                 <button
-                  key={file.id}
                   type="button"
                   className="an-file"
                   data-on={on}
@@ -268,10 +295,41 @@ export default function DataAnalysis({ project }: { project: Project }) {
                   <FileIcon ext={file.ext} />
                   <span>
                     <b>{file.name}</b>
-                    <small>{ok ? file.folder || "Client Data" : "Readable, not analyzed"}</small>
+                    <small>
+                      {!ok
+                        ? "Readable, not analyzed"
+                        : state?.state === "loading"
+                          ? "Reading..."
+                          : state?.state === "error"
+                            ? state.error
+                            : state?.profile
+                              ? describeProfile(state.profile)
+                              : file.folder || "Client Data"}
+                    </small>
                   </span>
                   <i className="an-check" aria-hidden="true" />
                 </button>
+                {state?.profile && (
+                  <details className="an-cols">
+                    <summary>Columns</summary>
+                    {state.profile.tables.map((table) => (
+                      <div key={table.name}>
+                        {state.profile!.tables.length > 1 && <b>{table.name}</b>}
+                        <ul>
+                          {table.columns.map((column) => (
+                            <li key={column.name}>
+                              <span>{column.name}</span>
+                              <em>{column.type}</em>
+                              {column.nulls > 0 && <small>{column.nulls.toLocaleString("en-US")} empty</small>}
+                            </li>
+                          ))}
+                        </ul>
+                        {table.truncated && <small>Only the first rows were read.</small>}
+                      </div>
+                    ))}
+                  </details>
+                )}
+                </div>
               );
             })}
             {empty.map((folder) => (
@@ -285,6 +343,21 @@ export default function DataAnalysis({ project }: { project: Project }) {
               </div>
             ))}
           </div>
+          {chosen.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={chosen.some((f) => profiles[f.id]?.state === "loading")}
+              onClick={() => void readFiles()}
+            >
+              {chosen.some((f) => profiles[f.id]?.state === "loading") ? (
+                <Loader2 className="an-spin" />
+              ) : (
+                <FileSpreadsheet />
+              )}
+              {chosen.every((f) => profiles[f.id]?.state === "done") ? "Read files again" : "Read files"}
+            </Button>
+          )}
           {sample && (
             <Button variant="ghost" size="sm" onClick={() => setSample(false)}>
               Leave sample data

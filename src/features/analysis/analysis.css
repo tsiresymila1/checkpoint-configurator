@@ -64,6 +64,7 @@
 .an-list {
   display: grid;
   gap: 8px;
+  align-items: start;
   grid-template-columns: 1fr 1fr;
 }
 @container an (min-width: 1040px) {
@@ -554,4 +555,47 @@ button.an-file:not(:disabled):hover {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Per-file column profile */
+.an-file-wrap {
+  display: grid;
+  gap: 4px;
+}
+.an-cols {
+  margin: 0 4px 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.an-cols summary {
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.an-cols ul {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px;
+  padding: 0 4px;
+  list-style: none;
+}
+.an-cols li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+.an-cols li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.an-cols em {
+  font-style: normal;
+}
+.an-cols b {
+  color: var(--heading);
+  font-weight: 600;
+}
+.an-rail > button {
+  margin-top: 10px;
 }

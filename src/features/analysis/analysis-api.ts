@@ -1,4 +1,4 @@
-import type { AnalysisResult, SourceFile } from "./analysis-model";
+import type { AnalysisResult, FileProfile, SourceFile } from "./analysis-model";
 
 // The analysis engine (AI plan + server-side computation) is not built yet.
 // `runAnalysis` is the single seam: replace its body with the backend call and keep the result shape.
@@ -102,4 +102,40 @@ export async function runAnalysis(
     await wait(450);
   }
   return sampleResult(files.length);
+}
+
+const wait2 = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Plausible profile for the sample files, so the screen can be reviewed without real data. */
+export async function sampleProfile(file: SourceFile): Promise<FileProfile> {
+  await wait2(350);
+  const orders = /order|dispatch/i.test(file.folder + file.name),
+    columns: FileProfile["tables"][number]["columns"] = orders
+      ? [
+          { name: "Order date", type: "date", nulls: 0, min: "2025-01-06", max: "2025-12-19" },
+          { name: "SKU", type: "text", nulls: 0, distinct: 840 },
+          { name: "Quantity", type: "integer", nulls: 12, min: 1, max: 960, mean: 41.2 },
+          { name: "Customer", type: "text", nulls: 85, distinct: 213 },
+        ]
+      : [
+          { name: "SKU", type: "text", nulls: 0, distinct: 3210, unique: true },
+          { name: "Area", type: "text", nulls: 0, distinct: 4 },
+          { name: "Qty", type: "integer", nulls: 0, min: 1, max: 1500, mean: 86.4 },
+          { name: "Unit", type: "text", nulls: 3, distinct: 2 },
+          { name: "PalletQty", type: "integer", nulls: 41, min: 1, max: 120, mean: 24.7 },
+        ];
+  return {
+    file: file.name,
+    size: 180000,
+    sha256: "sample",
+    tables: [
+      {
+        name: file.ext === "csv" ? file.name : "Items",
+        rows: orders ? 9842 : 12480,
+        truncated: false,
+        notes: [],
+        columns,
+      },
+    ],
+  };
 }

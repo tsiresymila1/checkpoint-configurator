@@ -252,3 +252,38 @@ export function layoutFor(kpiCount: number, chartCount: number) {
     method: { c: 12, r: 2, n: 6 } as Cell,
   };
 }
+
+export type ColumnProfile = {
+  name: string;
+  type: "integer" | "number" | "date" | "boolean" | "text" | "mixed" | "empty";
+  nulls: number;
+  distinct?: number | null;
+  unique?: boolean;
+  min?: number | string;
+  max?: number | string;
+  mean?: number;
+  samples?: string[];
+};
+export type TableProfile = {
+  name: string;
+  rows: number;
+  truncated: boolean;
+  notes: string[];
+  columns: ColumnProfile[];
+};
+export type FileProfile = {
+  file: string;
+  size: number;
+  sha256: string;
+  tables: TableProfile[];
+};
+
+/** "12,480 rows · 8 columns" (and the sheet count when a workbook has several). */
+export function describeProfile(profile: FileProfile): string {
+  const rows = profile.tables.reduce((n, t) => n + t.rows, 0),
+    columns = Math.max(0, ...profile.tables.map((t) => t.columns.length)),
+    count = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+  const parts = [count(rows, "row"), count(columns, "column")];
+  if (profile.tables.length > 1) parts.push(count(profile.tables.length, "sheet"));
+  return parts.join(" · ");
+}
