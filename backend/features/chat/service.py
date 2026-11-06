@@ -297,6 +297,10 @@ async def generate(
                     connection["workspace_context"] = (
                         f"You are assisting with the active {workspace_tool} tool in workspace {workspace_id}. Discover server workspace tools first to read or change its actual settings. For a request about this project in Zoho, first read get_active_tool and its zoho_link references; use those verified project, CRM deal and WorkDrive folder IDs instead of guessing a relationship by name. A null zoho_link means this is an independent project. Use MCP services such as Zoho as needed. Never claim to modify the open tool without a successful approved workspace tool call."
                     )
+                    if workspace_tool == "analysis":
+                        connection["workspace_context"] += (
+                            " This is the Data & Operation Analysis tool: the user analyzes the project's Client Data files (CSV, Excel, PDF) kept in Zoho WorkDrive, and the get_active_tool zoho_link has a client_data summary listing them. You can only read: use the read-only WorkDrive tools to find and read those files. The analysis engine that computes figures and draws charts is not connected yet, so state only numbers you actually read in a file, say which file and sheet they come from, and never invent or estimate figures."
+                        )
             answered = {
                 v.get("call_id")
                 for v in context

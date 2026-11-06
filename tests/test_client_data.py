@@ -317,10 +317,17 @@ def test_scan_needs_the_root_folder_and_a_deal(workspace):
     url = f"/api/projects/{project['id']}/zoho/client-data/refresh"
     assert client.post(url).status_code == 409
     configure(client)
-    drive.deals = []
+    deals, drive.deals = drive.deals, []
     unlinked = create(client, drive, app)
-    response = client.post(f"/api/projects/{unlinked['id']}/zoho/client-data/refresh")
+    scan = f"/api/projects/{unlinked['id']}/zoho/client-data/refresh"
+    response = client.post(scan)
     assert response.status_code == 409 and "CRM deal" in response.json()["detail"]
+    assert "No CRM deal matches" in response.json()["detail"]
+    # The deal exists in the CRM later: scanning finds it itself, no separate reload needed.
+    drive.deals = deals
+    assert client.post(scan).status_code == 200
+    saved = client.get(f"/api/projects/{unlinked['id']}").json()["zoho_link"]
+    assert saved["deal"]["number"] == "D-0520" and saved["client_data"]["status"]
 
 
 def test_scan_follows_pipeline_project_and_client_data_and_is_stored(workspace):

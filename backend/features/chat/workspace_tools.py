@@ -44,14 +44,23 @@ TOOLS = [
 ]
 
 
+PERMISSIONS = {
+    "pallet": "pallet",
+    "warehouse": "configurator",
+    "configurator": "configurator",
+    "analysis": "analysis",
+}
+
+
+def tools_for(tool):
+    """Data & Operation Analysis only reads: the assistant never edits project settings there."""
+    return [t for t in TOOLS if tool != "analysis" or t["annotations"]["readOnlyHint"]]
+
+
 def authorize(session, owner, workspace_id, tool):
     user = session.get(User, owner)
-    permission = "pallet" if tool == "pallet" else "configurator"
-    if (
-        tool not in {"pallet", "warehouse", "configurator"}
-        or not user
-        or not user.is_active
-    ):
+    permission = PERMISSIONS.get(tool)
+    if not permission or not user or not user.is_active:
         raise ServiceError(403, "This project tool is not available.")
     if user.role != "admin" and (
         permission not in user.tools or "chat" not in user.tools
@@ -89,7 +98,7 @@ class WorkspaceGateway:
                     "connection": "Active project",
                     "readOnly": t["annotations"]["readOnlyHint"],
                 }
-                for t in TOOLS
+                for t in tools_for(self.tool)
             ]
         external = (
             await self.gateway.search(query, server) if server != "workspace" else []
@@ -102,7 +111,7 @@ class WorkspaceGateway:
     async def validate(self, server, name, arguments):
         if server != "workspace":
             return await self.gateway.validate(server, name, arguments)
-        tool = next((t for t in TOOLS if t["name"] == name), None)
+        tool = next((t for t in tools_for(self.tool) if t["name"] == name), None)
         if not tool:
             raise ServiceError(422, "Unknown project tool.")
         try:

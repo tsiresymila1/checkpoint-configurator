@@ -44,7 +44,9 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 class NewThread(BaseModel):
     model: str | None = None
     workspace_id: str | None = None
-    workspace_tool: Literal["pallet", "warehouse", "configurator"] | None = None
+    workspace_tool: (
+        Literal["pallet", "warehouse", "configurator", "analysis"] | None
+    ) = None
 
 
 class RenameThread(BaseModel):
@@ -142,7 +144,8 @@ def threads(
     before: float | None = None,
     q: str = "",
     workspace_id: str | None = None,
-    workspace_tool: Literal["pallet", "warehouse", "configurator"] | None = None,
+    workspace_tool: Literal["pallet", "warehouse", "configurator", "analysis"]
+    | None = None,
 ):
     query = select(ChatThread).where(ChatThread.owner_id == user.id)
     if workspace_id:

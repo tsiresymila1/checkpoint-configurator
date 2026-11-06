@@ -5,7 +5,11 @@ from fastapi import FastAPI
 
 from backend.core.config import ROOT, Settings
 from backend.core.database import build_engine, initialize
-from backend.core.errors import ServiceError, service_error_handler
+from backend.core.errors import (
+    ServiceError,
+    service_error_handler,
+    unexpected_error_handler,
+)
 from backend.core.web import SPAFiles, protect_mutations
 from backend.features.analysis.router import router as analysis
 from backend.features.auth.router import router as auth
@@ -46,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.chat_mcp = McpGateway(engine, settings)
     app.state.mcp_oauth_tasks = set()
     app.add_exception_handler(ServiceError, service_error_handler)
+    app.add_exception_handler(Exception, unexpected_error_handler)
     app.middleware("http")(protect_mutations)
     for router in (
         auth,

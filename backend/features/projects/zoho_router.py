@@ -1,3 +1,4 @@
+import logging
 import mimetypes
 from typing import Annotated
 from urllib.parse import quote
@@ -11,9 +12,10 @@ from backend.features.auth.dependencies import AdminDep, UserDep, analysis_acces
 from backend.features.projects import workdrive
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ZohoSelection
-from backend.features.projects.zoho import ZohoReader
+from backend.features.projects.zoho import DEAL_LOOKUP, ZohoReader
 from backend.features.users.schemas import UserRead
 
+logger = logging.getLogger("checkpoint.zoho")
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
@@ -32,17 +34,26 @@ AnalysisUser = Annotated[UserRead, Depends(analysis_access)]
 
 @router.get("/sources/zoho/capabilities")
 async def capabilities(request: Request, user: ZohoUser, fresh: bool = False):
+    def unavailable(configured, reason):
+        return {
+            "configured": configured,
+            "ready": False,
+            "supported": {},
+            "missing": [],
+            "error": f"Zoho MCP is unavailable: {reason}",
+        }
+
     try:
         reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
         return reader.capabilities()
     except ServiceError as exc:
-        return {
-            "configured": exc.status_code != 404,
-            "ready": False,
-            "supported": {},
-            "missing": [],
-            "error": "Zoho MCP is unavailable. Ask an administrator to check the connection.",
-        }
+        # Curated messages: safe to show, and they say what to fix.
+        return unavailable(exc.status_code != 404, exc.detail)
+    except Exception as exc:  # Never a bare 500 while the modal is opening.
+        logger.exception("Zoho capabilities failed")
+        return unavailable(
+            True, f"unexpected {type(exc).__name__}; the details are in the server log."
+        )
 
 
 @router.get("/sources/zoho/portals")
@@ -70,14 +81,11 @@ def context(project_id: str, session: SessionDep, user: UserDep):
     return require_project(session, project_id).zoho_link
 
 
-@router.post("/{project_id}/zoho/refresh")
-async def refresh(
-    project_id: str, request: Request, session: SessionDep, user: ZohoUser
-):
+async def refreshed_link(session, project_id, reader):
+    """Read the project again in Zoho and save its link (deal, folders), keeping what could not refresh."""
     original = require_project(session, project_id).zoho_link
     if not original:
         raise ServiceError(409, "This is an independent project.")
-    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
     selection = ZohoSelection(
         portal_id=original["portal_id"], project_id=original["project_id"]
     )
@@ -100,6 +108,14 @@ async def refresh(
     session.add(project)
     session.commit()
     return updated
+
+
+@router.post("/{project_id}/zoho/refresh")
+async def refresh(
+    project_id: str, request: Request, session: SessionDep, user: ZohoUser
+):
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    return await refreshed_link(session, project_id, reader)
 
 
 @router.get("/{project_id}/zoho/files")
@@ -172,12 +188,21 @@ async def scan_client_data(
         raise ServiceError(
             409, "An administrator must set the All project folder in Connections."
         )
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
     deal = link.get("deal")
     if not deal:
-        raise ServiceError(
-            409, "No CRM deal is linked to this project, so its folder is unknown."
+        # Projects linked before the deal lookup existed: look it up now instead of asking for a reload.
+        link = await refreshed_link(session, project_id, reader)
+        deal = link.get("deal")
+    if not deal:
+        reason = next(
+            (i for i in link.get("issues", []) if i.startswith(DEAL_LOOKUP)), ""
         )
-    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        raise ServiceError(
+            409,
+            "No CRM deal is linked to this project, so its folder is unknown."
+            + (" " + reason if reason else ""),
+        )
     scan = await workdrive.Scanner(reader, config["root_id"], fresh=True).scan(
         link["name"], deal
     )

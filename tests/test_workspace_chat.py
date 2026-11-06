@@ -196,3 +196,31 @@ def test_workspace_scope_requires_tool_permission(chat):
         ).status_code
         == 403
     )
+
+
+def test_analysis_assistant_needs_its_own_permission_and_cannot_edit(chat):
+    app, client = chat
+    project = workspace(client)
+    scope = {"workspace_id": project["id"], "workspace_tool": "analysis"}
+    cases = ((["chat"], 403), (["analysis"], 403), (["chat", "analysis"], 201))
+    for index, (tools, expected) in enumerate(cases):
+        name = f"analyst{index}"
+        account = member(client, name=name, tools=tools)
+        client.post(
+            f"/api/projects/{project['id']}/members", json={"email": account["email"]}
+        )
+        login(client, name)
+        assert client.post("/api/chat/threads", json=scope).status_code == expected
+        login(client, "admin")
+    owner = client.get("/api/auth/me").json()["id"]
+    gateway = WorkspaceGateway(
+        FakeGateway(), app.state.engine, owner, project["id"], "analysis"
+    )
+    found = asyncio.run(gateway.search("project", "workspace"))
+    assert [t["name"] for t in found] == ["interact_active_tool", "get_active_tool"]
+    with pytest.raises(ServiceError):
+        asyncio.run(
+            gateway.validate(
+                "workspace", "update_active_tool", {"revision": 0, "patch": {"a": 1}}
+            )
+        )

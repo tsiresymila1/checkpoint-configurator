@@ -456,3 +456,25 @@ def test_oauth_scope_errors_explain_how_to_fix_them():
     with pytest.raises(ServiceError) as other:
         unpack({"isError": True, "content": {"text": "boom"}})
     assert "reconnect" not in other.value.detail
+
+
+def test_capabilities_never_answer_500_and_name_what_failed(workspace):
+    app, client = workspace
+    setup(client)
+
+    class Broken(Gateway):
+        async def tools(self, server, fresh=False):
+            raise ValueError("secret-token-value")
+
+    app.state.chat_mcp = Broken()
+    body = client.get("/api/projects/sources/zoho/capabilities").json()
+    assert body["ready"] is False and "ValueError" in body["error"]
+    assert "secret-token-value" not in body["error"]
+
+    class Unconfigured(Gateway):
+        async def tools(self, server, fresh=False):
+            raise ServiceError(404, "MCP connection not found.")
+
+    app.state.chat_mcp = Unconfigured()
+    body = client.get("/api/projects/sources/zoho/capabilities").json()
+    assert body["configured"] is False and "not found" in body["error"]
