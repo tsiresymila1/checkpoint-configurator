@@ -534,7 +534,7 @@ html *.is-scrolling::-webkit-scrollbar-thumb {
   background: var(--surface-hover);
   color: var(--foreground);
 }
-[data-theme="dark"] .pallet-unit-input :is(select, .ui-select-trigger) {
+[data-theme="dark"] .pallet-unit-input :is(select, .ui-select-trigger, .pallet-unit-fixed) {
   background: var(--surface-soft) !important;
   color: var(--foreground);
 }
