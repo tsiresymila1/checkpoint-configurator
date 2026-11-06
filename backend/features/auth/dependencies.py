@@ -1,9 +1,11 @@
 from typing import Annotated
+
 from fastapi import Depends, Request
+
 from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
-from backend.features.auth.service import authenticate
 from backend.features.auth.security import COOKIE_NAME
+from backend.features.auth.service import authenticate
 from backend.features.users.schemas import UserRead
 
 
@@ -19,6 +21,12 @@ def administrator(user: Annotated[UserRead, Depends(current_user)]):
 
 UserDep = Annotated[UserRead, Depends(current_user)]
 AdminDep = Annotated[UserRead, Depends(administrator)]
+
+
+def analysis_access(user: UserDep):
+    if user.role != "admin" and "analysis" not in user.tools:
+        raise ServiceError(403, "Data Analysis access is not assigned to your account.")
+    return user
 
 
 def configurator_access(user: UserDep):
