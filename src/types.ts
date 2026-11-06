@@ -21,6 +21,37 @@ export type ZohoReference = {
   url?: string | null;
   is_folder?: boolean;
 };
+export type ZohoDeal = {
+  id: string;
+  name: string | null;
+  number: string | null;
+  pipeline: string | null;
+  stage: string | null;
+  account: string | null;
+  owner: string | null;
+};
+export type ClientDataFile = {
+  id: string;
+  name: string;
+  folder: string;
+  ext: string;
+};
+export type ClientData = {
+  status:
+    | "found"
+    | "no_client_data"
+    | "project_missing"
+    | "pipeline_missing"
+    | "ambiguous"
+    | "no_pipeline";
+  message: string;
+  pipeline?: string | null;
+  path?: string[];
+  folders: { id: string; path: string }[];
+  files: ClientDataFile[];
+  truncated?: boolean;
+  scanned_at: number;
+};
 export type ZohoLink = {
   connection_id: string;
   portal_id: string;
@@ -29,6 +60,8 @@ export type ZohoLink = {
   url?: string | null;
   crm_deals: ZohoReference[];
   workdrive_folders: ZohoReference[];
+  deal?: ZohoDeal | null;
+  client_data?: ClientData | null;
   issues: string[];
   fetched_at: number;
 };

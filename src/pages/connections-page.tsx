@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 import McpSettings from "@/features/chat/mcp-settings";
 import ProviderSettings from "@/features/chat/provider-settings";
+import WorkdriveSettings from "@/features/projects/workdrive-settings";
 
 export default function ConnectionsPage() {
   const { user } = useAuth();
@@ -27,6 +28,7 @@ export default function ConnectionsPage() {
         </div>
       </section>
       <McpSettings onSaved={() => {}} />
+      <WorkdriveSettings />
       <ProviderSettings
         open={modelsOpen}
         onOpenChange={setModelsOpen}

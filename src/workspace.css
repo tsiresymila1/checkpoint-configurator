@@ -890,6 +890,80 @@ body:has(.tools-layout) {
   max-height: min(340px, var(--radix-select-content-available-height));
   overflow: hidden;
 }
+.client-data-folder {
+  margin: 12px 0;
+}
+.client-data-folder > strong {
+  font-size: 13px;
+  color: var(--foreground);
+}
+.client-data-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.client-data-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.client-data-download:hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.client-data-preview {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-soft, var(--muted));
+}
+.client-data-table {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+}
+.client-data-table table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: max-content;
+  min-width: 100%;
+}
+.client-data-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.client-data-table tr:first-child td {
+  font-weight: 600;
+}
+.workdrive-settings {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+.workdrive-settings label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.workdrive-settings-actions {
+  display: flex;
+  gap: 10px;
+}
 .zoho-loading {
   display: flex;
   align-items: center;

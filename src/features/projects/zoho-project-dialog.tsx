@@ -14,6 +14,7 @@ import {
 import { Link2 } from "lucide-react";
 import { useAuth } from "@/features/auth/auth-provider";
 import type { Project, ZohoLink, ZohoReference } from "@/types";
+import { ClientDataSection, DealSummary } from "./client-data";
 function References({ items }: { items: ZohoReference[] }) {
   return (
     <ul className="zoho-references">
@@ -44,6 +45,7 @@ export function ZohoProjectDialog({
 }) {
   const { user } = useAuth();
   const canRead = user?.role === "admin" || user?.tools.includes("chat");
+  const canAnalyze = user?.role === "admin" || user?.tools.includes("analysis");
   const [link, setLink] = useState<ZohoLink | null>(project?.zoho_link ?? null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -186,17 +188,35 @@ export function ZohoProjectDialog({
                 </p>
               </section>
               <section>
-                <h3>CRM deals</h3>
-                <References items={link.crm_deals} />
-                {!link.crm_deals.length && <p>No deal references available.</p>}
-              </section>
-              <section>
-                <h3>WorkDrive folders</h3>
-                <References items={link.workdrive_folders} />
-                {!link.workdrive_folders.length && (
-                  <p>No WorkDrive folder references available.</p>
+                <h3>CRM deal</h3>
+                {link.deal ? (
+                  <DealSummary deal={link.deal} />
+                ) : (
+                  <>
+                    <References items={link.crm_deals} />
+                    {!link.crm_deals.length && (
+                      <p>No deal references available.</p>
+                    )}
+                  </>
                 )}
               </section>
+              {project && (
+                <ClientDataSection
+                  projectId={project.id}
+                  data={link.client_data}
+                  canRead={!!canAnalyze}
+                  hasDeal={!!link.deal}
+                  onScanned={(value) =>
+                    setLink((v) => (v ? { ...v, client_data: value } : v))
+                  }
+                />
+              )}
+              {link.workdrive_folders.length > 0 && (
+                <section>
+                  <h3>WorkDrive folders</h3>
+                  <References items={link.workdrive_folders} />
+                </section>
+              )}
               {link.issues.length > 0 && (
                 <div className="project-source-notice">
                   <strong>Some data is unavailable</strong>
