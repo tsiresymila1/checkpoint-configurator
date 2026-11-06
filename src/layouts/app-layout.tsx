@@ -57,9 +57,11 @@ export function ProtectedLayout() {
     ? "configurator"
     : location.pathname.endsWith("/pallet-calculator")
       ? "pallet"
-      : location.pathname === "/chat"
-        ? "chat"
-        : null;
+      : location.pathname.endsWith("/data-analysis")
+        ? "analysis"
+        : location.pathname === "/chat"
+          ? "chat"
+          : null;
   if (tool && auth.user.role !== "admin" && !auth.user.tools.includes(tool))
     return <Navigate to="/workspaces" replace />;
   return (
@@ -105,7 +107,9 @@ function AppLayout() {
         ? "SKU Wizard"
         : location.pathname.endsWith("/configurator")
           ? "WH Wizard"
-          : location.pathname === "/users"
+          : location.pathname.endsWith("/data-analysis")
+            ? "Data Analysis"
+            : location.pathname === "/users"
             ? "User management"
             : location.pathname === "/admin/connections"
               ? "Administration / Connections"
@@ -273,7 +277,7 @@ function AppLayout() {
           inert={Boolean(
             project &&
             location.pathname.match(
-              /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
+              /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator|data-analysis)$/,
             ) &&
             (busy || project.id !== location.pathname.split("/")[2]),
           )}
@@ -281,7 +285,7 @@ function AppLayout() {
         >
           {project ||
           !location.pathname.match(
-            /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator)$/,
+            /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator|data-analysis)$/,
           ) ? (
             <Outlet />
           ) : (

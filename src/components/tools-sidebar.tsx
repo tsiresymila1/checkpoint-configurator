@@ -4,6 +4,7 @@ import CpgBrand from "@/components/cpg-brand";
 import { Link, NavLink, useLocation } from "react-router";
 import {
   Boxes,
+  ChartColumn,
   CircleHelp,
   FolderOpen,
   PanelLeftClose,
@@ -34,7 +35,7 @@ export default function ToolsSidebar(p: Props) {
   const { pathname } = useLocation();
   const { project } = useProject();
   const { user } = useAuth();
-  const allowed = (tool: "configurator" | "pallet" | "chat") =>
+  const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
     const item = (label: string, to: string, icon: React.ReactNode) => (
@@ -42,7 +43,7 @@ export default function ToolsSidebar(p: Props) {
         <TooltipTrigger asChild>
           <NavLink
             to={
-              project && ["/configurator", "/pallet-calculator"].includes(to)
+              project && ["/configurator", "/pallet-calculator", "/data-analysis"].includes(to)
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
@@ -100,6 +101,9 @@ export default function ToolsSidebar(p: Props) {
                 item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />)}
               {allowed("configurator") &&
                 item("WH Wizard", "/configurator", <Warehouse size={18} />)}
+              {project.zoho_link &&
+                allowed("analysis") &&
+                item("Data Analysis", "/data-analysis", <ChartColumn size={18} />)}
             </div>
           )}
         </nav>
