@@ -1,6 +1,9 @@
 """Read-only Zoho project adapter. Only explicitly supported MCP tools may be invoked."""
 
+import base64
+import html
 import json
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -40,8 +43,18 @@ OPERATIONS = {
         "get_folder_files",
         "get_file_list",
     ),
+    "download": ("download_server_file",),
+    "deal_search": ("getdealsrecords",),
+}
+# Every operation uses the Zoho Projects prefix unless listed here.
+PREFIXES = {
+    "files": "ZohoWorkDrive_",
+    "download": "ZohoWorkDrive_",
+    "deal_search": "ZohoCRM_",
 }
 PAGE_SIZE = 25
+MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+DEAL_LOOKUP = "CRM deal lookup"
 MAX_RESPONSE_CHARS = 400000
 LABELS = {
     "portals": "Get portals",
@@ -50,7 +63,58 @@ LABELS = {
     "deals": "Get CRM deals associated with a project",
     "folders": "Get project team folder settings",
     "files": "WorkDrive list files in folder",
+    "download": "WorkDrive download file",
+    "deal_search": "CRM get deals records",
 }
+
+
+def plain_text(value):
+    text = re.sub(
+        r"<\s*br\s*/?\s*>|</\s*(?:div|p|li|tr)\s*>",
+        "\n",
+        str(value or ""),
+        flags=re.IGNORECASE,
+    )
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).replace("\xa0", " ")
+
+
+def normalize(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
+
+
+DESCRIPTION_LABELS = (
+    "Deal Name",
+    "Deal Number",
+    "Account Name",
+    "Contact Name",
+    "Start Date",
+    "End Date",
+    "Project Manager",
+)
+DEAL_FIELDS = "Deal_Name,Pipeline,Stage,Account_Name,Owner"
+
+
+def deal_hints(name, description):
+    """Deal name/number/account from the project description, or from 'D-0001 - Account - Deal'."""
+    text = plain_text(description)
+    stop = "|".join(re.escape(label) for label in DESCRIPTION_LABELS)
+    found = {}
+    for label, key in (
+        ("Deal Name", "deal_name"),
+        ("Deal Number", "number"),
+        ("Account Name", "account"),
+    ):
+        match = re.search(
+            rf"{re.escape(label)}\s*:\s*(.*?)\s*(?=(?:{stop})\s*:|\n|$)", text
+        )
+        if match and match.group(1).strip():
+            found[key] = match.group(1).strip()[:200]
+    named = re.match(r"^\s*(D-\d+)\s+-\s+(.+?)\s+-\s+(.+?)\s*$", str(name or ""))
+    if named:
+        found.setdefault("number", named.group(1))
+        found.setdefault("account", named.group(2))
+        found.setdefault("deal_name", named.group(3))
+    return found
 
 
 def safe_url(value):
@@ -173,7 +237,7 @@ class ZohoReader:
         return cls(gateway, user_id, await gateway.tools("zoho", fresh=fresh))
 
     def tool(self, operation):
-        prefix = "ZohoWorkDrive_" if operation == "files" else "ZohoProjects_"
+        prefix = PREFIXES.get(operation, "ZohoProjects_")
         names = {
             "".join((prefix + n).lower().split("_")) for n in OPERATIONS[operation]
         }
@@ -221,6 +285,41 @@ class ZohoReader:
         )
         return unpack(result)
 
+    async def download(self, resource_id, max_bytes=MAX_DOWNLOAD_BYTES):
+        """Read one WorkDrive file through MCP; the response carries it base64-encoded, twice."""
+        tool = self.tool("download")
+        if not tool:
+            raise ServiceError(
+                503,
+                "Enable the read-only tool '" + LABELS["download"] + "' in Zoho MCP.",
+            )
+        result, _ = await self.gateway.call(
+            self.user_id,
+            "zoho",
+            tool["name"],
+            arguments(tool.get("inputSchema", {}), {"resource_id": resource_id}),
+            fresh=True,
+            read_only_required=True,
+            max_chars=int(max_bytes * 2.7) + 100000,
+        )
+        if result.get("truncated"):
+            raise ServiceError(
+                413, f"This file is larger than the {max_bytes // 1048576} MB limit."
+            )
+        body = unpack(result)
+        content = body.get("content") if isinstance(body, dict) else None
+        try:
+            data = base64.b64decode(content or "", validate=True)
+        except (ValueError, TypeError):
+            raise ServiceError(502, "Zoho did not return the file content.") from None
+        if not data:
+            raise ServiceError(502, "Zoho returned an empty file.")
+        if len(data) > max_bytes:
+            raise ServiceError(
+                413, f"This file is larger than the {max_bytes // 1048576} MB limit."
+            )
+        return data
+
     async def listing(self, operation, values=None, page=1, fresh=False):
         values = {
             **(values or {}),
@@ -263,6 +362,53 @@ class ZohoReader:
         )
         return {"items": items[:100], "page": page, "has_more": paging and more}
 
+    async def find_deal(self, hints, fresh=False):
+        """Return (deal, problem). Never guesses between several matching deals."""
+        if not self.tool("deal_search"):
+            return None, ""
+        if not hints.get("deal_name"):
+            return None, "The project has no Deal Name to look up."
+        body = await self.read(
+            "deal_search",
+            {
+                "fields": DEAL_FIELDS,
+                "per_page": 50,
+                "filters": {
+                    "field": {"api_name": "Deal_Name"},
+                    "comparator": "equal",
+                    "value": hints["deal_name"],
+                },
+            },
+            fresh=fresh,
+        )
+        matches = [
+            r
+            for r in rows(body, ())
+            if normalize(r.get("Deal_Name")) == normalize(hints["deal_name"])
+        ]
+        if hints.get("account"):
+            matches = [
+                r
+                for r in matches
+                if normalize((r.get("Account_Name") or {}).get("name"))
+                == normalize(hints["account"])
+            ]
+        if not matches:
+            return None, "No CRM deal matches this project's deal name and account."
+        if len(matches) > 1:
+            return None, "Several CRM deals match this project; none was linked."
+        row = matches[0]
+        text = lambda v: str(v)[:200] if v else None
+        return {
+            "id": str(row.get("id"))[:100],
+            "name": text(row.get("Deal_Name")),
+            "number": text(hints.get("number")),
+            "pipeline": text(row.get("Pipeline")),
+            "stage": text(row.get("Stage")),
+            "account": text((row.get("Account_Name") or {}).get("name")),
+            "owner": text((row.get("Owner") or {}).get("name")),
+        }, ""
+
     async def snapshot(self, selection, fresh=False):
         values = {"portal_id": selection.portal_id, "project_id": selection.project_id}
         body = await self.read("project", values, fresh=fresh)
@@ -287,10 +433,13 @@ class ZohoReader:
             "url": safe_url(detail.get("web_url") or detail.get("url")),
             "crm_deals": [],
             "workdrive_folders": [],
+            "deal": None,
             "issues": [],
             "fetched_at": time.time(),
         }
         for operation in ("deals", "folders"):
+            if not self.tool(operation):
+                continue  # Superseded by the CRM deal lookup and Client Data scan.
             try:
                 data = await self.read(
                     operation, {**values, "page": 1, "per_page": 50}, fresh=fresh
@@ -326,6 +475,24 @@ class ZohoReader:
                     result["workdrive_folders"] = list(unique.values())[:20]
             except ServiceError as exc:
                 result["issues"].append(LABELS[operation] + ": " + exc.detail)
+        try:
+            deal, problem = await self.find_deal(
+                deal_hints(result["name"], detail.get("description")), fresh=fresh
+            )
+            if problem:
+                result["issues"].append(DEAL_LOOKUP + ": " + problem)
+            if deal:
+                result["deal"] = deal
+                if not result["crm_deals"]:
+                    result["crm_deals"] = [
+                        {
+                            "id": deal["id"],
+                            "name": deal["name"] or deal["id"],
+                            "url": None,
+                        }
+                    ]
+        except ServiceError as exc:
+            result["issues"].append(DEAL_LOOKUP + ": " + exc.detail)
         return result
 
 
@@ -341,5 +508,21 @@ def assistant_references(link):
             key: [{"id": v["id"], "name": v["name"][:80]} for v in link.get(key, [])]
             for key in ("crm_deals", "workdrive_folders")
         },
+        "deal": link.get("deal"),
+        "client_data": client_data_summary(link.get("client_data")),
         "issues": link.get("issues", []),
+    }
+
+
+def client_data_summary(scan):
+    if not scan:
+        return None
+    return {
+        "status": scan.get("status"),
+        "folder_id": scan.get("folder_id"),
+        "path": scan.get("path"),
+        "files": [
+            {"id": f["id"], "name": f["name"][:80], "folder": f.get("folder", "")[:80]}
+            for f in scan.get("files", [])[:60]
+        ],
     }

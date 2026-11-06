@@ -1,10 +1,14 @@
+import mimetypes
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
-from backend.features.auth.dependencies import UserDep
+from backend.features.auth.dependencies import AdminDep, UserDep, analysis_access
+from backend.features.projects import workdrive
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ZohoSelection
 from backend.features.projects.zoho import ZohoReader
@@ -22,6 +26,8 @@ def zoho_access(user: UserDep):
 
 
 ZohoUser = Annotated[UserRead, Depends(zoho_access)]
+# Client Data (scan, preview, download) is the Data Analysis tool: it has its own assignment.
+AnalysisUser = Annotated[UserRead, Depends(analysis_access)]
 
 
 @router.get("/sources/zoho/capabilities")
@@ -80,6 +86,11 @@ async def refresh(
     ):
         if any(issue.startswith(prefix) for issue in updated["issues"]):
             updated[field] = original.get(field, [])
+    for field, prefix in (("deal", "CRM deal lookup"),):
+        if any(issue.startswith(prefix) for issue in updated["issues"]):
+            updated[field] = original.get(field)
+    if original.get("client_data"):
+        updated["client_data"] = original["client_data"]
     session.expire_all()
     project = require_project(session, project_id)
     project.zoho_link = updated
@@ -110,3 +121,114 @@ async def files(
     session.expire_all()
     require_project(session, project_id)
     return result
+
+
+class WorkdriveLink(BaseModel):
+    link: str = Field(min_length=1, max_length=2000)
+
+
+@router.get("/sources/zoho/workdrive")
+def workdrive_config(session: SessionDep, admin: AdminDep):
+    return workdrive.get_config(session) or {}
+
+
+@router.put("/sources/zoho/workdrive")
+def save_workdrive_config(payload: WorkdriveLink, session: SessionDep, admin: AdminDep):
+    return workdrive.save_config(session, workdrive.parse_root(payload.link))
+
+
+@router.post("/sources/zoho/workdrive/test")
+async def test_workdrive(request: Request, session: SessionDep, admin: AdminDep):
+    config = workdrive.get_config(session)
+    if not config:
+        raise ServiceError(409, "Save the All project folder link first.")
+    reader = await ZohoReader.load(request.app.state.chat_mcp, admin.id)
+    scanner = workdrive.Scanner(reader, config["root_id"], fresh=True)
+    return {"ok": True, "pipelines": [p["name"] for p in await scanner.pipelines()]}
+
+
+def linked_project(session, project_id):
+    link = require_project(session, project_id).zoho_link
+    if not link:
+        raise ServiceError(409, "This is an independent project.")
+    return link
+
+
+@router.get("/{project_id}/zoho/client-data")
+def client_data(project_id: str, session: SessionDep, user: AnalysisUser):
+    return linked_project(session, project_id).get("client_data")
+
+
+@router.post("/{project_id}/zoho/client-data/refresh")
+async def scan_client_data(
+    project_id: str, request: Request, session: SessionDep, user: AnalysisUser
+):
+    link = linked_project(session, project_id)
+    config = workdrive.get_config(session)
+    if not config:
+        raise ServiceError(
+            409, "An administrator must set the All project folder in Connections."
+        )
+    deal = link.get("deal")
+    if not deal:
+        raise ServiceError(
+            409, "No CRM deal is linked to this project, so its folder is unknown."
+        )
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    scan = await workdrive.Scanner(reader, config["root_id"], fresh=True).scan(
+        link["name"], deal
+    )
+    session.expire_all()
+    project = require_project(session, project_id)
+    project.zoho_link = {**(project.zoho_link or {}), "client_data": scan}
+    session.add(project)
+    session.commit()
+    return scan
+
+
+def listed_file(session, project_id, file_id):
+    scan = linked_project(session, project_id).get("client_data") or {}
+    item = next((f for f in scan.get("files", []) if f["id"] == file_id), None)
+    if not item:
+        raise ServiceError(404, "This file is not part of the project's Client Data.")
+    return item
+
+
+@router.get("/{project_id}/zoho/client-data/files/{file_id}/preview")
+async def preview_file(
+    project_id: str,
+    file_id: str,
+    request: Request,
+    session: SessionDep,
+    user: AnalysisUser,
+):
+    item = listed_file(session, project_id, file_id)
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    data = await reader.download(item["id"])
+    return workdrive.preview(item["name"], data)
+
+
+@router.get("/{project_id}/zoho/client-data/files/{file_id}/download")
+async def download_file(
+    project_id: str,
+    file_id: str,
+    request: Request,
+    session: SessionDep,
+    user: AnalysisUser,
+):
+    item = listed_file(session, project_id, file_id)
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    data = await reader.download(item["id"])
+    media = mimetypes.guess_type(item["name"])[0] or "application/octet-stream"
+    if media in ("text/html", "image/svg+xml") or media.endswith("xml"):
+        media = "application/octet-stream"
+    return Response(
+        data,
+        media_type=media,
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''"
+            + quote(item["name"]),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )

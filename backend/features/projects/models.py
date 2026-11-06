@@ -22,6 +22,13 @@ class Project(SQLModel, table=True):
     zoho_link: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
+class IntegrationSetting(SQLModel, table=True):
+    __tablename__ = "integration_settings"
+    key: str = Field(primary_key=True)
+    value: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    updated_at: float = 0.0
+
+
 class ProjectMember(SQLModel, table=True):
     __tablename__ = "project_members"
     project_id: str = Field(foreign_key="projects.id", primary_key=True)

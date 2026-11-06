@@ -409,7 +409,8 @@ class McpGateway:
                     "excerpt": raw[: max_chars - 2000],
                     "instruction": "Narrow the query or paginate to retrieve the remaining data.",
                 }
-            if read and not failed and epoch == self.epoch:
+            # Large payloads (file downloads) are never kept in the in-memory read cache.
+            if read and not failed and epoch == self.epoch and len(raw) <= 400000:
                 now = time.monotonic()
                 self.reads = {k: v for k, v in self.reads.items() if now - v[0] < 15}
                 if len(self.reads) >= 128:
