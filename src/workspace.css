@@ -1099,6 +1099,22 @@ body:has(.tools-layout) {
   padding: 0 8px;
   justify-content: center;
 }
+/* Every weight field (the ones with a kg/lbs selector, wherever they sit) keeps its input beside the
+   unit: only the dimension grid stacks the unit underneath. Without this the selector took the whole
+   row and the input shrank to nothing. */
+.pallet-unit-input:has(> .pallet-unit-select) {
+  flex-wrap: nowrap;
+}
+.pallet-unit-input:has(> .pallet-unit-select) > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pallet-unit-input > .pallet-unit-select {
+  flex: none;
+  width: 76px;
+  height: auto;
+  align-self: stretch;
+}
 .pallet-unit-input .pallet-unit-fixed {
   display: flex;
   align-items: center;
