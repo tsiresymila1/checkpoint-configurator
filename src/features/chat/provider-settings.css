@@ -19,3 +19,19 @@
 .chat-provider-layout form>button{gap:7px}
 .chat-saved{padding:9px 12px;font-size:12px;color: var(--foreground);background: var(--surface-soft);border-radius:5px;margin-bottom:15px}
 @media(max-width:650px){.chat-provider-layout{grid-template-columns:1fr;gap:16px}.chat-provider-layout>nav{border-right:0;border-bottom:1px solid #e3e7e4;padding:0 0 14px}.chat-provider-layout>nav .chat-muted{display:none}.chat-provider-modal[data-slot=dialog-content]{padding:24px 18px}}
+.chat-provider-layout .chat-type{margin-bottom:17px;font-size:12px}
+.chat-provider-layout .chat-type>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:7px}
+.chat-provider-layout .chat-type button{display:grid;gap:2px;justify-items:start;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--foreground);font-size:13px;cursor:pointer}
+.chat-provider-layout .chat-type button svg{display:inline;vertical-align:-2px;margin-right:4px}
+.chat-provider-layout .chat-type button small{margin:0}
+.chat-provider-layout .chat-type button[aria-pressed=true]{border-color:var(--foreground);background:var(--surface-soft)}
+.chat-provider-layout .chat-login{margin-bottom:17px;font-size:12px}
+.chat-provider-layout .chat-login>span{display:flex;gap:6px;align-items:center}
+.chat-provider-layout .chat-login>span>small{margin:0 0 0 auto}
+.chat-provider-layout .chat-login>input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.chat-provider-layout .chat-login-pick{display:block;margin-top:7px;padding:9px 12px;border:1px dashed var(--border);border-radius:7px;font-size:13px;cursor:pointer;overflow-wrap:anywhere}
+.chat-provider-layout .chat-login-pick:hover,.chat-provider-layout .chat-login>input:focus-visible+.chat-login-pick{border-color:var(--foreground)}
+.chat-provider-layout .chat-login code{font-size:11px;overflow-wrap:anywhere}
+.chat-provider-layout .chat-suggest{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chat-provider-layout .chat-suggest button{padding:3px 9px;border:1px solid var(--border);border-radius:99px;background:transparent;color:var(--foreground);font-size:11px;cursor:pointer}
+.chat-provider-layout .chat-suggest button:hover{border-color:var(--foreground)}

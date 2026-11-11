@@ -20,11 +20,14 @@ export default function ConnectionsPage() {
       </div>
       <section className="profile-section">
         <div className="profile-section-heading">
-          <h2>Model APIs</h2>
-          <p>Manage endpoints, API keys, default models and account access.</p>
+          <h2>Model connections</h2>
+          <p>
+            Manage model APIs and Claude Code or Codex logins, their models and
+            account access.
+          </p>
         </div>
         <div>
-          <Button onClick={() => setModelsOpen(true)}>Manage model APIs</Button>
+          <Button onClick={() => setModelsOpen(true)}>Manage model connections</Button>
         </div>
       </section>
       <McpSettings onSaved={() => {}} />

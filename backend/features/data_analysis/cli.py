@@ -34,10 +34,32 @@ def find_cli(name: str = "claude") -> str:
     return path
 
 
+PROVIDERS = ("claude", "codex")
+
+
+LABELS = {"claude": "Claude Code CLI (local)", "codex": "Codex CLI (local)"}
+
+
+def available_clis() -> list[dict]:
+    """The coding-agent CLIs installed on this machine, as options for the model picker."""
+    return [
+        {"value": f"cli:{name}", "label": LABELS[name]}
+        for name in PROVIDERS
+        if shutil.which(name)
+    ]
+
+
+def cli_provider(name: str | None) -> str:
+    """Which CLI "cli:claude..." or "cli:codex..." asks for."""
+    rest = (name or "").removeprefix("cli:")
+    return next((p for p in PROVIDERS if rest.split(":")[0] == p), "claude")
+
+
 def cli_model(name: str) -> str | None:
-    """The model part of "cli:claude" / "cli:claude:sonnet" (None keeps the CLI's own default)."""
-    rest = name.removeprefix("cli:").removeprefix("claude")
-    return rest.removeprefix(":") or None
+    """The model part of "cli:claude:sonnet" / "cli:codex:gpt-5" (None keeps the CLI's default)."""
+    rest = name.removeprefix("cli:")
+    head, _, model = rest.partition(":")
+    return (model or None) if head in PROVIDERS else None
 
 
 def write_workdir(workdir: Path, files: list[tuple[str, bytes]]) -> Path:
@@ -95,6 +117,83 @@ def command(
     ]
 
 
+def toml(value) -> str:
+    """A TOML value for `codex -c key=value` (JSON strings and arrays are valid TOML)."""
+    return json.dumps(value)
+
+
+def codex_command(cli: list[str], workdir: Path, model: str | None) -> list[str]:
+    """Codex with its shell, web search, apps and browser tools switched off (it is also read-only
+    in a folder that holds nothing but its own working files): its only tools are ours."""
+    server = "mcp_servers.cpg"
+    return [
+        *cli,
+        "exec",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--json",
+        "--disable",
+        "shell_tool",
+        "--disable",
+        "unified_exec",
+        "--disable",
+        "apps",
+        "--disable",
+        "browser_use",
+        "--disable",
+        "computer_use",
+        "--disable",
+        "image_generation",
+        "-c",
+        'web_search="disabled"',
+        "-s",
+        "read-only",
+        "-C",
+        str(workdir),
+        "-c",
+        'approval_policy="never"',
+        "-c",
+        'cli_auth_credentials_store="file"',
+        "-c",
+        f"{server}.command={toml(sys.executable)}",
+        "-c",
+        f"{server}.args={toml(['-m', 'backend.features.data_analysis.cli_server', str(workdir)])}",
+        "-c",
+        f"{server}.env={{PYTHONPATH={toml(str(ROOT))}}}",
+        "-c",
+        f'{server}.default_tools_approval_mode="approve"',
+        *(["-m", model] if model else []),
+        "-",
+    ]
+
+
+def codex_usage(output: str, queries: int) -> dict:
+    """Totals of the `turn.completed` events of codex --json (JSON lines)."""
+    total = {"input": 0, "cached": 0, "output": 0, "turns": 0}
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") == "turn.completed":
+            used = event.get("usage") or {}
+            total["turns"] += 1
+            total["input"] += used.get("input_tokens", 0)
+            total["cached"] += used.get("cached_input_tokens", 0)
+            total["output"] += used.get("output_tokens", 0)
+    return {
+        "requests": total["turns"],
+        "input_tokens": total["input"] - total["cached"],
+        "output_tokens": total["output"],
+        "cache_read_tokens": total["cached"],
+        "cache_write_tokens": 0,
+        "cost_usd": None,
+        "queries": queries,
+    }
+
+
 def usage_of(output: str, queries: int) -> dict:
     """Token and cost figures of the CLI's final JSON message (absent figures stay zero)."""
     try:
@@ -123,8 +222,10 @@ async def analyze_with_cli(
     model: str | None = None,
     budget: float = MAX_BUDGET_USD,
     seconds: int = RUN_SECONDS,
+    provider: str = "claude",
+    env: dict[str, str] | None = None,
 ) -> Outcome:
-    cli = cli or [find_cli()]
+    cli = cli or [find_cli(provider)]
     workdir = Path(tempfile.mkdtemp(prefix="cpg-analysis-"))
     try:
         config = write_workdir(workdir, files)
@@ -133,12 +234,19 @@ async def analyze_with_cli(
             prompt = build_request(request, dataset.schema(), deal)
         finally:
             dataset.close()
+        if provider == "codex":
+            # Codex has no system-prompt flag: the instructions lead the message instead.
+            line = codex_command(cli, workdir, model)
+            prompt = f"{SYSTEM_PROMPT}{ADDENDUM}\n\n# This task\n\n{prompt}"
+        else:
+            line = command(cli, config, model, budget)
         process = await asyncio.create_subprocess_exec(
-            *command(cli, config, model, budget),
+            *line,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir,
+            env=env,
         )
         try:
             out, err = await asyncio.wait_for(
@@ -158,7 +266,9 @@ async def analyze_with_cli(
         done = json.loads(result.read_text(encoding="utf-8"))
         return Outcome(
             report=done["report"],
-            usage=usage_of(out.decode("utf-8", "replace"), done["queries"]),
+            usage=(codex_usage if provider == "codex" else usage_of)(
+                out.decode("utf-8", "replace"), done["queries"]
+            ),
             steps=done["steps"],
         )
     finally:
@@ -167,9 +277,13 @@ async def analyze_with_cli(
 
 def main(argv: list[str]) -> None:
     """python -m backend.features.data_analysis.cli "request" file [file ...]"""
+    """... or: python -m ... --codex "request" file [file ...]"""
+    provider = "codex" if argv[0] == "--codex" else "claude"
+    if argv[0] == "--codex":
+        argv = argv[1:]
     request, paths = argv[0], argv[1:]
     files = [(Path(p).name, Path(p).read_bytes()) for p in paths]
-    outcome = asyncio.run(analyze_with_cli(files, request))
+    outcome = asyncio.run(analyze_with_cli(files, request, provider=provider))
     print(json.dumps({"report": outcome.report, "usage": outcome.usage}, indent=1))
 
 

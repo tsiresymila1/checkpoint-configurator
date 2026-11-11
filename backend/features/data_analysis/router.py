@@ -6,9 +6,17 @@ from pydantic import BaseModel, Field
 
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
-from backend.features.chat.connections import enabled_models, resolve
+from backend.features.chat.connections import CLI_KINDS, enabled_models, resolve
+from backend.features.chat.models import ChatProvider
 from backend.features.chat.provider import cache_settings, make_model
-from backend.features.data_analysis.cli import analyze_with_cli, cli_model
+from backend.features.data_analysis.cli import (
+    LABELS,
+    analyze_with_cli,
+    available_clis,
+    cli_model,
+    cli_provider,
+)
+from backend.features.data_analysis.cli_connection import analyze_with_connection
 from backend.features.data_analysis.engine import Dataset
 from backend.features.data_analysis.planner import analyze
 from backend.features.data_analysis.profile import profile_file
@@ -59,6 +67,21 @@ def cache_for(config, owner):
     return cache_settings({**config, "cache_key": CACHE_KEY}, owner)
 
 
+def cli_connection_for(session, user, name):
+    """The saved CLI connection (Claude Code or Codex login) this model value points at, if any."""
+    if not name or name.startswith("cli:"):
+        return None
+    _, options = enabled_models(session, user, include_cli=True)
+    option = next((o for o in options if o["value"] == name), None)
+    if not option or option["kind"] not in CLI_KINDS:
+        return None
+    if not option["ready"]:
+        raise ServiceError(
+            503, "This CLI connection has no login file. Import one in Connections."
+        )
+    return option
+
+
 def model_for(session, settings, user, name):
     """(model object, model settings, label) of a connection this user may use."""
     default, options = enabled_models(session, user)
@@ -94,11 +117,15 @@ async def run_analysis(
     if any(i["name"].rsplit(".", 1)[-1].lower() not in ANALYZABLE for i in items):
         raise ServiceError(415, "Only CSV, XLSX and XLS files can be analyzed.")
     use_cli = (payload.model or "").startswith("cli:")
-    if use_cli:
+    saved_cli = cli_connection_for(session, user, payload.model)
+    if saved_cli:
+        model, model_settings, label = None, None, saved_cli["label"]
+    elif use_cli:
         # A developer's own CLI login on their machine: never available on a shared server.
         if os.getenv("ANALYSIS_DEV_CLI", "").lower() != "true":
             raise ServiceError(503, "The local CLI provider is not enabled.")
-        model, model_settings, label = None, None, "Claude Code CLI (local)"
+        provider = cli_provider(payload.model)
+        model, model_settings, label = None, None, LABELS[provider]
     else:
         model, model_settings, label = model_for(session, settings, user, payload.model)
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
@@ -109,12 +136,23 @@ async def run_analysis(
         if total > MAX_RUN_BYTES:
             raise ServiceError(413, "These files are too large to analyze together.")
         files.append((item["name"], data))
-    if use_cli:
+    if saved_cli:
+        outcome = await analyze_with_connection(
+            session,
+            settings,
+            session.get(ChatProvider, saved_cli["connection_id"]),
+            saved_cli["model_name"],
+            files,
+            payload.prompt,
+            deal=link.get("deal"),
+        )
+    elif use_cli:
         outcome = await analyze_with_cli(
             files,
             payload.prompt,
             deal=link.get("deal"),
             model=cli_model(payload.model),
+            provider=provider,
         )
     else:
         dataset = await asyncio.to_thread(Dataset.from_files, files)
@@ -143,8 +181,8 @@ def analysis_status(project_id: str, session: SessionDep, user: AnalysisUser):
     linked_project(session, project_id)
     if os.getenv("ANALYSIS_AI_ENABLED", "").lower() != "true":
         return {"enabled": False, "models": []}
-    _, options = enabled_models(session, user)
+    _, options = enabled_models(session, user, include_cli=True)
     models = [{"value": o["value"], "label": o["label"]} for o in options if o["ready"]]
     if os.getenv("ANALYSIS_DEV_CLI", "").lower() == "true":
-        models.append({"value": "cli:claude", "label": "Claude Code CLI (local)"})
+        models.extend(available_clis())
     return {"enabled": bool(models), "models": models}

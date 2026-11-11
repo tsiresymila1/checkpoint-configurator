@@ -1,4 +1,5 @@
 import re
+import shutil
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, UploadFile
@@ -12,6 +13,7 @@ from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import AdminDep, UserDep
 from backend.features.chat import service
 from backend.features.chat.connections import (
+    CLI_KINDS,
     cipher,
     enabled_models,
     public_connection,
@@ -27,6 +29,7 @@ from backend.features.chat.models import (
     ChatThread,
 )
 from backend.features.chat.ui_actions import UiResult, acknowledge
+from backend.features.data_analysis import cli_auth
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
 
@@ -446,9 +449,13 @@ def approve(
 class ProviderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=80)
-    kind: Literal["openai_responses", "openai_chat", "anthropic"]
-    base_url: str = Field(min_length=1, max_length=500)
+    kind: Literal[
+        "openai_responses", "openai_chat", "anthropic", "cli_claude", "cli_codex"
+    ]
+    base_url: str = Field(default="", max_length=500)
     api_key: str = Field(default="", max_length=1000)
+    # The content of a Claude Code / Codex login file, for the CLI kinds (instead of a URL and key).
+    auth_file: str = Field(default="", max_length=cli_auth.MAX_AUTH_BYTES)
     clear_key: bool = False
     models: list[str] = Field(min_length=1, max_length=30)
     default_model: str
@@ -478,7 +485,23 @@ def save_provider(payload, session, settings, existing=None):
     ).all()
     if len(set(users)) != len(set(payload.allowed_users)):
         raise ServiceError(422, "An allowed account was not found.")
-    url = validate_url(payload.base_url.strip())
+    cli = payload.kind in CLI_KINDS
+    login = ""
+    if cli:
+        if payload.api_key.strip():
+            raise ServiceError(
+                422, "A CLI connection uses a login file, not an API key."
+            )
+        # A CLI has no endpoint: the placeholder keeps the column filled.
+        url = "cli"
+        if payload.auth_file.strip():
+            login = cli_auth.check_auth_file(
+                cli_auth.provider_of(payload.kind), payload.auth_file
+            )
+    else:
+        if payload.auth_file.strip():
+            raise ServiceError(422, "A login file only applies to a CLI connection.")
+        url = validate_url(payload.base_url.strip())
     value = existing or ChatProvider(
         name=payload.name.strip(),
         kind=payload.kind,
@@ -487,14 +510,17 @@ def save_provider(payload, session, settings, existing=None):
     )
     if (
         existing
-        and existing.base_url != url
+        and (existing.base_url != url or (cli and existing.kind != payload.kind))
         and existing.secret
         and not payload.api_key
+        and not login
         and not payload.clear_key
     ):
         raise ServiceError(
             422,
-            "Re-enter the API key when changing the URL; existing credentials cannot be forwarded to another endpoint.",
+            "Import the login file again when changing the CLI; existing credentials cannot be forwarded to another one."
+            if cli
+            else "Re-enter the API key when changing the URL; existing credentials cannot be forwarded to another endpoint.",
         )
     if payload.is_default:
         for other in session.exec(
@@ -525,9 +551,16 @@ def save_provider(payload, session, settings, existing=None):
         value.secret = ""
     if payload.api_key:
         value.secret = cipher(settings).encrypt(payload.api_key.encode()).decode()
+    if login:
+        value.secret = cipher(settings).encrypt(login.encode()).decode()
     session.add(value)
     session.commit()
     session.refresh(value)
+    home = cli_auth.home_of(settings.data_dir, value.id)
+    if login:
+        cli_auth.write_auth(home, cli_auth.provider_of(payload.kind), login)
+    elif not value.secret:
+        shutil.rmtree(home, ignore_errors=True)
     return public_connection(value)
 
 

@@ -27,7 +27,12 @@ def public_connection(connection):
     }
 
 
-def enabled_models(session, user):
+CLI_KINDS = {"cli_claude": "claude", "cli_codex": "codex"}
+
+
+def enabled_models(session, user, include_cli=False):
+    """Models this account can pick. Coding-agent CLI connections only serve the data analysis,
+    so the chat never lists them."""
     default = (
         os.getenv("CHAT_DEFAULT_MODEL") or os.getenv("OPENAI_MODEL") or ""
     ).strip()
@@ -48,6 +53,7 @@ def enabled_models(session, user):
             "value": m,
             "label": "OpenAI · " + m,
             "ready": bool(os.getenv("OPENAI_API_KEY")),
+            "kind": "openai_responses",
             "default": m == default,
             "connection_id": "environment",
             "connection_name": "OpenAI",
@@ -61,6 +67,8 @@ def enabled_models(session, user):
         select(ChatProvider).where(ChatProvider.enabled == True)
     ).all()
     for value in providers:
+        if value.kind in CLI_KINDS and not include_cli:
+            continue
         if (
             user.role != "admin"
             and not value.shared
@@ -73,6 +81,7 @@ def enabled_models(session, user):
                     "value": value.id + "::" + model,
                     "label": value.name + " · " + model,
                     "ready": bool(value.secret) or value.kind == "openai_chat",
+                    "kind": value.kind,
                     "default": value.is_default and model == value.default_model,
                     "connection_id": value.id,
                     "connection_name": value.name,
@@ -90,7 +99,7 @@ def enabled_models(session, user):
 
 
 def resolve(session, settings, user, model):
-    _, options = enabled_models(session, user)
+    _, options = enabled_models(session, user)  # a CLI connection is not a chat model
     if model not in {v["value"] for v in options}:
         raise ServiceError(
             403, "This model connection is not available to your account."

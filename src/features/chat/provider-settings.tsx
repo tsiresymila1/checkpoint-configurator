@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import "./provider-settings.css";
-import { Plus, Save, Server, KeyRound } from "lucide-react";
+import { Plus, Save, Server, KeyRound, Upload, Terminal } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,7 +41,23 @@ const blank = {
   allowed_users: [] as string[],
   api_key: "",
   clear_key: false,
+  auth_file: "",
+  auth_name: "",
 };
+const CLI = {
+  cli_claude: {
+    label: "Claude Code",
+    file: "~/.claude/.credentials.json",
+    models: ["sonnet", "opus", "haiku"],
+  },
+  cli_codex: {
+    label: "Codex",
+    file: "~/.codex/auth.json",
+    models: ["gpt-6-luna", "gpt-5.6-terra", "gpt-5.6-luna"],
+  },
+} as const;
+type CliKind = keyof typeof CLI;
+const isCli = (kind: string): kind is CliKind => kind in CLI;
 export default function ProviderSettings({
   open,
   onOpenChange,
@@ -86,6 +102,8 @@ export default function ProviderSettings({
             models: value.models.join(", "),
             api_key: "",
             clear_key: false,
+            auth_file: "",
+            auth_name: "",
           }
         : blank,
     );
@@ -97,6 +115,7 @@ export default function ProviderSettings({
     setError("");
     setSaved(false);
     try {
+      const cli = isCli(form.kind);
       const names = form.models
         .split(",")
         .map((v) => v.trim())
@@ -104,8 +123,9 @@ export default function ProviderSettings({
       const body = {
         name: form.name,
         kind: form.kind,
-        base_url: form.base_url,
-        api_key: form.api_key,
+        base_url: cli ? "" : form.base_url,
+        api_key: cli ? "" : form.api_key,
+        auth_file: cli ? form.auth_file : "",
         clear_key: form.clear_key,
         models: names,
         default_model: form.default_model || names[0],
@@ -130,14 +150,61 @@ export default function ProviderSettings({
     }
   }
   const current = connections.find((c) => c.id === selected);
+  const cli = isCli(form.kind);
+  async function importLogin(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 64 * 1024) {
+      setError("This file is too large to be a CLI login file.");
+      return;
+    }
+    setError("");
+    setForm((v) => ({
+      ...v,
+      auth_file: "",
+      auth_name: file.name,
+    }));
+    const text = await file.text();
+    setForm((v) => ({ ...v, auth_file: text, clear_key: false }));
+  }
+  function chooseType(kind: string) {
+    setForm((v) => {
+      if (isCli(kind)) {
+        const names = CLI[kind].models;
+        const keep = isCli(v.kind) && v.kind === kind;
+        return {
+          ...v,
+          kind,
+          is_default: false,
+          auth_file: keep ? v.auth_file : "",
+          auth_name: keep ? v.auth_name : "",
+          models: keep ? v.models : names.join(", "),
+          default_model: keep ? v.default_model : names[0],
+        };
+      }
+      return {
+        ...v,
+        kind,
+        auth_file: "",
+        auth_name: "",
+        models: isCli(v.kind) ? "" : v.models,
+        default_model: isCli(v.kind) ? "" : v.default_model,
+        base_url:
+          kind === "anthropic"
+            ? "https://api.anthropic.com"
+            : "https://api.openai.com/v1",
+      };
+    });
+  }
+  const hasLogin = cli && (!!form.auth_file || (!!current?.has_key && current.kind === form.kind));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="chat-provider-modal">
         <DialogHeader>
           <DialogTitle>Model connections</DialogTitle>
           <DialogDescription>
-            Configure an OpenAI-compatible or Anthropic endpoint and choose who
-            can use it. Keys stay encrypted on the server.
+            Connect an OpenAI-compatible or Anthropic API, or a Claude Code or
+            Codex login, and choose who can use it. Keys and login files stay
+            encrypted on the server.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -156,9 +223,10 @@ export default function ProviderSettings({
                   <span>
                     {value.name}
                     <small>
+                      {isCli(value.kind) ? `${CLI[value.kind].label} CLI · ` : ""}
                       {value.enabled
                         ? value.shared
-                          ? "All Chat users"
+                          ? "All accounts"
                           : "Restricted access"
                         : "Disabled"}
                     </small>
@@ -200,21 +268,93 @@ export default function ProviderSettings({
                   placeholder="My model gateway"
                 />
               </label>
+              <div className="chat-type" role="group" aria-label="Connection type">
+                <span>Connection type</span>
+                <div>
+                  <button
+                    type="button"
+                    aria-pressed={!cli}
+                    onClick={() => cli && chooseType("openai_chat")}
+                  >
+                    <KeyRound size={14} /> API
+                    <small>Endpoint and API key</small>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={cli}
+                    onClick={() => !cli && chooseType("cli_codex")}
+                  >
+                    <Terminal size={14} /> CLI
+                    <small>Claude Code or Codex login</small>
+                  </button>
+                </div>
+              </div>
+              {isCli(form.kind) && (
+                <>
+                  <label>
+                    Command line tool
+                    <Select
+                      aria-label="Command line tool"
+                      value={form.kind}
+                      onValueChange={chooseType}
+                      options={[
+                        { value: "cli_codex", label: "Codex" },
+                        { value: "cli_claude", label: "Claude Code" },
+                      ]}
+                    />
+                  </label>
+                  <div className="chat-login">
+                    <span>
+                      <Upload size={14} /> Login file{" "}
+                      {hasLogin && <small>Imported</small>}
+                    </span>
+                    <input
+                      id="cli-login-file"
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(e) => {
+                        void importLogin(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <label htmlFor="cli-login-file" className="chat-login-pick">
+                      {form.auth_name ||
+                        (current?.has_key && current.kind === form.kind
+                          ? "Replace the imported login file"
+                          : `Choose ${CLI[form.kind].file.split("/").pop()}`)}
+                    </label>
+                    <small>
+                      Sign in once on your computer with {CLI[form.kind].label},
+                      then import <code>{CLI[form.kind].file}</code>. It is
+                      encrypted on the server, never shown again, and used only
+                      by Data &amp; Operation Analysis. Prefer a dedicated
+                      account: the CLI renews it from the server.
+                    </small>
+                  </div>
+                  {current?.has_key && current.kind === form.kind && (
+                    <label className="chat-check">
+                      <input
+                        type="checkbox"
+                        checked={form.clear_key}
+                        onChange={(e) =>
+                          setForm((v) => ({
+                            ...v,
+                            clear_key: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      Remove the stored login file
+                    </label>
+                  )}
+                </>
+              )}
+              {!cli && (<>
               <label>
                 API protocol
                 <Select
                   aria-label="API protocol"
                   value={form.kind}
-                  onValueChange={(kind) =>
-                    setForm((v) => ({
-                      ...v,
-                      kind,
-                      base_url:
-                        kind === "anthropic"
-                          ? "https://api.anthropic.com"
-                          : "https://api.openai.com/v1",
-                    }))
-                  }
+                  onValueChange={chooseType}
                   options={[
                     {
                       value: "openai_chat",
@@ -272,6 +412,7 @@ export default function ProviderSettings({
                   Remove the stored API key
                 </label>
               )}
+              </>)}
               <label>
                 Model IDs
                 <Input
@@ -283,8 +424,33 @@ export default function ProviderSettings({
                   placeholder="model-one, model-two"
                 />
                 <small>
-                  Comma-separated model IDs exactly as exposed by this endpoint.
+                  {isCli(form.kind)
+                    ? `Comma-separated model names the ${CLI[form.kind].label} CLI accepts. The first one is used unless another is picked.`
+                    : "Comma-separated model IDs exactly as exposed by this endpoint."}
                 </small>
+                {isCli(form.kind) && (
+                  <span className="chat-suggest">
+                    {CLI[form.kind].models.map((name) => (
+                      <button
+                        type="button"
+                        key={name}
+                        onClick={() =>
+                          setForm((v) => {
+                            const names = v.models
+                              .split(",")
+                              .map((m) => m.trim())
+                              .filter(Boolean);
+                            return names.includes(name)
+                              ? v
+                              : { ...v, models: [...names, name].join(", ") };
+                          })
+                        }
+                      >
+                        + {name}
+                      </button>
+                    ))}
+                  </span>
+                )}
               </label>
               <label>
                 Default model for this connection
@@ -307,22 +473,26 @@ export default function ProviderSettings({
                   />{" "}
                   Enable connection
                 </label>
-                <label className="chat-check">
-                  <input
-                    type="checkbox"
-                    checked={form.is_default}
-                    onChange={(e) =>
-                      setForm((v) => ({ ...v, is_default: e.target.checked }))
-                    }
-                  />{" "}
-                  Use as the default chat connection
-                </label>
+                {!cli && (
+                  <label className="chat-check">
+                    <input
+                      type="checkbox"
+                      checked={form.is_default}
+                      onChange={(e) =>
+                        setForm((v) => ({ ...v, is_default: e.target.checked }))
+                      }
+                    />{" "}
+                    Use as the default chat connection
+                  </label>
+                )}
               </div>
               <fieldset>
                 <legend>Access</legend>
                 <p>
                   Administrators can use every enabled connection. Other
-                  accounts must have Chat access and be allowed here.
+                  accounts must have{" "}
+                  {cli ? "Data & Operation Analysis" : "Chat"} access and be
+                  allowed here.
                 </p>
                 <label className="chat-check">
                   <input
@@ -332,7 +502,7 @@ export default function ProviderSettings({
                       setForm((v) => ({ ...v, shared: e.target.checked }))
                     }
                   />{" "}
-                  Allow all accounts with Chat access
+                  Allow all accounts with {cli ? "analysis" : "Chat"} access
                 </label>
                 {!form.shared && (
                   <div className="chat-provider-users">
@@ -358,7 +528,7 @@ export default function ProviderSettings({
                             {account.name}
                             <small>
                               {account.email}
-                              {!account.tools.includes("chat")
+                              {!cli && !account.tools.includes("chat")
                                 ? " · Chat access not assigned"
                                 : ""}
                             </small>
@@ -374,7 +544,12 @@ export default function ProviderSettings({
         <DialogFooter>
           <Button
             form="dialog-form-provider-settings-0"
-            disabled={busy || !form.name.trim() || !form.models.trim()}
+            disabled={
+              busy ||
+              !form.name.trim() ||
+              !form.models.trim() ||
+              (cli && !hasLogin && !form.clear_key)
+            }
             type="submit"
           >
             <Save size={15} />

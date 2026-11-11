@@ -77,6 +77,52 @@ def test_the_cli_is_started_with_every_built_in_tool_off():
     assert cli.command(["claude"], Path("m"), "sonnet", 1)[-2:] == ["--model", "sonnet"]
     assert cli.cli_model("cli:claude") is None
     assert cli.cli_model("cli:claude:sonnet") == "sonnet"
+    assert cli.cli_model("cli:codex") is None
+    assert cli.cli_model("cli:codex:gpt-5") == "gpt-5"
+    assert cli.cli_provider("cli:codex:gpt-5") == "codex"
+    assert cli.cli_provider("cli:claude") == "claude"
+
+
+def test_codex_runs_read_only_with_only_our_server_and_reads_its_prompt_on_stdin():
+    line = cli.codex_command(["codex"], Path("work"), None)
+    assert line[:2] == ["codex", "exec"] and line[-1] == "-"
+    for flag in ("--ephemeral", "--ignore-user-config", "--json"):
+        assert flag in line
+    assert line[line.index("-s") + 1] == "read-only"
+    assert line[line.index("-C") + 1] == "work"
+    joined = " ".join(line)
+    assert 'approval_policy="never"' in joined
+    assert "mcp_servers.cpg.command=" in joined and "cli_server" in joined
+    assert "-m" not in cli.codex_command(["codex"], Path("w"), None)[:-1]
+    assert cli.codex_command(["codex"], Path("w"), "gpt-5")[-3:-1] == ["-m", "gpt-5"]
+
+
+def test_codex_usage_adds_its_turns_and_splits_the_cached_input():
+    events = "\n".join(
+        [
+            "not json",
+            json.dumps({"type": "item.completed"}),
+            json.dumps(
+                {
+                    "type": "turn.completed",
+                    "usage": {
+                        "input_tokens": 1000,
+                        "cached_input_tokens": 900,
+                        "output_tokens": 50,
+                    },
+                }
+            ),
+        ]
+    )
+    assert cli.codex_usage(events, 4) == {
+        "requests": 1,
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "cache_read_tokens": 900,
+        "cache_write_tokens": 0,
+        "cost_usd": None,
+        "queries": 4,
+    }
 
 
 FAKE = """
@@ -172,17 +218,22 @@ def test_the_cli_provider_is_off_unless_the_developer_turns_it_on(
     monkeypatch.setenv("ANALYSIS_DEV_CLI", "true")
     seen = {}
 
-    async def fake_analysis(files, prompt, deal=None, model=None, **_):
-        seen.update(files=[name for name, _ in files], model=model)
+    async def fake_analysis(files, prompt, deal=None, model=None, **kw):
+        seen.update(
+            files=[name for name, _ in files], model=model, provider=kw.get("provider")
+        )
         return Outcome({"title": "T"}, {"queries": 0}, [])
 
     monkeypatch.setattr(analysis_router, "analyze_with_cli", fake_analysis)
     done = client.post(url, json=body)
     assert done.status_code == 200, done.text
     assert done.json()["model"] == "Claude Code CLI (local)"
-    assert seen == {"files": ["pallets.csv"], "model": None}
+    assert seen == {"files": ["pallets.csv"], "model": None, "provider": "claude"}
     sonnet = client.post(url, json={**body, "model": "cli:claude:sonnet"})
     assert sonnet.status_code == 200 and seen["model"] == "sonnet"
+    codex = client.post(url, json={**body, "model": "cli:codex"})
+    assert codex.status_code == 200 and codex.json()["model"] == "Codex CLI (local)"
+    assert seen["provider"] == "codex"
 
 
 def test_status_tells_the_screen_what_is_available(workspace, monkeypatch):
@@ -197,7 +248,16 @@ def test_status_tells_the_screen_what_is_available(workspace, monkeypatch):
     # Enabled, but no model connection and no CLI: nothing to run with.
     assert client.get(url).json() == {"enabled": False, "models": []}
     monkeypatch.setenv("ANALYSIS_DEV_CLI", "true")
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert client.get(url).json() == {"enabled": False, "models": []}
+    # Only the CLIs that are installed on this machine are offered.
+    monkeypatch.setattr(
+        cli.shutil, "which", lambda name: "/bin/x" if name != "claude" else None
+    )
     assert client.get(url).json() == {
         "enabled": True,
-        "models": [{"value": "cli:claude", "label": "Claude Code CLI (local)"}],
+        "models": [{"value": "cli:codex", "label": "Codex CLI (local)"}],
     }
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/bin/x")
+    values = [m["value"] for m in client.get(url).json()["models"]]
+    assert values == ["cli:claude", "cli:codex"]
