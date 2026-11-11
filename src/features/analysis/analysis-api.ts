@@ -1,7 +1,6 @@
 import type { AnalysisResult, FileProfile, SourceFile } from "./analysis-model";
 
-// The analysis engine (AI plan + server-side computation) is not built yet: these are the sample files,
-// profile and report that let the screen be reviewed without real data.
+// Sample files, profile and report that let the screen be reviewed without real data.
 
 export const sampleFiles: SourceFile[] = [
   {
@@ -25,94 +24,72 @@ export const sampleEmptyFolders = ["Holds"];
 export function sampleResult(): AnalysisResult {
   return {
     sample: true,
-    title: "Pallet and tote positions by area",
-    summary:
-      "The site needs 2,070 pallet and 1,770 tote positions. Totes dominate the pick zone, while reserve is driven by pallets.",
-    kpis: [
-      {
-        id: "pallets",
-        label: "Pallet positions needed",
-        value: "2,070",
-        note: "4 areas",
-      },
-      {
-        id: "totes",
-        label: "Tote positions needed",
-        value: "1,770",
-        note: "4 areas",
-      },
-    ],
-    charts: [
-      {
-        kind: "bars",
-        id: "positions",
-        title: "Positions needed by area",
-        insight: "Totes dominate the pick zone; reserve is pallet-driven.",
-        categories: ["Receiving", "Reserve", "Pick zone", "Returns"],
-        series: [
-          { name: "Pallets", values: [420, 1180, 380, 90] },
-          { name: "Totes", values: [180, 240, 1040, 310] },
-        ],
-      },
-      {
-        kind: "line",
-        id: "inbound",
-        title: "Weekly inbound volume",
-        insight: "Nearly doubled in 12 weeks: 310 to 590 pallets.",
-        unit: "Pallets",
-        labels: Array.from({ length: 12 }, (_, i) => `W${i + 1}`),
-        values: [310, 340, 325, 380, 410, 395, 450, 520, 480, 505, 560, 590],
-      },
-      {
-        kind: "heat",
-        id: "peaks",
-        title: "Orders by weekday and hour",
-        insight: "Peaks Tuesday to Thursday, 08:00 to 12:00.",
-        unit: "Orders",
-        rows: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-        cols: ["06", "08", "10", "12", "14", "16", "18", "20"],
-        values: [0.75, 1, 1, 0.95, 0.6, 0.1, 0.04].map((day, i) =>
-          [0.1, 0.85, 1, 0.7, 0.5, 0.4, 0.2, 0.05].map((hour, j) =>
-            Math.round(
-              410 * day * hour * (0.92 + 0.08 * Math.sin(i * 3 + j * 2)),
-            ),
-          ),
-        ),
-      },
-      {
-        kind: "curve",
-        id: "abc",
-        title: "SKU concentration",
-        insight: "20% of SKUs carry 80% of volume: class A.",
-        points: [
-          [0, 0],
-          [2, 28],
-          [5, 46],
-          [10, 64],
-          [20, 80],
-          [30, 88],
-          [50, 95],
-          [75, 99],
-          [100, 100],
-        ],
-        zones: [
-          { at: 20, label: "A" },
-          { at: 50, label: "B" },
-          { at: 100, label: "C" },
-        ],
-        highlight: { x: 20, y: 80, label: "80% of volume" },
-      },
-    ],
-    computation: {
-      rows: 15690,
-      method:
-        "Positions = quantity divided by units per location, rounded up, per area, over all rows. The model picked the columns and the method; the server did the arithmetic.",
-      mapping: [
-        { column: "Area", as: "area", status: "matched" },
-        { column: "Qty", as: "quantity", status: "matched" },
-        { column: "Unit", as: "handling unit", status: "matched" },
-        { column: "PalletQty", as: "units per pallet", status: "confirm" },
+    files: sampleFiles.filter((f) => f.ext !== "pdf").map((f) => f.name),
+    report: {
+      title: "Pallet and tote positions by area",
+      language: "en",
+      summary:
+        "The site needs 2,070 pallet and 1,770 tote positions. Totes dominate the pick zone, while reserve is driven by pallets.",
+      blocks: [
+        {
+          type: "kpi",
+          label: "Pallet positions needed",
+          value: "2,070",
+          note: "",
+        },
+        {
+          type: "kpi",
+          label: "Tote positions needed",
+          value: "1,770",
+          note: "",
+        },
+        {
+          type: "chart",
+          title: "Positions needed by area",
+          insight: "Totes dominate the pick zone; reserve is pallet-driven.",
+          unit: "Positions",
+          chart: {
+            kind: "bars",
+            categories: ["Receiving", "Reserve", "Pick zone", "Returns"],
+            series: [
+              { name: "Pallets", values: [420, 1180, 380, 90] },
+              { name: "Totes", values: [180, 240, 1040, 310] },
+            ],
+          },
+        },
+        {
+          type: "chart",
+          title: "Weekly inbound volume",
+          insight: "Nearly doubled in 12 weeks: 310 to 590 pallets.",
+          unit: "Pallets",
+          chart: {
+            kind: "lines",
+            categories: Array.from({ length: 12 }, (_, i) => `W${i + 1}`),
+            series: [
+              {
+                name: "Pallets",
+                values: [
+                  310, 340, 325, 380, 410, 395, 450, 520, 480, 505, 560, 590,
+                ],
+              },
+            ],
+          },
+        },
+        {
+          type: "chart",
+          title: "Share of positions by area",
+          insight: "Reserve and the pick zone hold most of the positions.",
+          unit: "Positions",
+          chart: {
+            kind: "donut",
+            categories: ["Receiving", "Reserve", "Pick zone", "Returns"],
+            series: [{ name: "Positions", values: [600, 1420, 1420, 400] }],
+          },
+        },
       ],
+      assumptions: ["Sample data: nothing here comes from your files."],
+      questions: [],
+      queries: [],
     },
   };
 }

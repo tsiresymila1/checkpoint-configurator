@@ -5,6 +5,9 @@
   --an-c1: #12a094;
   --an-c2: #eb6834;
   --an-c3: #2a78d6;
+  --an-c4: #c9a227;
+  --an-c5: #5f7f8f;
+  --an-c6: #6aa56a;
   --an-warn: #9a5f00;
   --an-card: var(--background);
   --an-radius: 8px;
@@ -16,6 +19,9 @@
   --an-c1: #199e8f;
   --an-c2: #d95926;
   --an-c3: #3987e5;
+  --an-c4: #d4ad3a;
+  --an-c5: #7d9bab;
+  --an-c6: #7fb77f;
   --an-warn: #e0a53a;
   --an-card: var(--surface-soft);
   background: var(--background);
@@ -512,4 +518,198 @@ button.an-file:not(:disabled):hover {
 .an-cols b {
   color: var(--heading);
   font-weight: 600;
+}
+
+/* The request bar (visible when AI analysis is available) */
+.an-ask {
+  display: grid;
+  gap: 12px;
+}
+.an-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--an-card);
+}
+.an-pill > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--an-c1);
+}
+.an .an-pill input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--foreground);
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: 0;
+}
+.an .an-pill select {
+  flex: none;
+  max-width: 190px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.an .an-run {
+  border-radius: 999px;
+  height: 38px;
+  padding: 0 20px;
+}
+.an-running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--foreground);
+}
+.an-running svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Report blocks */
+.an-note {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.an-note h3,
+.an-confirm h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--heading);
+}
+.an-note p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.an-unavailable {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 12px 14px;
+  border: 1px dashed var(--an-warn);
+  border-radius: var(--an-radius);
+  color: var(--an-warn);
+}
+.an-unavailable svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.an-unavailable b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.an-unavailable p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.an-confirm {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.an-confirm h3:not(:first-child) {
+  margin-top: 16px;
+}
+.an-confirm ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.an-confirm li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.an-queries {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+.an-queries small {
+  margin-left: 8px;
+}
+.an-queries pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--muted-foreground);
+  background: var(--surface-soft);
+  border-radius: 6px;
+}
+:root[data-theme="dark"] .an-queries pre {
+  background: var(--background);
+}
+
+/* Donut */
+.an-donut {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  min-height: 200px;
+}
+.an-donut svg {
+  width: 190px;
+  height: 190px;
+  flex: none;
+}
+.an-donut svg text {
+  fill: var(--muted-foreground);
+}
+.an-donut svg text.an-strong {
+  fill: var(--foreground);
+  font-weight: 600;
+}
+.an-donut ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.an-donut li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.an-donut li i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.an-donut li b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

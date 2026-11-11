@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Download,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   Loader2,
-  Table2,
+  ArrowUp,
+  Sparkles,
 } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import type { ClientData, Project } from "@/types";
-import { ChartView } from "./charts";
+import { ReportView } from "./report-view";
 import {
-  chartTable,
   describeProfile,
   isAnalyzable,
-  toCsv,
-  type Chart,
+  type AnalysisResult,
   type FileProfile,
   type SourceFile,
 } from "./analysis-model";
@@ -28,7 +26,12 @@ import {
 } from "./analysis-api";
 import { useProject } from "@/features/projects/project-provider";
 import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
-import { readProfile } from "./analysis-client";
+import {
+  analysisStatus,
+  readProfile,
+  runAnalysis,
+  type AnalysisStatus,
+} from "./analysis-client";
 import "./analysis.css";
 
 function FileIcon({ ext }: { ext: string }) {
@@ -44,96 +47,6 @@ function FileIcon({ ext }: { ext: string }) {
   );
 }
 
-function ChartBlock({ chart, main }: { chart: Chart; main?: boolean }) {
-  const [table, setTable] = useState(false);
-  const data = useMemo(() => chartTable(chart), [chart]);
-  function download() {
-    const url = URL.createObjectURL(
-      new Blob([toCsv(data)], { type: "text/csv" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${chart.id}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  return (
-    <article className="an-chart" data-main={main}>
-      <div className="an-head">
-        <h2>{chart.title}</h2>
-        {chart.kind === "bars" && (
-          <div className="an-legend" aria-label="Legend">
-            {chart.series.map((s, i) => (
-              <span key={s.name}>
-                <i style={{ background: `var(--an-c${i + 1})` }} />
-                {s.name}
-              </span>
-            ))}
-          </div>
-        )}
-        {chart.kind === "heat" && (
-          <div className="an-legend" aria-label="Legend">
-            <span>Fewer</span>
-            <span className="an-ramp" aria-hidden="true">
-              {[0.12, 0.45, 0.8, 1].map((o) => (
-                <i key={o} style={{ background: "var(--an-c1)", opacity: o }} />
-              ))}
-            </span>
-            <span>More</span>
-          </div>
-        )}
-        {chart.kind !== "bars" && chart.kind !== "heat" && <span />}
-        <div className="an-tools">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={table ? "Show chart" : "Show table"}
-            aria-pressed={table}
-            title={table ? "Show chart" : "Show table"}
-            onClick={() => setTable((v) => !v)}
-          >
-            <Table2 />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Download CSV"
-            title="Download CSV"
-            onClick={download}
-          >
-            <Download />
-          </Button>
-        </div>
-      </div>
-      {!main && <p className="an-why">{chart.insight}</p>}
-      {table ? (
-        <div className="an-table-wrap">
-          <table className="an-table">
-            <thead>
-              <tr>
-                {data.head.map((h, i) => (
-                  <th key={i}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.body.map((row, i) => (
-                <tr key={i}>
-                  {row.map((value, j) => (
-                    <td key={j}>{value}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <ChartView chart={chart} />
-      )}
-    </article>
-  );
-}
-
 type ProfileState = {
   state: "loading" | "done" | "error";
   profile?: FileProfile;
@@ -143,15 +56,19 @@ type ProfileState = {
 function emptyFolders(scan: ClientData | null) {
   if (!scan) return [];
   const used = new Set(scan.files.map((f) => f.folder));
-  return scan.folders
-    .map((f) => f.path)
-    .filter(
-      (path) =>
-        ![...used].some(
-          (folder) => folder === path || folder.startsWith(path + "/"),
-        ),
-    )
-    .slice(0, 6);
+  return (
+    scan.folders
+      .map((f) => f.path)
+      // Working folders such as .codex-build are not client data.
+      .filter((path) => !path.split("/").some((part) => part.startsWith(".")))
+      .filter(
+        (path) =>
+          ![...used].some(
+            (folder) => folder === path || folder.startsWith(path + "/"),
+          ),
+      )
+      .slice(0, 6)
+  );
 }
 
 export default function DataAnalysis({ project }: { project: Project }) {
@@ -165,8 +82,13 @@ export default function DataAnalysis({ project }: { project: Project }) {
     [selected, setSelected] = useState<Set<string>>(new Set()),
     [profiles, setProfiles] = useState<Record<string, ProfileState>>({});
   const { refreshActiveTool } = useProject();
-  // Until the analysis engine exists, the report only shows with the sample data.
-  const result = useMemo(() => (sample ? sampleResult() : null), [sample]);
+  const [result, setResult] = useState<AnalysisResult | null>(null),
+    [status, setStatus] = useState<AnalysisStatus | null>(null),
+    [prompt, setPrompt] = useState(""),
+    [model, setModel] = useState(""),
+    [running, setRunning] = useState(false),
+    [seconds, setSeconds] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
   const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
   const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
   const chosen = files.filter((f) => selected.has(f.id) && isAnalyzable(f));
@@ -191,8 +113,28 @@ export default function DataAnalysis({ project }: { project: Project }) {
     return () => window.removeEventListener("client-data:scanned", onScanned);
   }, [project.id]);
   useEffect(() => {
+    let live = true;
+    void analysisStatus(project.id)
+      .then((value) => {
+        if (!live) return;
+        setStatus(value);
+        setModel((current) => current || value.models[0]?.value || "");
+      })
+      .catch(() => live && setStatus({ enabled: false, models: [] }));
+    return () => {
+      live = false;
+    };
+  }, [project.id]);
+  useEffect(() => {
+    if (!running) return;
+    setSeconds(0);
+    const timer = setInterval(() => setSeconds((v) => v + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  useEffect(() => {
     setSelected(new Set(files.filter(isAnalyzable).map((f) => f.id)));
     setProfiles({});
+    setResult(sample ? sampleResult() : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample, scan]);
 
@@ -212,6 +154,27 @@ export default function DataAnalysis({ project }: { project: Project }) {
       setError((e as Error).message);
     } finally {
       setScanning(false);
+    }
+  }
+  async function run() {
+    const text = prompt.trim();
+    if (!text || !chosen.length || running) return;
+    setRunning(true);
+    setError("");
+    setResult(null);
+    try {
+      setResult(
+        await runAnalysis(
+          project.id,
+          text,
+          chosen.map((f) => f.id),
+          model,
+        ),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRunning(false);
     }
   }
   async function readFiles() {
@@ -413,59 +376,70 @@ export default function DataAnalysis({ project }: { project: Project }) {
             </div>
           </section>
 
-          {files.length > 0 && !result && (
-            <p className="an-hint">
-              Ask the assistant what to analyze in these files. It opens from
-              the button at the bottom right.
-            </p>
+          {files.length > 0 && !sample && (
+            <section className="an-ask">
+              {status?.enabled ? (
+                <>
+                  <form
+                    className="an-pill"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void run();
+                    }}
+                  >
+                    <Sparkles aria-hidden="true" />
+                    <input
+                      ref={input}
+                      aria-label="What should be analyzed"
+                      placeholder="What should be analyzed in the selected files?"
+                      value={prompt}
+                      maxLength={1000}
+                      disabled={running}
+                      onChange={(e) => setPrompt(e.target.value)}
+                    />
+                    {status.models.length > 1 && (
+                      <select
+                        aria-label="Model"
+                        value={model}
+                        disabled={running}
+                        onChange={(e) => setModel(e.target.value)}
+                      >
+                        {status.models.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <Button
+                      type="submit"
+                      className="an-run"
+                      disabled={running || !prompt.trim() || !chosen.length}
+                    >
+                      {running ? <Loader2 className="an-spin" /> : <ArrowUp />}
+                      Analyze
+                    </Button>
+                  </form>
+                  {running && (
+                    <p className="an-running" role="status" aria-live="polite">
+                      <Loader2 className="an-spin" aria-hidden="true" />
+                      Analyzing {chosen.length} file
+                      {chosen.length === 1 ? "" : "s"}... {seconds}s. This can
+                      take a few minutes.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="an-hint">
+                  {status
+                    ? "AI analysis is not enabled on this server."
+                    : "Checking analysis availability..."}
+                </p>
+              )}
+            </section>
           )}
 
-          {result && (
-            <article className="an-report">
-              <h2>{result.title}</h2>
-              <p className="an-meta">
-                From {chosen.length} file{chosen.length === 1 ? "" : "s"} ·{" "}
-                {result.computation.rows.toLocaleString("en-US")} rows
-                {result.sample
-                  ? " · sample numbers, the analysis engine is not connected yet"
-                  : ""}
-              </p>
-              <p className="an-summary">{result.summary}</p>
-              {result.kpis.length > 0 && (
-                <div className="an-nums">
-                  {result.kpis.map((kpi) => (
-                    <div key={kpi.id}>
-                      <small>{kpi.label}</small>
-                      <span className="an-num">{kpi.value}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {result.charts.map((chart, i) => (
-                <ChartBlock key={chart.id} chart={chart} main={i === 0} />
-              ))}
-              <details className="an-how">
-                <summary>
-                  How it was computed
-                  <span>
-                    {result.computation.rows.toLocaleString("en-US")} rows
-                  </span>
-                </summary>
-                <ul className="an-map">
-                  {result.computation.mapping.map((m) => (
-                    <li key={m.column}>
-                      <code>{m.column}</code>
-                      <span>is {m.as}</span>
-                      <em data-status={m.status}>
-                        {m.status === "matched" ? "Matched" : "Confirm"}
-                      </em>
-                    </li>
-                  ))}
-                </ul>
-                <p>{result.computation.method}</p>
-              </details>
-            </article>
-          )}
+          {result && <ReportView result={result} />}
         </div>
       </div>
     </div>

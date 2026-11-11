@@ -183,3 +183,21 @@ def test_the_cli_provider_is_off_unless_the_developer_turns_it_on(
     assert seen == {"files": ["pallets.csv"], "model": None}
     sonnet = client.post(url, json={**body, "model": "cli:claude:sonnet"})
     assert sonnet.status_code == 200 and seen["model"] == "sonnet"
+
+
+def test_status_tells_the_screen_what_is_available(workspace, monkeypatch):
+    app, client = workspace
+    setup(client)
+    _, base = scanned(client, app)
+    url = f"/api/projects/{base.split('/')[3]}/analysis/status"
+    monkeypatch.delenv("ANALYSIS_AI_ENABLED", raising=False)
+    monkeypatch.delenv("ANALYSIS_DEV_CLI", raising=False)
+    assert client.get(url).json() == {"enabled": False, "models": []}
+    monkeypatch.setenv("ANALYSIS_AI_ENABLED", "true")
+    # Enabled, but no model connection and no CLI: nothing to run with.
+    assert client.get(url).json() == {"enabled": False, "models": []}
+    monkeypatch.setenv("ANALYSIS_DEV_CLI", "true")
+    assert client.get(url).json() == {
+        "enabled": True,
+        "models": [{"value": "cli:claude", "label": "Claude Code CLI (local)"}],
+    }

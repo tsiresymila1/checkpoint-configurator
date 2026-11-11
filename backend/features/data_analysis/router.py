@@ -135,3 +135,16 @@ async def run_analysis(
         "files": [name for name, _ in files],
         "model": label,
     }
+
+
+@router.get("/{project_id}/analysis/status")
+def analysis_status(project_id: str, session: SessionDep, user: AnalysisUser):
+    """Whether AI analysis is available here and which models this user can pick."""
+    linked_project(session, project_id)
+    if os.getenv("ANALYSIS_AI_ENABLED", "").lower() != "true":
+        return {"enabled": False, "models": []}
+    _, options = enabled_models(session, user)
+    models = [{"value": o["value"], "label": o["label"]} for o in options if o["ready"]]
+    if os.getenv("ANALYSIS_DEV_CLI", "").lower() == "true":
+        models.append({"value": "cli:claude", "label": "Claude Code CLI (local)"})
+    return {"enabled": bool(models), "models": models}

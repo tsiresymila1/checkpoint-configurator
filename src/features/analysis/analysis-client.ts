@@ -1,8 +1,46 @@
-import { api } from "@/api";
-import type { FileProfile } from "./analysis-model";
+import { api, json } from "@/api";
+import {
+  toReport,
+  type AnalysisResult,
+  type FileProfile,
+  type Report,
+} from "./analysis-model";
 
 /** Reads one scanned Client Data file on the server and returns its column profile (no cell values). */
 export const readProfile = (projectId: string, fileId: string) =>
   api<FileProfile>(
     `/projects/${projectId}/analysis/files/${encodeURIComponent(fileId)}/profile`,
   );
+
+export type AnalysisStatus = {
+  enabled: boolean;
+  models: { value: string; label: string }[];
+};
+
+export const analysisStatus = (projectId: string) =>
+  api<AnalysisStatus>(`/projects/${projectId}/analysis/status`);
+
+/** Plans, queries and writes a report from the chosen files (this can take a few minutes). */
+export async function runAnalysis(
+  projectId: string,
+  prompt: string,
+  fileIds: string[],
+  model: string,
+): Promise<AnalysisResult> {
+  const data = await api<{
+    report: Omit<Report, "blocks"> & { blocks: unknown[] };
+    usage: AnalysisResult["usage"];
+    files: string[];
+    model: string;
+  }>(
+    `/projects/${projectId}/analysis/run`,
+    json({ prompt, file_ids: fileIds, model: model || null }),
+  );
+  return {
+    sample: false,
+    report: toReport(data.report),
+    files: data.files,
+    model: data.model,
+    usage: data.usage,
+  };
+}

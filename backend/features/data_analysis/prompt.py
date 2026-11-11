@@ -55,7 +55,7 @@ SYSTEM_PROMPT = """You are the data analyst of Checkpoint Group (CPG), an integr
 - Use 2 to 4 "kpi" blocks for the headline figures of the request: the overall totals first (all orders, all units, all active SKUs), not a single category's figure. Put the detail by category in a table or chart. Leave a partial period out of charts and averages, or say clearly that it is included.
 - Then add charts and tables. Pick the chart that fits: "bar" to compare categories, "line" for a series over time, "donut" for shares of a whole (at most 6 slices, one series), "stacked_bar" for parts of a total.
 - A chart title states the finding ("Totes dominate the pick zone"), its "insight" is one sentence about what to notice.
-- "table" for detail, 12 columns at most. "text" for method notes. "unavailable" for what could not be done.
+- "table" for detail, 12 columns at most. Give the columns short readable aliases in the report's language in the SQL ("Commandes par mois", not "orders_per_month"): they are the headings the reader sees. "text" for method notes. "unavailable" for what could not be done.
 - Write in the language of the user's request and set "language" to "fr" or "en". Units go in the label or the chart "unit". The server formats numbers: do not format them yourself in KPI values.
 - Do not repeat the same figure in every block. Do not pad: a small clear report is the goal.
 """

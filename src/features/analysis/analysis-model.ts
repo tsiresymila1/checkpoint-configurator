@@ -93,7 +93,9 @@ const PATTERNS: [Tag, RegExp][] = [
 /** Tags a file belongs to, from its folder path and name (the structure is free-form). */
 export function tagsOf(file: Pick<SourceFile, "name" | "folder">): Tag[] {
   const text = `${file.folder}/${file.name}`;
-  return PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([tag]) => tag);
+  return PATTERNS.filter(([, pattern]) => pattern.test(text)).map(
+    ([tag]) => tag,
+  );
 }
 
 export function availability(
@@ -116,106 +118,131 @@ export function niceScale(max: number, count = 3) {
         .find((candidate) => candidate >= rough) ?? 10 * magnitude,
     top = Math.round(Math.ceil(max / step) * step * 1e9) / 1e9,
     ticks: number[] = [];
-  for (let v = 0; v <= top + step / 2; v += step) ticks.push(Math.round(v * 1e9) / 1e9);
+  for (let v = 0; v <= top + step / 2; v += step)
+    ticks.push(Math.round(v * 1e9) / 1e9);
   return { max: top, ticks };
 }
 
-/** Bin a value into one of `levels` intensity steps (0 = lowest), relative to `max`. */
-export function level(value: number, max: number, levels = 6) {
-  if (max <= 0 || value <= 0) return 0;
-  return Math.min(levels - 1, Math.floor((value / max) * levels));
-}
+export type Series = { name: string; values: number[] };
 
+/** A chart as the screen draws it. */
 export type Chart =
+  | { kind: "bars" | "stacked"; categories: string[]; series: Series[] }
+  | { kind: "lines"; categories: string[]; series: Series[] }
+  | { kind: "donut"; categories: string[]; series: [Series] };
+
+export type ReportBlock =
+  | { type: "kpi"; label: string; value: string; note: string }
   | {
-      kind: "bars";
-      id: string;
-      title: string;
-      insight: string;
-      categories: string[];
-      series: { name: string; values: number[] }[];
-    }
-  | {
-      kind: "line";
-      id: string;
+      type: "chart";
       title: string;
       insight: string;
       unit: string;
-      labels: string[];
-      values: number[];
+      chart: Chart;
     }
   | {
-      kind: "heat";
-      id: string;
+      type: "table";
       title: string;
-      insight: string;
-      unit: string;
-      rows: string[];
-      cols: string[];
-      values: number[][];
+      head: string[];
+      rows: string[][];
+      total_rows: number;
     }
-  | {
-      kind: "curve";
-      id: string;
-      title: string;
-      insight: string;
-      /** [share of items %, cumulative share of volume %] */
-      points: [number, number][];
-      zones: { at: number; label: string }[];
-      highlight: { x: number; y: number; label: string };
-    };
+  | { type: "text"; heading: string; body: string }
+  | { type: "unavailable"; what: string; why: string };
+
+export type ReportQuery = {
+  id: string;
+  purpose: string;
+  sql: string;
+  columns: string[];
+  row_count: number;
+  truncated: boolean;
+  ms: number;
+};
+
+export type Report = {
+  title: string;
+  language: "en" | "fr";
+  summary: string;
+  blocks: ReportBlock[];
+  assumptions: string[];
+  questions: {
+    topic: string;
+    question: string;
+    assumed: string;
+    options: string[];
+  }[];
+  queries: ReportQuery[];
+};
 
 export type AnalysisResult = {
+  /** True for the built-in demo report: its numbers are not from any file. */
   sample: boolean;
-  title: string;
-  /** One or two sentences that say the answer in words. */
-  summary: string;
-  kpis: { id: string; label: string; value: string; note: string }[];
-  charts: Chart[];
-  computation: {
-    rows: number;
-    method: string;
-    mapping: { column: string; as: string; status: "matched" | "confirm" }[];
-  };
+  report: Report;
+  files: string[];
+  model?: string;
+  usage?: { queries: number; requests?: number; cost_usd?: number | null };
 };
+
+type ServerChart = {
+  type: "chart";
+  kind: "bar" | "stacked_bar" | "line" | "donut";
+  title: string;
+  insight: string;
+  unit: string;
+  categories: string[];
+  series: Series[];
+};
+
+/** The server's rendered report, with its chart kinds mapped to what the screen draws. */
+export function toReport(
+  data: Omit<Report, "blocks"> & { blocks: unknown[] },
+): Report {
+  const blocks = (data.blocks as (ServerChart | ReportBlock)[]).map(
+    (block): ReportBlock => {
+      if (block.type !== "chart" || !("kind" in block))
+        return block as ReportBlock;
+      const { kind, categories, series } = block;
+      const chart: Chart =
+        kind === "donut"
+          ? { kind, categories, series: [series[0]] }
+          : kind === "line"
+            ? { kind: "lines", categories, series }
+            : { kind: kind === "bar" ? "bars" : "stacked", categories, series };
+      return {
+        type: "chart",
+        title: block.title,
+        insight: block.insight,
+        unit: block.unit,
+        chart,
+      };
+    },
+  );
+  return { ...data, blocks };
+}
 
 /** Table form of a chart, used by the table view and the CSV export. */
 export function chartTable(chart: Chart): { head: string[]; body: string[][] } {
   const text = (n: number) => String(Math.round(n * 100) / 100);
-  switch (chart.kind) {
-    case "bars":
-      return {
-        head: ["Category", ...chart.series.map((s) => s.name)],
-        body: chart.categories.map((c, i) => [
-          c,
-          ...chart.series.map((s) => text(s.values[i])),
-        ]),
-      };
-    case "line":
-      return {
-        head: ["Period", chart.unit],
-        body: chart.labels.map((l, i) => [l, text(chart.values[i])]),
-      };
-    case "heat":
-      return {
-        head: ["", ...chart.cols],
-        body: chart.rows.map((r, i) => [r, ...chart.values[i].map(text)]),
-      };
-    case "curve":
-      return {
-        head: ["Share of items (%)", "Cumulative volume (%)"],
-        body: chart.points.map(([x, y]) => [text(x), text(y)]),
-      };
-  }
+  return {
+    head: ["Category", ...chart.series.map((s) => s.name)],
+    body: chart.categories.map((c, i) => [
+      c,
+      ...chart.series.map((s) => text(s.values[i])),
+    ]),
+  };
 }
 
 export function toCsv(table: { head: string[]; body: string[][] }) {
   const cell = (v: string) => {
     // Neutralize spreadsheet formulas in exported text.
-    const safe = /^[=+\-@\t\r]/.test(v) && Number.isNaN(Number(v)) ? "'" + v : v;
+    const safe =
+      /^[=+\-@\t\r]/.test(v) && Number.isNaN(Number(v)) ? "'" + v : v;
     return /[",\n;]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
   };
-  return [table.head, ...table.body].map((row) => row.map(cell).join(",")).join("\n");
+  return [table.head, ...table.body]
+    .map((row) => row.map(cell).join(","))
+    .join("\n");
 }
 
 export type ColumnProfile = {
@@ -247,8 +274,10 @@ export type FileProfile = {
 export function describeProfile(profile: FileProfile): string {
   const rows = profile.tables.reduce((n, t) => n + t.rows, 0),
     columns = Math.max(0, ...profile.tables.map((t) => t.columns.length)),
-    count = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+    count = (n: number, word: string) =>
+      `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
   const parts = [count(rows, "row"), count(columns, "column")];
-  if (profile.tables.length > 1) parts.push(count(profile.tables.length, "sheet"));
+  if (profile.tables.length > 1)
+    parts.push(count(profile.tables.length, "sheet"));
   return parts.join(" · ");
 }
