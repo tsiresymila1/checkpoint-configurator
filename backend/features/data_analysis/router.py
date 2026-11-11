@@ -8,9 +8,11 @@ from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
 from backend.features.chat.connections import enabled_models, resolve
 from backend.features.chat.provider import cache_settings, make_model
+from backend.features.data_analysis.cli import analyze_with_cli, cli_model
 from backend.features.data_analysis.engine import Dataset
 from backend.features.data_analysis.planner import analyze
 from backend.features.data_analysis.profile import profile_file
+from backend.features.data_analysis.prompt import CACHE_KEY
 from backend.features.data_analysis.tables import ANALYZABLE
 from backend.features.projects.zoho import ZohoReader
 from backend.features.projects.zoho_router import (
@@ -51,6 +53,12 @@ class RunRequest(BaseModel):
     model: str | None = Field(default=None, max_length=200)
 
 
+def cache_for(config, owner):
+    """Provider cache settings. The chat keys its cache per user and thread; analysis shares one
+    key per prompt version, since its long instructions are the same text for everyone."""
+    return cache_settings({**config, "cache_key": CACHE_KEY}, owner)
+
+
 def model_for(session, settings, user, name):
     """(model object, model settings, label) of a connection this user may use."""
     default, options = enabled_models(session, user)
@@ -62,7 +70,7 @@ def model_for(session, settings, user, name):
         )
     config = resolve(session, settings, user, chosen)
     label = next((o["label"] for o in options if o["value"] == chosen), chosen)
-    return make_model(config), cache_settings(config, user.id), label
+    return make_model(config), cache_for(config, user.id), label
 
 
 @router.post("/{project_id}/analysis/run")
@@ -85,7 +93,14 @@ async def run_analysis(
     items = [listed_file(session, project_id, file_id) for file_id in payload.file_ids]
     if any(i["name"].rsplit(".", 1)[-1].lower() not in ANALYZABLE for i in items):
         raise ServiceError(415, "Only CSV, XLSX and XLS files can be analyzed.")
-    model, model_settings, label = model_for(session, settings, user, payload.model)
+    use_cli = (payload.model or "").startswith("cli:")
+    if use_cli:
+        # A developer's own CLI login on their machine: never available on a shared server.
+        if os.getenv("ANALYSIS_DEV_CLI", "").lower() != "true":
+            raise ServiceError(503, "The local CLI provider is not enabled.")
+        model, model_settings, label = None, None, "Claude Code CLI (local)"
+    else:
+        model, model_settings, label = model_for(session, settings, user, payload.model)
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
     files, total = [], 0
     for item in items:
@@ -94,17 +109,25 @@ async def run_analysis(
         if total > MAX_RUN_BYTES:
             raise ServiceError(413, "These files are too large to analyze together.")
         files.append((item["name"], data))
-    dataset = await asyncio.to_thread(Dataset.from_files, files)
-    try:
-        outcome = await analyze(
-            model,
-            dataset,
+    if use_cli:
+        outcome = await analyze_with_cli(
+            files,
             payload.prompt,
             deal=link.get("deal"),
-            model_settings=model_settings,
+            model=cli_model(payload.model),
         )
-    finally:
-        dataset.close()
+    else:
+        dataset = await asyncio.to_thread(Dataset.from_files, files)
+        try:
+            outcome = await analyze(
+                model,
+                dataset,
+                payload.prompt,
+                deal=link.get("deal"),
+                model_settings=model_settings,
+            )
+        finally:
+            dataset.close()
     return {
         "report": outcome.report,
         "usage": outcome.usage,

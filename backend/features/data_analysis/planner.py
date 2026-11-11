@@ -40,6 +40,62 @@ def short(value):
     return value[:80] if isinstance(value, str) else value
 
 
+class Refused(Exception):
+    """A query or report the model must fix; the message is written for the model."""
+
+
+def execute(run: Run, sql: str, purpose: str) -> dict:
+    """Run one query for the model and keep its full result under a new id (shared by every adapter)."""
+    if len(run.queries) >= MAX_QUERIES:
+        return {
+            "error": f"Query limit reached ({MAX_QUERIES}). Write the report with what you have."
+        }
+    try:
+        result = run.dataset.query(sql)
+    except ServiceError as error:
+        raise Refused(error.detail) from None
+    query_id = f"q{len(run.queries) + 1}"
+    run.queries[query_id] = QueryRecord(
+        query_id,
+        sql.strip(),
+        purpose.strip()[:160],
+        result["columns"],
+        result["rows"],
+        result["truncated"],
+        result["ms"],
+    )
+    run.steps.append(purpose.strip()[:160])
+    return {
+        "query_id": query_id,
+        "columns": result["columns"],
+        "rows": [[short(v) for v in row] for row in result["rows"][:MODEL_ROWS]],
+        "row_count": len(result["rows"]),
+        "truncated": result["truncated"],
+    }
+
+
+def check_report(run: Run, report: Report) -> dict:
+    """The rendered report, or Refused with what the model must fix."""
+    if not run.queries:
+        raise Refused(
+            "No query was run. Use run_sql to compute the figures before writing the report."
+        )
+    try:
+        rendered = render_report(report, run.queries)
+    except ReportError as error:
+        raise Refused(
+            "The report points at data that does not exist:\n"
+            f"{error}\nFix the blocks (query ids and column names must match a run_sql result)."
+        ) from None
+    if rendered.unverified:
+        raise Refused(
+            "These numbers in your text are not in any query result: "
+            + ", ".join(rendered.unverified)
+            + ". Run a query that computes them, or rewrite the text without them."
+        )
+    return rendered.data
+
+
 def build_agent(model, instructions: str = SYSTEM_PROMPT) -> Agent:
     agent = Agent(
         model,
@@ -58,54 +114,17 @@ def build_agent(model, instructions: str = SYSTEM_PROMPT) -> Agent:
         40 rows; the full result (up to 500 rows) is kept under the returned `query_id`, which the
         report's blocks refer to.
         """
-        run = ctx.deps
-        if len(run.queries) >= MAX_QUERIES:
-            return {
-                "error": f"Query limit reached ({MAX_QUERIES}). Write the report with what you have."
-            }
         try:
-            result = await asyncio.to_thread(run.dataset.query, sql)
-        except ServiceError as error:
-            raise ModelRetry(error.detail) from None
-        query_id = f"q{len(run.queries) + 1}"
-        run.queries[query_id] = QueryRecord(
-            query_id,
-            sql.strip(),
-            purpose.strip()[:160],
-            result["columns"],
-            result["rows"],
-            result["truncated"],
-            result["ms"],
-        )
-        run.steps.append(purpose.strip()[:160])
-        return {
-            "query_id": query_id,
-            "columns": result["columns"],
-            "rows": [[short(v) for v in row] for row in result["rows"][:MODEL_ROWS]],
-            "row_count": len(result["rows"]),
-            "truncated": result["truncated"],
-        }
+            return await asyncio.to_thread(execute, ctx.deps, sql, purpose)
+        except Refused as error:
+            raise ModelRetry(str(error)) from None
 
     @agent.output_validator
-    async def check_report(ctx: RunContext[Run], report: Report) -> Report:
-        run = ctx.deps
-        if not run.queries:
-            raise ModelRetry(
-                "No query was run. Use run_sql to compute the figures before writing the report."
-            )
+    async def validate_report(ctx: RunContext[Run], report: Report) -> Report:
         try:
-            rendered = render_report(report, run.queries)
-        except ReportError as error:
-            raise ModelRetry(
-                "The report points at data that does not exist:\n"
-                f"{error}\nFix the blocks (query ids and column names must match a run_sql result)."
-            ) from None
-        if rendered.unverified:
-            raise ModelRetry(
-                "These numbers in your text are not in any query result: "
-                + ", ".join(rendered.unverified)
-                + ". Run a query that computes them, or rewrite the text without them."
-            )
+            check_report(ctx.deps, report)
+        except Refused as error:
+            raise ModelRetry(str(error)) from None
         return report
 
     return agent
@@ -152,14 +171,17 @@ async def analyze(
             f"The analysis model could not finish ({type(error).__name__}). "
             "Try again, or ask for something narrower.",
         ) from None
-    rendered = render_report(result.output, run.queries)
+    rendered = check_report(run, result.output)
     usage = result.usage
     return Outcome(
-        report=rendered.data,
+        report=rendered,
         usage={
             "requests": usage.requests,
             "input_tokens": usage.input_tokens,
             "output_tokens": usage.output_tokens,
+            # Input tokens the provider served from its cache (billed at a fraction, or free).
+            "cache_read_tokens": usage.cache_read_tokens,
+            "cache_write_tokens": usage.cache_write_tokens,
             "queries": len(run.queries),
         },
         steps=run.steps,

@@ -4,6 +4,7 @@ A scripted model stands in for the real one, so no network or key is needed.
 """
 
 import asyncio
+import itertools
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
@@ -251,3 +252,80 @@ def test_the_run_endpoint_is_off_unless_enabled_and_runs_with_the_users_model(
                 "/api/auth/login", json={"email": email, "password": MEMBER["password"]}
             )
             assert member.post(url, json=body).status_code == expected
+
+
+# --- Prompt cache: keep what is sent byte-stable, share the key, and report what was cached -------
+
+from pydantic_ai.messages import ModelResponse as _Response
+from pydantic_ai.usage import RequestUsage
+from pydantic_core import to_jsonable_python
+
+from backend.features.data_analysis.prompt import CACHE_KEY
+from backend.features.data_analysis.router import cache_for
+
+
+def recording(*steps, usage=None):
+    """Like `scripted`, and keeps every request the model receives (messages and instructions)."""
+    seen, state = [], {"n": 0}
+
+    def respond(messages, info):
+        seen.append(to_jsonable_python(messages))
+        step = steps[min(state["n"], len(steps) - 1)]
+        state["n"] += 1
+        return _Response(parts=step(info), usage=usage or RequestUsage())
+
+    return FunctionModel(respond), seen
+
+
+def test_each_request_of_a_run_extends_the_previous_one_so_the_provider_can_reuse_it():
+    model, seen = recording(
+        sql(MONTHLY),
+        sql("SELECT COUNT(*) AS n FROM f1_report", "Rows"),
+        final(report()),
+    )
+    run(model)
+    assert len(seen) == 3
+    for before, after in itertools.pairwise(seen):
+        # Everything sent before is sent again unchanged, with only new messages added at the end.
+        assert after[: len(before)] == before and len(after) > len(before)
+
+
+def test_two_questions_on_the_same_files_share_everything_up_to_the_request():
+    first, seen_a = recording(sql(MONTHLY), final(report()))
+    second, seen_b = recording(sql(MONTHLY), final(report()))
+    run(first, "Units per month")
+    run(second, "Compare January and February")
+    a, b = seen_a[0][0], seen_b[0][0]
+    assert (
+        a["instructions"] == b["instructions"]
+        and SYSTEM_PROMPT.strip() == a["instructions"].strip()
+    )
+    text_a, text_b = a["parts"][0]["content"], b["parts"][0]["content"]
+    marker = "Today is"
+    assert text_a.split(marker)[0] == text_b.split(marker)[0]
+    assert "f1_report" in text_a.split(marker)[0]  # the tables are in the shared part
+    assert text_a != text_b  # only the request differs after it
+
+
+def test_the_cache_key_is_shared_by_users_and_changes_only_with_the_prompt():
+    assert CACHE_KEY.startswith("cpg-analysis-") and len(CACHE_KEY) == 23
+    responses = {"kind": "openai_responses", "base_url": "https://api.openai.com/v1"}
+    a, b = cache_for(responses, "user-a"), cache_for(responses, "user-b")
+    assert a["openai_prompt_cache_key"] == b["openai_prompt_cache_key"] == CACHE_KEY
+    assert a["openai_store"] is False and a["parallel_tool_calls"] is False
+    chat = {"kind": "openai_chat", "base_url": "https://api.openai.com/v1"}
+    assert cache_for(chat, "u")["openai_prompt_cache_key"] == CACHE_KEY
+    claude = cache_for(
+        {"kind": "anthropic", "base_url": "https://api.anthropic.com"}, "u"
+    )
+    assert claude["anthropic_cache_instructions"] is True
+    assert claude["anthropic_cache_messages"] is True
+    assert claude["anthropic_cache_tool_definitions"] is True
+
+
+def test_cached_tokens_are_reported_so_the_saving_can_be_checked():
+    usage = RequestUsage(input_tokens=2000, output_tokens=50, cache_read_tokens=1536)
+    model, _ = recording(sql(MONTHLY), final(report()), usage=usage)
+    outcome = run(model)
+    assert outcome.usage["input_tokens"] == 4000
+    assert outcome.usage["cache_read_tokens"] == 3072
