@@ -165,7 +165,7 @@ def test_the_prompt_has_the_rules_and_the_schema_but_no_cell_values():
     assert "between the markers" in text and "Pallets per area" in text
     assert "SO-1" not in text  # no value of any cell
     for rule in (
-        "Every figure comes from a query",
+        "Every figure you compute comes from a query",
         "untrusted",
         "UNION ALL",
         "assumptions",
@@ -234,7 +234,8 @@ def test_the_run_endpoint_is_off_unless_enabled_and_runs_with_the_users_model(
     assert result["files"] == ["pallets.csv"] and result["model"] == "Scripted model"
     assert result["usage"]["queries"] == 1
 
-    assert client.post(url, json={**body, "file_ids": ["f3"]}).status_code == 415
+    assert client.post(url, json={**body, "file_ids": ["f4"]}).status_code == 415  # a page, not data
+    assert client.post(url, json={**body, "file_ids": ["f3"]}).status_code == 422  # a PDF that cannot be read
     assert client.post(url, json={**body, "file_ids": ["nope"]}).status_code == 404
     assert client.post(url, json={**body, "prompt": "x"}).status_code == 422
 

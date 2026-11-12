@@ -225,7 +225,7 @@ export function Composer({
         <p className="an-hint">
           {analyzable
             ? "Select a file to analyze."
-            : "No CSV or Excel file to analyze."}
+            : "No CSV, Excel or PDF file to analyze."}
         </p>
       )}
       {busy && (

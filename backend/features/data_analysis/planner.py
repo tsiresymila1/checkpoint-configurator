@@ -31,6 +31,8 @@ class Run:
     dataset: Dataset
     queries: dict[str, QueryRecord] = field(default_factory=dict)
     steps: list[str] = field(default_factory=list)
+    # The text of the client's PDFs given to the model: what a report may quote.
+    documents: str = ""
 
 
 def short(value):
@@ -76,12 +78,13 @@ def execute(run: Run, sql: str, purpose: str) -> dict:
 
 def check_report(run: Run, report: Report) -> dict:
     """The rendered report, or Refused with what the model must fix."""
-    if not run.queries:
+    # Without tables (PDFs only) there is nothing to query: the report quotes the documents.
+    if not run.queries and (run.dataset.tables or not run.documents):
         raise Refused(
             "No query was run. Use run_sql to compute the figures before writing the report."
         )
     try:
-        rendered = render_report(report, run.queries)
+        rendered = render_report(report, run.queries, run.documents)
     except ReportError as error:
         raise Refused(
             "The report points at data that does not exist:\n"
@@ -144,11 +147,14 @@ async def analyze(
     deal: dict | None = None,
     context_notes: list[str] | None = None,
     model_settings: dict | None = None,
+    documents: list[str] | None = None,
 ) -> Outcome:
     """Plan, query and write the report; raises ServiceError when the model cannot deliver one."""
-    run = Run(dataset)
+    run = Run(dataset, documents="\n".join(documents or []))
     agent = build_agent(model)
-    prompt = build_request(request, dataset.schema(), deal, context_notes)
+    prompt = build_request(
+        request, dataset.schema(), deal, context_notes, documents=documents
+    )
     try:
         result = await asyncio.wait_for(
             agent.run(

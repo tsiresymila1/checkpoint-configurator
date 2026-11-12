@@ -19,7 +19,7 @@ def install(settings):
     sales = root / "D-0550" / "RFQ" / "New Data"
     sales.mkdir(parents=True)
     (sales / "orders.csv").write_text("sku,qty\nA,1\nB,2\n")
-    (root / "D-0550" / "notes.pdf").write_bytes(b"%PDF")  # not analyzable: not listed
+    (root / "D-0550" / "notes.docx").write_bytes(b"PK")  # not analyzable: not listed
     (root / "D-0550" / ".hidden.csv").write_text("a\n1\n")  # a working file: not listed
     (root / "D-0550" / "sample.json").write_text(
         json.dumps({**META, "selected": SELECTED})

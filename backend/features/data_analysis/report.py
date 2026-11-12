@@ -254,8 +254,9 @@ def numbers_in(text: str) -> list[float]:
     return found
 
 
-def known_values(queries: dict[str, QueryRecord]) -> list[float]:
-    values = []
+def known_values(queries: dict[str, QueryRecord], documents: str = "") -> list[float]:
+    # Numbers a document states can be quoted (with its name and page): they are known too.
+    values = numbers_in(documents)
     for query in queries.values():
         values.append(float(len(query.rows)))
         for row in query.rows:
@@ -276,8 +277,10 @@ def is_known(x: float, values: list[float]) -> bool:
     return False
 
 
-def unverified_numbers(texts: list[str], queries: dict[str, QueryRecord]) -> list[str]:
-    values = known_values(queries)
+def unverified_numbers(
+    texts: list[str], queries: dict[str, QueryRecord], documents: str = ""
+) -> list[str]:
+    values = known_values(queries, documents)
     missing: list[str] = []
     for text in texts:
         for x in numbers_in(text):
@@ -287,7 +290,9 @@ def unverified_numbers(texts: list[str], queries: dict[str, QueryRecord]) -> lis
     return missing
 
 
-def render_report(report: Report, queries: dict[str, QueryRecord]) -> Rendered:
+def render_report(
+    report: Report, queries: dict[str, QueryRecord], documents: str = ""
+) -> Rendered:
     problems = []
     blocks = []
     for number_, block in enumerate(report.blocks, 1):
@@ -301,7 +306,7 @@ def render_report(report: Report, queries: dict[str, QueryRecord]) -> Rendered:
     texts += [b.insight for b in report.blocks if b.type == "chart"]
     texts += [b.body for b in report.blocks if b.type == "text"]
     texts += [b.note for b in report.blocks if b.type == "kpi"]
-    missing = unverified_numbers(texts, queries)
+    missing = unverified_numbers(texts, queries, documents)
     data = {
         "title": report.title,
         "language": report.language,

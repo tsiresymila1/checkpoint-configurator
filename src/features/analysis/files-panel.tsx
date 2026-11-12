@@ -207,7 +207,7 @@ export function FilesPanel({
                   </span>
                   <i className="an-check" aria-hidden="true" />
                 </button>
-                {state?.profile && (
+                {state?.profile && state.profile.tables.length > 0 && (
                   <details className="an-cols">
                     <summary>Columns</summary>
                     {state.profile.tables.map((table) => (
@@ -256,11 +256,11 @@ export function FilesPanel({
             variant="ghost"
             size="icon-sm"
             disabled={loading || running}
-            aria-label="Read the columns of the selected files"
+            aria-label="Read the selected files"
             title={
               chosen.every((f) => profiles[f.id]?.state === "done")
-                ? "Read the columns again"
-                : "Read the columns of the selected files"
+                ? "Read the files again"
+                : "Read the selected files"
             }
             onClick={onRead}
           >

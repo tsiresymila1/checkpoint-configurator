@@ -14,6 +14,7 @@ from pathlib import Path
 
 from backend.core.config import ROOT
 from backend.core.errors import ServiceError
+from backend.features.data_analysis.documents import read_all, split
 from backend.features.data_analysis.engine import Dataset
 from backend.features.data_analysis.planner import Outcome
 from backend.features.data_analysis.prompt import SYSTEM_PROMPT, build_request
@@ -62,7 +63,9 @@ def cli_model(name: str) -> str | None:
     return (model or None) if head in PROVIDERS else None
 
 
-def write_workdir(workdir: Path, files: list[tuple[str, bytes]]) -> Path:
+def write_workdir(
+    workdir: Path, files: list[tuple[str, bytes]], documents: str = ""
+) -> Path:
     """Files, manifest and the MCP config that starts cli_server on them."""
     manifest = []
     (workdir / "files").mkdir()
@@ -71,6 +74,9 @@ def write_workdir(workdir: Path, files: list[tuple[str, bytes]]) -> Path:
         (workdir / path).write_bytes(data)
         manifest.append({"name": name, "path": path})
     (workdir / "manifest.json").write_text(json.dumps({"files": manifest}))
+    if documents:
+        # What a report may quote of the PDFs: cli_server checks the numbers of the text against it.
+        (workdir / "documents.txt").write_text(documents, encoding="utf-8")
     config = workdir / "mcp.json"
     config.write_text(
         json.dumps(
@@ -243,10 +249,12 @@ async def analyze_with_cli(
     cli = cli or [find_cli(provider)]
     workdir = Path(tempfile.mkdtemp(prefix="cpg-analysis-"))
     try:
-        config = write_workdir(workdir, files)
-        dataset = await asyncio.to_thread(Dataset.from_files, files)
+        tables, pdfs = split(files)
+        blocks = await asyncio.to_thread(read_all, pdfs)
+        config = write_workdir(workdir, tables, "\n".join(blocks))
+        dataset = await asyncio.to_thread(Dataset.from_files, tables)
         try:
-            prompt = build_request(request, dataset.schema(), deal)
+            prompt = build_request(request, dataset.schema(), deal, documents=blocks)
         finally:
             dataset.close()
         if provider == "codex":

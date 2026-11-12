@@ -165,7 +165,7 @@ def test_profile_endpoint_reads_scanned_files_only_and_needs_the_tool(workspace)
         ("qty", "integer"),
     ]
     assert client.get(url % "f2").json()["tables"][0]["name"] == "Inventory"
-    assert client.get(url % "f3").status_code == 415
+    assert client.get(url % "f3").status_code == 422  # a PDF, but not a readable one
     assert client.get(url % "missing").status_code == 404
     assert "samples" not in client.get(url % "f1").text
     with_samples = client.get((url % "f1") + "?samples=true").json()

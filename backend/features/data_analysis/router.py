@@ -9,7 +9,7 @@ from backend.core.errors import ServiceError
 from backend.features.chat.connections import CLI_KINDS, enabled_models, resolve
 from backend.features.chat.models import ChatProvider
 from backend.features.chat.provider import cache_settings, make_model
-from backend.features.data_analysis import run_cache, samples
+from backend.features.data_analysis import documents, run_cache, samples
 from backend.features.data_analysis.cli import (
     LABELS,
     analyze_with_cli,
@@ -64,6 +64,8 @@ async def file_profile(
         item = listed_file(session, project_id, file_id)
         reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
         name, data = item["name"], await reader.download(item["id"])
+    if documents.is_document(name):
+        return await asyncio.to_thread(documents.profile_document, name, data)
     return await asyncio.to_thread(profile_file, name, data, samples_)
 
 
@@ -149,8 +151,11 @@ async def run_analysis(
             listed_file(session, project_id, file_id) for file_id in payload.file_ids
         ]
     deal = sample_deal or link.get("deal")
-    if any(i["name"].rsplit(".", 1)[-1].lower() not in ANALYZABLE for i in items):
-        raise ServiceError(415, "Only CSV, XLSX and XLS files can be analyzed.")
+    if any(
+        i["name"].rsplit(".", 1)[-1].lower() not in ANALYZABLE | documents.DOCUMENT_EXT
+        for i in items
+    ):
+        raise ServiceError(415, "Only CSV, Excel and PDF files can be analyzed.")
     use_cli = (payload.model or "").startswith("cli:")
     saved_cli = cli_connection_for(session, user, payload.model)
     if saved_cli:
@@ -206,7 +211,9 @@ async def run_analysis(
             provider=provider,
         )
     else:
-        dataset = await asyncio.to_thread(Dataset.from_files, files)
+        tables, pdfs = documents.split(files)
+        blocks = await asyncio.to_thread(documents.read_all, pdfs)
+        dataset = await asyncio.to_thread(Dataset.from_files, tables)
         try:
             outcome = await analyze(
                 model,
@@ -214,6 +221,7 @@ async def run_analysis(
                 payload.prompt,
                 deal=deal,
                 model_settings=model_settings,
+                documents=blocks,
             )
         finally:
             dataset.close()

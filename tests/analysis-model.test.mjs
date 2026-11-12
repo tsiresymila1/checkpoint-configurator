@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {availability,chartTable,describeProfile,isAnalyzable,niceScale,promptLibrary,tagsOf,toCsv,toReport} from '../src/features/analysis/analysis-model.ts'
+import {availability,chartTable,describeProfile,isAnalyzable,isDocument,isTable,niceScale,promptLibrary,tagsOf,toCsv,toReport} from '../src/features/analysis/analysis-model.ts'
 import {sampleFiles,sampleResult} from './analysis-fixtures.ts'
 
 const file=(name,folder='')=>({id:name,name,folder,ext:name.split('.').pop()})
 
-test('only spreadsheet-like files are analyzed',()=>{
-  assert(isAnalyzable(file('a.CSV')) && isAnalyzable(file('b.xlsx')))
-  assert(!isAnalyzable(file('rfq.pdf')) && !isAnalyzable(file('notes.txt')))
+test('spreadsheets, CSV files and PDFs are analyzed; the PDFs are documents, not tables',()=>{
+  assert(isAnalyzable(file('a.CSV')) && isAnalyzable(file('b.xlsx')) && isAnalyzable(file('rfq.PDF')))
+  assert(isTable(file('a.CSV')) && !isTable(file('rfq.pdf')) && isDocument(file('rfq.pdf')))
+  assert(!isAnalyzable(file('notes.txt')) && !isAnalyzable(file('plan.png')))
 })
 
 test('files are tagged from their free-form folder path and name',()=>{
@@ -68,4 +69,6 @@ test('a file profile is summarised in plain words',async()=>{
   const book={file:'b.xlsx',size:1,sha256:'x',tables:[{name:'A',rows:1,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0}]},{name:'B',rows:2,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0},{name:'b',type:'integer',nulls:0}]}]}
   assert.equal(describeProfile(book),'3 rows · 2 columns · 2 sheets')
   assert.equal(describeProfile({file:'e',size:0,sha256:'',tables:[]}),'0 rows · 0 columns')
+  assert.equal(describeProfile({file:'r.pdf',size:1,sha256:'x',tables:[],document:{pages:12,chars:18400,has_text:true}}),'12 pages · 18,400 characters')
+  assert.equal(describeProfile({file:'s.pdf',size:1,sha256:'x',tables:[],document:{pages:1,chars:0,has_text:false}}),'No text: a scan')
 })

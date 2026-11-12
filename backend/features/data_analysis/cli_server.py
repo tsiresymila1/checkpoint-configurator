@@ -22,7 +22,11 @@ def build(workdir: Path) -> FastMCP:
     dataset = Dataset.from_files(
         [(m["name"], (workdir / m["path"]).read_bytes()) for m in manifest["files"]]
     )
-    run = Run(dataset)
+    documents = workdir / "documents.txt"
+    run = Run(
+        dataset,
+        documents=documents.read_text(encoding="utf-8") if documents.exists() else "",
+    )
     server = FastMCP("cpg")
 
     @server.tool()

@@ -78,10 +78,19 @@ export const promptLibrary: PromptTemplate[] = [
   },
 ];
 
-const ANALYZABLE = new Set(["csv", "tsv", "xlsx", "xlsm", "xls"]);
+const TABLES = new Set(["csv", "tsv", "xlsx", "xlsm", "xls"]);
+const DOCUMENTS = new Set(["pdf"]);
+
+/** Spreadsheets and CSV files: they become tables to query. */
+export const isTable = (file: Pick<SourceFile, "ext">) =>
+  TABLES.has(file.ext.toLowerCase());
+
+/** PDFs: their text is read as context (no OCR). */
+export const isDocument = (file: Pick<SourceFile, "ext">) =>
+  DOCUMENTS.has(file.ext.toLowerCase());
 
 export const isAnalyzable = (file: Pick<SourceFile, "ext">) =>
-  ANALYZABLE.has(file.ext.toLowerCase());
+  isTable(file) || isDocument(file);
 
 const PATTERNS: [Tag, RegExp][] = [
   ["inventory", /inventory|\bsku|pallet|tote|\bbox|\bbag|product|stock/i],
@@ -102,7 +111,7 @@ export function availability(
   template: PromptTemplate,
   files: SourceFile[],
 ): { ok: boolean; missing: Tag[] } {
-  const present = new Set(files.filter(isAnalyzable).flatMap(tagsOf));
+  const present = new Set(files.filter(isTable).flatMap(tagsOf));
   const missing = template.needs.filter((tag) => !present.has(tag));
   return { ok: !missing.length, missing };
 }
@@ -275,10 +284,18 @@ export type FileProfile = {
   size: number;
   sha256: string;
   tables: TableProfile[];
+  /** A PDF: how many pages and how much text it has (a scan has none). */
+  document?: { pages: number; chars: number; has_text: boolean };
 };
 
 /** "12,480 rows · 8 columns" (and the sheet count when a workbook has several). */
 export function describeProfile(profile: FileProfile): string {
+  if (profile.document) {
+    const { pages, chars, has_text } = profile.document;
+    return has_text
+      ? `${pages.toLocaleString("en-US")} page${pages === 1 ? "" : "s"} · ${chars.toLocaleString("en-US")} characters`
+      : "No text: a scan";
+  }
   const rows = profile.tables.reduce((n, t) => n + t.rows, 0),
     columns = Math.max(0, ...profile.tables.map((t) => t.columns.length)),
     count = (n: number, word: string) =>

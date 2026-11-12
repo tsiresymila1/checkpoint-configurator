@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from backend.core.errors import ServiceError
+from backend.features.data_analysis.documents import DOCUMENT_EXT
 from backend.features.data_analysis.tables import ANALYZABLE
 
 PREFIX = "sample~"
@@ -62,7 +63,7 @@ def listing(settings) -> list[dict]:
             relative = path.relative_to(folder)
             if (
                 not path.is_file()
-                or path.suffix.lstrip(".").lower() not in ANALYZABLE
+                or path.suffix.lstrip(".").lower() not in ANALYZABLE | DOCUMENT_EXT
                 or path.is_symlink()
                 or any(part.startswith(".") for part in relative.parts)
             ):
