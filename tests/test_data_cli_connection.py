@@ -435,3 +435,60 @@ def test_an_endpoint_model_list_never_repeats_the_key(monkeypatch):
             model_list.api_models("openai_chat", "http://x/refuse", "sk-secret")
         )
     assert "sk-secret" not in refused.value.detail
+
+
+def test_a_login_without_tokens_is_refused_and_never_replaces_a_good_one(
+    workspace, tmp_path
+):
+    app, client = workspace
+    setup(client)
+    blank = {"claudeAiOauth": {"accessToken": "", "refreshToken": "", "expiresAt": 0}}
+    # Importing a file the CLI blanked after a failed renewal says what happened.
+    refused = client.post("/api/chat/providers", json=connection("cli_claude", blank))
+    assert refused.status_code == 422 and "no tokens" in refused.json()["detail"]
+    made = client.post(
+        "/api/chat/providers", json=connection("cli_claude", CLAUDE_LOGIN)
+    ).json()
+    settings = app.state.settings
+    home = cli_auth.home_of(settings.data_dir, made["id"])
+    # The CLI fails to renew and blanks its file: the saved login stays, and the next run starts
+    # again from it.
+    script = tmp_path / "fake_claude.py"
+    script.write_text(
+        "import os\n"
+        "path = os.environ['CLAUDE_CONFIG_DIR'] + '/.credentials.json'\n"
+        f"open(path, 'w').write({json.dumps(json.dumps(blank))})\n"
+    )
+    with Session(app.state.engine) as session:
+        row = session.get(ChatProvider, made["id"])
+        with pytest.raises(ServiceError):
+            asyncio.run(
+                cli_connection.analyze_with_connection(
+                    session,
+                    settings,
+                    row,
+                    "sonnet",
+                    [("data.csv", b"sku,qty\nA,1\n")],
+                    "Total",
+                    cli=[sys.executable, str(script)],
+                )
+            )
+        session.refresh(row)
+        stored = cli_connection.cipher(settings).decrypt(row.secret.encode()).decode()
+        assert json.loads(stored) == CLAUDE_LOGIN
+
+        async def start():
+            async with cli_connection.cli_run(session, settings, row):
+                return cli_auth.read_auth(home, "claude")
+
+        assert json.loads(asyncio.run(start())) == CLAUDE_LOGIN
+        # A login already empty in the database (saved before this check) is reported as expired.
+        row.secret = (
+            cli_connection.cipher(settings).encrypt(json.dumps(blank).encode()).decode()
+        )
+        session.add(row)
+        session.commit()
+        with pytest.raises(ServiceError) as expired:
+            asyncio.run(cli_connection.cli_limits(session, settings, row))
+        assert expired.value.status_code == 503
+        assert "expired" in expired.value.detail

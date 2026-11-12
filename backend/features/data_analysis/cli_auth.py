@@ -67,24 +67,56 @@ def check_auth_file(provider: str, text: str) -> str:
         raise wrong from None
     if not isinstance(data, dict):
         raise wrong
+
+    def filled(value) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
     if provider == "claude":
         login = data.get("claudeAiOauth")
-        ok = (
+        shaped = (
             isinstance(login, dict)
             and isinstance(login.get("accessToken"), str)
             and isinstance(login.get("refreshToken"), str)
         )
+        ok = shaped and filled(login["accessToken"]) and filled(login["refreshToken"])
     else:
         tokens = data.get("tokens")
         key = data.get("OPENAI_API_KEY")
-        ok = (
+        shaped = (
             isinstance(tokens, dict)
             and isinstance(tokens.get("access_token"), str)
             and isinstance(tokens.get("refresh_token"), str)
-        ) or (isinstance(key, str) and bool(key.strip()))
-    if not ok:
+        ) or filled(key)
+        ok = (
+            isinstance(tokens, dict)
+            and filled(tokens.get("access_token"))
+            and filled(tokens.get("refresh_token"))
+        ) or filled(key)
+    if not shaped:
         raise wrong
+    if not ok:
+        # A CLI that cannot renew its login rewrites the file with empty tokens.
+        raise ServiceError(
+            422,
+            f"This {LABELS[provider]} login file has no tokens: its login expired or was "
+            f"signed out. Sign in again on the machine and import the new file.",
+        )
     return json.dumps(data, separators=(",", ":"))
+
+
+EXPIRED = (
+    "The login of this connection has expired or was signed out. "
+    "An administrator must import a new login file."
+)
+
+
+def usable(provider: str, text: str) -> bool:
+    """Whether a stored login still has its tokens."""
+    try:
+        check_auth_file(provider, text)
+    except ServiceError:
+        return False
+    return True
 
 
 def home_of(data_dir: Path, connection_id: str) -> Path:

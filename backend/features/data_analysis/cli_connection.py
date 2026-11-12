@@ -60,10 +60,14 @@ async def cli_run(session, settings, connection):
             503,
             "The login file cannot be decrypted. An administrator must import it again.",
         ) from None
+    if not cli_auth.usable(provider, stored):
+        raise ServiceError(503, cli_auth.EXPIRED)
     home = cli_auth.home_of(settings.data_dir, connection.id)
     lock = _locks.setdefault(connection.id, asyncio.Lock())
     async with lock:
-        if cli_auth.read_auth(home, provider) is None:
+        on_disk = cli_auth.read_auth(home, provider)
+        # A login file the CLI blanked after a failed renewal must not replace the saved one.
+        if on_disk is None or not cli_auth.usable(provider, on_disk):
             cli_auth.write_auth(home, provider, stored)
         try:
             yield provider, cli_auth.cli_env(provider, home)
@@ -118,6 +122,8 @@ async def probe(
     text = login or stored
     if not text:
         raise ServiceError(422, "Import the login file first.")
+    if not login and not cli_auth.usable(provider, text):
+        raise ServiceError(503, cli_auth.EXPIRED)
     holder = connection if connection and not login and stored else None
     lock = _locks.setdefault(holder.id, asyncio.Lock()) if holder else None
     root = settings.data_dir / "cli-homes"
