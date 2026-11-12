@@ -5,17 +5,19 @@ export type Configuration = {
   inbound: number;
   outbound: number;
 };
+export const FEET_PER_METER = 1 / 0.3048;
 export const limits = {
-  length: [30, 220],
-  width: [30, 220],
-  height: [10, 45],
+  length: [10 / FEET_PER_METER, 220],
+  width: [10 / FEET_PER_METER, 220],
+  height: [10 / FEET_PER_METER, 45],
   inbound: [20, 2000],
   outbound: [20, 2000],
 } as const;
 export const defaults: Configuration = {
-  length: limits.length[0],
-  width: limits.width[0],
-  height: limits.height[0],
+  // Keep the existing default footprint (30 × 30 × 10 m) while showing it in feet.
+  length: 30,
+  width: 30,
+  height: 10,
   inbound: limits.inbound[0],
   outbound: limits.outbound[0],
 };
@@ -28,7 +30,15 @@ export function normalize(value: Partial<Configuration>): Configuration {
       return [
         k,
         typeof n === "number" && Number.isFinite(n)
-          ? Math.max(min, Math.min(max, Math.round(n)))
+          ? Math.max(
+              min,
+              Math.min(
+                max,
+                k === "length" || k === "width" || k === "height"
+                  ? n
+                  : Math.round(n),
+              ),
+            )
           : fallback,
       ];
     }),
@@ -60,8 +70,10 @@ export function geometry(c: Configuration) {
     bays,
     lanes,
     aisleBays,
-    capacity:
+    capacity: Math.max(
+      0,
       levels * (bays - aisleBays.length) * lanes - ports.length * reservedBays,
+    ),
     rackLength: bays * 1.35,
     rackWidth: lanes * 1.2,
   };
@@ -123,7 +135,7 @@ export function resizeForCapacity(
   target: number,
 ): Configuration {
   const factor = Math.sqrt(
-    Math.max(5000, Math.min(200000, target)) / geometry(c).capacity,
+    Math.max(0, Math.min(80000, target)) / Math.max(1, geometry(c).capacity),
   );
   return normalize({
     ...c,

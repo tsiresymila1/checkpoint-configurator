@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {defaults,geometry,conveyorLayout,laneCenter,rackUprights,limits,normalize,resizeForCapacity} from '../src/automation-model.ts'
+import {defaults,geometry,conveyorLayout,laneCenter,rackUprights,limits,normalize,resizeForCapacity,FEET_PER_METER} from '../src/automation-model.ts'
 test('Uprights stay clear of every carton lane, including odd lane counts and shared boundaries',()=>{
   for(const width of [30,58,61,220]){
     const c={...defaults,width},g=geometry(c),posts=rackUprights(c)
@@ -39,9 +39,10 @@ test('Capacity resizing keeps height and throughput targets and moves footprint 
   assert(geometry(up).capacity>geometry(baseline).capacity)
   assert(geometry(down).capacity<geometry(baseline).capacity)
   for(const c of [up,down])for(const key of ['height','inbound','outbound'])assert.equal(c[key],baseline[key])
+  assert.deepEqual(resizeForCapacity(baseline,90000),resizeForCapacity(baseline,80000))
 })
 test('Stored configurations reject nonnumeric values and clamp values to supported bounds',()=>{
-  assert.deepEqual(normalize({length:NaN,width:900,height:-1,inbound:'100',outbound:Infinity}),{length:30,width:220,height:10,inbound:20,outbound:20})
+  assert.deepEqual(normalize({length:NaN,width:900,height:-1,inbound:'100',outbound:Infinity}),{length:30,width:220,height:limits.height[0],inbound:20,outbound:20})
 })
 
 test('Storage is continuous across its width, with internal transfer lanes deducted from capacity',()=>{
@@ -51,7 +52,8 @@ test('Storage is continuous across its width, with internal transfer lanes deduc
   assert(g.aisleBays.every(bay=>bay>1&&bay<g.bays-2))
 })
 
-test('New warehouse configurations start at the minimum supported parameters',()=>{
-  for(const key of Object.keys(defaults))assert.equal(defaults[key],limits[key][0]);
+test('Racking dimensions have a 10 ft minimum and retain a practical default footprint',()=>{
+  for(const key of ['length','width','height'])assert(Math.abs(limits[key][0]*FEET_PER_METER-10)<1e-9);
+  assert.deepEqual([defaults.length,defaults.width,defaults.height],[30,30,10]);
   assert.deepEqual(normalize(defaults),defaults);
 })
