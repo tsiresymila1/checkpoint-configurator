@@ -1,4 +1,10 @@
-import { FileSpreadsheet, FileText, FolderOpen, Loader2 } from "lucide-react";
+import {
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
+  Loader2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ClientData } from "@/types";
 import {
@@ -93,11 +99,40 @@ export function FilesPanel({
       <header>
         <h2>Files</h2>
         {files.length > 0 && (
-          <span data-over={chosen.length > MAX_FILES}>
-            {chosen.length} selected · max {MAX_FILES}
+          <span
+            data-over={chosen.length > MAX_FILES}
+            title={`Selected files (an analysis takes ${MAX_FILES} at most)`}
+          >
+            {chosen.length}/{MAX_FILES}
           </span>
         )}
       </header>
+      {sets.length > 0 && (
+        <div
+          className="an-seg"
+          role="tablist"
+          aria-label="Where the files come from"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!sample}
+            disabled={running}
+            onClick={() => onSample(false)}
+          >
+            Client Data
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sample}
+            disabled={running}
+            onClick={() => onSample(true)}
+          >
+            Sample data
+          </button>
+        </div>
+      )}
       {sample && (
         <div
           className="an-samples"
@@ -131,11 +166,6 @@ export function FilesPanel({
           {!scan && !hasDeal && (
             <p>A CRM deal is needed to locate the project folder.</p>
           )}
-          {sets.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => onSample(true)}>
-              Use sample data
-            </Button>
-          )}
         </div>
       )}
       {[...groups].map(([folder, list]) => (
@@ -153,22 +183,27 @@ export function FilesPanel({
                   data-on={on}
                   disabled={!ok || running}
                   aria-pressed={ok ? on : undefined}
+                  title={`${file.name} · ${
+                    state?.profile
+                      ? describeProfile(state.profile)
+                      : file.ext.toUpperCase()
+                  }`}
                   onClick={() => onToggle(file.id)}
                 >
                   <FileIcon ext={file.ext} />
                   <span>
-                    <b title={file.name}>{file.name}</b>
-                    <small>
-                      {!ok
-                        ? "Not analyzed yet"
-                        : state?.state === "loading"
-                          ? "Reading..."
-                          : state?.state === "error"
-                            ? state.error
-                            : state?.profile
-                              ? describeProfile(state.profile)
-                              : file.ext.toUpperCase()}
-                    </small>
+                    <b>{file.name}</b>
+                    {(!ok ||
+                      state?.state === "loading" ||
+                      state?.state === "error") && (
+                      <small>
+                        {!ok
+                          ? "Not analyzed yet"
+                          : state?.state === "loading"
+                            ? "Reading..."
+                            : state?.error}
+                      </small>
+                    )}
                   </span>
                   <i className="an-check" aria-hidden="true" />
                 </button>
@@ -215,53 +250,34 @@ export function FilesPanel({
           <i />
         </div>
       ))}
-      <div className="an-source-actions">
-        {chosen.length > 0 && (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={loading || running}
-              onClick={onRead}
-            >
-              {loading ? <Loader2 className="an-spin" /> : <FileSpreadsheet />}
-              {chosen.every((f) => profiles[f.id]?.state === "done")
-                ? "Read again"
-                : "Read files"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={running}
-              onClick={onClear}
-            >
-              Clear
-            </Button>
-          </>
-        )}
-        {sample ? (
+      {chosen.length > 0 && (
+        <div className="an-source-actions">
           <Button
             variant="ghost"
-            size="sm"
-            disabled={running}
-            onClick={() => onSample(false)}
+            size="icon-sm"
+            disabled={loading || running}
+            aria-label="Read the columns of the selected files"
+            title={
+              chosen.every((f) => profiles[f.id]?.state === "done")
+                ? "Read the columns again"
+                : "Read the columns of the selected files"
+            }
+            onClick={onRead}
           >
-            Leave sample data
+            {loading ? <Loader2 className="an-spin" /> : <FileSpreadsheet />}
           </Button>
-        ) : (
-          files.length > 0 &&
-          sets.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={running}
-              onClick={() => onSample(true)}
-            >
-              Use sample data
-            </Button>
-          )
-        )}
-      </div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={running}
+            aria-label="Clear the selection"
+            title="Clear the selection"
+            onClick={onClear}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
     </aside>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowUp, Check, Loader2, Sparkles, Square } from "lucide-react";
+import { ArrowUp, Check, Loader2, Sparkles, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UsageLimits } from "@/features/chat/usage-limits";
 import { MAX_FILES, type AnalysisStatus } from "./analysis-client";
@@ -105,9 +105,11 @@ export function Composer({
             type="button"
             className="an-preset-clear"
             disabled={busy}
+            aria-label="Clear the picked requests"
+            title="Clear the picked requests"
             onClick={onClearPicks}
           >
-            Clear
+            <X aria-hidden="true" />
           </button>
         )}
         <span
@@ -216,20 +218,25 @@ export function Composer({
       </form>
       {tooMany && !busy && (
         <p className="an-hint" role="alert">
-          {`At most ${MAX_FILES} files can be analyzed together: unselect ${chosen - MAX_FILES}.`}
+          {`Max ${MAX_FILES} files: unselect ${chosen - MAX_FILES}.`}
         </p>
       )}
       {!busy && !chosen && (
         <p className="an-hint">
           {analyzable
-            ? "Select at least one file to analyze."
-            : "Nothing to analyze yet: only CSV and Excel files can be analyzed, and none is in Client Data. PDFs and images are not read yet."}
+            ? "Select a file to analyze."
+            : "No CSV or Excel file to analyze."}
         </p>
       )}
       {busy && (
-        <p className="an-running" role="status" aria-live="polite">
+        <p
+          className="an-running"
+          role="status"
+          aria-live="polite"
+          title="Each analysis can take a few minutes; the finished ones are kept"
+        >
           <Loader2 className="an-spin" aria-hidden="true" />
-          {`Analysis ${Math.min(progress.done + 1, progress.total)} of ${progress.total} · ${seconds}s. Each can take a few minutes; finished ones are kept.`}
+          {`${Math.min(progress.done + 1, progress.total)} of ${progress.total} · ${seconds}s`}
         </p>
       )}
     </section>

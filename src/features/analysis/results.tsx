@@ -51,14 +51,30 @@ export function Results({
     { result } = active,
     cached = !!result?.cached;
   const meta = result && (
-    <>
-      From {result.files.length} file{result.files.length === 1 ? "" : "s"}
-      {result.usage ? ` · ${result.usage.queries} queries` : ""}
-      {result.model ? ` · ${result.model}` : ""}
-      {cached
-        ? ` · Saved ${age(result.createdAt)}, no new run`
-        : ` · ${age(result.createdAt) || "just now"}`}
-    </>
+    <ul className="an-facts">
+      <li>
+        <b>Files</b>
+        {result.files.join(", ")}
+      </li>
+      {result.usage && (
+        <li>
+          <b>Queries</b>
+          {result.usage.queries}
+        </li>
+      )}
+      {result.model && (
+        <li>
+          <b>Model</b>
+          {result.model}
+        </li>
+      )}
+      <li>
+        <b>Answer</b>
+        {cached
+          ? `Saved ${age(result.createdAt)}, no new run`
+          : age(result.createdAt) || "just now"}
+      </li>
+    </ul>
   );
   return (
     <section className="an-results" aria-label="Results">
@@ -81,12 +97,14 @@ export function Results({
         {items.length > 1 && (
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             className="an-refresh-all"
+            aria-label="Refresh all analyses"
+            title="Run every analysis again, ignoring the saved answers"
             disabled={busy}
             onClick={() => onRefresh()}
           >
-            <RefreshCw /> Refresh all
+            <RefreshCw />
           </Button>
         )}
       </div>
@@ -103,9 +121,14 @@ export function Results({
             actions={
               <Button
                 variant="outline"
-                size="sm"
+                size="icon-sm"
                 disabled={busy}
-                title="Run this analysis again, ignoring the saved answer"
+                aria-label="Refresh"
+                title={
+                  cached
+                    ? `Saved ${age(result.createdAt)}. Run it again`
+                    : "Run it again"
+                }
                 onClick={() => onRefresh(active.id)}
               >
                 {active.state === "running" ? (
@@ -113,7 +136,6 @@ export function Results({
                 ) : (
                   <RefreshCw />
                 )}
-                {active.state === "running" ? "Refreshing..." : "Refresh"}
               </Button>
             }
           />

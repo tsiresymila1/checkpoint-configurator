@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Download, Table2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChartView, colour } from "./charts";
+import { Info } from "./info";
 import {
   chartTable,
   toCsv,
@@ -96,7 +97,10 @@ function ChartCard({ block, wide }: { block: Block<"chart">; wide: boolean }) {
   return (
     <article className={wide ? "an-chart an-wide" : "an-chart"}>
       <div className="an-head">
-        <h2>{block.title}</h2>
+        <h2>
+          {block.title}
+          {block.insight && <Info label="What to notice">{block.insight}</Info>}
+        </h2>
         {chart.kind !== "donut" && chart.series.length > 1 ? (
           <div className="an-legend" aria-label="Legend">
             {chart.series.map((s, i) => (
@@ -115,7 +119,6 @@ function ChartCard({ block, wide }: { block: Block<"chart">; wide: boolean }) {
           onDownload={() => save(fileName(block.title), data)}
         />
       </div>
-      {block.insight && <p className="an-why">{block.insight}</p>}
       {table ? (
         <DataTable head={data.head} rows={data.body} />
       ) : (
@@ -129,7 +132,15 @@ function TableCard({ block }: { block: Block<"table"> }) {
   return (
     <article className="an-chart an-wide">
       <div className="an-head">
-        <h2>{block.title}</h2>
+        <h2>
+          {block.title}
+          {block.total_rows > block.rows.length && (
+            <Info label="Rows shown">
+              Showing {block.rows.length} of{" "}
+              {block.total_rows.toLocaleString("en-US")} rows.
+            </Info>
+          )}
+        </h2>
         <span />
         <Tools
           onDownload={() =>
@@ -138,12 +149,6 @@ function TableCard({ block }: { block: Block<"table"> }) {
         />
       </div>
       <DataTable head={block.head} rows={block.rows} />
-      {block.total_rows > block.rows.length && (
-        <p className="an-why">
-          Showing {block.rows.length} of{" "}
-          {block.total_rows.toLocaleString("en-US")} rows.
-        </p>
-      )}
     </article>
   );
 }
@@ -168,25 +173,44 @@ export function ReportView({
     tables = report.blocks.filter(
       (b): b is Block<"table"> => b.type === "table",
     ),
-    notes = report.blocks.filter(
-      (b) => b.type === "text" || b.type === "unavailable",
+    texts = report.blocks.filter((b): b is Block<"text"> => b.type === "text"),
+    unavailable = report.blocks.filter(
+      (b): b is Block<"unavailable"> => b.type === "unavailable",
     );
+  const hasDetails =
+    texts.length > 0 ||
+    report.questions.length > 0 ||
+    report.assumptions.length > 0 ||
+    report.queries.length > 0;
   return (
     <article className="an-report">
       <div className="an-report-head">
         <div>
-          <h2>{report.title}</h2>
-          <p className="an-meta">
-            {meta ?? (
-              <>
-                From {result.files.length} file
-                {result.files.length === 1 ? "" : "s"}
-                {result.usage ? ` · ${result.usage.queries} queries` : ""}
-                {result.model ? ` · ${result.model}` : ""}
-                {result.sample ? " · sample numbers, not from your files" : ""}
-              </>
-            )}
-          </p>
+          <h2>
+            {report.title}
+            <Info label="About this analysis">
+              {meta ?? (
+                <ul className="an-facts">
+                  <li>
+                    <b>Files</b>
+                    {result.files.join(", ")}
+                  </li>
+                  {result.usage && (
+                    <li>
+                      <b>Queries</b>
+                      {result.usage.queries}
+                    </li>
+                  )}
+                  {result.model && (
+                    <li>
+                      <b>Model</b>
+                      {result.model}
+                    </li>
+                  )}
+                </ul>
+              )}
+            </Info>
+          </h2>
         </div>
         {actions && <div className="an-report-actions">{actions}</div>}
       </div>
@@ -213,31 +237,40 @@ export function ReportView({
         {tables.map((block, i) => (
           <TableCard key={`t${i}`} block={block} />
         ))}
-        {notes.map((block, i) => {
-          if (block.type === "text")
-            return (
-              <section key={i} className="an-note an-wide">
-                {block.heading && <h3>{block.heading}</h3>}
-                <p>{block.body}</p>
-              </section>
-            );
-          if (block.type === "unavailable")
-            return (
-              <section key={i} className="an-unavailable an-wide" role="note">
-                <TriangleAlert aria-hidden="true" />
-                <div>
-                  <b>{block.what}</b>
-                  <p>{block.why}</p>
-                </div>
-              </section>
-            );
-          return null;
-        })}
+        {unavailable.map((block, i) => (
+          <section key={i} className="an-unavailable an-wide" role="note">
+            <TriangleAlert aria-hidden="true" />
+            <div>
+              <b>{block.what}</b>
+              <p>{block.why}</p>
+            </div>
+          </section>
+        ))}
       </div>
-      {(report.questions.length > 0 || report.assumptions.length > 0) && (
-        <section className="an-confirm">
+      {hasDetails && (
+        <details className="an-more">
+          <summary>
+            <span>Details</span>
+            <span className="an-more-counts">
+              {report.questions.length > 0 && (
+                <em data-warn>{report.questions.length} to confirm</em>
+              )}
+              {report.assumptions.length > 0 && (
+                <em>{report.assumptions.length} assumptions</em>
+              )}
+              {report.queries.length > 0 && (
+                <em>{report.queries.length} queries</em>
+              )}
+            </span>
+          </summary>
+          {texts.map((block, i) => (
+            <section key={i} className="an-note">
+              {block.heading && <h3>{block.heading}</h3>}
+              <p>{block.body}</p>
+            </section>
+          ))}
           {report.questions.length > 0 && (
-            <>
+            <section className="an-confirm">
               <h3>To confirm</h3>
               <ul>
                 {report.questions.map((q) => (
@@ -252,37 +285,34 @@ export function ReportView({
                   </li>
                 ))}
               </ul>
-            </>
+            </section>
           )}
           {report.assumptions.length > 0 && (
-            <>
+            <section className="an-confirm">
               <h3>Assumptions</h3>
               <ul>
-                {report.assumptions.map((a) => (
-                  <li key={a}>{a}</li>
+                {report.assumptions.map((x) => (
+                  <li key={x}>{x}</li>
                 ))}
               </ul>
-            </>
+            </section>
           )}
-        </section>
-      )}
-      {report.queries.length > 0 && (
-        <details className="an-how">
-          <summary>
-            How it was computed
-            <span>{report.queries.length} queries</span>
-          </summary>
-          <ol className="an-queries">
-            {report.queries.map((q) => (
-              <li key={q.id}>
-                <b>{q.purpose}</b>
-                <small>
-                  {q.row_count.toLocaleString("en-US")} rows · {q.ms} ms
-                </small>
-                <pre>{q.sql}</pre>
-              </li>
-            ))}
-          </ol>
+          {report.queries.length > 0 && (
+            <section className="an-confirm">
+              <h3>How it was computed</h3>
+              <ol className="an-queries">
+                {report.queries.map((q) => (
+                  <li key={q.id}>
+                    <b>{q.purpose}</b>
+                    <small>
+                      {q.row_count.toLocaleString("en-US")} rows · {q.ms} ms
+                    </small>
+                    <pre>{q.sql}</pre>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </details>
       )}
     </article>
