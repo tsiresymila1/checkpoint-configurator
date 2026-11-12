@@ -51,6 +51,28 @@ OPERATIONS = {
         "getrecordsformodule",
         "searchrecords",
     ),
+    "crm_accounts": (
+        "getaccounts",
+        "getallaccounts",
+        "getaccountrecords",
+        "getaccountsrecords",
+        "listaccounts",
+        "searchaccounts",
+    ),
+    "crm_deals": (
+        "getdeals",
+        "getalldeals",
+        "listdeals",
+        "searchdeals",
+    ),
+    "crm_vendors": (
+        "getvendors",
+        "getallvendors",
+        "getvendorrecords",
+        "getvendorsrecords",
+        "listvendors",
+        "searchvendors",
+    ),
 }
 # Every operation uses the Zoho Projects prefix unless listed here.
 PREFIXES = {
@@ -58,6 +80,9 @@ PREFIXES = {
     "download": "ZohoWorkDrive_",
     "deal_search": "ZohoCRM_",
     "crm_records": "ZohoCRM_",
+    "crm_accounts": "ZohoCRM_",
+    "crm_deals": "ZohoCRM_",
+    "crm_vendors": "ZohoCRM_",
 }
 PAGE_SIZE = 25
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
@@ -73,6 +98,14 @@ LABELS = {
     "download": "WorkDrive download file",
     "deal_search": "CRM get deals records",
     "crm_records": "CRM get records",
+    "crm_accounts": "CRM get accounts",
+    "crm_deals": "CRM get deals",
+    "crm_vendors": "CRM get vendors",
+}
+CRM_MODULE_OPERATIONS = {
+    "Accounts": "crm_accounts",
+    "Deals": "crm_deals",
+    "Vendors": "crm_vendors",
 }
 CRM_MODULE_FIELDS = {
     "Accounts": "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Industry,Account_Type",
@@ -285,7 +318,9 @@ class ZohoReader:
     def crm_modules(self):
         generic = self.tool("crm_records") is not None
         return {
-            module: generic or (module == "Deals" and self.tool("deal_search") is not None)
+            module: generic
+            or self.tool(CRM_MODULE_OPERATIONS[module]) is not None
+            or (module == "Deals" and self.tool("deal_search") is not None)
             for module in CRM_MODULE_FIELDS
         }
 
@@ -312,7 +347,9 @@ class ZohoReader:
         }
         operation = "crm_records"
         if module == "Deals" and not self.tool(operation):
-            operation = "deal_search"
+            operation = "crm_deals" if self.tool("crm_deals") else "deal_search"
+        elif not self.tool(operation):
+            operation = CRM_MODULE_OPERATIONS[module]
         try:
             body = await self.read(operation, values, fresh=fresh)
         except ServiceError as exc:

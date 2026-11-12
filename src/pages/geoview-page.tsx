@@ -251,7 +251,7 @@ export default function GeoViewPage() {
 
   useEffect(() => {
     let live = true;
-    void api<GeoConfig>("/projects/sources/zoho/geoview")
+    void api<GeoConfig>("/projects/sources/zoho/geoview?fresh=true")
       .then((value) => live && setConfig(value))
       .catch((e) => live && setError((e as Error).message))
       .finally(() => live && setBusy(false));
@@ -329,10 +329,16 @@ export default function GeoViewPage() {
   const storageTypes = [...new Set(displayRecords.map((record) => record.storage_type).filter(Boolean))].sort();
 
   async function refresh() {
-    if (!config) return;
     setRefreshing(true);
     setError("");
     try {
+      const latestConfig = await api<GeoConfig>("/projects/sources/zoho/geoview?fresh=true");
+      setConfig(latestConfig);
+      if (!latestConfig.modules[module]) {
+        setData(null);
+        setError(latestConfig.zoho_error || `The ${labels[module]} read-only tool is not available in Zoho MCP.`);
+        return;
+      }
       const result = await api<Page>(`/projects/sources/zoho/geoview/records?module=${module}&page=${page}&fresh=true`);
       setData(result);
     } catch (e) {

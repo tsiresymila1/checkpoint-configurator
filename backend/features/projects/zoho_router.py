@@ -57,12 +57,17 @@ async def capabilities(request: Request, user: ZohoUser, fresh: bool = False):
 
 
 @router.get("/sources/zoho/geoview")
-async def geoview_config(request: Request, user: ZohoUser, response: Response):
+async def geoview_config(
+    request: Request,
+    user: ZohoUser,
+    response: Response,
+    fresh: bool = False,
+):
     response.headers["Cache-Control"] = "no-store"
     modules = {"Accounts": False, "Deals": False, "Vendors": False}
     error = ""
     try:
-        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
         modules = reader.crm_modules()
     except ServiceError as exc:
         error = exc.detail
@@ -81,7 +86,7 @@ async def geoview_records(
     page: Annotated[int, Query(ge=1, le=500)] = 1,
     fresh: bool = False,
 ):
-    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
     return await reader.crm_records(module, page=page, fresh=fresh)
 
 
