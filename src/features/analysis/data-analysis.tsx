@@ -1,3 +1,4 @@
+import { UsageLimits } from "@/features/chat/usage-limits";
 import { useEffect, useRef, useState } from "react";
 import {
   FileSpreadsheet,
@@ -431,6 +432,12 @@ export default function DataAnalysis({ project }: { project: Project }) {
                           </option>
                         ))}
                       </select>
+                    )}
+                    {picked?.kind.startsWith("cli_") && (
+                      <UsageLimits
+                        connectionId={picked.connection_id}
+                        variant="chip"
+                      />
                     )}
                     {siblings.length > 1 && (
                       <select

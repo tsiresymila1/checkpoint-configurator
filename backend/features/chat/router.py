@@ -1,5 +1,7 @@
 import re
 import shutil
+import time
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from cryptography.fernet import InvalidToken
@@ -32,7 +34,8 @@ from backend.features.chat.models import (
 )
 from backend.features.chat.ui_actions import UiResult, acknowledge
 from backend.features.data_analysis import cli_auth
-from backend.features.data_analysis.cli_connection import list_cli_models
+from backend.features.data_analysis.cli_connection import cli_limits, list_cli_models
+from backend.features.data_analysis.cli_usage import unavailable
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
 
@@ -559,6 +562,7 @@ def save_provider(payload, session, settings, existing=None):
     session.add(value)
     session.commit()
     session.refresh(value)
+    usage_cache.pop(value.id, None)
     home = cli_auth.home_of(settings.data_dir, value.id)
     if login:
         cli_auth.write_auth(home, cli_auth.provider_of(payload.kind), login)
@@ -635,6 +639,56 @@ async def provider_models(
             key = ""
     models = await api_models(payload.kind, url, key)
     return {"models": models, "source": "api", "message": "", "auth_file": ""}
+
+
+# One CLI start per connection per minute at most: the numbers move slowly.
+USAGE_SECONDS = 60
+usage_cache: dict[str, tuple[float, dict]] = {}
+
+
+@router.get("/providers/{provider_id}/usage")
+async def provider_usage(
+    provider_id: str,
+    user: UserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    refresh: bool = False,
+):
+    """The plan limits (5 hours, week, month) of a CLI connection, for accounts that may use it."""
+    _, options = enabled_models(session, user)
+    if not any(
+        o["connection_id"] == provider_id and o["kind"] in CLI_KINDS for o in options
+    ):
+        raise ServiceError(404, "CLI connection not found.")
+    connection = session.get(ChatProvider, provider_id)
+    cached = usage_cache.get(provider_id)
+    if cached and not refresh and time.time() - cached[0] < USAGE_SECONDS:
+        return cached[1]
+    try:
+        value = await cli_limits(session, settings, connection)
+    except ServiceError as problem:
+        if problem.status_code == 409:
+            # A response is running: show the last known numbers rather than queueing behind it.
+            return (
+                {**cached[1], "stale": True}
+                if cached
+                else {**unavailable("busy"), "checked_at": None, "stale": False}
+            )
+        if problem.status_code in (502, 503):
+            return {
+                **unavailable("error"),
+                "message": problem.detail,
+                "checked_at": None,
+                "stale": False,
+            }
+        raise
+    value = {
+        **value,
+        "checked_at": datetime.now(UTC).isoformat(),
+        "stale": False,
+    }
+    usage_cache[provider_id] = (time.time(), value)
+    return value
 
 
 @router.post("/providers", status_code=201)

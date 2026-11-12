@@ -53,6 +53,7 @@ export type ChatConfig = {
     connection_id: string;
     connection_name: string;
     model_name: string;
+    kind: string;
     connection_default: boolean;
   }[];
   ai_ready: boolean;

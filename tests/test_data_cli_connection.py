@@ -148,6 +148,7 @@ def test_the_analysis_offers_and_runs_a_cli_connection(workspace, monkeypatch):
                 "connection_id": made["id"],
                 "connection_name": "Team Codex",
                 "model_name": "gpt-6-luna",
+                "kind": "cli_codex",
                 "default": True,
             }
         ],

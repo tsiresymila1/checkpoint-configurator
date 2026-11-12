@@ -189,6 +189,7 @@ def analysis_status(project_id: str, session: SessionDep, user: AnalysisUser):
             "connection_id": o["connection_id"],
             "connection_name": o["connection_name"],
             "model_name": o["model_name"],
+            "kind": o["kind"],
             "default": o["value"] == preferred,
         }
         for o in options
@@ -201,6 +202,7 @@ def analysis_status(project_id: str, session: SessionDep, user: AnalysisUser):
                 "connection_id": cli["value"],
                 "connection_name": cli["label"],
                 "model_name": cli["label"],
+                "kind": "dev_cli",
                 "default": False,
             }
             for cli in available_clis()

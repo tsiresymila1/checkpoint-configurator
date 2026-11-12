@@ -24,6 +24,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import type { User } from "@/features/auth/auth-provider";
+import { UsageLimits } from "./usage-limits";
 
 type Connection = {
   id: string;
@@ -425,6 +426,9 @@ export default function ProviderSettings({
                       dedicated account: the CLI renews it from the server.
                     </small>
                   </div>
+                  {current?.has_key && current.kind === form.kind && (
+                    <UsageLimits connectionId={current.id} variant="panel" />
+                  )}
                   {current?.has_key && current.kind === form.kind && (
                     <label className="chat-check">
                       <input

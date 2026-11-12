@@ -39,6 +39,7 @@ import {
   ComposerModelSelect,
 } from "@/features/chat/model-selectors";
 import { saveText } from "@/features/chat/artifact";
+import { UsageLimits } from "@/features/chat/usage-limits";
 import { readChatStream } from "@/features/chat/stream";
 import type {
   Attachment,
@@ -613,6 +614,8 @@ export default function ChatPage({
       </footer>
     </div>
   );
+  const picked = config?.model_options?.find((m) => m.value === model);
+  const cliConnection = picked?.kind.startsWith("cli_") ? picked.connection_id : "";
   const locked =
     streaming ||
     detail?.thread.state === "approval" ||
@@ -888,6 +891,9 @@ export default function ChatPage({
                 disabled={locked}
                 onChange={setModel}
               />
+              {cliConnection && (
+                <UsageLimits connectionId={cliConnection} variant="chip" />
+              )}
             </div>
             <div className="chat-composer-controls">
               <div>

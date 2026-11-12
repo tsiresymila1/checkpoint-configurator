@@ -20,6 +20,7 @@ export type AnalysisStatus = {
     connection_id: string;
     connection_name: string;
     model_name: string;
+    kind: string;
     default: boolean;
   }[];
 };

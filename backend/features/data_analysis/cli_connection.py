@@ -4,7 +4,7 @@ import asyncio
 import json
 import shutil
 import tempfile
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from cryptography.fernet import InvalidToken
@@ -14,11 +14,13 @@ from backend.features.chat.connections import cipher
 from backend.features.data_analysis import cli_auth
 from backend.features.data_analysis.cli import analyze_with_cli, find_cli
 from backend.features.data_analysis.cli_models import list_models
+from backend.features.data_analysis.cli_usage import read_limits
 from backend.features.data_analysis.planner import Outcome
 
 # One run at a time per connection: the CLI rewrites its login file when it renews the tokens,
 # and two runs renewing at once would invalidate each other's refresh token.
 _locks: dict[str, asyncio.Lock] = {}
+USAGE_WAIT = 8
 
 
 def same_login(a: str, b: str) -> bool:
@@ -91,17 +93,21 @@ async def analyze_with_connection(
         )
 
 
-async def list_cli_models(
+async def probe(
     session,
     settings,
     kind: str,
     login: str | None,
-    connection=None,
+    connection,
+    action,
     cli: list[str] | None = None,
-) -> tuple[list[dict], str | None]:
-    """The models offered by the CLI for a login file: the one just imported (`login`) or the one
-    stored with `connection`. Also returns the login file text when the CLI renewed a login that
-    only the caller holds (an import not saved yet), so the caller keeps the working copy."""
+    wait: float | None = None,
+):
+    """Run `action(provider, command, env, home)` with a CLI on a login file: the one just imported
+    (`login`) or the one stored with `connection`, in a throwaway home folder. Returns the result and
+    the login file text when the CLI renewed a login that only the caller holds (an import not saved
+    yet), so the caller keeps the working copy. A renewed stored login is saved back. A connection
+    busy with a run is waited for at most `wait` seconds (no limit when None), then it is a 409."""
     provider = cli_auth.provider_of(kind)
     stored = None
     if connection and connection.secret and connection.kind == kind:
@@ -113,15 +119,22 @@ async def list_cli_models(
     if not text:
         raise ServiceError(422, "Import the login file first.")
     holder = connection if connection and not login and stored else None
+    lock = _locks.setdefault(holder.id, asyncio.Lock()) if holder else None
     root = settings.data_dir / "cli-homes"
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    home = Path(tempfile.mkdtemp(prefix=".models-", dir=root))
-    lock = _locks.setdefault(holder.id, asyncio.Lock()) if holder else nullcontext()
+    home = Path(tempfile.mkdtemp(prefix=".probe-", dir=root))
     try:
-        async with lock:
+        if lock:
+            try:
+                await asyncio.wait_for(lock.acquire(), wait)
+            except TimeoutError:
+                raise ServiceError(
+                    409, "This connection is busy with a response."
+                ) from None
+        try:
             cli_auth.write_auth(home, provider, text)
             try:
-                models = await list_models(
+                result = await action(
                     provider,
                     cli or [find_cli(provider)],
                     cli_auth.cli_env(provider, home),
@@ -132,11 +145,44 @@ async def list_cli_models(
                 changed = bool(renewed) and not same_login(renewed, text)
                 if changed and holder:
                     keep_renewed_login(session, settings, holder, provider, home, text)
+        finally:
+            if lock:
+                lock.release()
         if changed and not holder:
             try:
-                return models, cli_auth.check_auth_file(provider, renewed)
+                return result, cli_auth.check_auth_file(provider, renewed)
             except ServiceError:
                 pass
-        return models, None
+        return result, None
     finally:
         shutil.rmtree(home, ignore_errors=True)
+
+
+async def list_cli_models(
+    session,
+    settings,
+    kind: str,
+    login: str | None,
+    connection=None,
+    cli: list[str] | None = None,
+) -> tuple[list[dict], str | None]:
+    """The models offered by the CLI for a login file (see `probe`)."""
+    return await probe(session, settings, kind, login, connection, list_models, cli)
+
+
+async def cli_limits(
+    session, settings, connection, cli: list[str] | None = None
+) -> dict:
+    """The plan limits (5 hours, week, month) of a saved CLI connection's login. It only waits a few
+    seconds behind a running response: a busy connection raises a 409."""
+    result, _ = await probe(
+        session,
+        settings,
+        connection.kind,
+        None,
+        connection,
+        read_limits,
+        cli,
+        USAGE_WAIT,
+    )
+    return result
