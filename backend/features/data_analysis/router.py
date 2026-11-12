@@ -1,7 +1,7 @@
 import asyncio
 import os
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.core.database import SessionDep, SettingsDep
@@ -9,6 +9,7 @@ from backend.core.errors import ServiceError
 from backend.features.chat.connections import CLI_KINDS, enabled_models, resolve
 from backend.features.chat.models import ChatProvider
 from backend.features.chat.provider import cache_settings, make_model
+from backend.features.data_analysis import samples
 from backend.features.data_analysis.cli import (
     LABELS,
     analyze_with_cli,
@@ -32,23 +33,38 @@ from backend.features.projects.zoho_router import (
 router = APIRouter(prefix="/projects", tags=["data analysis"])
 
 
+@router.get("/{project_id}/analysis/samples")
+def sample_sets(
+    project_id: str, session: SessionDep, settings: SettingsDep, user: AnalysisUser
+):
+    """The sample data sets installed on this server (real deals' spreadsheets), to try the analysis
+    without a Zoho scan. Empty when none is installed."""
+    linked_project(session, project_id)
+    return samples.listing(settings)
+
+
 @router.get("/{project_id}/analysis/files/{file_id}/profile")
 async def file_profile(
     project_id: str,
     file_id: str,
     request: Request,
     session: SessionDep,
+    settings: SettingsDep,
     user: AnalysisUser,
-    samples: bool = False,
+    samples_: bool = Query(False, alias="samples"),
 ):
-    """Sheets, columns, types and statistics of one scanned Client Data file.
+    """Sheets, columns, types and statistics of one scanned Client Data file (or sample file).
 
     Cell values are left out unless `samples=true`; only files of the project's scan can be read.
     """
-    item = listed_file(session, project_id, file_id)
-    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
-    data = await reader.download(item["id"])
-    return await asyncio.to_thread(profile_file, item["name"], data, samples)
+    linked_project(session, project_id)
+    if samples.is_sample(file_id):
+        _, name, data = samples.read(settings, file_id)
+    else:
+        item = listed_file(session, project_id, file_id)
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        name, data = item["name"], await reader.download(item["id"])
+    return await asyncio.to_thread(profile_file, name, data, samples_)
 
 
 MAX_RUN_FILES = 8
@@ -113,7 +129,24 @@ async def run_analysis(
     if os.getenv("ANALYSIS_AI_ENABLED", "").lower() != "true":
         raise ServiceError(503, "AI analysis is not enabled on this server.")
     link = linked_project(session, project_id)
-    items = [listed_file(session, project_id, file_id) for file_id in payload.file_ids]
+    chosen = [samples.is_sample(i) for i in payload.file_ids]
+    if any(chosen) and not all(chosen):
+        raise ServiceError(
+            422, "Sample files cannot be mixed with the project's files."
+        )
+    sample_deal = None
+    if all(chosen):
+        # Sample files are read from this server and analyzed as the deal they come from.
+        items = []
+        for file_id in payload.file_ids:
+            item, name, _ = samples.read(settings, file_id)
+            items.append({"id": file_id, "name": name})
+            sample_deal = item["deal"]
+    else:
+        items = [
+            listed_file(session, project_id, file_id) for file_id in payload.file_ids
+        ]
+    deal = sample_deal or link.get("deal")
     if any(i["name"].rsplit(".", 1)[-1].lower() not in ANALYZABLE for i in items):
         raise ServiceError(415, "Only CSV, XLSX and XLS files can be analyzed.")
     use_cli = (payload.model or "").startswith("cli:")
@@ -128,10 +161,18 @@ async def run_analysis(
         model, model_settings, label = None, None, LABELS[provider]
     else:
         model, model_settings, label = model_for(session, settings, user, payload.model)
-    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    reader = (
+        None
+        if sample_deal
+        else await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    )
     files, total = [], 0
     for item in items:
-        data = await reader.download(item["id"])
+        data = (
+            samples.read(settings, item["id"])[2]
+            if sample_deal
+            else await reader.download(item["id"])
+        )
         total += len(data)
         if total > MAX_RUN_BYTES:
             raise ServiceError(413, "These files are too large to analyze together.")
@@ -144,13 +185,13 @@ async def run_analysis(
             saved_cli["model_name"],
             files,
             payload.prompt,
-            deal=link.get("deal"),
+            deal=deal,
         )
     elif use_cli:
         outcome = await analyze_with_cli(
             files,
             payload.prompt,
-            deal=link.get("deal"),
+            deal=deal,
             model=cli_model(payload.model),
             provider=provider,
         )
@@ -161,7 +202,7 @@ async def run_analysis(
                 model,
                 dataset,
                 payload.prompt,
-                deal=link.get("deal"),
+                deal=deal,
                 model_settings=model_settings,
             )
         finally:

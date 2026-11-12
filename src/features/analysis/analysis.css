@@ -191,6 +191,31 @@ button.an-file:not(:disabled):hover {
   opacity: 0.55;
   cursor: default;
 }
+.an-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.an .an-samples button {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--foreground);
+  background: var(--an-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.an .an-samples button[data-on="true"] {
+  color: var(--an-c1);
+  border-color: var(--an-c1);
+  background: color-mix(in srgb, var(--an-c1) 10%, var(--an-card));
+}
+.an .an-samples button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .an-source-actions {
   display: flex;
   gap: 4px;

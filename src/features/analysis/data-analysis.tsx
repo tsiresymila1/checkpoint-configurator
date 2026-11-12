@@ -19,17 +19,13 @@ import {
   type FileProfile,
   type SourceFile,
 } from "./analysis-model";
-import {
-  sampleEmptyFolders,
-  sampleFiles,
-  sampleProfile,
-  sampleResult,
-} from "./analysis-api";
 import { useProject } from "@/features/projects/project-provider";
 import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
 import {
   analysisStatus,
+  listSamples,
   readProfile,
+  type SampleSet,
   runAnalysis,
   type AnalysisStatus,
 } from "./analysis-client";
@@ -86,6 +82,8 @@ export default function DataAnalysis({ project }: { project: Project }) {
     [scanning, setScanning] = useState(false),
     [error, setError] = useState(""),
     [sample, setSample] = useState(false),
+    [sets, setSets] = useState<SampleSet[]>([]),
+    [setId, setSetId] = useState(""),
     [selected, setSelected] = useState<Set<string>>(new Set()),
     [profiles, setProfiles] = useState<Record<string, ProfileState>>({});
   const { refreshActiveTool } = useProject();
@@ -112,8 +110,9 @@ export default function DataAnalysis({ project }: { project: Project }) {
     field.style.height = "auto";
     field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
   }, [prompt, status]);
-  const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
-  const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
+  const set = sets.find((s) => s.id === setId) ?? sets[0];
+  const files: SourceFile[] = sample ? (set?.files ?? []) : (scan?.files ?? []);
+  const empty = sample ? [] : emptyFolders(scan);
   const chosen = files.filter((f) => selected.has(f.id) && isAnalyzable(f));
   const picked = status?.models.find((m) => m.value === model),
     connections = [
@@ -162,6 +161,15 @@ export default function DataAnalysis({ project }: { project: Project }) {
     };
   }, [project.id]);
   useEffect(() => {
+    let live = true;
+    void listSamples(project.id)
+      .then((value) => live && setSets(value))
+      .catch(() => live && setSets([]));
+    return () => {
+      live = false;
+    };
+  }, [project.id]);
+  useEffect(() => {
     if (!running) return;
     setSeconds(0);
     const timer = setInterval(() => setSeconds((v) => v + 1), 1000);
@@ -170,9 +178,9 @@ export default function DataAnalysis({ project }: { project: Project }) {
   useEffect(() => {
     setSelected(new Set(files.filter(isAnalyzable).map((f) => f.id)));
     setProfiles({});
-    setResult(sample ? sampleResult() : null);
+    setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sample, scan]);
+  }, [sample, set?.id, scan]);
 
   async function scanFolder() {
     setScanning(true);
@@ -224,9 +232,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
     }));
     for (const file of todo) {
       try {
-        const profile = sample
-          ? await sampleProfile(file)
-          : await readProfile(project.id, file.id);
+        const profile = await readProfile(project.id, file.id);
         setProfiles((current) => ({
           ...current,
           [file.id]: { state: "done", profile },
@@ -239,14 +245,16 @@ export default function DataAnalysis({ project }: { project: Project }) {
       }
     }
   }
-  const deal = link?.deal;
+  const deal = sample ? set?.deal : link?.deal;
   return (
     <div className="main-content analysis-page an">
       <div className="page-heading">
         <div>
           <h1>Data & Operation Analysis</h1>
           <p>
-            {project.name}
+            {sample
+              ? `Sample data · ${[deal?.number, deal?.name].filter(Boolean).join(" · ")}`
+              : project.name}
             {deal?.pipeline ? ` · ${deal.pipeline}` : ""}
             {deal?.stage ? ` · ${deal.stage}` : ""}
           </p>
@@ -284,13 +292,36 @@ export default function DataAnalysis({ project }: { project: Project }) {
                 {!scan && !deal && (
                   <p>A CRM deal is needed to locate the project folder.</p>
                 )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSample(true)}
-                >
-                  Preview with sample data
-                </Button>
+                {sets.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSample(true)}
+                  >
+                    Use sample data
+                  </Button>
+                )}
+              </div>
+            )}
+            {sample && (
+              <div
+                className="an-samples"
+                role="radiogroup"
+                aria-label="Sample data set"
+              >
+                {sets.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={item.id === set?.id}
+                    data-on={item.id === set?.id}
+                    disabled={running}
+                    onClick={() => setSetId(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
             )}
             {(files.length > 0 || empty.length > 0) && (
@@ -400,19 +431,32 @@ export default function DataAnalysis({ project }: { project: Project }) {
                     : "Read files"}
                 </Button>
               )}
-              {sample && (
+              {sample ? (
                 <Button
                   variant="ghost"
                   size="sm"
+                  disabled={running}
                   onClick={() => setSample(false)}
                 >
                   Leave sample data
                 </Button>
+              ) : (
+                files.length > 0 &&
+                sets.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={running}
+                    onClick={() => setSample(true)}
+                  >
+                    Use sample data
+                  </Button>
+                )
               )}
             </div>
           </section>
 
-          {files.length > 0 && !sample && (
+          {files.length > 0 && (
             <section className="an-ask">
               {status?.enabled ? (
                 <>

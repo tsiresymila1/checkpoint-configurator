@@ -4,7 +4,25 @@ import {
   type AnalysisResult,
   type FileProfile,
   type Report,
+  type SourceFile,
 } from "./analysis-model";
+
+/** A sample data set kept on the server: a real deal's spreadsheets, analyzed like Client Data. */
+export type SampleSet = {
+  id: string;
+  label: string;
+  deal: {
+    number?: string;
+    name?: string;
+    account?: string;
+    pipeline?: string;
+    stage?: string;
+  };
+  files: SourceFile[];
+};
+
+export const listSamples = (projectId: string) =>
+  api<SampleSet[]>(`/projects/${projectId}/analysis/samples`);
 
 /** Reads one scanned Client Data file on the server and returns its column profile (no cell values). */
 export const readProfile = (projectId: string, fileId: string) =>
