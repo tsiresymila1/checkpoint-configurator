@@ -9,7 +9,7 @@ from backend.core.errors import ServiceError
 from backend.features.chat.connections import CLI_KINDS, enabled_models, resolve
 from backend.features.chat.models import ChatProvider
 from backend.features.chat.provider import cache_settings, make_model
-from backend.features.data_analysis import samples
+from backend.features.data_analysis import run_cache, samples
 from backend.features.data_analysis.cli import (
     LABELS,
     analyze_with_cli,
@@ -75,6 +75,8 @@ class RunRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=1000)
     file_ids: list[str] = Field(min_length=1, max_length=MAX_RUN_FILES)
     model: str | None = Field(default=None, max_length=200)
+    # Run again even if the same request on the same files was answered before.
+    refresh: bool = False
 
 
 def cache_for(config, owner):
@@ -177,6 +179,14 @@ async def run_analysis(
         if total > MAX_RUN_BYTES:
             raise ServiceError(413, "These files are too large to analyze together.")
         files.append((item["name"], data))
+    # The same request on the same files, instructions and model is answered from the cache.
+    key = run_cache.cache_key(
+        CACHE_KEY, f"{payload.model or ''}|{label}", payload.prompt, files
+    )
+    if not payload.refresh:
+        hit = run_cache.find(session, project_id, key)
+        if hit:
+            return run_cache.public(hit, cached=True)
     if saved_cli:
         outcome = await analyze_with_connection(
             session,
@@ -207,13 +217,32 @@ async def run_analysis(
             )
         finally:
             dataset.close()
-    return {
-        "report": outcome.report,
-        "usage": outcome.usage,
-        "steps": outcome.steps,
-        "files": [name for name, _ in files],
-        "model": label,
-    }
+    row = run_cache.save(
+        session,
+        project_id,
+        key,
+        payload.prompt.strip(),
+        label,
+        payload.file_ids,
+        [name for name, _ in files],
+        outcome,
+    )
+    return run_cache.public(row, cached=False)
+
+
+@router.get("/{project_id}/analysis/runs")
+def recent_runs(
+    project_id: str,
+    session: SessionDep,
+    user: AnalysisUser,
+    limit: int = Query(12, ge=1, le=40),
+):
+    """The latest finished analyses of this project (newest first), to show them again."""
+    linked_project(session, project_id)
+    return [
+        run_cache.public(row, cached=True)
+        for row in run_cache.recent(session, project_id, limit)
+    ]
 
 
 @router.get("/{project_id}/analysis/status")

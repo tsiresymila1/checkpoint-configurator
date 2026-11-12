@@ -85,3 +85,62 @@ def test_sample_sets_are_listed_profiled_and_analyzed_as_their_deal(
         url + "/run", json={"prompt": "Total quantity", "file_ids": [file_id, "f1"]}
     )
     assert mixed.status_code == 422
+
+
+def test_a_finished_analysis_is_answered_from_the_cache_until_it_is_refreshed(
+    workspace, monkeypatch
+):
+    app, client = workspace
+    setup(client)
+    _, base = scanned(client, app)
+    project_id = base.split("/")[3]
+    url = f"/api/projects/{project_id}/analysis"
+    install(app.state.settings)
+    sets = client.get(url + "/samples").json()
+    first, second = sets[0]["files"][0]["id"], sets[1]["files"][0]["id"]
+    calls = []
+
+    async def fake(model, dataset, prompt, deal=None, **_):
+        calls.append(prompt)
+        return Outcome({"title": f"Run {len(calls)}"}, {"queries": 2}, [])
+
+    monkeypatch.setenv("ANALYSIS_AI_ENABLED", "true")
+    monkeypatch.setattr(analysis_router, "analyze", fake)
+    monkeypatch.setattr(
+        analysis_router, "model_for", lambda *_: (object(), {}, "Test model")
+    )
+
+    def run(prompt="Total quantity", files=None, **extra):
+        body = {"prompt": prompt, "file_ids": files or [first], **extra}
+        done = client.post(url + "/run", json=body)
+        assert done.status_code == 200, done.text
+        return done.json()
+
+    one = run()
+    assert one["cached"] is False and one["report"]["title"] == "Run 1"
+    assert one["file_ids"] == [first] and one["created_at"] and one["id"]
+    # The same request on the same files costs nothing: nothing is run again.
+    again = run("  Total   quantity ")
+    assert again["cached"] is True and again["id"] == one["id"]
+    assert again["report"]["title"] == "Run 1" and len(calls) == 1
+    # Refresh runs it again and replaces the saved one.
+    fresh = run(refresh=True)
+    assert fresh["cached"] is False and fresh["report"]["title"] == "Run 2"
+    assert run()["report"]["title"] == "Run 2" and len(calls) == 2
+    # Another request, other files, or changed files are other runs.
+    assert run("Average quantity")["cached"] is False
+    assert run(files=[second])["cached"] is False
+    assert len(calls) == 4
+    path = samples.root_of(app.state.settings) / "D-0550" / "RFQ" / "New Data"
+    (path / "orders.csv").write_text("sku,qty\nA,1\nB,2\nC,3\n")
+    assert run()["cached"] is False and len(calls) == 5
+    # The latest runs come back, newest first, for the page to show again.
+    runs = client.get(url + "/runs").json()
+    assert [r["prompt"] for r in runs] == [
+        "Total quantity",
+        "Total quantity",
+        "Average quantity",
+        "Total quantity",
+    ]
+    assert all(r["cached"] and r["report"] for r in runs) and len(runs) == 4
+    assert client.get(url + "/runs?limit=1").json()[0]["prompt"] == "Total quantity"

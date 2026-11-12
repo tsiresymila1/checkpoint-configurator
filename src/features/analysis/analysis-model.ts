@@ -182,6 +182,13 @@ export type AnalysisResult = {
   files: string[];
   model?: string;
   usage?: { queries: number; requests?: number; cost_usd?: number | null };
+  /** Kept on the server: the run's id, its request, the files it read and when it was finished. */
+  id?: string;
+  prompt?: string;
+  fileIds?: string[];
+  createdAt?: number;
+  /** True when the answer came from an earlier identical run instead of a new one. */
+  cached?: boolean;
 };
 
 type ServerChart = {

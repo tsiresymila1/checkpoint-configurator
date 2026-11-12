@@ -49,27 +49,50 @@ export type AnalysisStatus = {
 export const analysisStatus = (projectId: string) =>
   api<AnalysisStatus>(`/projects/${projectId}/analysis/status`);
 
-/** Plans, queries and writes a report from the chosen files (this can take a few minutes). */
+type ServerRun = {
+  id: string;
+  prompt: string;
+  report: Omit<Report, "blocks"> & { blocks: unknown[] };
+  usage: AnalysisResult["usage"];
+  files: string[];
+  file_ids: string[];
+  model: string;
+  cached: boolean;
+  created_at: number;
+};
+
+const fromServer = (data: ServerRun): AnalysisResult => ({
+  sample: false,
+  report: toReport(data.report),
+  files: data.files,
+  model: data.model,
+  usage: data.usage,
+  id: data.id,
+  prompt: data.prompt,
+  fileIds: data.file_ids,
+  createdAt: data.created_at,
+  cached: data.cached,
+});
+
+/** Plans, queries and writes a report from the chosen files (this can take a few minutes). The
+ * same request on the same files is answered from the server's cache, unless `refresh` is set. */
 export async function runAnalysis(
   projectId: string,
   prompt: string,
   fileIds: string[],
   model: string,
+  refresh = false,
 ): Promise<AnalysisResult> {
-  const data = await api<{
-    report: Omit<Report, "blocks"> & { blocks: unknown[] };
-    usage: AnalysisResult["usage"];
-    files: string[];
-    model: string;
-  }>(
-    `/projects/${projectId}/analysis/run`,
-    json({ prompt, file_ids: fileIds, model: model || null }),
+  return fromServer(
+    await api<ServerRun>(
+      `/projects/${projectId}/analysis/run`,
+      json({ prompt, file_ids: fileIds, model: model || null, refresh }),
+    ),
   );
-  return {
-    sample: false,
-    report: toReport(data.report),
-    files: data.files,
-    model: data.model,
-    usage: data.usage,
-  };
+}
+
+/** The latest finished analyses of the project, newest first. */
+export async function recentRuns(projectId: string): Promise<AnalysisResult[]> {
+  const data = await api<ServerRun[]>(`/projects/${projectId}/analysis/runs`);
+  return data.map(fromServer);
 }

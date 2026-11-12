@@ -76,6 +76,17 @@ export const PRESETS: Preset[] = [
   },
 ];
 
+export const presetOf = (prompt: string) =>
+  PRESETS.find((p) => p.prompt.fr === prompt || p.prompt.en === prompt);
+
+/** The tab name of a request: a ready-made one keeps its name, an own one its first words. */
+export function tabLabel(prompt: string, language: PresetLanguage): string {
+  const preset = presetOf(prompt);
+  if (preset) return preset.label[language];
+  const text = prompt.replace(/s+/g, " ").trim();
+  return text.length > 28 ? `${text.slice(0, 27)}…` : text || "Analysis";
+}
+
 const KEY = "cpg-analysis-language";
 
 export function initialLanguage(): PresetLanguage {

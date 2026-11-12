@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Download, Table2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChartView, colour } from "./charts";
@@ -89,12 +89,12 @@ function DataTable({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 
-function ChartCard({ block, main }: { block: Block<"chart">; main: boolean }) {
+function ChartCard({ block, wide }: { block: Block<"chart">; wide: boolean }) {
   const [table, setTable] = useState(false);
   const data = useMemo(() => chartTable(block.chart), [block.chart]);
   const { chart } = block;
   return (
-    <article className="an-chart" data-main={main}>
+    <article className={wide ? "an-chart an-wide" : "an-chart"}>
       <div className="an-head">
         <h2>{block.title}</h2>
         {chart.kind !== "donut" && chart.series.length > 1 ? (
@@ -127,7 +127,7 @@ function ChartCard({ block, main }: { block: Block<"chart">; main: boolean }) {
 
 function TableCard({ block }: { block: Block<"table"> }) {
   return (
-    <article className="an-chart">
+    <article className="an-chart an-wide">
       <div className="an-head">
         <h2>{block.title}</h2>
         <span />
@@ -148,19 +148,48 @@ function TableCard({ block }: { block: Block<"table"> }) {
   );
 }
 
-export function ReportView({ result }: { result: AnalysisResult }) {
+export function ReportView({
+  result,
+  meta,
+  actions,
+}: {
+  result: AnalysisResult;
+  /** The line under the title (files, queries, model, age); the default describes the files read. */
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
   const { report } = result;
   const kpis = report.blocks.filter((b): b is Block<"kpi"> => b.type === "kpi");
-  const others = report.blocks.filter((b) => b.type !== "kpi");
+  // A dashboard: the charts side by side, then the tables, then the notes. A lone chart, or the
+  // odd one out, takes the whole row.
+  const charts = report.blocks.filter(
+      (b): b is Block<"chart"> => b.type === "chart",
+    ),
+    tables = report.blocks.filter(
+      (b): b is Block<"table"> => b.type === "table",
+    ),
+    notes = report.blocks.filter(
+      (b) => b.type === "text" || b.type === "unavailable",
+    );
   return (
     <article className="an-report">
-      <h2>{report.title}</h2>
-      <p className="an-meta">
-        From {result.files.length} file{result.files.length === 1 ? "" : "s"}
-        {result.usage ? ` · ${result.usage.queries} queries` : ""}
-        {result.model ? ` · ${result.model}` : ""}
-        {result.sample ? " · sample numbers, not from your files" : ""}
-      </p>
+      <div className="an-report-head">
+        <div>
+          <h2>{report.title}</h2>
+          <p className="an-meta">
+            {meta ?? (
+              <>
+                From {result.files.length} file
+                {result.files.length === 1 ? "" : "s"}
+                {result.usage ? ` · ${result.usage.queries} queries` : ""}
+                {result.model ? ` · ${result.model}` : ""}
+                {result.sample ? " · sample numbers, not from your files" : ""}
+              </>
+            )}
+          </p>
+        </div>
+        {actions && <div className="an-report-actions">{actions}</div>}
+      </div>
       <p className="an-summary">{report.summary}</p>
       {kpis.length > 0 && (
         <div className="an-nums">
@@ -173,30 +202,38 @@ export function ReportView({ result }: { result: AnalysisResult }) {
           ))}
         </div>
       )}
-      {others.map((block, i) => {
-        if (block.type === "chart") {
-          return <ChartCard key={i} block={block} main={i === 0} />;
-        }
-        if (block.type === "table") return <TableCard key={i} block={block} />;
-        if (block.type === "text")
-          return (
-            <section key={i} className="an-note">
-              {block.heading && <h3>{block.heading}</h3>}
-              <p>{block.body}</p>
-            </section>
-          );
-        if (block.type === "unavailable")
-          return (
-            <section key={i} className="an-unavailable" role="note">
-              <TriangleAlert aria-hidden="true" />
-              <div>
-                <b>{block.what}</b>
-                <p>{block.why}</p>
-              </div>
-            </section>
-          );
-        return null;
-      })}
+      <div className="an-cards">
+        {charts.map((block, i) => (
+          <ChartCard
+            key={`c${i}`}
+            block={block}
+            wide={charts.length % 2 === 1 && i === charts.length - 1}
+          />
+        ))}
+        {tables.map((block, i) => (
+          <TableCard key={`t${i}`} block={block} />
+        ))}
+        {notes.map((block, i) => {
+          if (block.type === "text")
+            return (
+              <section key={i} className="an-note an-wide">
+                {block.heading && <h3>{block.heading}</h3>}
+                <p>{block.body}</p>
+              </section>
+            );
+          if (block.type === "unavailable")
+            return (
+              <section key={i} className="an-unavailable an-wide" role="note">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  <b>{block.what}</b>
+                  <p>{block.why}</p>
+                </div>
+              </section>
+            );
+          return null;
+        })}
+      </div>
       {(report.questions.length > 0 || report.assumptions.length > 0) && (
         <section className="an-confirm">
           {report.questions.length > 0 && (

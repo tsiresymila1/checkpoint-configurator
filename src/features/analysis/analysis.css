@@ -58,21 +58,26 @@
   }
 }
 
-/* One calm, centred column: the files, then the report. */
-/* Same content width as the Projects and Users lists: .workspace-page is 1500px wide
-   including its 28px side padding, so its content is 1444px. */
+/* Two columns: the files on the left, the analyses on the right. Same content width as the
+   Projects and Users lists (1500px wide including the 28px side padding). */
 .an.main-content > * {
   width: 100%;
   max-width: calc(1500px - 2 * 28px);
   margin-inline: auto;
 }
-.an-flow {
+.an-layout {
   display: grid;
-  gap: 28px;
-  max-width: calc(1500px - 2 * 28px);
-  margin-inline: auto;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
 }
-/* Like WH Wizard, the page itself does not scroll: the heading stays and the content scrolls. */
+.an-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+/* Like WH Wizard, the page itself does not scroll: the heading stays, and the files and the
+   answers each scroll in their own column, so the answers always start at the top. */
 @media (min-width: 801px) and (min-height: 560px) {
   .an.main-content {
     display: flex;
@@ -82,16 +87,35 @@
     padding-bottom: 0;
     overflow: hidden;
   }
-  .an.main-content > .page-heading {
+  .an.main-content > .page-heading,
+  .an.main-content > .an-error {
     flex: none;
   }
-  .an.main-content > .an-scroll {
+  .an.main-content > .an-layout {
     flex: 1;
     min-height: 0;
-    max-width: none;
-    margin-inline: -28px;
-    padding: 0 28px 28px;
+    align-items: stretch;
+    padding-bottom: 24px;
+  }
+  .an-side,
+  .an-main {
+    min-height: 0;
     overflow-y: auto;
+    align-content: start;
+  }
+}
+@container an (max-width: 900px) {
+  .an-layout {
+    display: block;
+    overflow-y: auto;
+  }
+  .an-side {
+    max-height: 300px;
+    margin-bottom: 16px;
+    overflow-y: auto;
+  }
+  .an-main {
+    overflow: visible;
   }
 }
 .an-hint {
@@ -802,4 +826,256 @@ button.an-file:not(:disabled):hover {
 .an-donut li b {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* The files column */
+.an-side {
+  padding: 14px;
+  background: var(--an-card);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--an-radius) + 4px);
+  min-width: 0;
+}
+.an-side > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.an-side > header span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.an-side > header span[data-over="true"] {
+  color: var(--an-warn);
+  font-weight: 600;
+}
+.an-group h3 {
+  margin: 14px 0 2px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.an-side .an-file {
+  gap: 10px;
+  padding: 7px 2px;
+}
+.an-side .an-file b {
+  font-size: 13px;
+}
+.an-side .an-file small {
+  font-size: 11.5px;
+}
+.an-side .an-samples {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.an .an-side .an-samples button {
+  text-align: left;
+  border-radius: var(--an-radius);
+}
+.an-side .an-source-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.an-side .an-empty {
+  margin-bottom: 0;
+}
+
+/* The ready-made requests: as many as wanted */
+.an .an-preset svg {
+  width: 12px;
+  height: 12px;
+  margin: -2px 4px 0 -2px;
+  vertical-align: middle;
+}
+.an .an-preset-clear {
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.an .an-preset-clear:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* One tab per analysis */
+.an-results {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.an-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.an .an-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-bottom: -1px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.an .an-tabs [role="tab"]:hover {
+  color: var(--foreground);
+}
+.an .an-tabs [role="tab"][aria-selected="true"] {
+  color: var(--foreground);
+  font-weight: 500;
+  border-bottom-color: var(--an-c1);
+}
+.an .an-tabs [role="tab"] svg {
+  width: 13px;
+  height: 13px;
+}
+.an .an-tabs [data-state="error"] svg {
+  color: var(--an-warn);
+}
+.an-refresh-all {
+  flex: none;
+  margin-left: auto;
+}
+.an-placeholder,
+.an-waiting {
+  padding: 28px;
+  font-size: 13.5px;
+  text-align: center;
+  color: var(--muted-foreground);
+  border: 1px dashed var(--border);
+  border-radius: var(--an-radius);
+}
+.an-placeholder p {
+  max-width: 420px;
+  margin: 0 auto;
+}
+.an-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+.an-waiting svg {
+  width: 15px;
+  height: 15px;
+}
+.an-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed var(--an-warn);
+  border-radius: var(--an-radius);
+}
+.an-failed > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--an-warn);
+}
+.an-failed > div {
+  flex: 1;
+  min-width: 0;
+}
+.an-failed p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+/* The answer: a grid of cards */
+.an-report {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.an-report-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.an-report-head > div:first-child {
+  min-width: 0;
+}
+.an-report-actions {
+  flex: none;
+}
+.an-report > .an-summary {
+  max-width: 820px;
+  margin-bottom: 18px;
+}
+.an-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.an-nums > div {
+  padding: 14px 16px;
+  background: var(--an-card);
+  border: 1px solid var(--border);
+  border-radius: var(--an-radius);
+}
+.an-num {
+  font-size: 32px;
+}
+.an-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.an-cards > * {
+  min-width: 0;
+  margin: 0 !important;
+  padding: 16px;
+  background: var(--an-card);
+  border: 1px solid var(--border);
+  border-radius: var(--an-radius);
+}
+.an-cards > .an-wide {
+  grid-column: 1 / -1;
+}
+.an-cards > .an-unavailable {
+  border: 1px dashed var(--an-warn);
+}
+.an-report > .an-confirm,
+.an-report > .an-how {
+  margin-top: 16px;
+}
+.an-chart .an-head {
+  flex-wrap: wrap;
+}
+.an-chart .an-head h2 {
+  flex: 1 1 55%;
+}
+.an-side {
+  align-self: start;
+  max-height: 100%;
 }

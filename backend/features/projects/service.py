@@ -318,6 +318,9 @@ def delete_workspace(session, project_id):
     document_ids = session.exec(
         select(Document.id).where(Document.project_id == project_id)
     ).all()
+    from backend.features.data_analysis.models import AnalysisRun
+
+    session.exec(delete(AnalysisRun).where(AnalysisRun.project_id == project_id))
     session.exec(delete(Document).where(Document.project_id == project_id))
     session.exec(delete(ProjectMember).where(ProjectMember.project_id == project_id))
     session.delete(session.get(Project, project_id))
