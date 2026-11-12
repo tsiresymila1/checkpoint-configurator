@@ -254,10 +254,11 @@ def test_status_tells_the_screen_what_is_available(workspace, monkeypatch):
     monkeypatch.setattr(
         cli.shutil, "which", lambda name: "/bin/x" if name != "claude" else None
     )
-    assert client.get(url).json() == {
-        "enabled": True,
-        "models": [{"value": "cli:codex", "label": "Codex CLI (local)"}],
-    }
+    only = client.get(url).json()
+    assert only["enabled"] is True
+    assert [(m["value"], m["connection_id"], m["default"]) for m in only["models"]] == [
+        ("cli:codex", "cli:codex", False)
+    ]
     monkeypatch.setattr(cli.shutil, "which", lambda name: "/bin/x")
     values = [m["value"] for m in client.get(url).json()["models"]]
     assert values == ["cli:claude", "cli:codex"]

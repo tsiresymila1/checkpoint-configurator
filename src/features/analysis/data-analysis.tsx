@@ -92,6 +92,14 @@ export default function DataAnalysis({ project }: { project: Project }) {
   const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
   const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
   const chosen = files.filter((f) => selected.has(f.id) && isAnalyzable(f));
+  const picked = status?.models.find((m) => m.value === model),
+    connections = [
+      ...new Map((status?.models ?? []).map((m) => [m.connection_id, m])).values(),
+    ],
+    siblings = (status?.models ?? []).filter(
+      (m) => m.connection_id === picked?.connection_id,
+    );
+  const analyzable = files.filter(isAnalyzable).length;
 
   useEffect(() => {
     let live = true;
@@ -118,7 +126,12 @@ export default function DataAnalysis({ project }: { project: Project }) {
       .then((value) => {
         if (!live) return;
         setStatus(value);
-        setModel((current) => current || value.models[0]?.value || "");
+        setModel(
+          (current) =>
+            current ||
+            (value.models.find((m) => m.default) ?? value.models[0])?.value ||
+            "",
+        );
       })
       .catch(() => live && setStatus({ enabled: false, models: [] }));
     return () => {
@@ -397,16 +410,38 @@ export default function DataAnalysis({ project }: { project: Project }) {
                       disabled={running}
                       onChange={(e) => setPrompt(e.target.value)}
                     />
-                    {status.models.length > 1 && (
+                    {connections.length > 1 && (
+                      <select
+                        aria-label="Model connection"
+                        value={picked?.connection_id ?? ""}
+                        disabled={running}
+                        onChange={(e) => {
+                          const next = status.models.filter(
+                            (m) => m.connection_id === e.target.value,
+                          );
+                          setModel(
+                            (next.find((m) => m.default) ?? next[0])?.value ??
+                              "",
+                          );
+                        }}
+                      >
+                        {connections.map((m) => (
+                          <option key={m.connection_id} value={m.connection_id}>
+                            {m.connection_name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {siblings.length > 1 && (
                       <select
                         aria-label="Model"
                         value={model}
                         disabled={running}
                         onChange={(e) => setModel(e.target.value)}
                       >
-                        {status.models.map((m) => (
+                        {siblings.map((m) => (
                           <option key={m.value} value={m.value}>
-                            {m.label}
+                            {m.model_name}
                           </option>
                         ))}
                       </select>
@@ -420,6 +455,13 @@ export default function DataAnalysis({ project }: { project: Project }) {
                       Analyze
                     </Button>
                   </form>
+                  {!running && !chosen.length && (
+                    <p className="an-hint">
+                      {analyzable
+                        ? "Select at least one file above to analyze."
+                        : "Nothing to analyze yet: only CSV and Excel files can be analyzed, and none is in Client Data. PDFs and images are not read yet."}
+                    </p>
+                  )}
                   {running && (
                     <p className="an-running" role="status" aria-live="polite">
                       <Loader2 className="an-spin" aria-hidden="true" />

@@ -2,6 +2,7 @@ import re
 import shutil
 from typing import Annotated, Literal
 
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +22,7 @@ from backend.features.chat.connections import (
 )
 from backend.features.chat.files import MAX_FILE, inspect_file, public_attachment
 from backend.features.chat.mcp_client import servers
+from backend.features.chat.model_list import api_models
 from backend.features.chat.models import (
     ChatAttachment,
     ChatCall,
@@ -30,6 +32,7 @@ from backend.features.chat.models import (
 )
 from backend.features.chat.ui_actions import UiResult, acknowledge
 from backend.features.data_analysis import cli_auth
+from backend.features.data_analysis.cli_connection import list_cli_models
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
 
@@ -562,6 +565,76 @@ def save_provider(payload, session, settings, existing=None):
     elif not value.secret:
         shutil.rmtree(home, ignore_errors=True)
     return public_connection(value)
+
+
+class ModelListInput(BaseModel):
+    """What the connection form has so far; the saved connection fills in a key or login left empty."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[
+        "openai_responses", "openai_chat", "anthropic", "cli_claude", "cli_codex"
+    ]
+    base_url: str = Field(default="", max_length=500)
+    api_key: str = Field(default="", max_length=1000)
+    auth_file: str = Field(default="", max_length=cli_auth.MAX_AUTH_BYTES)
+    connection_id: str = Field(default="", max_length=64)
+
+
+@router.post("/providers/models")
+async def provider_models(
+    payload: ModelListInput, user: AdminDep, session: SessionDep, settings: SettingsDep
+):
+    """The models an endpoint or a CLI login offers, so the admin picks instead of typing."""
+    saved = (
+        session.get(ChatProvider, payload.connection_id)
+        if payload.connection_id
+        else None
+    )
+    if payload.kind in CLI_KINDS:
+        login = (
+            cli_auth.check_auth_file(
+                cli_auth.provider_of(payload.kind), payload.auth_file
+            )
+            if payload.auth_file.strip()
+            else None
+        )
+        try:
+            models, renewed = await list_cli_models(
+                session, settings, payload.kind, login, saved
+            )
+        except ServiceError as problem:
+            if problem.status_code != 502:
+                raise
+            suggested = cli_auth.SUGGESTED_MODELS[cli_auth.provider_of(payload.kind)]
+            return {
+                "models": [
+                    {"value": m, "label": m, "default": i == 0}
+                    for i, m in enumerate(suggested)
+                ],
+                "source": "suggested",
+                "message": f"{problem.detail} Showing common names instead.",
+                "auth_file": "",
+            }
+        return {
+            "models": models,
+            "source": "cli",
+            "message": "",
+            "auth_file": renewed or "",
+        }
+    url = validate_url(payload.base_url.strip())
+    key = payload.api_key.strip()
+    if not key and saved and saved.secret and saved.kind == payload.kind:
+        if saved.base_url != url:
+            raise ServiceError(
+                422,
+                "Re-enter the API key to list models from another URL; the saved key is not forwarded.",
+            )
+        try:
+            key = cipher(settings).decrypt(saved.secret.encode()).decode()
+        except (InvalidToken, ValueError):
+            key = ""
+    models = await api_models(payload.kind, url, key)
+    return {"models": models, "source": "api", "message": "", "auth_file": ""}
 
 
 @router.post("/providers", status_code=201)

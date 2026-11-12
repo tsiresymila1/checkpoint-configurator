@@ -14,7 +14,14 @@ export const readProfile = (projectId: string, fileId: string) =>
 
 export type AnalysisStatus = {
   enabled: boolean;
-  models: { value: string; label: string }[];
+  models: {
+    value: string;
+    label: string;
+    connection_id: string;
+    connection_name: string;
+    model_name: string;
+    default: boolean;
+  }[];
 };
 
 export const analysisStatus = (projectId: string) =>

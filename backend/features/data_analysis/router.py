@@ -84,7 +84,7 @@ def cli_connection_for(session, user, name):
 
 def model_for(session, settings, user, name):
     """(model object, model settings, label) of a connection this user may use."""
-    default, options = enabled_models(session, user)
+    default, options = enabled_models(session, user, include_cli=False)
     chosen = name or default
     if not chosen:
         raise ServiceError(
@@ -181,8 +181,30 @@ def analysis_status(project_id: str, session: SessionDep, user: AnalysisUser):
     linked_project(session, project_id)
     if os.getenv("ANALYSIS_AI_ENABLED", "").lower() != "true":
         return {"enabled": False, "models": []}
-    _, options = enabled_models(session, user, include_cli=True)
-    models = [{"value": o["value"], "label": o["label"]} for o in options if o["ready"]]
+    preferred, options = enabled_models(session, user, include_cli=True)
+    models = [
+        {
+            "value": o["value"],
+            "label": o["label"],
+            "connection_id": o["connection_id"],
+            "connection_name": o["connection_name"],
+            "model_name": o["model_name"],
+            "default": o["value"] == preferred,
+        }
+        for o in options
+        if o["ready"]
+    ]
     if os.getenv("ANALYSIS_DEV_CLI", "").lower() == "true":
-        models.extend(available_clis())
+        models.extend(
+            {
+                **cli,
+                "connection_id": cli["value"],
+                "connection_name": cli["label"],
+                "model_name": cli["label"],
+                "default": False,
+            }
+            for cli in available_clis()
+        )
+    # The connection saved as the default comes first; the machine's own CLIs come last.
+    models.sort(key=lambda m: not m["default"])
     return {"enabled": bool(models), "models": models}

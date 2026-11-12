@@ -122,10 +122,32 @@ def toml(value) -> str:
     return json.dumps(value)
 
 
-def codex_command(cli: list[str], workdir: Path, model: str | None) -> list[str]:
+def codex_command(
+    cli: list[str],
+    workdir: Path,
+    model: str | None,
+    module: str | None = "backend.features.data_analysis.cli_server",
+    server: str = "cpg",
+    args: list[str] | None = None,
+) -> list[str]:
     """Codex with its shell, web search, apps and browser tools switched off (it is also read-only
-    in a folder that holds nothing but its own working files): its only tools are ours."""
-    server = "mcp_servers.cpg"
+    in a folder that holds nothing but its own working files): its only tools are ours, those of the
+    MCP server `module` (none when `module` is None)."""
+    name = f"mcp_servers.{server}"
+    tools = (
+        [
+            "-c",
+            f"{name}.command={toml(sys.executable)}",
+            "-c",
+            f"{name}.args={toml(['-m', module, *(args if args is not None else [str(workdir)])])}",
+            "-c",
+            f"{name}.env={{PYTHONPATH={toml(str(ROOT))}}}",
+            "-c",
+            f'{name}.default_tools_approval_mode="approve"',
+        ]
+        if module
+        else []
+    )
     return [
         *cli,
         "exec",
@@ -156,14 +178,7 @@ def codex_command(cli: list[str], workdir: Path, model: str | None) -> list[str]
         'approval_policy="never"',
         "-c",
         'cli_auth_credentials_store="file"',
-        "-c",
-        f"{server}.command={toml(sys.executable)}",
-        "-c",
-        f"{server}.args={toml(['-m', 'backend.features.data_analysis.cli_server', str(workdir)])}",
-        "-c",
-        f"{server}.env={{PYTHONPATH={toml(str(ROOT))}}}",
-        "-c",
-        f'{server}.default_tools_approval_mode="approve"',
+        *tools,
         *(["-m", model] if model else []),
         "-",
     ]

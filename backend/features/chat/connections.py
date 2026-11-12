@@ -30,9 +30,9 @@ def public_connection(connection):
 CLI_KINDS = {"cli_claude": "claude", "cli_codex": "codex"}
 
 
-def enabled_models(session, user, include_cli=False):
-    """Models this account can pick. Coding-agent CLI connections only serve the data analysis,
-    so the chat never lists them."""
+def enabled_models(session, user, include_cli=True):
+    """Models this account can pick. A coding-agent CLI connection (Claude Code, Codex) serves the
+    chat and the data analysis; `include_cli=False` leaves it out where only an API model works."""
     default = (
         os.getenv("CHAT_DEFAULT_MODEL") or os.getenv("OPENAI_MODEL") or ""
     ).strip()
@@ -99,7 +99,7 @@ def enabled_models(session, user, include_cli=False):
 
 
 def resolve(session, settings, user, model):
-    _, options = enabled_models(session, user)  # a CLI connection is not a chat model
+    _, options = enabled_models(session, user)
     if model not in {v["value"] for v in options}:
         raise ServiceError(
             403, "This model connection is not available to your account."
@@ -119,6 +119,19 @@ def resolve(session, settings, user, model):
         }
     identifier, name = model.split("::", 1)
     value = session.get(ChatProvider, identifier)
+    if value.kind in CLI_KINDS:
+        # The login file stays on the server: the CLI run reads it from its own home folder.
+        if not value.secret:
+            raise ServiceError(
+                503, "This CLI connection has no login file. Import one in Connections."
+            )
+        return {
+            "kind": value.kind,
+            "model": name,
+            "base_url": value.base_url,
+            "key": "",
+            "connection_id": value.id,
+        }
     try:
         key = (
             cipher(settings).decrypt(value.secret.encode()).decode()

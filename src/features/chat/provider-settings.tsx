@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import "./provider-settings.css";
-import { Plus, Save, Server, KeyRound, Upload, Terminal } from "lucide-react";
+import {
+  Plus,
+  Save,
+  Server,
+  KeyRound,
+  Upload,
+  Terminal,
+  RefreshCw,
+  Check,
+} from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,15 +57,25 @@ const CLI = {
   cli_claude: {
     label: "Claude Code",
     file: "~/.claude/.credentials.json",
-    models: ["sonnet", "opus", "haiku"],
   },
   cli_codex: {
     label: "Codex",
     file: "~/.codex/auth.json",
-    models: ["gpt-6-luna", "gpt-5.6-terra", "gpt-5.6-luna"],
   },
 } as const;
 type CliKind = keyof typeof CLI;
+type Offered = { value: string; label: string; default: boolean };
+type OfferedModels = {
+  models: Offered[];
+  source: "cli" | "api" | "suggested";
+  message: string;
+  auth_file: string;
+};
+const names = (text: string) =>
+  text
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
 const isCli = (kind: string): kind is CliKind => kind in CLI;
 export default function ProviderSettings({
   open,
@@ -73,7 +92,10 @@ export default function ProviderSettings({
     [form, setForm] = useState(blank),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    [offered, setOffered] = useState<Offered[]>([]),
+    [loading, setLoading] = useState(false),
+    [note, setNote] = useState("");
   useEffect(() => {
     if (open) {
       setError("");
@@ -90,6 +112,8 @@ export default function ProviderSettings({
     } else {
       setForm(blank);
       setSelected(null);
+      setOffered([]);
+      setNote("");
     }
   }, [open]);
   function edit(value: Connection | null) {
@@ -109,6 +133,74 @@ export default function ProviderSettings({
     );
     setSaved(false);
     setError("");
+    setOffered([]);
+    setNote("");
+    // A CLI login is already on the server: ask the CLI what it offers right away.
+    if (value && isCli(value.kind) && value.has_key)
+      void loadModels({ kind: value.kind, id: value.id });
+  }
+  /** Ask the server which models this endpoint or CLI login offers. */
+  async function loadModels(source: {
+    kind: string;
+    id?: string;
+    base_url?: string;
+    api_key?: string;
+    auth_file?: string;
+  }) {
+    setLoading(true);
+    setNote("");
+    setError("");
+    try {
+      const result = await api<OfferedModels>(
+        "/chat/providers/models",
+        json({
+          kind: source.kind,
+          base_url: source.base_url ?? "",
+          api_key: source.api_key ?? "",
+          auth_file: source.auth_file ?? "",
+          connection_id: source.id ?? "",
+        }),
+      );
+      setOffered(result.models);
+      setNote(result.message);
+      setForm((v) => {
+        // Nothing chosen yet (new connection): start from the model the tool marks as its default.
+        const start = result.models.find((o) => o.default) ?? result.models[0];
+        const list = names(v.models).length
+          ? names(v.models)
+          : start
+            ? [start.value]
+            : [];
+        return {
+          ...v,
+          // A login the CLI renewed while listing: keep the working copy.
+          auth_file: result.auth_file || v.auth_file,
+          models: list.join(", "),
+          default_model: list.includes(v.default_model)
+            ? v.default_model
+            : (list[0] ?? ""),
+        };
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+  function toggleModel(value: string) {
+    setForm((v) => {
+      const list = names(v.models);
+      const next = list.includes(value)
+        ? list.filter((m) => m !== value)
+        : [...list, value];
+      return {
+        ...v,
+        models: next.join(", "),
+        default_model: next.includes(v.default_model)
+          ? v.default_model
+          : (next[0] ?? ""),
+      };
+    });
   }
   async function save() {
     setBusy(true);
@@ -165,11 +257,13 @@ export default function ProviderSettings({
     }));
     const text = await file.text();
     setForm((v) => ({ ...v, auth_file: text, clear_key: false }));
+    await loadModels({ kind: form.kind, id: selected ?? "", auth_file: text });
   }
   function chooseType(kind: string) {
+    setOffered([]);
+    setNote("");
     setForm((v) => {
       if (isCli(kind)) {
-        const names = CLI[kind].models;
         const keep = isCli(v.kind) && v.kind === kind;
         return {
           ...v,
@@ -177,8 +271,8 @@ export default function ProviderSettings({
           is_default: false,
           auth_file: keep ? v.auth_file : "",
           auth_name: keep ? v.auth_name : "",
-          models: keep ? v.models : names.join(", "),
-          default_model: keep ? v.default_model : names[0],
+          models: keep ? v.models : "",
+          default_model: keep ? v.default_model : "",
         };
       }
       return {
@@ -326,9 +420,9 @@ export default function ProviderSettings({
                     <small>
                       Sign in once on your computer with {CLI[form.kind].label},
                       then import <code>{CLI[form.kind].file}</code>. It is
-                      encrypted on the server, never shown again, and used only
-                      by Data &amp; Operation Analysis. Prefer a dedicated
-                      account: the CLI renews it from the server.
+                      encrypted on the server, never shown again, and used by
+                      the Chat and Data &amp; Operation Analysis. Prefer a
+                      dedicated account: the CLI renews it from the server.
                     </small>
                   </div>
                   {current?.has_key && current.kind === form.kind && (
@@ -413,53 +507,90 @@ export default function ProviderSettings({
                 </label>
               )}
               </>)}
-              <label>
-                Model IDs
-                <Input
-                  value={form.models}
-                  onChange={(e) =>
-                    setForm((v) => ({ ...v, models: e.target.value }))
-                  }
-                  required
-                  placeholder="model-one, model-two"
-                />
-                <small>
-                  {isCli(form.kind)
-                    ? `Comma-separated model names the ${CLI[form.kind].label} CLI accepts. The first one is used unless another is picked.`
-                    : "Comma-separated model IDs exactly as exposed by this endpoint."}
-                </small>
-                {isCli(form.kind) && (
-                  <span className="chat-suggest">
-                    {CLI[form.kind].models.map((name) => (
-                      <button
-                        type="button"
-                        key={name}
-                        onClick={() =>
-                          setForm((v) => {
-                            const names = v.models
-                              .split(",")
-                              .map((m) => m.trim())
-                              .filter(Boolean);
-                            return names.includes(name)
-                              ? v
-                              : { ...v, models: [...names, name].join(", ") };
-                          })
-                        }
-                      >
-                        + {name}
-                      </button>
-                    ))}
-                  </span>
+              <div className="chat-models">
+                <div className="chat-models-head">
+                  <span>Models</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loading || (cli ? !hasLogin : !form.base_url.trim())}
+                    onClick={() =>
+                      void loadModels({
+                        kind: form.kind,
+                        id: selected ?? "",
+                        base_url: form.base_url,
+                        api_key: form.api_key,
+                        auth_file: form.auth_file,
+                      })
+                    }
+                  >
+                    <RefreshCw size={13} className={loading ? "chat-spin" : ""} />
+                    {loading
+                      ? "Loading..."
+                      : offered.length
+                        ? "Reload models"
+                        : "Load available models"}
+                  </Button>
+                </div>
+                {note && <small className="chat-note">{note}</small>}
+                {offered.length > 0 && (
+                  <div className="chat-offered" role="group" aria-label="Available models">
+                    {offered.map((m) => {
+                      const on = names(form.models).includes(m.value);
+                      return (
+                        <button
+                          type="button"
+                          key={m.value}
+                          aria-pressed={on}
+                          title={m.value}
+                          onClick={() => toggleModel(m.value)}
+                        >
+                          {on && <Check size={12} />}
+                          {m.label}
+                          {m.label !== m.value && <small>{m.value}</small>}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </label>
+                <label>
+                  Model IDs
+                  <Input
+                    value={form.models}
+                    onChange={(e) =>
+                      setForm((v) => ({ ...v, models: e.target.value }))
+                    }
+                    required
+                    placeholder="model-one, model-two"
+                  />
+                  <small>
+                    {offered.length
+                      ? "Pick the models above, or type a name the endpoint accepts (comma-separated)."
+                      : cli
+                        ? "Import the login file to load what this CLI offers, or type model names."
+                        : "Load the list from the endpoint, or type the model IDs exactly as it exposes them."}
+                  </small>
+                </label>
+              </div>
               <label>
                 Default model for this connection
-                <Input
-                  value={form.default_model}
-                  onChange={(e) =>
-                    setForm((v) => ({ ...v, default_model: e.target.value }))
+                <Select
+                  aria-label="Default model"
+                  placeholder="Choose a model"
+                  value={
+                    names(form.models).includes(form.default_model)
+                      ? form.default_model
+                      : (names(form.models)[0] ?? "")
                   }
-                  placeholder="First model if left empty"
+                  disabled={!names(form.models).length}
+                  onValueChange={(value) =>
+                    setForm((v) => ({ ...v, default_model: value }))
+                  }
+                  options={names(form.models).map((m) => ({
+                    value: m,
+                    label: offered.find((o) => o.value === m)?.label ?? m,
+                  }))}
                 />
               </label>
               <div className="chat-provider-flags">
@@ -473,26 +604,24 @@ export default function ProviderSettings({
                   />{" "}
                   Enable connection
                 </label>
-                {!cli && (
-                  <label className="chat-check">
-                    <input
-                      type="checkbox"
-                      checked={form.is_default}
-                      onChange={(e) =>
-                        setForm((v) => ({ ...v, is_default: e.target.checked }))
-                      }
-                    />{" "}
-                    Use as the default chat connection
-                  </label>
-                )}
+                <label className="chat-check">
+                  <input
+                    type="checkbox"
+                    checked={form.is_default}
+                    onChange={(e) =>
+                      setForm((v) => ({ ...v, is_default: e.target.checked }))
+                    }
+                  />{" "}
+                  Use as the default connection
+                </label>
               </div>
               <fieldset>
                 <legend>Access</legend>
                 <p>
                   Administrators can use every enabled connection. Other
                   accounts must have{" "}
-                  {cli ? "Data & Operation Analysis" : "Chat"} access and be
-                  allowed here.
+                  {cli ? "Chat or Data & Operation Analysis" : "Chat"} access
+                  and be allowed here.
                 </p>
                 <label className="chat-check">
                   <input
@@ -502,7 +631,8 @@ export default function ProviderSettings({
                       setForm((v) => ({ ...v, shared: e.target.checked }))
                     }
                   />{" "}
-                  Allow all accounts with {cli ? "analysis" : "Chat"} access
+                  Allow all accounts with {cli ? "Chat or analysis" : "Chat"}{" "}
+                  access
                 </label>
                 {!form.shared && (
                   <div className="chat-provider-users">
@@ -528,8 +658,11 @@ export default function ProviderSettings({
                             {account.name}
                             <small>
                               {account.email}
-                              {!cli && !account.tools.includes("chat")
-                                ? " · Chat access not assigned"
+                              {!account.tools.includes("chat") &&
+                              (!cli || !account.tools.includes("analysis"))
+                                ? cli
+                                  ? " · No Chat or analysis access"
+                                  : " · Chat access not assigned"
                                 : ""}
                             </small>
                           </span>

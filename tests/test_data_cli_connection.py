@@ -84,9 +84,9 @@ def test_a_cli_connection_keeps_the_login_encrypted_and_only_for_the_analysis(
         assert stored.secret and "a-secret" not in stored.secret
     home = cli_auth.home_of(app.state.settings.data_dir, value["id"])
     assert json.loads((home / "auth.json").read_text()) == CODEX_LOGIN
-    # The chat never offers it; the analysis does.
-    chat = client.get("/api/chat/config")
-    assert all("::" not in m for m in chat.json().get("models", []))
+    # The chat offers it too, like any other model connection.
+    chat = client.get("/api/chat/config").json()
+    assert value["id"] + "::gpt-6-luna" in {m["value"] for m in chat["model_options"]}
     # A wrong file, an API key on a CLI, or a login file on an API are refused.
     wrong = connection(login=CLAUDE_LOGIN)
     assert client.post("/api/chat/providers", json=wrong).status_code == 422
@@ -141,7 +141,16 @@ def test_the_analysis_offers_and_runs_a_cli_connection(workspace, monkeypatch):
     value = made["id"] + "::gpt-6-luna"
     assert client.get(status).json() == {
         "enabled": True,
-        "models": [{"value": value, "label": "Team Codex · gpt-6-luna"}],
+        "models": [
+            {
+                "value": value,
+                "label": "Team Codex · gpt-6-luna",
+                "connection_id": made["id"],
+                "connection_name": "Team Codex",
+                "model_name": "gpt-6-luna",
+                "default": True,
+            }
+        ],
     }
     seen = {}
 
@@ -216,3 +225,212 @@ def test_a_run_uses_its_own_home_and_saves_the_login_the_cli_renewed(
         session.refresh(row)
         stored = cli_connection.cipher(settings).decrypt(row.secret.encode()).decode()
         assert json.loads(stored) == renewed
+
+
+CODEX_SERVER = """
+import json, os, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("method") == "initialize":
+        print(json.dumps({"method": "remoteControl/status/changed", "params": {}}), flush=True)
+        print(json.dumps({"id": message["id"], "result": {}}), flush=True)
+    elif message.get("method") == "model/list":
+        cursor = message["params"].get("cursor")
+        data = [{"model": "gpt-a", "displayName": "GPT A", "isDefault": True}]
+        more = "next"
+        if cursor:
+            data = [{"model": "gpt-b", "displayName": "GPT B"}, {"model": "hid", "hidden": True}]
+            more = None
+        print(json.dumps({"id": message["id"], "result": {"data": data, "nextCursor": more}}), flush=True)
+"""
+
+CLAUDE_SERVER = """
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("type") == "control_request":
+        models = [
+            {"value": "default", "resolvedModel": "claude-s", "displayName": "Default"},
+            {"value": "opus", "resolvedModel": "claude-o", "displayName": "Opus"},
+            {"value": "sonnet", "resolvedModel": "claude-s", "displayName": "Sonnet"},
+            {"value": "claude-s", "resolvedModel": "claude-s", "displayName": "Sonnet full"},
+        ]
+        print(json.dumps({"type": "system"}), flush=True)
+        answer = {"subtype": "success", "request_id": "models", "response": {"models": models}}
+        print(json.dumps({"type": "control_response", "response": answer}), flush=True)
+"""
+
+
+def serve(tmp_path, source, name):
+    script = tmp_path / name
+    script.write_text(source)
+    return [sys.executable, str(script)]
+
+
+def test_the_models_of_a_cli_come_from_the_cli_itself(tmp_path, monkeypatch):
+    from backend.features.data_analysis import cli_models
+
+    # Codex answers `model/list` page by page; hidden models are left out.
+    codex = serve(tmp_path, CODEX_SERVER, "codex_server.py")
+    models = asyncio.run(cli_models.codex_models(codex, {}, tmp_path))
+    assert [(m["value"], m["label"], m["default"]) for m in models] == [
+        ("gpt-a", "GPT A", True),
+        ("gpt-b", "GPT B", False),
+    ]
+    # Claude lists its models in the answer to the initialize request; the "default" alias marks
+    # the real model it stands for (only the first alias of it).
+    claude = serve(tmp_path, CLAUDE_SERVER, "claude_server.py")
+    models = asyncio.run(cli_models.claude_models(claude, {}, tmp_path))
+    assert [(m["value"], m["default"]) for m in models] == [
+        ("opus", False),
+        ("sonnet", True),
+        ("claude-s", False),
+    ]
+    # A CLI that never answers is a 502, not a hang.
+    hang = serve(tmp_path, "import time\ntime.sleep(30)\n", "hang.py")
+    monkeypatch.setattr(cli_models, "LIST_SECONDS", 0.5)
+    with pytest.raises(ServiceError) as late:
+        asyncio.run(cli_models.list_models("codex", hang, {}, tmp_path))
+    assert late.value.status_code == 502
+
+
+def test_listing_models_uses_a_temporary_home_and_keeps_the_renewed_login(
+    workspace, tmp_path
+):
+    app, client = workspace
+    setup(client)
+    made = client.post("/api/chat/providers", json=connection()).json()
+    settings = app.state.settings
+    renewed = {
+        "auth_mode": "chatgpt",
+        "tokens": {"access_token": "new-access", "refresh_token": "new-refresh"},
+    }
+    renewing = (
+        "import os\n"
+        "open(os.environ['CODEX_HOME'] + '/auth.json', 'w').write("
+        + repr(json.dumps(renewed))
+        + ")\n"
+        + CODEX_SERVER
+    )
+    command = serve(tmp_path, renewing, "codex_server.py")
+    homes = settings.data_dir / "cli-homes"
+    with Session(app.state.engine) as session:
+        row = session.get(ChatProvider, made["id"])
+        # No login given: the stored one is used, and what the CLI renewed is saved back.
+        models, back = asyncio.run(
+            cli_connection.list_cli_models(
+                session, settings, "cli_codex", None, row, cli=command
+            )
+        )
+        assert [m["value"] for m in models] == ["gpt-a", "gpt-b"] and back is None
+        session.refresh(row)
+        stored = cli_connection.cipher(settings).decrypt(row.secret.encode()).decode()
+        assert json.loads(stored) == renewed
+        # An import that is not saved yet has no stored copy: the renewed text goes back to the form.
+        _, back = asyncio.run(
+            cli_connection.list_cli_models(
+                session,
+                settings,
+                "cli_codex",
+                json.dumps(CODEX_LOGIN),
+                None,
+                cli=command,
+            )
+        )
+        assert json.loads(back) == renewed
+        # The stored login belongs to the other CLI: a login must be imported.
+        with pytest.raises(ServiceError) as none:
+            asyncio.run(
+                cli_connection.list_cli_models(
+                    session, settings, "cli_claude", None, row, cli=command
+                )
+            )
+        assert none.value.status_code == 422
+    # The temporary homes never stay behind.
+    assert [p.name for p in homes.iterdir()] == [made["id"]]
+
+
+def test_the_models_route_lists_an_endpoint_and_falls_back_for_a_cli(
+    workspace, monkeypatch
+):
+    from backend.features.chat import router as chat_router
+
+    _, client = workspace
+    setup(client)
+    asked = {}
+
+    async def endpoint(kind, base_url, key):
+        asked.update(kind=kind, base_url=base_url, key=key)
+        return [{"value": "m-1", "label": "m-1", "default": False}]
+
+    monkeypatch.setattr(chat_router, "api_models", endpoint)
+    url = "http://127.0.0.1:7777/v1"
+    api = {"kind": "openai_chat", "base_url": url + "/", "api_key": "k1"}
+    done = client.post("/api/chat/providers/models", json=api)
+    assert done.status_code == 200, done.text
+    assert done.json()["models"][0]["value"] == "m-1" and done.json()["source"] == "api"
+    assert asked == {"kind": "openai_chat", "base_url": url, "key": "k1"}
+    # A saved key is reused for the same URL, never forwarded to another one.
+    saved = client.post(
+        "/api/chat/providers",
+        json={
+            "name": "G",
+            "kind": "openai_chat",
+            "base_url": url,
+            "api_key": "saved-key",
+            "models": ["m"],
+            "default_model": "m",
+        },
+    ).json()
+    same = {"kind": "openai_chat", "base_url": url, "connection_id": saved["id"]}
+    assert client.post("/api/chat/providers/models", json=same).status_code == 200
+    assert asked["key"] == "saved-key"
+    other = {**same, "base_url": "http://127.0.0.1:9999/v1"}
+    assert client.post("/api/chat/providers/models", json=other).status_code == 422
+
+    # A CLI that cannot be asked gives common names, with the reason.
+    async def broken(*args, **kwargs):
+        raise ServiceError(502, "The CLI could not be started.")
+
+    monkeypatch.setattr(chat_router, "list_cli_models", broken)
+    body = {"kind": "cli_codex", "auth_file": json.dumps(CODEX_LOGIN)}
+    fallback = client.post("/api/chat/providers/models", json=body).json()
+    assert fallback["source"] == "suggested"
+    assert "could not be started" in fallback["message"]
+    assert fallback["models"][0]["default"] is True
+    wrong = {"kind": "cli_claude", "auth_file": json.dumps(CODEX_LOGIN)}
+    assert client.post("/api/chat/providers/models", json=wrong).status_code == 422
+
+
+def test_an_endpoint_model_list_never_repeats_the_key(monkeypatch):
+    import httpx
+
+    from backend.features.chat import model_list
+
+    def handler(request):
+        if "refuse" in str(request.url):
+            return httpx.Response(401, json={"error": "bad key sk-secret"})
+        if "x-api-key" in request.headers:  # Anthropic
+            assert request.headers["x-api-key"] == "sk-secret"
+            data = [{"id": "claude-x", "display_name": "Claude X"}]
+            return httpx.Response(200, json={"data": data})
+        assert request.headers["authorization"] == "Bearer sk-secret"
+        data = [{"id": "b"}, {"id": "a"}, {"nope": 1}]
+        return httpx.Response(200, json={"data": data})
+
+    real = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        model_list.httpx, "AsyncClient", lambda **kw: real(transport=transport, **kw)
+    )
+    listed = asyncio.run(
+        model_list.api_models("openai_chat", "http://x/v1", "sk-secret")
+    )
+    assert [m["value"] for m in listed] == ["a", "b"]
+    claude = asyncio.run(model_list.api_models("anthropic", "http://x", "sk-secret"))
+    assert claude[0] == {"value": "claude-x", "label": "Claude X", "default": False}
+    with pytest.raises(ServiceError) as refused:
+        asyncio.run(
+            model_list.api_models("openai_chat", "http://x/refuse", "sk-secret")
+        )
+    assert "sk-secret" not in refused.value.detail
