@@ -531,7 +531,7 @@ button.an-file:not(:disabled):hover {
   gap: 12px;
   padding: 6px 6px 6px 18px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 26px;
   background: var(--an-card);
 }
 .an-pill > svg {
@@ -539,6 +539,71 @@ button.an-file:not(:disabled):hover {
   width: 18px;
   height: 18px;
   color: var(--an-c1);
+}
+.an-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.an .an-preset {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--foreground);
+  background: var(--an-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.an .an-preset:hover:not(:disabled) {
+  border-color: var(--an-c1);
+}
+.an .an-preset[data-on="true"] {
+  color: var(--an-c1);
+  border-color: var(--an-c1);
+  background: color-mix(in srgb, var(--an-c1) 10%, var(--an-card));
+}
+.an .an-preset:disabled,
+.an .an-lang button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.an-lang {
+  display: inline-flex;
+  margin-left: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.an .an-lang button {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.an .an-lang button[data-on="true"] {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--muted-foreground) 16%, transparent);
+}
+.an .an-pill textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 120px;
+  padding: 7px 0;
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  resize: none;
+  color: var(--foreground);
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: 0;
 }
 .an .an-pill input {
   flex: 1;

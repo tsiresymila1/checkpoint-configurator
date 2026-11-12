@@ -33,6 +33,12 @@ import {
   runAnalysis,
   type AnalysisStatus,
 } from "./analysis-client";
+import {
+  initialLanguage,
+  PRESETS,
+  rememberLanguage,
+  type PresetLanguage,
+} from "./analysis-presets";
 import "./analysis.css";
 
 function FileIcon({ ext }: { ext: string }) {
@@ -89,7 +95,23 @@ export default function DataAnalysis({ project }: { project: Project }) {
     [model, setModel] = useState(""),
     [running, setRunning] = useState(false),
     [seconds, setSeconds] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [language, setLanguage] = useState<PresetLanguage>(initialLanguage);
+  const activePreset = PRESETS.find((p) => p.prompt[language] === prompt);
+  // A ready-made request follows the language switch; a request the user wrote is left alone.
+  const changeLanguage = (next: PresetLanguage) => {
+    const current = PRESETS.find((p) => p.prompt[language] === prompt);
+    setLanguage(next);
+    rememberLanguage(next);
+    if (current) setPrompt(current.prompt[next]);
+  };
+  // The field grows with its text, up to a few lines.
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
+  }, [prompt, status]);
   const files: SourceFile[] = sample ? sampleFiles : (scan?.files ?? []);
   const empty = sample ? sampleEmptyFolders : emptyFolders(scan);
   const chosen = files.filter((f) => selected.has(f.id) && isAnalyzable(f));
@@ -394,6 +416,47 @@ export default function DataAnalysis({ project }: { project: Project }) {
             <section className="an-ask">
               {status?.enabled ? (
                 <>
+                  <div
+                    className="an-presets"
+                    role="group"
+                    aria-label="Ready-made requests"
+                  >
+                    {PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="an-preset"
+                        data-on={activePreset?.id === preset.id}
+                        aria-pressed={activePreset?.id === preset.id}
+                        disabled={running}
+                        title={preset.prompt[language]}
+                        onClick={() => {
+                          setPrompt(preset.prompt[language]);
+                          input.current?.focus();
+                        }}
+                      >
+                        {preset.label[language]}
+                      </button>
+                    ))}
+                    <span
+                      className="an-lang"
+                      role="group"
+                      aria-label="Language of the requests and the report"
+                    >
+                      {(["fr", "en"] as const).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          data-on={language === value}
+                          aria-pressed={language === value}
+                          disabled={running}
+                          onClick={() => changeLanguage(value)}
+                        >
+                          {value.toUpperCase()}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
                   <form
                     className="an-pill"
                     onSubmit={(e) => {
@@ -402,14 +465,31 @@ export default function DataAnalysis({ project }: { project: Project }) {
                     }}
                   >
                     <Sparkles aria-hidden="true" />
-                    <input
+                    <textarea
                       ref={input}
+                      rows={1}
                       aria-label="What should be analyzed"
-                      placeholder="What should be analyzed in the selected files?"
+                      placeholder={
+                        language === "fr"
+                          ? "Choisis une demande ci-dessus ou écris la tienne"
+                          : "Pick a request above or write your own"
+                      }
                       value={prompt}
                       maxLength={1000}
                       disabled={running}
                       onChange={(e) => setPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        // Enter sends, Shift+Enter adds a line.
+                        if (
+                          e.key === "Enter" &&
+                          !e.shiftKey &&
+                          !e.nativeEvent.isComposing
+                        ) {
+                          e.preventDefault();
+                          if (prompt.trim() && chosen.length && !running)
+                            void run();
+                        }
+                      }}
                     />
                     {connections.length > 1 && (
                       <select
