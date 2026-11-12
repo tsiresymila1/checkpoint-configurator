@@ -24,6 +24,7 @@ import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
 import {
   analysisStatus,
   listSamples,
+  MAX_FILES,
   readProfile,
   type SampleSet,
   runAnalysis,
@@ -122,6 +123,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
       (m) => m.connection_id === picked?.connection_id,
     );
   const analyzable = files.filter(isAnalyzable).length;
+  const tooMany = chosen.length > MAX_FILES;
 
   useEffect(() => {
     let live = true;
@@ -176,7 +178,14 @@ export default function DataAnalysis({ project }: { project: Project }) {
     return () => clearInterval(timer);
   }, [running]);
   useEffect(() => {
-    setSelected(new Set(files.filter(isAnalyzable).map((f) => f.id)));
+    // Everything is preselected, up to what one analysis takes: a sample set says which files.
+    const usable = files.filter(isAnalyzable),
+      advised = usable.filter((f) => (f as { selected?: boolean }).selected);
+    setSelected(
+      new Set(
+        (advised.length ? advised : usable).slice(0, MAX_FILES).map((f) => f.id),
+      ),
+    );
     setProfiles({});
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -530,7 +539,12 @@ export default function DataAnalysis({ project }: { project: Project }) {
                           !e.nativeEvent.isComposing
                         ) {
                           e.preventDefault();
-                          if (prompt.trim() && chosen.length && !running)
+                          if (
+                            prompt.trim() &&
+                            chosen.length &&
+                            !tooMany &&
+                            !running
+                          )
                             void run();
                         }
                       }}
@@ -580,12 +594,19 @@ export default function DataAnalysis({ project }: { project: Project }) {
                     <Button
                       type="submit"
                       className="an-run"
-                      disabled={running || !prompt.trim() || !chosen.length}
+                      disabled={
+                        running || !prompt.trim() || !chosen.length || tooMany
+                      }
                     >
                       {running ? <Loader2 className="an-spin" /> : <ArrowUp />}
                       Analyze
                     </Button>
                   </form>
+                  {!running && tooMany && (
+                    <p className="an-hint" role="alert">
+                      {`At most ${MAX_FILES} files can be analyzed together: unselect ${chosen.length - MAX_FILES}.`}
+                    </p>
+                  )}
                   {!running && !chosen.length && (
                     <p className="an-hint">
                       {analyzable

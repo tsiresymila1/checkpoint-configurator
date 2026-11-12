@@ -1,7 +1,8 @@
 """Sample data sets: real deals' spreadsheets kept on the server, to try the analysis without a Zoho scan.
 
 A set is a folder of `<data dir>/samples/<set>/` holding the spreadsheets (in sub-folders as in Client
-Data) and an optional `sample.json` with the deal (`number`, `name`, `account`, `pipeline`, `stage`).
+Data) and an optional `sample.json` with the deal (`number`, `name`, `account`, `pipeline`, `stage`)
+and `selected`, the relative paths of the files to preselect (an analysis takes 8 files at most).
 The folder is not part of the code: the files are client data and stay out of git and of the image.
 A file is only ever reached through an id found in the listing, never through a path from the user.
 """
@@ -54,6 +55,8 @@ def listing(settings) -> list[dict]:
         for p in root.iterdir()
         if p.is_dir() and "~" not in p.name and not p.name.startswith(".")
     ):
+        meta = read_meta(folder)
+        preselected = {p for p in meta.get("selected") or [] if isinstance(p, str)}
         files = []
         for path in sorted(folder.rglob("*")):
             relative = path.relative_to(folder)
@@ -73,11 +76,11 @@ def listing(settings) -> list[dict]:
                     else relative.parent.as_posix(),
                     "ext": path.suffix.lstrip(".").lower(),
                     "size": path.stat().st_size,
+                    "selected": relative.as_posix() in preselected,
                 }
             )
         if not files:
             continue
-        meta = read_meta(folder)
         deal = deal_of(meta, folder.name)
         sets.append(
             {

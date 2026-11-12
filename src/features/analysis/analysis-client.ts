@@ -18,8 +18,11 @@ export type SampleSet = {
     pipeline?: string;
     stage?: string;
   };
-  files: SourceFile[];
+  files: (SourceFile & { selected?: boolean })[];
 };
+
+/** The most files one analysis takes (the server refuses more). */
+export const MAX_FILES = 8;
 
 export const listSamples = (projectId: string) =>
   api<SampleSet[]>(`/projects/${projectId}/analysis/samples`);

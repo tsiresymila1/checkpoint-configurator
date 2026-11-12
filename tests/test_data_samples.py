@@ -11,6 +11,7 @@ from backend.features.data_analysis import samples
 from backend.features.data_analysis.planner import Outcome
 
 META = {"number": "D-0550", "name": "GSM Depot - New DC", "account": "GSM Depot"}
+SELECTED = ["RFQ/New Data/orders.csv", "not/there.csv", 7]
 
 
 def install(settings):
@@ -20,7 +21,9 @@ def install(settings):
     (sales / "orders.csv").write_text("sku,qty\nA,1\nB,2\n")
     (root / "D-0550" / "notes.pdf").write_bytes(b"%PDF")  # not analyzable: not listed
     (root / "D-0550" / ".hidden.csv").write_text("a\n1\n")  # a working file: not listed
-    (root / "D-0550" / "sample.json").write_text(json.dumps(META))
+    (root / "D-0550" / "sample.json").write_text(
+        json.dumps({**META, "selected": SELECTED})
+    )
     other = root / "D-0590"
     other.mkdir()
     (other / "rfq.csv").write_text("item,qty\nX,5\n")
@@ -47,6 +50,9 @@ def test_sample_sets_are_listed_profiled_and_analyzed_as_their_deal(
     assert [(f["name"], f["folder"], f["ext"]) for f in first["files"]] == [
         ("orders.csv", "RFQ/New Data", "csv")
     ]
+    # The set says which files are preselected; a set without that says nothing.
+    assert first["files"][0]["selected"] is True
+    assert sets[1]["files"][0]["selected"] is False
     # The second set has no sample.json: it is named after its folder.
     assert sets[1]["deal"] == {"number": "D-0590"} and sets[1]["label"] == "D-0590"
     file_id = first["files"][0]["id"]
