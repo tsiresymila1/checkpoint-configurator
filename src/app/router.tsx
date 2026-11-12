@@ -16,6 +16,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   help: () => import("@/pages/help-page"),
   chat: () => import("@/pages/chat-page"),
   connections: () => import("@/pages/connections-page"),
+  geoview: () => import("@/pages/geoview-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
@@ -57,6 +58,7 @@ export const router = createBrowserRouter([
             lazy: page("analysis"),
           },
           { path: "/chat", lazy: page("chat") },
+          { path: "/geoview", lazy: page("geoview") },
           { path: "/pallet-calculator", lazy: page("pallet") },
           {
             path: "/workspaces/:workspaceId/pallet-calculator",

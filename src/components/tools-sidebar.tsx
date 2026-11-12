@@ -15,6 +15,7 @@ import {
   Warehouse,
   Sparkles,
   X,
+  MapPinned,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -94,6 +95,8 @@ export default function ToolsSidebar(p: Props) {
         </div>
         <nav aria-label="Navigation">
           {item("Projects", "/workspaces", <FolderOpen size={18} />)}
+          {allowed("chat") &&
+            item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {project && pathname.startsWith(`/workspaces/${project.id}/`) && (
             <div className="workspace-tool-nav">
               <p className="tool-nav-label">{project.name}</p>

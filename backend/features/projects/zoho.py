@@ -45,12 +45,19 @@ OPERATIONS = {
     ),
     "download": ("download_server_file",),
     "deal_search": ("getdealsrecords",),
+    "crm_records": (
+        "getrecords",
+        "getallrecords",
+        "getrecordsformodule",
+        "searchrecords",
+    ),
 }
 # Every operation uses the Zoho Projects prefix unless listed here.
 PREFIXES = {
     "files": "ZohoWorkDrive_",
     "download": "ZohoWorkDrive_",
     "deal_search": "ZohoCRM_",
+    "crm_records": "ZohoCRM_",
 }
 PAGE_SIZE = 25
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
@@ -65,6 +72,17 @@ LABELS = {
     "files": "WorkDrive list files in folder",
     "download": "WorkDrive download file",
     "deal_search": "CRM get deals records",
+    "crm_records": "CRM get records",
+}
+CRM_MODULE_FIELDS = {
+    "Accounts": "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Industry,Account_Type",
+    "Deals": "Deal_Name,Account_Name,Stage,Pipeline,Owner",
+    "Vendors": "Vendor_Name,Street,City,State,Zip_Code,Country",
+}
+CRM_OPTIONAL_FIELDS = {
+    "Accounts": "Storage_Type",
+    "Deals": "Deal_Number,Storage_Type",
+    "Vendors": "Storage_Type",
 }
 
 
@@ -263,6 +281,97 @@ class ZohoReader:
                 if not supported[k]
             ],
         }
+
+    def crm_modules(self):
+        generic = self.tool("crm_records") is not None
+        return {
+            module: generic or (module == "Deals" and self.tool("deal_search") is not None)
+            for module in CRM_MODULE_FIELDS
+        }
+
+    async def crm_records(self, module, page=1, fresh=False):
+        """Read a bounded, allowlisted CRM page for GeoView; never expose raw CRM rows."""
+        if module not in CRM_MODULE_FIELDS:
+            raise ServiceError(422, "Choose Accounts, Deals, or Vendors.")
+        if not self.crm_modules()[module]:
+            raise ServiceError(
+                503,
+                f"Zoho MCP does not expose a read-only records tool for {module}. Enable the CRM get records tool.",
+            )
+        page = max(1, min(500, int(page)))
+        values = {
+            "module": module,
+            "module_api_name": module,
+            "fields": ",".join((CRM_MODULE_FIELDS[module], CRM_OPTIONAL_FIELDS[module])),
+            "page": page,
+            "per_page": PAGE_SIZE,
+            "limit": PAGE_SIZE,
+            "offset": (page - 1) * PAGE_SIZE,
+            "page[offset]": (page - 1) * PAGE_SIZE,
+            "page[limit]": PAGE_SIZE,
+        }
+        operation = "crm_records"
+        if module == "Deals" and not self.tool(operation):
+            operation = "deal_search"
+        try:
+            body = await self.read(operation, values, fresh=fresh)
+        except ServiceError as exc:
+            # Custom fields vary by Zoho org; retry with standard fields if an optional field is absent.
+            values["fields"] = CRM_MODULE_FIELDS[module]
+            try:
+                body = await self.read(operation, values, fresh=fresh)
+            except ServiceError:
+                raise exc
+        source_rows = rows(body, ("data", "records", module.lower()))
+
+        def text(*values):
+            for value in values:
+                if isinstance(value, dict):
+                    value = value.get("name") or value.get("value")
+                if value is not None and str(value).strip():
+                    return str(value).strip()[:300]
+            return ""
+
+        items = []
+        for row in source_rows[:PAGE_SIZE]:
+            if module == "Accounts":
+                name = text(row.get("Account_Name"), row.get("name"))
+                street, city, state = (text(row.get(key)) for key in ("Billing_Street", "Billing_City", "Billing_State"))
+                postal, country = text(row.get("Billing_Code")), text(row.get("Billing_Country"))
+            elif module == "Vendors":
+                name = text(row.get("Vendor_Name"), row.get("name"))
+                street, city, state = (text(row.get(key)) for key in ("Street", "City", "State"))
+                postal, country = text(row.get("Zip_Code")), text(row.get("Country"))
+            else:
+                name = text(row.get("Deal_Name"), row.get("name"))
+                street, city, state = (text(row.get(key)) for key in ("Billing_Street", "Billing_City", "Billing_State"))
+                postal, country = text(row.get("Billing_Code")), text(row.get("Billing_Country"))
+            address = ", ".join(v for v in (street, city, state, postal, country) if v)
+            rid = text(row.get("id"), row.get("record_id"))
+            if not rid or not name:
+                continue
+            account = (row.get("Account_Name") or row.get("Account") or {}) if module == "Deals" else {}
+            items.append({
+                "id": rid[:100],
+                "module": module,
+                "name": name,
+                "address": address,
+                "city": city,
+                "state": state,
+                "country": country,
+                "industry": text(row.get("Industry")),
+                "storage_type": text(row.get("Storage_Type"), row.get("Storage_Type1"), row.get("Storage_Type__c")),
+                "account_id": text(account.get("id")) if isinstance(account, dict) else "",
+                "account_name": text(account) if isinstance(account, str) else text(account.get("name")) if isinstance(account, dict) else "",
+                "deal_number": text(row.get("Deal_Number"), row.get("Deal_Number1"), row.get("Deal_Number__c"), row.get("D_Number")),
+                "stage": text(row.get("Stage")),
+                "owner": text(row.get("Owner")),
+            })
+        page_info = body.get("info", body.get("page_info", {})) if isinstance(body, dict) else {}
+        more = page_info.get("more_records", page_info.get("has_next_page")) if isinstance(page_info, dict) else None
+        if more is None:
+            more = len(source_rows) >= PAGE_SIZE
+        return {"items": items, "page": page, "has_more": str(more).lower() == "true"}
 
     async def read(self, operation, values=None, fresh=False):
         tool = self.tool(operation)

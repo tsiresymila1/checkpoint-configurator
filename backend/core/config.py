@@ -21,6 +21,7 @@ class Settings:
         "http://127.0.0.1:5173",
         "http://localhost:5173",
     )
+    google_maps_api_key: str = ""
 
     @classmethod
     def from_env(cls):
@@ -46,4 +47,5 @@ class Settings:
                     "http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5173,http://localhost:5173",
                 ).split(",")
             ),
+            google_maps_api_key=os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
         )

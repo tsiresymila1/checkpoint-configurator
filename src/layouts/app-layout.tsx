@@ -59,7 +59,7 @@ export function ProtectedLayout() {
       ? "pallet"
       : location.pathname.endsWith("/data-analysis")
         ? "analysis"
-        : location.pathname === "/chat"
+        : location.pathname === "/chat" || location.pathname === "/geoview"
           ? "chat"
           : null;
   if (tool && auth.user.role !== "admin" && !auth.user.tools.includes(tool))

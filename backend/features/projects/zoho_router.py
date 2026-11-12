@@ -56,6 +56,35 @@ async def capabilities(request: Request, user: ZohoUser, fresh: bool = False):
         )
 
 
+@router.get("/sources/zoho/geoview")
+async def geoview_config(request: Request, user: ZohoUser, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    modules = {"Accounts": False, "Deals": False, "Vendors": False}
+    error = ""
+    try:
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        modules = reader.crm_modules()
+    except ServiceError as exc:
+        error = exc.detail
+    return {
+        "google_maps_api_key": request.app.state.settings.google_maps_api_key,
+        "modules": modules,
+        "zoho_error": error,
+    }
+
+
+@router.get("/sources/zoho/geoview/records")
+async def geoview_records(
+    request: Request,
+    user: ZohoUser,
+    module: Annotated[str, Query(pattern=r"^(Accounts|Deals|Vendors)$")],
+    page: Annotated[int, Query(ge=1, le=500)] = 1,
+    fresh: bool = False,
+):
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    return await reader.crm_records(module, page=page, fresh=fresh)
+
+
 @router.get("/sources/zoho/portals")
 async def portals(request: Request, user: ZohoUser):
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
