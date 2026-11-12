@@ -891,9 +891,6 @@ export default function ChatPage({
                 disabled={locked}
                 onChange={setModel}
               />
-              {cliConnection && (
-                <UsageLimits connectionId={cliConnection} variant="chip" />
-              )}
             </div>
             <div className="chat-composer-controls">
               <div>
@@ -928,6 +925,9 @@ export default function ChatPage({
               </div>
               <div>
                 {uploading && <small role="status">Uploading…</small>}
+                {cliConnection && (
+                  <UsageLimits connectionId={cliConnection} variant="menu" />
+                )}
                 {streaming ? (
                   <Button
                     className="chat-send"

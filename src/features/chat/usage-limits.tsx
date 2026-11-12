@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import "./usage-limits.css";
-import { RefreshCw } from "lucide-react";
+import { Gauge, RefreshCw } from "lucide-react";
+import { Popover } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import { api } from "@/api";
 
 export type UsageWindow = {
@@ -38,12 +40,6 @@ export function resetsIn(iso: string | null, now = Date.now()): string {
 export const level = (percent: number) =>
   percent >= 90 ? "high" : percent >= 70 ? "mid" : "ok";
 
-const SHORT: Record<UsageWindow["kind"], string> = {
-  session: "5h",
-  weekly: "Week",
-  monthly: "Month",
-};
-
 const REASONS: Record<string, string> = {
   unsupported:
     "This login has no plan limits to show (for example an API key).",
@@ -52,14 +48,7 @@ const REASONS: Record<string, string> = {
   error: "The limits could not be read.",
 };
 
-/** The 5-hour, weekly and monthly limits of a CLI connection, read from the CLI itself. */
-export function UsageLimits({
-  connectionId,
-  variant,
-}: {
-  connectionId: string;
-  variant: "panel" | "chip";
-}) {
+function useUsage(connectionId: string) {
   const [usage, setUsage] = useState<Usage | null>(null),
     [loading, setLoading] = useState(false);
   const load = useCallback(
@@ -86,33 +75,26 @@ export function UsageLimits({
     const timer = setInterval(() => void load(false), 120000);
     return () => clearInterval(timer);
   }, [load]);
+  return { usage, loading, load };
+}
 
-  if (variant === "chip") {
-    if (!usage?.available) return null;
-    const title = usage.windows
-      .map(
-        (w) =>
-          `${w.label}: ${Math.round(w.used_percent)}% used${
-            w.resets_at ? `, resets in ${resetsIn(w.resets_at)}` : ""
-          }`,
-      )
-      .join("\n");
-    return (
-      <span
-        className="usage-chip"
-        title={`${usage.plan ? `Plan: ${usage.plan}\n` : ""}${title}`}
-        aria-label={`Plan usage. ${title.replace(/\n/g, ". ")}`}
-      >
-        {usage.windows.slice(0, 3).map((w) => (
-          <span key={w.id} data-level={level(w.used_percent)}>
-            {SHORT[w.kind]} {Math.round(w.used_percent)}%
-          </span>
-        ))}
-      </span>
-    );
-  }
+function Panel({
+  usage,
+  loading,
+  reload,
+  bare,
+}: {
+  usage: Usage | null;
+  loading: boolean;
+  reload: () => void;
+  bare?: boolean;
+}) {
   return (
-    <section className="usage-panel" aria-label="Plan usage limits">
+    <section
+      className="usage-panel"
+      data-bare={bare}
+      aria-label="Plan usage limits"
+    >
       <header>
         <span>
           Usage limits
@@ -122,7 +104,7 @@ export function UsageLimits({
           type="button"
           aria-label="Refresh usage limits"
           disabled={loading}
-          onClick={() => void load(true)}
+          onClick={reload}
         >
           <RefreshCw size={13} className={loading ? "usage-spin" : ""} />
         </button>
@@ -163,5 +145,57 @@ export function UsageLimits({
         <p className="usage-note">Last known numbers: a response is running.</p>
       )}
     </section>
+  );
+}
+
+/** The 5-hour, weekly and monthly limits of a CLI connection, read from the CLI itself.
+ * "panel" shows them in place (Connections); "menu" is an icon button that opens them in a popup. */
+export function UsageLimits({
+  connectionId,
+  variant,
+}: {
+  connectionId: string;
+  variant: "panel" | "menu";
+}) {
+  const { usage, loading, load } = useUsage(connectionId);
+  if (variant === "panel")
+    return (
+      <Panel usage={usage} loading={loading} reload={() => void load(true)} />
+    );
+  // Nothing to show for a login without plan limits (an API key): no icon.
+  if (!usage?.available) return null;
+  const top = Math.max(...usage.windows.map((w) => w.used_percent));
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="usage-trigger"
+          data-level={level(top)}
+          aria-label={`Plan usage, ${Math.round(top)}% of the most used limit`}
+          title="Plan usage"
+        >
+          <Gauge size={19} />
+          <span className="usage-dot" aria-hidden="true" />
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="usage-pop"
+          side="top"
+          align="end"
+          sideOffset={10}
+        >
+          <Panel
+            bare
+            usage={usage}
+            loading={loading}
+            reload={() => void load(true)}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

@@ -1,21 +1,34 @@
-.usage-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  font-size: 11.5px;
-  line-height: 1;
-  color: var(--muted-foreground);
-  white-space: nowrap;
+.usage-trigger {
+  position: relative;
 }
-.usage-chip > span[data-level="mid"],
-.usage-panel li[data-level="mid"] em {
-  color: #b7791f;
+.usage-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal, #34bab0);
+  box-shadow: 0 0 0 2px var(--background);
 }
-.usage-chip > span[data-level="high"],
-.usage-panel li[data-level="high"] em {
-  color: #c0392b;
-  font-weight: 600;
+.usage-trigger[data-level="mid"] .usage-dot {
+  background: #d99a2b;
+}
+.usage-trigger[data-level="high"] .usage-dot {
+  background: #c0392b;
+}
+.usage-pop {
+  z-index: 60;
+  width: min(360px, calc(100vw - 32px));
+  padding: 4px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+.usage-panel[data-bare="true"] {
+  border: 0;
 }
 
 .usage-panel {

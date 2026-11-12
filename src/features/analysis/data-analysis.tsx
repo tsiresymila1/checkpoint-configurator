@@ -516,7 +516,7 @@ export default function DataAnalysis({ project }: { project: Project }) {
                     {picked?.kind.startsWith("cli_") && (
                       <UsageLimits
                         connectionId={picked.connection_id}
-                        variant="chip"
+                        variant="menu"
                       />
                     )}
                     {siblings.length > 1 && (
