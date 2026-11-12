@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {availability,chartTable,describeProfile,isAnalyzable,niceScale,promptLibrary,tagsOf,toCsv,toReport} from '../src/features/analysis/analysis-model.ts'
-import {sampleFiles,sampleResult} from '../src/features/analysis/analysis-api.ts'
+import {sampleFiles,sampleResult} from './analysis-fixtures.ts'
 
 const file=(name,folder='')=>({id:name,name,folder,ext:name.split('.').pop()})
 
@@ -62,7 +62,7 @@ test('the server report is mapped to the charts the screen draws',()=>{
 })
 
 test('a file profile is summarised in plain words',async()=>{
-  const {sampleProfile}=await import('../src/features/analysis/analysis-api.ts')
+  const {sampleProfile}=await import('./analysis-fixtures.ts')
   const profile=await sampleProfile(sampleFiles[0])
   assert.equal(describeProfile(profile),'12,480 rows · 5 columns')
   const book={file:'b.xlsx',size:1,sha256:'x',tables:[{name:'A',rows:1,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0}]},{name:'B',rows:2,truncated:false,notes:[],columns:[{name:'a',type:'text',nulls:0},{name:'b',type:'integer',nulls:0}]}]}
