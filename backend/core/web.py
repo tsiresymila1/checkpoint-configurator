@@ -35,8 +35,9 @@ async def protect_mutations(request: Request, call_next):
                 {"detail": "Request origin could not be verified."}, status_code=403
             )
     response = await call_next(request)
+    # API answers are never cached unless the route says otherwise (map tiles are, privately).
     if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("Cache-Control", "no-store")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     return response

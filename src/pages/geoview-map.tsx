@@ -12,7 +12,8 @@ import {
 
 export type MapRecord = { id: string; name: string; address: string };
 
-export const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+// The server fetches the tiles from OpenStreetMap, identifies itself and keeps them for a week.
+export const OSM_TILES = "/api/geo/tiles/{z}/{x}/{y}.png";
 export const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 const MAX_PLOTTED = 25;
@@ -74,7 +75,20 @@ export function GeoMap({
       zoomControl: false,
     });
     L.control.zoom({ position: "bottomright" }).addTo(instance);
-    L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(instance);
+    const tiles = L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(
+      instance,
+    );
+    let failed = 0;
+    tiles.on("tileerror", () => {
+      failed += 1;
+      if (failed === 4)
+        setError(
+          "Map tiles could not be loaded. The map server may be refusing requests: try again later or set another tile provider (GEOVIEW_TILE_URL).",
+        );
+    });
+    tiles.on("load", () => {
+      if (failed < 4) failed = 0;
+    });
     recordLayer.current = L.layerGroup().addTo(instance);
     placeLayer.current = L.layerGroup().addTo(instance);
     map.current = instance;

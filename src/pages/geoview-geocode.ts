@@ -1,8 +1,8 @@
-// Address search with OpenStreetMap's Nominatim. The public service asks for at most one request per
-// second, no search-as-you-type and no bulk use: requests are queued one second apart, and a found
-// address is remembered in this browser so the same address is never asked twice.
-const ENDPOINT = "https://nominatim.openstreetmap.org/search";
-export const GAP_MS = 1100;
+// Address search through the server, which asks OpenStreetMap's Nominatim (one request a second at most,
+// no search-as-you-type). Requests go one at a time, and a found address is remembered in this browser
+// so the same address is never asked twice.
+import { api } from "@/api";
+
 const STORE = "geoview-geocode-v1";
 const MAX_STORED = 600;
 
@@ -11,7 +11,6 @@ export type Hit = { lat: number; lng: number; label: string };
 const asked = new Map<string, Hit | null>();
 let stored: Record<string, Hit> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
-let lastCall = 0;
 
 function store(): Record<string, Hit> {
   if (stored) return stored;
@@ -40,37 +39,14 @@ const normalize = (text: string) =>
   text.replace(/\s+/g, " ").trim().toLowerCase();
 
 async function search(query: string, limit: number): Promise<Hit[]> {
-  const params = new URLSearchParams({
-    format: "jsonv2",
-    limit: String(limit),
-    q: query,
-  });
-  const response = await fetch(`${ENDPOINT}?${params}`, {
-    headers: { Accept: "application/json" },
-  });
-  if (response.status === 429)
-    throw new Error("The address service is busy. Try again in a minute.");
-  if (!response.ok) throw new Error("The address service could not answer.");
-  const rows = (await response.json()) as {
-    lat: string;
-    lon: string;
-    display_name: string;
-  }[];
-  return rows
-    .map((row) => ({
-      lat: Number(row.lat),
-      lng: Number(row.lon),
-      label: String(row.display_name || query),
-    }))
-    .filter((hit) => Number.isFinite(hit.lat) && Number.isFinite(hit.lng));
+  // The server asks OpenStreetMap (identified, one request a second) and keeps the answers.
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return api<Hit[]>(`/geo/search?${params}`);
 }
 
-/** One request at a time, at least GAP_MS after the previous one. */
+/** One request at a time: the server spaces them out for the address service. */
 function queued<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
-    const wait = lastCall + GAP_MS - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    lastCall = Date.now();
     return task();
   });
   queue = run.catch(() => undefined);
