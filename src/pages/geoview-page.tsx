@@ -234,6 +234,20 @@ const labels: Record<Module, string> = {
   Vendors: "Vendors / Partners",
 };
 
+function recordsUrl(
+  module: Module,
+  page: number,
+  filters: { search: string; location: string; industry: string; storage_type: string },
+  fresh = false,
+) {
+  const params = new URLSearchParams({ module, page: String(page) });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value.trim()) params.set(key, value.trim());
+  }
+  if (fresh) params.set("fresh", "true");
+  return `/projects/sources/zoho/geoview/records?${params.toString()}`;
+}
+
 export default function GeoViewPage() {
   const [config, setConfig] = useState<GeoConfig | null>(null),
     [module, setModule] = useState<Module>("Accounts"),
@@ -248,6 +262,7 @@ export default function GeoViewPage() {
     [locationFilter, setLocationFilter] = useState(""),
     [industry, setIndustry] = useState(""),
     [storageType, setStorageType] = useState("");
+  const filters = { search: query, location: locationFilter, industry, storage_type: storageType };
 
   useEffect(() => {
     let live = true;
@@ -261,17 +276,21 @@ export default function GeoViewPage() {
   useEffect(() => {
     if (!config?.modules[module]) {
       setData(null);
+      setRefreshing(false);
       return;
     }
     let live = true;
     setRefreshing(true);
     setError("");
-    void api<Page>(`/projects/sources/zoho/geoview/records?module=${module}&page=${page}`)
-      .then((value) => live && setData(value))
-      .catch((e) => live && setError((e as Error).message))
-      .finally(() => live && setRefreshing(false));
-    return () => { live = false; };
-  }, [config?.modules, module, page]);
+    setData(null);
+    const timer = window.setTimeout(() => {
+      void api<Page>(recordsUrl(module, page, filters))
+        .then((value) => live && setData(value))
+        .catch((e) => live && setError((e as Error).message))
+        .finally(() => live && setRefreshing(false));
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [config?.modules[module], module, page, query, locationFilter, industry, storageType]);
 
   useEffect(() => {
     if (module !== "Accounts" || !config?.modules.Deals) {
@@ -283,7 +302,7 @@ export default function GeoViewPage() {
       .then((value) => live && setDealsForAccounts(value.items))
       .catch(() => live && setDealsForAccounts([]));
     return () => { live = false; };
-  }, [config?.modules, module]);
+  }, [config?.modules.Deals, module]);
 
   const displayRecords = useMemo(() => {
     const byId = new Map(accountsForLookup.map((account) => [account.id, account]));
@@ -314,23 +333,12 @@ export default function GeoViewPage() {
     return data?.items ?? [];
   }, [accountsForLookup, data, dealsForAccounts, module]);
 
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    return displayRecords.filter((record) => {
-      const text = [record.name, record.address, record.industry, record.storage_type, record.deal_number, record.account_name, record.stage].join(" ").toLocaleLowerCase();
-      return (!normalized || text.includes(normalized)) &&
-        (!locationFilter || [record.city, record.state, record.country].includes(locationFilter)) &&
-        (!industry || record.industry === industry) &&
-        (!storageType || record.storage_type === storageType);
-    });
-  }, [displayRecords, query, locationFilter, industry, storageType]);
-  const locations = [...new Set(displayRecords.map((record) => record.city || record.country).filter(Boolean))].sort();
-  const industries = [...new Set(displayRecords.map((record) => record.industry).filter(Boolean))].sort();
-  const storageTypes = [...new Set(displayRecords.map((record) => record.storage_type).filter(Boolean))].sort();
+  const filtered = displayRecords;
 
   async function refresh() {
     setRefreshing(true);
     setError("");
+    setData(null);
     try {
       const latestConfig = await api<GeoConfig>("/projects/sources/zoho/geoview?fresh=true");
       setConfig(latestConfig);
@@ -339,7 +347,7 @@ export default function GeoViewPage() {
         setError(latestConfig.zoho_error || `The ${labels[module]} read-only tool is not available in Zoho MCP.`);
         return;
       }
-      const result = await api<Page>(`/projects/sources/zoho/geoview/records?module=${module}&page=${page}&fresh=true`);
+      const result = await api<Page>(recordsUrl(module, page, filters, true));
       setData(result);
     } catch (e) {
       setError((e as Error).message);
@@ -377,7 +385,7 @@ export default function GeoViewPage() {
                 role="tab"
                 aria-selected={module === item}
                 disabled={!config?.modules[item]}
-                onClick={() => { if (module === "Accounts" && data) setAccountsForLookup(data.items); setModule(item); setPage(1); setLocationFilter(""); setIndustry(""); setStorageType(""); }}
+                onClick={() => { if (item === module) { void refresh(); return; } if (module === "Accounts" && data) setAccountsForLookup(data.items); setData(null); setRefreshing(true); setError(""); setModule(item); setPage(1); setLocationFilter(""); setIndustry(""); setStorageType(""); }}
               >
                 {labels[item]}
                 {!config?.modules[item] && <small>Unavailable</small>}
@@ -385,24 +393,20 @@ export default function GeoViewPage() {
             ))}
           </div>
           <div className="geoview-filter-row">
-            <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
-            <select aria-label="Filter by location" value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}>
-              <option value="">All locations</option>{locations.map((value) => <option key={value}>{value}</option>)}
-            </select>
-            <select aria-label="Filter by industry" value={industry} onChange={(event) => setIndustry(event.target.value)}>
-              <option value="">All industries</option>{industries.map((value) => <option key={value}>{value}</option>)}
-            </select>
-            <select aria-label="Filter by storage type" value={storageType} onChange={(event) => setStorageType(event.target.value)}>
-              <option value="">All storage types</option>{storageTypes.map((value) => <option key={value}>{value}</option>)}
-            </select>
+            <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
+            <input aria-label="Filter by location" value={locationFilter} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
+            <input aria-label="Filter by industry" value={industry} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
+            <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
             <Button variant="ghost" size="icon" aria-label="Refresh Zoho data" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>
           <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{refreshing ? "Loading…" : `${filtered.length} on this page`}</span></div>
           <div className="geoview-record-list">
-            {!busy && !refreshing && !data?.items.length && !error && (
+            {busy || refreshing ? (
+              <p className="geoview-loading" role="status"><RefreshCw size={14} /> Loading {labels[module]} from Zoho...</p>
+            ) : !busy && !data?.items.length && !error && (
               <p className="geoview-empty">{config?.modules[module] ? "No records were returned from Zoho CRM." : config?.zoho_error || "Enable a read-only Zoho CRM records tool to load this module."}</p>
             )}
-            {filtered.map((record) => (
+            {!refreshing && filtered.map((record) => (
               <article className="geoview-record" key={`${record.module}-${record.id}`}>
                 <span className="geoview-record-mark"><Building2 size={17} /></span>
                 <div className="geoview-record-content">
@@ -414,14 +418,14 @@ export default function GeoViewPage() {
             ))}
           </div>
           <footer className="geoview-pagination">
-            <span>Page {page}{data?.has_more ? " · more records available" : " · end of list"}</span>
+            <span>{refreshing ? "Loading..." : `Page ${page}${data?.has_more ? " · more records available" : " · end of list"}`}</span>
             <div><Button variant="outline" disabled={page <= 1 || refreshing} onClick={() => setPage((value) => value - 1)}>Previous</Button><Button variant="outline" disabled={!data?.has_more || refreshing} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
           </footer>
         </section>
 
         <div className="geoview-map-wrap">
           {config?.google_maps_api_key ? (
-            <GeoMap apiKey={config.google_maps_api_key} records={filtered} />
+            <GeoMap apiKey={config.google_maps_api_key} records={refreshing ? [] : filtered} />
           ) : (
             <div className="geoview-map-missing"><MapPinned size={28} /><strong>Google map setup required</strong><span>The map and Google Places search will appear here after the server key is configured.</span></div>
           )}

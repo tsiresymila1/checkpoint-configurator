@@ -82,12 +82,26 @@ async def geoview_config(
 async def geoview_records(
     request: Request,
     user: ZohoUser,
+    response: Response,
     module: Annotated[str, Query(pattern=r"^(Accounts|Deals|Vendors)$")],
     page: Annotated[int, Query(ge=1, le=500)] = 1,
     fresh: bool = False,
+    search: Annotated[str, Query(max_length=100)] = "",
+    location: Annotated[str, Query(max_length=100)] = "",
+    industry: Annotated[str, Query(max_length=100)] = "",
+    storage_type: Annotated[str, Query(max_length=100)] = "",
 ):
+    response.headers["Cache-Control"] = "no-store"
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
-    return await reader.crm_records(module, page=page, fresh=fresh)
+    return await reader.crm_records(
+        module,
+        page=page,
+        fresh=fresh,
+        search=search,
+        location=location,
+        industry=industry,
+        storage_type=storage_type,
+    )
 
 
 @router.get("/sources/zoho/portals")

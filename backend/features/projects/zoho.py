@@ -107,6 +107,11 @@ CRM_MODULE_OPERATIONS = {
     "Deals": "crm_deals",
     "Vendors": "crm_vendors",
 }
+CRM_LOCATION_FIELDS = {
+    "Accounts": ("Billing_City", "Billing_State", "Billing_Country"),
+    "Deals": ("Billing_City", "Billing_State", "Billing_Country"),
+    "Vendors": ("City", "State", "Country"),
+}
 CRM_MODULE_FIELDS = {
     "Accounts": "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Industry,Account_Type",
     "Deals": "Deal_Name,Account_Name,Stage,Pipeline,Owner",
@@ -324,7 +329,112 @@ class ZohoReader:
             for module in CRM_MODULE_FIELDS
         }
 
-    async def crm_records(self, module, page=1, fresh=False):
+    def _crm_filter_values(self, operation, module, search, location, industry, storage_type):
+        active = {
+            key: value
+            for key, value in {
+                "search": search,
+                "location": location,
+                "industry": industry,
+                "storage_type": storage_type,
+            }.items()
+            if value
+        }
+        if not active:
+            return {}
+
+        tool = self.tool(operation)
+        schema = tool.get("inputSchema", {}) if tool else {}
+        properties = []
+
+        def visit(node):
+            for name, child in (node.get("properties") or {}).items():
+                properties.append((name, child))
+                visit(child)
+
+        visit(schema)
+        normalized_properties = {normalize(name): node for name, node in properties}
+        filter_property = next(
+            (normalized_properties[key] for key in ("filter", "filters", "criteria") if key in normalized_properties),
+            None,
+        )
+        direct_aliases = {
+            "search": {"search", "query", "q", "searchterm", "searchquery"},
+            "location": {"location", "city"},
+            "industry": {"industry"},
+            "storage_type": {"storagetype"},
+        }
+        values = {}
+        supported = {key for key in active if filter_property is not None}
+        criteria = []
+        patterns = []
+
+        def add_criterion(field_name, condition, value):
+            criteria.append({
+                "field_name": field_name,
+                "criteria_condition": condition,
+                "value": [value],
+            })
+            return str(len(criteria))
+
+        if search:
+            field_name = {
+                "Accounts": "Account_Name",
+                "Deals": "Deal_Name",
+                "Vendors": "Vendor_Name",
+            }[module]
+            patterns.append(add_criterion(field_name, "contains", search))
+        if location:
+            location_indexes = [
+                add_criterion(field_name, "contains", location)
+                for field_name in CRM_LOCATION_FIELDS[module]
+            ]
+            patterns.append("(" + " or ".join(location_indexes) + ")")
+        if industry:
+            patterns.append(add_criterion("Industry", "equals", industry))
+        if storage_type:
+            patterns.append(add_criterion("Storage_Type", "equals", storage_type))
+        filter_spec = {"criteria": criteria, "pattern": " and ".join(patterns)}
+
+        for category, value in active.items():
+            aliases = direct_aliases[category]
+            matching = [(name, node) for name, node in properties if normalize(name) in aliases]
+            if matching:
+                supported.add(category)
+                for name, _ in matching:
+                    values[name] = value
+        if filter_property is not None:
+            filter_value = (
+                filter_spec.get("criteria", [])
+                if filter_property.get("type") == "array"
+                else filter_spec
+                if filter_property.get("type") == "object"
+                else json.dumps(filter_spec)
+            )
+            for name, node in properties:
+                if normalize(name) in {"filter", "filters", "criteria"}:
+                    values[name] = filter_value
+
+        if supported != set(active):
+            unsupported = ", ".join(sorted(set(active) - supported))
+            raise ServiceError(
+                422,
+                "The Zoho MCP records tool does not accept server-side filters for "
+                + unsupported
+                + ". Add filter/criteria support to that MCP tool.",
+            )
+        return values
+
+    async def crm_records(
+        self,
+        module,
+        page=1,
+        fresh=False,
+        search="",
+        location="",
+        industry="",
+        storage_type="",
+    ):
         """Read a bounded, allowlisted CRM page for GeoView; never expose raw CRM rows."""
         if module not in CRM_MODULE_FIELDS:
             raise ServiceError(422, "Choose Accounts, Deals, or Vendors.")
@@ -334,6 +444,15 @@ class ZohoReader:
                 f"Zoho MCP does not expose a read-only records tool for {module}. Enable the CRM get records tool.",
             )
         page = max(1, min(500, int(page)))
+        search, location, industry, storage_type = (
+            " ".join(str(value or "").split())[:100]
+            for value in (search, location, industry, storage_type)
+        )
+        operation = "crm_records"
+        if module == "Deals" and not self.tool(operation):
+            operation = "crm_deals" if self.tool("crm_deals") else "deal_search"
+        elif not self.tool(operation):
+            operation = CRM_MODULE_OPERATIONS[module]
         values = {
             "module": module,
             "module_api_name": module,
@@ -345,11 +464,11 @@ class ZohoReader:
             "page[offset]": (page - 1) * PAGE_SIZE,
             "page[limit]": PAGE_SIZE,
         }
-        operation = "crm_records"
-        if module == "Deals" and not self.tool(operation):
-            operation = "crm_deals" if self.tool("crm_deals") else "deal_search"
-        elif not self.tool(operation):
-            operation = CRM_MODULE_OPERATIONS[module]
+        values.update(
+            self._crm_filter_values(
+                operation, module, search, location, industry, storage_type
+            )
+        )
         try:
             body = await self.read(operation, values, fresh=fresh)
         except ServiceError as exc:

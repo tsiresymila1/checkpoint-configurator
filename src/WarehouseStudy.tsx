@@ -349,6 +349,25 @@ export default function WarehouseStudy({
       />
     );
   }
+  function columnField(
+    key: "spacingX" | "spacingY" | "columnWidth" | "columnDepth" | "columnGap",
+    label: string,
+    minFt: number,
+    maxFt: number,
+  ) {
+    return (
+      <StudyNumber
+        key={key}
+        label={label}
+        value={b[key] * 12}
+        min={minFt * 12}
+        max={maxFt * 12}
+        step={0.25}
+        unit="in"
+        onChange={(value) => building(key, value / 12)}
+      />
+    );
+  }
   return (
     <div className="warehouse-study">
       <header className="study-heading">
@@ -657,11 +676,11 @@ export default function WarehouseStudy({
               <section>
                 <h3>Column grid</h3>
                 <div className="study-fields">
-                  {field("spacingX", "Requested X spacing", 10, b.length)}
-                  {field("spacingY", "Requested Y spacing", 10, b.width)}
-                  {field("columnWidth", "Column width", 0.5, 20)}
-                  {field("columnDepth", "Column depth", 0.5, 20)}
-                  {field("columnGap", "Column clearance", 0, 50)}
+                  {columnField("spacingX", "Requested X spacing", 10, b.length)}
+                  {columnField("spacingY", "Requested Y spacing", 10, b.width)}
+                  {columnField("columnWidth", "Column width", 0.5, 20)}
+                  {columnField("columnDepth", "Column depth", 0.5, 20)}
+                  {columnField("columnGap", "Column clearance", 0, 50)}
                 </div>
                 <dl className="study-facts">
                   <dt>Grid lines X × Y</dt>
@@ -670,7 +689,7 @@ export default function WarehouseStudy({
                   </dd>
                   <dt>Actual spacing</dt>
                   <dd>
-                    {fmt(g.spacingX)} × {fmt(g.spacingY)} ft
+                    {fmt(g.spacingX * 12)} × {fmt(g.spacingY * 12)} in
                   </dd>
                   <dt>All / interior columns</dt>
                   <dd>
