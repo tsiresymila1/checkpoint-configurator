@@ -38,7 +38,8 @@ class Product(StrictInput):
     length: float = Field(gt=0, le=240)
     height: float = Field(gt=0, le=240)
     demand: int = Field(ge=1, le=1000000)
-    levels: int = Field(ge=1, le=40)
+    # 0 = automatic: as many levels as the clear height and the truck's reach allow.
+    levels: int = Field(ge=0, le=40)
     mode: Literal["single", "double", "auto"]
     pallet: Literal["CHEP GMA", "Euro", "Plastic", "Industrial", "Custom"]
     palletWidth: float = Field(gt=0, le=240)

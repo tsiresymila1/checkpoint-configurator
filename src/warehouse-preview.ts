@@ -1,7 +1,9 @@
 import {
   activity,
+  fitLevels,
   fleet,
   layout,
+  levelPitch,
   trucks,
   type Study,
 } from "./warehouse-study.ts";
@@ -95,7 +97,14 @@ export function stagePreview(study: Study, stage: StudyStage) {
         h = p.height / 12;
       const cx = x + widths[i] / 2,
         z = b.length / 2;
-      const stacks = Math.min(4, Math.max(1, Math.round(p.levels)));
+      // Automatic levels (0) show what the clear height and the truck's reach allow.
+      const possible = Math.max(
+          0,
+          Math.floor((b.height - 2) / levelPitch(p, study.system)),
+        ),
+        lift = trucks.find((t) => t.id === study.truck)?.lift ?? Infinity,
+        levels = fitLevels(p, possible, study.system, lift, 0);
+      const stacks = Math.min(4, Math.max(1, Math.round(levels)));
       for (let stack = 0; stack < stacks; stack++) {
         const base = stack * (h + 0.5),
           prefix = `${p.name}: `;

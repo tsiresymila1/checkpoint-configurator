@@ -114,7 +114,7 @@ export function skuLoadPreviews(study: Study, items: SkuProduct[]) {
     ...study.products.map(
       (p) =>
         (p.height / 12 + 0.5) *
-        (loads.some((l) => l.id === p.id) ? 1 : Math.min(4, p.levels)),
+        (loads.some((l) => l.id === p.id) ? 1 : Math.min(4, Math.max(1, p.levels))),
     ),
   );
   return {

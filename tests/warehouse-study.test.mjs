@@ -37,7 +37,7 @@ test("new studies reproduce Omnione starting inputs with feasible product levels
         length: 48,
         height: 60,
         demand: 1200,
-        levels: 3,
+        levels: 0,
         mode: "double",
         pallet: "CHEP GMA",
         palletWidth: 40,
@@ -49,7 +49,7 @@ test("new studies reproduce Omnione starting inputs with feasible product levels
         length: 48,
         height: 80,
         demand: 800,
-        levels: 2,
+        levels: 0,
         mode: "auto",
         pallet: "CHEP GMA",
         palletWidth: 40,
@@ -85,7 +85,7 @@ test("new studies reproduce Omnione starting inputs with feasible product levels
   assert.notEqual(s.products[0].id, next.products[0].id);
   assert.equal(product().height, 48);
   assert.equal(product().demand, 500);
-  assert.equal(product().levels, 2);
+  assert.equal(product().levels, 0); // automatic: as many levels as the clear height allows
   assert.equal(shift(2).name, "Night");
   assert.equal(shift(2).inbound, 80);
 });
@@ -296,4 +296,35 @@ test("budget percentages use the same subtotal and preserve explicit fleet overr
   assert.equal(budgetResult(s, b).fleet, 6);
   b.fleet = null;
   assert.equal(budgetResult(s, b).fleet, 40);
+});
+test("automatic levels follow the clear height and the truck's reach; a fixed request is still honored", () => {
+  const study = (height, levels, truck = "vna", system = "Single Selective") => {
+    const s = newStudy();
+    s.building.height = height;
+    s.truck = truck;
+    s.system = system;
+    // A 48 in load: one level is (48 + 12) / 12 = 5 ft, so (height - 2) / 5 levels fit.
+    s.products = [{ ...product(), height: 48, demand: 5000, levels }];
+    return s;
+  };
+  const used = (s) => layout(s).allocations[0];
+  // Raising the clear height raises the levels, without touching the product (VNA lifts 45 ft).
+  for (const [height, levels] of [[22, 4], [32, 6], [42, 8], [52, 10]]) {
+    assert.equal(used(study(height, 0)).possible, levels);
+    assert.equal(used(study(height, 0)).levels, levels);
+  }
+  // A fixed request is honored when it fits and capped to the height when it does not.
+  assert.equal(used(study(42, 2)).levels, 2);
+  assert.equal(used(study(22, 9)).levels, 4);
+  // Automatic never asks more than the truck can reach: 360 in of lift is 30 ft, so 7 levels
+  // although 8 fit under the roof; 240 in is 20 ft, so 5 levels.
+  assert.equal(used(study(42, 0, "single")).possible, 8);
+  assert.equal(used(study(42, 0, "single")).levels, 7);
+  const counter = layout(study(60, 0, "counter"));
+  assert.equal(counter.allocations[0].levels, 5);
+  assert(counter.capacity > 0 && !counter.warnings.some((w) => /reach/.test(w)));
+  // A shuttle system has no forklift lift to respect: the whole height is used.
+  assert.equal(used(study(60, 0, "counter", "2 Way Shuttle")).levels, 11);
+  // Without height for a single level, nothing is invented.
+  assert.equal(used(study(5, 0)).levels, 0);
 });

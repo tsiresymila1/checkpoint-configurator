@@ -22,6 +22,7 @@ export type Product = {
   length: number;
   height: number;
   demand: number;
+  /** Rack levels asked for. 0 = automatic: as many as the clear height and the truck's reach allow. */
   levels: number;
   mode: "single" | "double" | "auto";
   pallet: string;
@@ -100,7 +101,7 @@ export const product = (): Product => ({
   length: 48,
   height: 48,
   demand: 500,
-  levels: 2,
+  levels: 0,
   mode: "auto",
   pallet: "CHEP GMA",
   palletWidth: 40,
@@ -138,10 +139,10 @@ export function newStudy(): Study {
         name: "Product A",
         height: 60,
         demand: 1200,
-        levels: 3,
+        levels: 0,
         mode: "double",
       },
-      { ...product(), name: "Product B", height: 80, demand: 800, levels: 2 },
+      { ...product(), name: "Product B", height: 80, demand: 800, levels: 0 },
     ],
     shifts: [shift(0), shift(1)],
     days: 5.5,
@@ -221,6 +222,23 @@ export function levelPitch(p: Product, system: string) {
       (rules?.incline ?? 0)
   );
 }
+/** The levels used: the requested ones, or in automatic mode (0) as many as fit under the clear
+ * height and within the truck's lift reach (`rise` is the extra height of an inclined lane). A request
+ * above what fits is capped to the height; the truck check then warns, as before. */
+export function fitLevels(
+  p: Product,
+  possible: number,
+  system: string,
+  lift: number,
+  rise: number,
+) {
+  if (p.levels > 0) return Math.min(p.levels, possible);
+  const pitch = levelPitch(p, system),
+    reach = Number.isFinite(lift)
+      ? Math.max(0, Math.floor((lift / 12 - rise) / pitch) + 1)
+      : possible;
+  return Math.min(possible, reach);
+}
 export function palletCells(bay: Bay) {
   const cells: { x: number; z: number; rise: number }[] = [];
   for (let across = 0; across < bay.palletsAcross; across++)
@@ -269,6 +287,7 @@ export function layout(s: Study) {
     demand: p.demand,
     allocated: 0,
     possible: Math.max(0, Math.floor((b.height - 2) / levelPitch(p, s.system))),
+    levels: 0,
     blocked: 0,
     short: 0,
   }));
@@ -338,9 +357,10 @@ export function layout(s: Study) {
       Math.max(...s.products.map((p) => Math.max(p.width, p.palletWidth))) / 12;
     const plans = s.products.map((p, index) => {
       const a = allocations[index],
-        levels = Math.min(p.levels, a.possible),
+        levels = fitLevels(p, a.possible, s.system, t.lift, 0),
         single = Math.max(Math.max(p.length, p.palletLength) / 12 + 0.85, 4.5),
         double = single * 2 + 0.35;
+      a.levels = levels;
       if (p.levels > a.possible)
         warnings.push(
           `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
@@ -488,11 +508,18 @@ export function layout(s: Study) {
   } else
     for (const [index, p] of s.products.entries()) {
       const a = allocations[index],
-        levels = Math.min(p.levels, a.possible),
         cellDepth = Math.max(p.length, p.palletLength) / 12 + 0.5,
+        levels = fitLevels(
+          p,
+          a.possible,
+          s.system,
+          rules.mechanism.startsWith("shuttle") ? Infinity : t.lift,
+          (rules.palletsDeep - 1) * cellDepth * (rules.incline ?? 0),
+        ),
         transferGap = rules.crossTransfer ? Math.max(4, cellDepth) : 0,
         depth = cellDepth * rules.palletsDeep + transferGap,
         pitch = (Math.max(p.width, p.palletWidth) + 6) / 12;
+      a.levels = levels;
       if (p.levels > a.possible)
         warnings.push(
           `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,

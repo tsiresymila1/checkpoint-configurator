@@ -106,6 +106,19 @@ def test_input_combinations_are_validated():
             validate_tool_settings("warehouse", s)
 
 
+def test_levels_may_be_automatic_but_not_negative_or_absurd():
+    # 0 is the automatic mode: the product takes the levels the clear height allows.
+    for levels in (0, 1, 40):
+        s = study()
+        s["products"][0]["levels"] = levels
+        validate_tool_settings("warehouse", s)
+    for levels in (-1, 41, 2.5, True):
+        s = study()
+        s["products"][0]["levels"] = levels
+        with pytest.raises(ServiceError):
+            validate_tool_settings("warehouse", s)
+
+
 def test_all_storage_concepts_persist_without_changing_the_input_schema(workspace):
     _, client = workspace
     setup(client)

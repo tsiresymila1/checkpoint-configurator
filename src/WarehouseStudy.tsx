@@ -867,14 +867,35 @@ export default function WarehouseStudy({
                         step={1}
                         onChange={(v) => updateProduct(p.id, { demand: v })}
                       />
-                      <StudyNumber
-                        label="Requested levels"
-                        value={p.levels}
-                        min={1}
-                        max={40}
-                        step={1}
-                        onChange={(v) => updateProduct(p.id, { levels: v })}
-                      />
+                      <label className="study-field">
+                        <span>Levels</span>
+                        <Select
+                          aria-label={`${p.name} levels`}
+                          value={p.levels === 0 ? "auto" : "fixed"}
+                          onValueChange={(v) =>
+                            updateProduct(p.id, {
+                              levels:
+                                v === "auto"
+                                  ? 0
+                                  : Math.max(1, allocation.levels || 1),
+                            })
+                          }
+                          options={[
+                            { value: "auto", label: "Auto: full height" },
+                            { value: "fixed", label: "Fixed number" },
+                          ]}
+                        />
+                      </label>
+                      {p.levels > 0 && (
+                        <StudyNumber
+                          label="Requested levels"
+                          value={p.levels}
+                          min={1}
+                          max={40}
+                          step={1}
+                          onChange={(v) => updateProduct(p.id, { levels: v })}
+                        />
+                      )}
                       <label className="study-field">
                         <span>Bay mode</span>
                         <Select
@@ -960,7 +981,10 @@ export default function WarehouseStudy({
                     </div>
                     <p className="study-note">
                       Pallet: {fmt(p.palletWidth)} × {fmt(p.palletLength)} in ·{" "}
-                      {allocation.possible} levels possible ·{" "}
+                      {p.levels === 0
+                        ? `auto: ${allocation.levels} of ${allocation.possible} levels`
+                        : `${allocation.possible} levels possible`}{" "}
+                      ·{" "}
                       {allocation.allocated} / {p.demand} allocated. Height rule
                       remains provisional.
                     </p>
