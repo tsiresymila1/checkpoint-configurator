@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
-import { Building2, MapPinned, RefreshCw, Search } from "lucide-react";
+import { Building2, RefreshCw, Search } from "lucide-react";
+import { GeoMap } from "./geoview-map";
 import "./geoview.css";
 
 type Module = "Accounts" | "Deals" | "Vendors";
@@ -22,211 +23,12 @@ type CrmRecord = {
   owner: string;
 };
 type GeoConfig = {
-  google_maps_api_key: string;
+  tile_url: string;
+  tile_attribution: string;
   modules: Record<Module, boolean>;
   zoho_error: string;
 };
 type Page = { items: CrmRecord[]; page: number; has_more: boolean };
-type PlaceRow = { id: string; name: string; address: string; location: any };
-
-declare global {
-  interface Window {
-    google?: any;
-  }
-}
-
-let mapsLoading: Promise<any> | null = null;
-function loadGoogleMaps(key: string) {
-  if (window.google?.maps?.importLibrary) return Promise.resolve(window.google);
-  if (mapsLoading) return mapsLoading;
-  mapsLoading = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&libraries=places`;
-    script.async = true;
-    script.onload = () => resolve(window.google);
-    script.onerror = () => {
-      mapsLoading = null;
-      reject(new Error("Google Maps could not load. Check the API key and enabled APIs."));
-    };
-    document.head.append(script);
-  });
-  return mapsLoading;
-}
-
-function GeoMap({
-  apiKey,
-  records,
-}: {
-  apiKey: string;
-  records: CrmRecord[];
-}) {
-  const mapNode = useRef<HTMLDivElement>(null),
-    searchNode = useRef<HTMLDivElement>(null),
-    mapRef = useRef<any>(null),
-    markers = useRef<any[]>([]),
-    placeMarkers = useRef<any[]>([]),
-    geocoder = useRef<any>(null),
-    geocoded = useRef(new Map<string, any>()),
-    [mapReady, setMapReady] = useState(false),
-    [mapError, setMapError] = useState(""),
-    [plotting, setPlotting] = useState(false),
-    [plotMessage, setPlotMessage] = useState(""),
-    [selectedPlace, setSelectedPlace] = useState<PlaceRow | null>(null),
-    [plot, setPlot] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void loadGoogleMaps(apiKey)
-      .then(async (google) => {
-        const [{ Map }, { PlaceAutocompleteElement }] = await Promise.all([
-          google.maps.importLibrary("maps"),
-          google.maps.importLibrary("places"),
-        ]);
-        if (!live || !mapNode.current || !searchNode.current) return;
-        const map = new Map(mapNode.current, {
-          center: { lat: 0, lng: 20 },
-          zoom: 2,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: true,
-          clickableIcons: false,
-        });
-        mapRef.current = map;
-        geocoder.current = new google.maps.Geocoder();
-        const autocomplete = new PlaceAutocompleteElement();
-        autocomplete.setAttribute("placeholder", "Search a place");
-        autocomplete.className = "geoview-place-search";
-        autocomplete.addEventListener("gmp-select", async (event: any) => {
-          try {
-            const place = event.placePrediction.toPlace();
-            await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location"] });
-            if (!place.location) return;
-            placeMarkers.current.forEach((marker) => marker.setMap(null));
-            const marker = new google.maps.Marker({
-              map,
-              position: place.location,
-              title: place.displayName || "Google place",
-              icon: { url: "https://maps.google.com/mapfiles/ms/icons/blue-dot.png" },
-            });
-            placeMarkers.current = [marker];
-            map.panTo(place.location);
-            map.setZoom(Math.max(map.getZoom() || 10, 12));
-            setSelectedPlace({
-              id: String(place.id || ""),
-              name: String(place.displayName || "Google place"),
-              address: String(place.formattedAddress || ""),
-              location: place.location,
-            });
-          } catch {
-            setMapError("That place could not be loaded. Try another search.");
-          }
-        });
-        searchNode.current.append(autocomplete);
-        setMapReady(true);
-      })
-      .catch((error: Error) => live && setMapError(error.message));
-    return () => {
-      live = false;
-      markers.current.forEach((marker) => marker.setMap(null));
-      placeMarkers.current.forEach((marker) => marker.setMap(null));
-      if (searchNode.current) searchNode.current.replaceChildren();
-    };
-  }, [apiKey]);
-
-  useEffect(() => {
-    if (!mapReady || !plot || !mapRef.current) return;
-    let live = true;
-    const map = mapRef.current,
-      google = window.google;
-    markers.current.forEach((marker) => marker.setMap(null));
-    markers.current = [];
-    setPlotting(true);
-    setMapError("");
-    const points: Array<{ record: CrmRecord; location: any }> = [];
-    const located = records.filter((record) => record.address).slice(0, 25);
-    async function run() {
-      for (const record of located) {
-        if (!live) return;
-        const cached = geocoded.current.get(`${record.id}:${record.address}`);
-        if (cached) {
-          points.push({ record, location: cached });
-          continue;
-        }
-        try {
-          const result = await geocoder.current.geocode({ address: record.address });
-          const location = result.results?.[0]?.geometry?.location;
-          if (location) {
-            geocoded.current.set(`${record.id}:${record.address}`, location);
-            points.push({ record, location });
-          }
-        } catch {
-          // One bad address should not prevent other CRM records from appearing.
-        }
-      }
-      if (!live) return;
-      const bounds = new google.maps.LatLngBounds();
-      markers.current = points.map(({ record, location }) => {
-        const marker = new google.maps.Marker({
-          map,
-          position: location,
-          title: record.name,
-        });
-        const info = new google.maps.InfoWindow({
-          content: `<strong>${escapeHtml(record.name)}</strong><br>${escapeHtml(record.address)}`,
-        });
-        marker.addListener("click", () => info.open({ map, anchor: marker }));
-        bounds.extend(location);
-        return marker;
-      });
-      if (points.length) map.fitBounds(bounds);
-      setPlotMessage(
-        points.length
-          ? `${points.length} of ${located.length} visible CRM addresses plotted`
-          : "No visible CRM records have a mappable address.",
-      );
-      setPlotting(false);
-    }
-    void run();
-    return () => {
-      live = false;
-      markers.current.forEach((marker) => marker.setMap(null));
-      markers.current = [];
-    };
-  }, [mapReady, plot, records]);
-
-  return (
-    <section className="geoview-map-panel" aria-label="CRM map">
-      <div className="geoview-map-tools">
-        <div ref={searchNode} className="geoview-place-slot" />
-        <Button
-          variant="outline"
-          disabled={!mapReady || plotting || !records.some((record) => record.address)}
-          onClick={() => setPlot((value) => !value)}
-        >
-          <MapPinned size={16} />
-          {plotting ? "Plotting addresses…" : "Plot visible CRM addresses"}
-        </Button>
-        {(plotMessage || selectedPlace) && (
-          <span className="geoview-map-status" role="status">
-            {selectedPlace
-              ? `Place selected: ${selectedPlace.name}`
-              : plotMessage}
-          </span>
-        )}
-      </div>
-      <div className="geoview-map-canvas" ref={mapNode} />
-      {mapError && <p className="geoview-map-error" role="alert">{mapError}</p>}
-      <p className="geoview-map-footnote">
-        Address plotting sends up to 25 visible CRM addresses to Google Maps for geocoding. Google Maps usage may incur charges.
-      </p>
-    </section>
-  );
-}
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-}
-
 const modules: Module[] = ["Accounts", "Deals", "Vendors"];
 const labels: Record<Module, string> = {
   Accounts: "Accounts",
@@ -362,17 +164,11 @@ export default function GeoViewPage() {
         <div>
           <p className="geoview-kicker">CPG Studio · CRM intelligence</p>
           <h1>CPG GeoView</h1>
-          <p>Explore Zoho CRM accounts, deals and partners on a Google map.</p>
+          <p>Explore Zoho CRM accounts, deals and partners on an OpenStreetMap map.</p>
         </div>
         <span className="geoview-connected"><span /> Zoho account data</span>
       </header>
 
-      {!busy && config && !config.google_maps_api_key && (
-        <div className="geoview-notice" role="status">
-          <strong>Google Maps is not configured.</strong>
-          <span>Add a restricted <code>GOOGLE_MAPS_API_KEY</code> to the server environment and enable Maps JavaScript API, Places API, and Geocoding API.</span>
-        </div>
-      )}
       {config?.zoho_error && <div className="geoview-notice" role="alert"><strong>Zoho connection unavailable.</strong><span>{config.zoho_error}</span></div>}
       {error && <p className="geoview-error" role="alert">{error}</p>}
 
@@ -424,14 +220,14 @@ export default function GeoViewPage() {
         </section>
 
         <div className="geoview-map-wrap">
-          {config?.google_maps_api_key ? (
-            <GeoMap apiKey={config.google_maps_api_key} records={refreshing ? [] : filtered} />
-          ) : (
-            <div className="geoview-map-missing"><MapPinned size={28} /><strong>Google map setup required</strong><span>The map and Google Places search will appear here after the server key is configured.</span></div>
-          )}
+          <GeoMap
+            records={refreshing ? [] : filtered}
+            tileUrl={config?.tile_url || undefined}
+            attribution={config?.tile_attribution || undefined}
+          />
         </div>
       </div>
-      <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Google Maps address plotting is optional and uses the addresses shown on this page.</p>
+      <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
     </main>
   );
 }

@@ -72,7 +72,8 @@ async def geoview_config(
     except ServiceError as exc:
         error = exc.detail
     return {
-        "google_maps_api_key": request.app.state.settings.google_maps_api_key,
+        "tile_url": request.app.state.settings.geoview_tile_url,
+        "tile_attribution": request.app.state.settings.geoview_tile_attribution,
         "modules": modules,
         "zoho_error": error,
     }

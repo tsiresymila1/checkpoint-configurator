@@ -6,6 +6,13 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def tile_url(value: str) -> str:
+    """A map tile URL template (https, with {z}, {x} and {y}), or "" for the default tiles."""
+    value = value.strip()
+    ok = value.startswith("https://") and all(k in value for k in ("{z}", "{x}", "{y}"))
+    return value[:400] if ok else ""
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -21,7 +28,9 @@ class Settings:
         "http://127.0.0.1:5173",
         "http://localhost:5173",
     )
-    google_maps_api_key: str = ""
+    # GeoView map tiles. Empty = the public OpenStreetMap tiles (no key, no billing).
+    geoview_tile_url: str = ""
+    geoview_tile_attribution: str = ""
 
     @classmethod
     def from_env(cls):
@@ -47,5 +56,6 @@ class Settings:
                     "http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5173,http://localhost:5173",
                 ).split(",")
             ),
-            google_maps_api_key=os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
+            geoview_tile_url=tile_url(os.getenv("GEOVIEW_TILE_URL", "")),
+            geoview_tile_attribution=os.getenv("GEOVIEW_TILE_ATTRIBUTION", "").strip()[:400],
         )

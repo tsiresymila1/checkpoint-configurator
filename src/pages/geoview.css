@@ -46,13 +46,17 @@
 .geoview-map-wrap{min-width:0;min-height:560px}
 .geoview-map-panel{position:relative;height:100%;min-height:560px;border:1px solid var(--gv-line);background:var(--gv-soft)}
 .geoview-map-tools{position:absolute;z-index:2;top:12px;left:12px;right:12px;display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;pointer-events:none}
-.geoview-place-slot{width:min(330px,100%);pointer-events:auto}
-.geoview-place-slot gmp-place-autocomplete{width:100%;--gmpx-color-surface:var(--gv-card);--gmpx-color-on-surface:var(--gv-text);--gmpx-color-on-surface-variant:var(--gv-muted);--gmpx-font-family:inherit}
+.geoview-place-slot{position:relative;display:flex;align-items:center;gap:7px;width:min(330px,100%);height:40px;padding:0 10px;pointer-events:auto;border:1px solid var(--gv-line);border-radius:4px;background:var(--gv-card);color:var(--gv-muted)}
+.geoview-place-slot input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--gv-text);font-size:12px;box-shadow:none}
+.geoview-place-slot input::placeholder{color:var(--gv-muted)}
+.geoview-place-results{position:absolute;z-index:3;left:-1px;right:-1px;top:calc(100% + 4px);margin:0;padding:4px 0;list-style:none;max-height:240px;overflow:auto;border:1px solid var(--gv-line);background:var(--gv-card);box-shadow:0 6px 18px #0003}
+.geoview-place-results button{display:block;width:100%;padding:8px 10px;border:0;background:transparent;color:var(--gv-text);font-size:11px;line-height:1.4;text-align:left;cursor:pointer}
+.geoview-place-results button:hover{background:var(--gv-soft)}
 .geoview-map-tools>button{pointer-events:auto;height:40px;border-color:var(--gv-line);background:var(--gv-card);font-size:11px;color:var(--gv-head)}
 .geoview-map-status{max-width:min(420px,100%);padding:9px 11px;background:var(--gv-card);border:1px solid var(--gv-line);color:var(--gv-muted);font-size:11px;box-shadow:0 1px 3px #20304012}
-.geoview-map-canvas{position:absolute;inset:0}
+.geoview-map-canvas{position:absolute;inset:0;z-index:0;background:var(--gv-soft)}
 .geoview-map-error{position:absolute;z-index:2;left:12px;bottom:32px;max-width:360px;padding:9px 11px;background:var(--gv-card);border:1px solid var(--gv-error-line);color:var(--gv-error);font-size:11px}
-.geoview-map-footnote{position:absolute;z-index:1;left:0;right:0;bottom:0;margin:0;padding:7px 10px;background:color-mix(in srgb,var(--gv-card) 94%,transparent);color:var(--gv-muted);font-size:9px}
+.geoview-map-footnote{position:absolute;z-index:1;left:0;right:0;bottom:20px;margin:0;padding:7px 10px;background:color-mix(in srgb,var(--gv-card) 94%,transparent);color:var(--gv-muted);font-size:9px}
 .geoview-map-missing{display:grid;place-content:center;justify-items:center;gap:10px;height:100%;min-height:560px;border:1px solid var(--gv-line);background:var(--gv-soft);text-align:center;color:var(--gv-muted);padding:28px}
 .geoview-map-missing svg{color:var(--gv-accent)}
 .geoview-map-missing strong{color:var(--gv-head);font-size:14px}
@@ -65,3 +69,10 @@
 @media(max-width:1050px){.geoview-workspace{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}.geoview-filter-row{grid-template-columns:1fr 1fr 1fr 30px}.geoview-search{grid-column:1/-1;grid-row:1}.geoview-filter-row>button{grid-column:4;grid-row:2}}
 @media(max-width:760px){.geoview-page{padding:18px 14px 24px}.geoview-heading{align-items:flex-start}.geoview-heading h1{font-size:21px}.geoview-connected{font-size:10px}.geoview-workspace{grid-template-columns:1fr;min-height:0}.geoview-results{min-height:430px}.geoview-record-list{max-height:390px}.geoview-map-wrap,.geoview-map-panel,.geoview-map-missing{min-height:55vh}.geoview-map-tools{top:8px;left:8px;right:8px}.geoview-place-slot{width:min(300px,100%)}.geoview-map-tools>button{font-size:10px}}
 @media(max-width:430px){.geoview-heading{display:block}.geoview-connected{margin-top:12px}.geoview-filter-row{grid-template-columns:1fr 1fr 32px}.geoview-filter-row>button{grid-column:3;grid-row:2}.geoview-filter-row>input:nth-of-type(3){grid-column:1/-1}.geoview-map-tools{gap:6px}.geoview-map-tools>button{height:36px;padding:0 8px}.geoview-map-status{font-size:10px}}
+/* Leaflet follows the theme: OpenStreetMap tiles are light, so the dark theme inverts them. */
+:root[data-theme="dark"] .geoview-map-canvas .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+.geoview-map-canvas .leaflet-popup-content-wrapper,.geoview-map-canvas .leaflet-popup-tip{background:var(--gv-card);color:var(--gv-text)}
+.geoview-map-canvas .leaflet-popup-content{margin:11px 14px;font-size:12px;line-height:1.5}
+.geoview-map-canvas .leaflet-bar a{background:var(--gv-card);color:var(--gv-head);border-bottom-color:var(--gv-line)}
+.geoview-map-canvas .leaflet-control-attribution{background:color-mix(in srgb,var(--gv-card) 85%,transparent);color:var(--gv-muted);font-size:10px}
+.geoview-map-canvas .leaflet-control-attribution a{color:var(--gv-accent)}

@@ -13,6 +13,7 @@
     "@react-three/fiber": "^9.0.0",
     "class-variance-authority": "latest",
     "clsx": "latest",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "radix-ui": "latest",
     "react": "^19.0.0",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/leaflet": "^1.9.22",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.180.0",
