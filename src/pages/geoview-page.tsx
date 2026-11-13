@@ -394,8 +394,8 @@ export default function GeoViewPage() {
           </div>
           <div className="geoview-filter-row">
             <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
-            <input aria-label="Filter by location" value={locationFilter} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
-            <input aria-label="Filter by industry" value={industry} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
+            <input aria-label="Filter by location" value={locationFilter} disabled={module === "Deals"} title={module === "Deals" ? "A deal has no address of its own: filter Accounts instead" : undefined} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
+            <input aria-label="Filter by industry" value={industry} disabled={module !== "Accounts"} title={module !== "Accounts" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
             <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
             <Button variant="ghost" size="icon" aria-label="Refresh Zoho data" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>

@@ -107,11 +107,18 @@ CRM_MODULE_OPERATIONS = {
     "Deals": "crm_deals",
     "Vendors": "crm_vendors",
 }
+CRM_NAME_FIELDS = {
+    "Accounts": "Account_Name",
+    "Deals": "Deal_Name",
+    "Vendors": "Vendor_Name",
+}
+# Deals carry no address or industry of their own: those filters apply to Accounts and Vendors.
 CRM_LOCATION_FIELDS = {
     "Accounts": ("Billing_City", "Billing_State", "Billing_Country"),
-    "Deals": ("Billing_City", "Billing_State", "Billing_Country"),
+    "Deals": (),
     "Vendors": ("City", "State", "Country"),
 }
+CRM_INDUSTRY_FIELDS = {"Accounts": "Industry"}
 CRM_MODULE_FIELDS = {
     "Accounts": "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Industry,Account_Type",
     "Deals": "Deal_Name,Account_Name,Stage,Pipeline,Owner",
@@ -329,7 +336,46 @@ class ZohoReader:
             for module in CRM_MODULE_FIELDS
         }
 
+    @staticmethod
+    def crm_filter(module, search="", location="", industry="", storage_type=""):
+        """The `filters` argument of a CRM get-records tool: comparators on field API names, joined
+        by AND/OR groups. Raises a 422 for a filter the module has no field for."""
+
+        def simple(field, comparator, value):
+            return {"comparator": comparator, "field": {"api_name": field}, "value": value}
+
+        def group(operator, items):
+            return items[0] if len(items) == 1 else {"group_operator": operator, "group": items}
+
+        parts, unavailable = [], []
+        if search:
+            parts.append(simple(CRM_NAME_FIELDS[module], "contains", search))
+        if location:
+            fields = CRM_LOCATION_FIELDS[module]
+            if not fields:
+                unavailable.append("Location")
+            elif search or industry or storage_type:
+                # The tool refuses a group inside a group: next to other filters, the city only.
+                parts.append(simple(fields[0], "contains", location))
+            else:
+                parts.append(group("OR", [simple(f, "contains", location) for f in fields]))
+        if industry:
+            if module in CRM_INDUSTRY_FIELDS:
+                parts.append(simple(CRM_INDUSTRY_FIELDS[module], "equal", industry))
+            else:
+                unavailable.append("Industry")
+        if storage_type:
+            parts.append(simple("Storage_Type", "equal", storage_type))
+        if unavailable:
+            raise ServiceError(
+                422,
+                f"{' and '.join(unavailable)} cannot filter {module}: use Accounts or Vendors.",
+            )
+        return group("AND", parts) if parts else None
+
     def _crm_filter_values(self, operation, module, search, location, industry, storage_type):
+        """The tool arguments that filter on the server: a `filters` object when the tool takes one,
+        else plain search/city/industry arguments; a 422 when it takes neither."""
         active = {
             key: value
             for key, value in {
@@ -342,86 +388,39 @@ class ZohoReader:
         }
         if not active:
             return {}
-
         tool = self.tool(operation)
-        schema = tool.get("inputSchema", {}) if tool else {}
-        properties = []
+        names = []
 
         def visit(node):
             for name, child in (node.get("properties") or {}).items():
-                properties.append((name, child))
+                names.append(name)
                 visit(child)
 
-        visit(schema)
-        normalized_properties = {normalize(name): node for name, node in properties}
-        filter_property = next(
-            (normalized_properties[key] for key in ("filter", "filters", "criteria") if key in normalized_properties),
-            None,
-        )
-        direct_aliases = {
+        visit(tool.get("inputSchema", {}) if tool else {})
+        by_key = {normalize(name): name for name in names}
+        if "filters" in by_key:
+            return {
+                by_key["filters"]: self.crm_filter(module, search, location, industry, storage_type)
+            }
+        aliases = {
             "search": {"search", "query", "q", "searchterm", "searchquery"},
             "location": {"location", "city"},
             "industry": {"industry"},
             "storage_type": {"storagetype"},
         }
-        values = {}
-        supported = {key for key in active if filter_property is not None}
-        criteria = []
-        patterns = []
-
-        def add_criterion(field_name, condition, value):
-            criteria.append({
-                "field_name": field_name,
-                "criteria_condition": condition,
-                "value": [value],
-            })
-            return str(len(criteria))
-
-        if search:
-            field_name = {
-                "Accounts": "Account_Name",
-                "Deals": "Deal_Name",
-                "Vendors": "Vendor_Name",
-            }[module]
-            patterns.append(add_criterion(field_name, "contains", search))
-        if location:
-            location_indexes = [
-                add_criterion(field_name, "contains", location)
-                for field_name in CRM_LOCATION_FIELDS[module]
-            ]
-            patterns.append("(" + " or ".join(location_indexes) + ")")
-        if industry:
-            patterns.append(add_criterion("Industry", "equals", industry))
-        if storage_type:
-            patterns.append(add_criterion("Storage_Type", "equals", storage_type))
-        filter_spec = {"criteria": criteria, "pattern": " and ".join(patterns)}
-
+        values, missing = {}, []
         for category, value in active.items():
-            aliases = direct_aliases[category]
-            matching = [(name, node) for name, node in properties if normalize(name) in aliases]
-            if matching:
-                supported.add(category)
-                for name, _ in matching:
-                    values[name] = value
-        if filter_property is not None:
-            filter_value = (
-                filter_spec.get("criteria", [])
-                if filter_property.get("type") == "array"
-                else filter_spec
-                if filter_property.get("type") == "object"
-                else json.dumps(filter_spec)
-            )
-            for name, node in properties:
-                if normalize(name) in {"filter", "filters", "criteria"}:
-                    values[name] = filter_value
-
-        if supported != set(active):
-            unsupported = ", ".join(sorted(set(active) - supported))
+            hits = [n for n in names if normalize(n) in aliases[category]]
+            if not hits:
+                missing.append(category)
+            for name in hits:
+                values[name] = value
+        if missing:
             raise ServiceError(
                 422,
                 "The Zoho MCP records tool does not accept server-side filters for "
-                + unsupported
-                + ". Add filter/criteria support to that MCP tool.",
+                + ", ".join(sorted(missing))
+                + ".",
             )
         return values
 
