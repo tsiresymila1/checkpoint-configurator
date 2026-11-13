@@ -74,6 +74,7 @@ async def geoview_config(
     return {
         "tile_url": request.app.state.settings.geoview_tile_url,
         "tile_attribution": request.app.state.settings.geoview_tile_attribution,
+        "google_maps_key": request.app.state.settings.geoview_google_maps_key,
         "modules": modules,
         "zoho_error": error,
     }

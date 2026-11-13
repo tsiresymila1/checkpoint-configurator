@@ -6,7 +6,6 @@ clear User-Agent, one address lookup per second at most, and the tiles kept on d
 """
 
 import asyncio
-import os
 import time
 from pathlib import Path
 from typing import Annotated
@@ -16,9 +15,12 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi import Path as PathParam
 
 from backend.core.errors import ServiceError
+from backend.features.geo.places import router as places_router
+from backend.features.geo.upstream import user_agent
 from backend.features.projects.zoho_router import ZohoUser
 
 router = APIRouter(prefix="/geo", tags=["geo"])
+router.include_router(places_router)
 
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 SEARCH_URL = "https://nominatim.openstreetmap.org/search"
@@ -33,13 +35,6 @@ _tiles = asyncio.Semaphore(2)  # the tile policy asks for at most two connection
 _search_gate = asyncio.Lock()
 _search_last = 0.0
 _searches: dict[tuple[str, int], tuple[float, list[dict]]] = {}
-
-
-def user_agent() -> str:
-    contact = os.getenv("GEOVIEW_CONTACT", "").strip()[:200]
-    return (
-        f"CPG-Studio-GeoView/1.0 ({contact})" if contact else "CPG-Studio-GeoView/1.0"
-    )
 
 
 async def upstream(url: str, params: dict | None = None) -> httpx.Response:

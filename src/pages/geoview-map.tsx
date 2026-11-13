@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import { MapPinned, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,112 +7,122 @@ import {
   unknownAddresses,
   type Hit,
 } from "./geoview-geocode";
-import type { CrmRecord } from "./geoview-types";
+import { CATEGORIES, type Engine, type EngineEvents } from "./geoview-engine";
+import { createGoogleEngine } from "./geoview-google";
+import {
+  createLeafletEngine,
+  OSM_ATTRIBUTION,
+  OSM_TILES,
+} from "./geoview-leaflet";
+import type { CrmRecord, Place } from "./geoview-types";
 
-export type MapRecord = CrmRecord;
-
-// The server fetches the tiles from OpenStreetMap, identifies itself and keeps them for a week.
-export const OSM_TILES = "/api/geo/tiles/{z}/{x}/{y}.png";
-export const OSM_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 const MAX_PLOTTED = 25;
+const PROVIDER_STORE = "geoview-provider";
 
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ]!,
-  );
+type Provider = "osm" | "google";
+
+const isDark = () => document.documentElement.dataset.theme === "dark";
+
+function savedProvider(): Provider | null {
+  try {
+    const value = localStorage.getItem(PROVIDER_STORE);
+    return value === "osm" || value === "google" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
-const recordStyle: L.CircleMarkerOptions = {
-  radius: 8,
-  color: "#ffffff",
-  weight: 2,
-  fillColor: "#168078",
-  fillOpacity: 0.95,
-};
-const placeStyle: L.CircleMarkerOptions = {
-  radius: 9,
-  color: "#ffffff",
-  weight: 2,
-  fillColor: "#2a78d6",
-  fillOpacity: 0.95,
-};
-
-/** The CRM addresses and searched places on an OpenStreetMap map (Leaflet). No key, no billing. */
+/** The CRM addresses, searched places and nearby places on a map: OpenStreetMap (Leaflet, no key, no
+ * billing) or, when a Google Maps key is set, Google Maps. */
 export function GeoMap({
   records,
   tileUrl = OSM_TILES,
   attribution = OSM_ATTRIBUTION,
+  googleKey = "",
   onSelect,
+  onSelectPlace,
 }: {
-  records: MapRecord[];
+  records: CrmRecord[];
   tileUrl?: string;
   attribution?: string;
-  onSelect?: (record: CrmRecord, place: { lat: number; lng: number }) => void;
+  googleKey?: string;
+  onSelect?: (record: CrmRecord, at: { lat: number; lng: number }) => void;
+  onSelectPlace?: (place: Place) => void;
 }) {
   const node = useRef<HTMLDivElement>(null),
-    map = useRef<L.Map | null>(null),
-    recordLayer = useRef<L.LayerGroup | null>(null),
-    placeLayer = useRef<L.LayerGroup | null>(null),
-    [ready, setReady] = useState(false),
+    [engine, setEngine] = useState<Engine | null>(null),
+    [choice, setChoice] = useState<Provider | null>(savedProvider),
+    [dark, setDark] = useState(isDark),
+    [category, setCategory] = useState<string | null>(null),
     [plot, setPlot] = useState(false),
     [plotting, setPlotting] = useState(false),
     [message, setMessage] = useState(""),
+    [placesNote, setPlacesNote] = useState(""),
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
     [searching, setSearching] = useState(false),
     [results, setResults] = useState<Hit[]>([]),
-    pick = useRef(onSelect);
-  pick.current = onSelect;
+    callbacks = useRef({ onSelect, onSelectPlace }),
+    darkNow = useRef(dark);
+  callbacks.current = { onSelect, onSelectPlace };
+  darkNow.current = dark;
+  // Google is the default as soon as a key is set; the choice is remembered in this browser.
+  const provider: Provider = googleKey && choice !== "osm" ? "google" : "osm";
+
+  useEffect(() => {
+    const watch = new MutationObserver(() => setDark(isDark()));
+    watch.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => watch.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!node.current) return;
-    const instance = L.map(node.current, {
-      center: [30, -30],
-      zoom: 2,
-      worldCopyJump: true,
-      zoomControl: false,
-    });
-    L.control.zoom({ position: "bottomright" }).addTo(instance);
-    const tiles = L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(
-      instance,
-    );
-    let failed = 0;
-    tiles.on("tileerror", () => {
-      failed += 1;
-      if (failed === 4)
-        setError(
-          "Map tiles could not be loaded. The map server may be refusing requests: try again later or set another tile provider (GEOVIEW_TILE_URL).",
-        );
-    });
-    tiles.on("load", () => {
-      if (failed < 4) failed = 0;
-    });
-    recordLayer.current = L.layerGroup().addTo(instance);
-    placeLayer.current = L.layerGroup().addTo(instance);
-    map.current = instance;
-    const resize = new ResizeObserver(() => instance.invalidateSize());
-    resize.observe(node.current);
-    setReady(true);
-    return () => {
-      resize.disconnect();
-      instance.remove();
-      map.current = null;
-      setReady(false);
+    const host = node.current;
+    let live = true,
+      made: Engine | null = null;
+    setError("");
+    setPlacesNote("");
+    const events: EngineEvents = {
+      selectRecord: (record, at) => callbacks.current.onSelect?.(record, at),
+      selectPlace: (place) => callbacks.current.onSelectPlace?.(place),
+      placesNote: (text) => live && setPlacesNote(text),
+      error: (text) => live && setError(text),
     };
-  }, [tileUrl, attribution]);
+    void (async () => {
+      try {
+        const next =
+          provider === "google"
+            ? await createGoogleEngine(host, googleKey, darkNow.current, events)
+            : createLeafletEngine(host, { tileUrl, attribution }, events);
+        if (!live) return next.destroy();
+        made = next;
+        setEngine(next);
+      } catch (e) {
+        if (live) setError((e as Error).message);
+      }
+    })();
+    return () => {
+      live = false;
+      made?.destroy();
+      setEngine(null);
+    };
+  }, [provider, googleKey, tileUrl, attribution]);
+
+  useEffect(() => engine?.setDark(dark), [engine, dark]);
+  useEffect(
+    () => engine?.setCategory(provider === "osm" ? category : null),
+    [engine, category, provider],
+  );
 
   // Plot the visible CRM addresses: each is asked to the address service once, a second apart.
   useEffect(() => {
-    if (!ready || !plot || !map.current || !recordLayer.current) return;
+    if (!engine || !plot) return;
     let live = true;
-    const layer = recordLayer.current,
-      located = records.filter((r) => r.address).slice(0, MAX_PLOTTED);
-    layer.clearLayers();
+    const located = records.filter((r) => r.address).slice(0, MAX_PLOTTED);
+    engine.clearRecords();
     setPlotting(true);
     setError("");
     const waiting = unknownAddresses(located.map((r) => r.address));
@@ -124,27 +132,15 @@ export function GeoMap({
         : "",
     );
     void (async () => {
-      const points: L.LatLngTuple[] = [];
+      const points: [number, number][] = [];
       let done = 0;
       for (const record of located) {
         if (!live) return;
         try {
           const hit = await geocodeAddress(record.address);
           if (hit && live) {
-            const point: L.LatLngTuple = [hit.lat, hit.lng];
-            points.push(point);
-            const marker = L.circleMarker(point, recordStyle)
-              .bindTooltip(
-                `<strong>${escapeHtml(record.name)}</strong><br>${escapeHtml(record.address)}`,
-                { direction: "top", offset: [0, -6], className: "geoview-tooltip" },
-              )
-              .on("click", () => {
-                marker.closeTooltip();
-                pick.current?.(record, { lat: hit.lat, lng: hit.lng });
-              })
-              .on("mouseover", () => marker.setStyle({ radius: 10, fillColor: "#0e5d57" }))
-              .on("mouseout", () => marker.setStyle(recordStyle))
-              .addTo(layer);
+            points.push([hit.lat, hit.lng]);
+            engine.addRecord(record, { lat: hit.lat, lng: hit.lng });
           }
         } catch (e) {
           if (live) setError((e as Error).message);
@@ -155,10 +151,7 @@ export function GeoMap({
           setMessage(`Plotting ${done} of ${located.length}...`);
       }
       if (!live) return;
-      if (points.length)
-        map.current?.fitBounds(L.latLngBounds(points).pad(0.2), {
-          maxZoom: 13,
-        });
+      if (points.length) engine.fit(points);
       setMessage(
         points.length
           ? `${points.length} of ${located.length} visible CRM addresses plotted`
@@ -168,10 +161,10 @@ export function GeoMap({
     })();
     return () => {
       live = false;
-      layer.clearLayers();
+      engine.clearRecords();
       setPlotting(false);
     };
-  }, [ready, plot, records]);
+  }, [engine, plot, records]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -191,14 +184,18 @@ export function GeoMap({
   }
 
   function show(hit: Hit) {
-    placeLayer.current?.clearLayers();
-    L.circleMarker([hit.lat, hit.lng], placeStyle)
-      .bindPopup(escapeHtml(hit.label))
-      .addTo(placeLayer.current!)
-      .openPopup();
-    map.current?.flyTo([hit.lat, hit.lng], Math.max(map.current.getZoom(), 12));
+    engine?.showPlace(hit);
     setMessage(`Place selected: ${hit.label.split(",")[0]}`);
     setResults([]);
+  }
+
+  function pickProvider(next: Provider) {
+    setChoice(next);
+    try {
+      localStorage.setItem(PROVIDER_STORE, next);
+    } catch {
+      // Private mode: the choice only lasts for this visit.
+    }
   }
 
   return (
@@ -232,7 +229,7 @@ export function GeoMap({
         </form>
         <Button
           variant="outline"
-          disabled={!ready || plotting || !records.some((r) => r.address)}
+          disabled={!engine || plotting || !records.some((r) => r.address)}
           onClick={() => setPlot((value) => !value)}
         >
           <MapPinned size={16} />
@@ -242,10 +239,45 @@ export function GeoMap({
               ? "Hide CRM addresses"
               : "Plot visible CRM addresses"}
         </Button>
+        {googleKey && (
+          <div className="geoview-provider" role="group" aria-label="Map">
+            {(["google", "osm"] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={provider === item}
+                onClick={() => pickProvider(item)}
+              >
+                {item === "google" ? "Google" : "OpenStreetMap"}
+              </button>
+            ))}
+          </div>
+        )}
         {message && (
           <span className="geoview-map-status" role="status">
             {message}
           </span>
+        )}
+        {provider === "osm" && (
+          <div className="geoview-chips" role="group" aria-label="Places">
+            {CATEGORIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={category === item.id}
+                onClick={() =>
+                  setCategory((now) => (now === item.id ? null : item.id))
+                }
+              >
+                {item.label}
+              </button>
+            ))}
+            {placesNote && (
+              <span className="geoview-map-status" role="status">
+                {placesNote}
+              </span>
+            )}
+          </div>
         )}
       </div>
       {error && (
@@ -257,6 +289,9 @@ export function GeoMap({
         Plotting asks up to {MAX_PLOTTED} visible CRM addresses to
         OpenStreetMap&apos;s public address service, about one per second; the
         answers are kept in this browser.
+        {provider === "google"
+          ? " Click a restaurant, shop or other place on the map for its Google card."
+          : " Pick a place type above to see places around the visible area."}
       </p>
     </section>
   );

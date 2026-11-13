@@ -1,4 +1,4 @@
-import { Building2, ExternalLink, MapPin } from "lucide-react";
+import { Building2, ExternalLink, MapPin, Phone } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { CrmRecord } from "./geoview-types";
+import type { CrmRecord, Place } from "./geoview-types";
 
 const kinds = { Accounts: "Account", Deals: "Deal", Vendors: "Vendor / Partner" };
 const same = (a: string, b: string) =>
@@ -19,6 +19,65 @@ function Row({ label, value }: { label: string; value: string }) {
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
+  );
+}
+
+/** The panel for a place around the map (restaurant, hotel, warehouse...) from OpenStreetMap. */
+export function GeoPlaceDetail({
+  place,
+  onClose,
+}: {
+  place: Place | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={!!place} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="geoview-detail">
+        {place && (
+          <>
+            <DialogHeader>
+              <span className="geoview-detail-kind">
+                <MapPin size={14} /> {place.category}
+              </span>
+              <DialogTitle>{place.name}</DialogTitle>
+              <DialogDescription className="geoview-detail-address">
+                <MapPin size={14} />
+                {place.address || "No address in OpenStreetMap"}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="geoview-detail-grid">
+              <Row label="Details" value={place.details} />
+              <Row label="Opening hours" value={place.hours} />
+              {place.phone && (
+                <div className="geoview-detail-row">
+                  <dt>Phone</dt>
+                  <dd>
+                    <a className="geoview-detail-link" href={`tel:${place.phone.replace(/[^\d+]/g, "")}`}>
+                      <Phone size={13} /> {place.phone}
+                    </a>
+                  </dd>
+                </div>
+              )}
+              {place.website && (
+                <div className="geoview-detail-row">
+                  <dt>Website</dt>
+                  <dd>
+                    <a className="geoview-detail-link" href={place.website} target="_blank" rel="noreferrer noopener">
+                      {place.website.replace(/^https?:\/\//i, "").slice(0, 50)} <ExternalLink size={13} />
+                    </a>
+                  </dd>
+                </div>
+              )}
+              <Row label="Coordinates" value={`${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`} />
+            </dl>
+            <a className="geoview-detail-link" href={place.osm_url} target="_blank" rel="noreferrer">
+              Open in OpenStreetMap <ExternalLink size={13} />
+            </a>
+            <p className="geoview-detail-note">From OpenStreetMap contributors: it can be incomplete or out of date.</p>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

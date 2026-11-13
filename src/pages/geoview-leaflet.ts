@@ -1,0 +1,165 @@
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { api } from "@/api";
+import type { Place } from "./geoview-types";
+import {
+  escapeHtml,
+  recordLabel,
+  type Engine,
+  type EngineEvents,
+} from "./geoview-engine";
+
+// The server fetches the tiles from OpenStreetMap, identifies itself and keeps them for a week.
+export const OSM_TILES = "/api/geo/tiles/{z}/{x}/{y}.png";
+export const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
+const PLACES_MIN_ZOOM = 13;
+const MAX_PLACES = 80;
+
+const recordStyle: L.CircleMarkerOptions = {
+  radius: 8,
+  color: "#ffffff",
+  weight: 2,
+  fillColor: "#168078",
+  fillOpacity: 0.95,
+};
+const searchedStyle: L.CircleMarkerOptions = {
+  radius: 9,
+  color: "#ffffff",
+  weight: 2,
+  fillColor: "#2a78d6",
+  fillOpacity: 0.95,
+};
+const placeStyle: L.CircleMarkerOptions = {
+  radius: 6,
+  color: "#ffffff",
+  weight: 1.5,
+  fillColor: "#8b5cc7",
+  fillOpacity: 0.95,
+};
+
+/** CRM addresses, searched places and OpenStreetMap places on a Leaflet map. No key, no billing. */
+export function createLeafletEngine(
+  node: HTMLElement,
+  { tileUrl, attribution }: { tileUrl: string; attribution: string },
+  events: EngineEvents,
+): Engine {
+  const map = L.map(node, {
+    center: [30, -30],
+    zoom: 2,
+    worldCopyJump: true,
+    zoomControl: false,
+  });
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  const tiles = L.tileLayer(tileUrl, { maxZoom: 19, attribution }).addTo(map);
+  let failed = 0;
+  tiles.on("tileerror", () => {
+    failed += 1;
+    if (failed === 4)
+      events.error(
+        "Map tiles could not be loaded. The map server may be refusing requests: try again later or set another tile provider (GEOVIEW_TILE_URL).",
+      );
+  });
+  tiles.on("load", () => {
+    if (failed < 4) failed = 0;
+  });
+  const records = L.layerGroup().addTo(map),
+    searched = L.layerGroup().addTo(map),
+    places = L.layerGroup().addTo(map);
+  const resize = new ResizeObserver(() => map.invalidateSize());
+  resize.observe(node);
+
+  let category: string | null = null,
+    timer = 0,
+    ask = 0;
+  async function loadPlaces() {
+    const mine = ++ask;
+    places.clearLayers();
+    if (!category) return events.placesNote("");
+    if (map.getZoom() < PLACES_MIN_ZOOM)
+      return events.placesNote("Zoom in to a city to see places.");
+    const b = map.getBounds(),
+      id = category;
+    events.placesNote("Loading places… this can take a few seconds.");
+    try {
+      const params = new URLSearchParams({
+        category: id,
+        south: String(b.getSouth()),
+        north: String(b.getNorth()),
+        west: String(b.getWest()),
+        east: String(b.getEast()),
+      });
+      const found = await api<Place[]>(`/geo/places?${params}`);
+      if (mine !== ask) return;
+      for (const place of found) {
+        const marker = L.circleMarker([place.lat, place.lng], placeStyle)
+          .bindTooltip(
+            `<strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(place.category)}`,
+            { direction: "top", offset: [0, -5], className: "geoview-tooltip" },
+          )
+          .on("click", () => {
+            marker.closeTooltip();
+            events.selectPlace(place);
+          })
+          .addTo(places);
+      }
+      events.placesNote(
+        found.length
+          ? `${found.length} place${found.length === 1 ? "" : "s"}${found.length >= MAX_PLACES ? " (zoom in for more)" : ""}`
+          : "No place of this kind in the visible area.",
+      );
+    } catch (e) {
+      if (mine === ask) events.placesNote((e as Error).message);
+    }
+  }
+  map.on("moveend", () => {
+    if (!category) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void loadPlaces(), 500);
+  });
+
+  return {
+    destroy() {
+      window.clearTimeout(timer);
+      ask += 1;
+      resize.disconnect();
+      map.remove();
+    },
+    clearRecords: () => records.clearLayers(),
+    addRecord(record, at) {
+      const marker = L.circleMarker([at.lat, at.lng], recordStyle)
+        .bindTooltip(recordLabel(record), {
+          direction: "top",
+          offset: [0, -6],
+          className: "geoview-tooltip",
+        })
+        .on("click", () => {
+          marker.closeTooltip();
+          events.selectRecord(record, at);
+        })
+        .on("mouseover", () =>
+          marker.setStyle({ radius: 10, fillColor: "#0e5d57" }),
+        )
+        .on("mouseout", () => marker.setStyle(recordStyle))
+        .addTo(records);
+    },
+    fit(points) {
+      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13 });
+    },
+    showPlace(hit) {
+      searched.clearLayers();
+      L.circleMarker([hit.lat, hit.lng], searchedStyle)
+        .bindPopup(escapeHtml(hit.label))
+        .addTo(searched)
+        .openPopup();
+      map.flyTo([hit.lat, hit.lng], Math.max(map.getZoom(), 12));
+    },
+    setCategory(id) {
+      category = id;
+      void loadPlaces();
+    },
+    setDark() {
+      // The dark theme is done in CSS (inverted tiles): nothing to do here.
+    },
+  };
+}

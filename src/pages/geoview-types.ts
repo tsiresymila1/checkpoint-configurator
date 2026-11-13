@@ -17,3 +17,18 @@ export type CrmRecord = {
   pipeline: string;
   account_type: string;
 };
+
+/** A place around the map (restaurant, hotel, warehouse...) from OpenStreetMap. */
+export type Place = {
+  id: string;
+  name: string;
+  category: string;
+  lat: number;
+  lng: number;
+  address: string;
+  phone: string;
+  website: string;
+  hours: string;
+  details: string;
+  osm_url: string;
+};

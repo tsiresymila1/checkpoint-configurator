@@ -3,13 +3,14 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search } from "lucide-react";
 import { GeoMap } from "./geoview-map";
-import { GeoDetail } from "./geoview-detail";
-import type { CrmRecord, Module } from "./geoview-types";
+import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
+import type { CrmRecord, Module, Place } from "./geoview-types";
 import "./geoview.css";
 
 type GeoConfig = {
   tile_url: string;
   tile_attribution: string;
+  google_maps_key: string;
   modules: Record<Module, boolean>;
   zoho_error: string;
 };
@@ -43,6 +44,7 @@ export default function GeoViewPage() {
     [accountsForLookup, setAccountsForLookup] = useState<CrmRecord[]>([]),
     [dealsForAccounts, setDealsForAccounts] = useState<CrmRecord[]>([]),
     [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number } | null>(null),
+    [place, setPlace] = useState<Place | null>(null),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -211,7 +213,9 @@ export default function GeoViewPage() {
             records={refreshing ? [] : filtered}
             tileUrl={config?.tile_url || undefined}
             attribution={config?.tile_attribution || undefined}
-            onSelect={(record, place) => setSelected({ record, ...place })}
+            googleKey={config?.google_maps_key || undefined}
+            onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
+            onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />
         </div>
       </div>
@@ -220,6 +224,7 @@ export default function GeoViewPage() {
         deals={dealsForAccounts}
         onClose={() => setSelected(null)}
       />
+      <GeoPlaceDetail place={place} onClose={() => setPlace(null)} />
       <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
     </main>
   );
