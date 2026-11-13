@@ -76,3 +76,22 @@
 .geoview-map-canvas .leaflet-bar a{background:var(--gv-card);color:var(--gv-head);border-bottom-color:var(--gv-line)}
 .geoview-map-canvas .leaflet-control-attribution{background:color-mix(in srgb,var(--gv-card) 85%,transparent);color:var(--gv-muted);font-size:10px}
 .geoview-map-canvas .leaflet-control-attribution a{color:var(--gv-accent)}
+/* The place panel is portaled outside the page, so it takes the app tokens itself (light and dark). */
+.geoview-detail{max-width:440px;max-height:min(86vh,640px);overflow:auto;background:var(--background,#fff);color:var(--foreground,#233b44);border:1px solid var(--border,#dfe5e7)}
+.geoview-detail-kind{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#168078;font-weight:600}
+:root[data-theme="dark"] .geoview-detail-kind{color:#34bab0}
+.geoview-detail-address{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.5;color:var(--muted-foreground,#536976)}
+.geoview-detail-address svg{flex:0 0 auto;margin-top:2px}
+.geoview-detail-grid{display:grid;gap:0;margin:0;border-top:1px solid var(--border,#dfe5e7)}
+.geoview-detail-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--border,#dfe5e7);font-size:12px}
+.geoview-detail-row dt{color:var(--muted-foreground,#536976)}
+.geoview-detail-row dd{margin:0;overflow-wrap:anywhere}
+.geoview-detail-deals h3{margin:4px 0 6px;font-size:12px;font-weight:600;color:var(--heading,#003144)}
+.geoview-detail-deals ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;max-height:160px;overflow:auto}
+.geoview-detail-deals li{display:grid;gap:1px;padding:7px 9px;border:1px solid var(--border,#dfe5e7);border-radius:4px;font-size:12px}
+.geoview-detail-deals li span,.geoview-detail-deals p{margin:0;font-size:11px;color:var(--muted-foreground,#536976)}
+.geoview-detail-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#168078;text-decoration:none}
+:root[data-theme="dark"] .geoview-detail-link{color:#34bab0}
+.geoview-detail-link:hover{text-decoration:underline}
+.geoview-tooltip.leaflet-tooltip{background:var(--background,#fff);color:var(--foreground,#233b44);border:1px solid var(--border,#dfe5e7);font-size:12px;line-height:1.5;box-shadow:0 2px 8px #0003}
+.geoview-tooltip.leaflet-tooltip-top:before{border-top-color:var(--border,#dfe5e7)}

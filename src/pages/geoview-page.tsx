@@ -3,25 +3,10 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search } from "lucide-react";
 import { GeoMap } from "./geoview-map";
+import { GeoDetail } from "./geoview-detail";
+import type { CrmRecord, Module } from "./geoview-types";
 import "./geoview.css";
 
-type Module = "Accounts" | "Deals" | "Vendors";
-type CrmRecord = {
-  id: string;
-  module: Module;
-  name: string;
-  address: string;
-  city: string;
-  state: string;
-  country: string;
-  industry: string;
-  storage_type: string;
-  account_id: string;
-  account_name: string;
-  deal_number: string;
-  stage: string;
-  owner: string;
-};
 type GeoConfig = {
   tile_url: string;
   tile_attribution: string;
@@ -57,6 +42,7 @@ export default function GeoViewPage() {
     [data, setData] = useState<Page | null>(null),
     [accountsForLookup, setAccountsForLookup] = useState<CrmRecord[]>([]),
     [dealsForAccounts, setDealsForAccounts] = useState<CrmRecord[]>([]),
+    [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number } | null>(null),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -120,6 +106,7 @@ export default function GeoViewPage() {
           country: deal.country || account.country,
           industry: deal.industry || account.industry,
           storage_type: deal.storage_type || account.storage_type,
+          account_type: deal.account_type || account.account_type,
         } : deal;
       });
     }
@@ -224,9 +211,15 @@ export default function GeoViewPage() {
             records={refreshing ? [] : filtered}
             tileUrl={config?.tile_url || undefined}
             attribution={config?.tile_attribution || undefined}
+            onSelect={(record, place) => setSelected({ record, ...place })}
           />
         </div>
       </div>
+      <GeoDetail
+        selected={selected}
+        deals={dealsForAccounts}
+        onClose={() => setSelected(null)}
+      />
       <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
     </main>
   );

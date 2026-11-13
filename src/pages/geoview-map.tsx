@@ -9,8 +9,9 @@ import {
   unknownAddresses,
   type Hit,
 } from "./geoview-geocode";
+import type { CrmRecord } from "./geoview-types";
 
-export type MapRecord = { id: string; name: string; address: string };
+export type MapRecord = CrmRecord;
 
 // The server fetches the tiles from OpenStreetMap, identifies itself and keeps them for a week.
 export const OSM_TILES = "/api/geo/tiles/{z}/{x}/{y}.png";
@@ -48,10 +49,12 @@ export function GeoMap({
   records,
   tileUrl = OSM_TILES,
   attribution = OSM_ATTRIBUTION,
+  onSelect,
 }: {
   records: MapRecord[];
   tileUrl?: string;
   attribution?: string;
+  onSelect?: (record: CrmRecord, place: { lat: number; lng: number }) => void;
 }) {
   const node = useRef<HTMLDivElement>(null),
     map = useRef<L.Map | null>(null),
@@ -64,7 +67,9 @@ export function GeoMap({
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
     [searching, setSearching] = useState(false),
-    [results, setResults] = useState<Hit[]>([]);
+    [results, setResults] = useState<Hit[]>([]),
+    pick = useRef(onSelect);
+  pick.current = onSelect;
 
   useEffect(() => {
     if (!node.current) return;
@@ -128,10 +133,17 @@ export function GeoMap({
           if (hit && live) {
             const point: L.LatLngTuple = [hit.lat, hit.lng];
             points.push(point);
-            L.circleMarker(point, recordStyle)
-              .bindPopup(
+            const marker = L.circleMarker(point, recordStyle)
+              .bindTooltip(
                 `<strong>${escapeHtml(record.name)}</strong><br>${escapeHtml(record.address)}`,
+                { direction: "top", offset: [0, -6], className: "geoview-tooltip" },
               )
+              .on("click", () => {
+                marker.closeTooltip();
+                pick.current?.(record, { lat: hit.lat, lng: hit.lng });
+              })
+              .on("mouseover", () => marker.setStyle({ radius: 10, fillColor: "#0e5d57" }))
+              .on("mouseout", () => marker.setStyle(recordStyle))
               .addTo(layer);
           }
         } catch (e) {

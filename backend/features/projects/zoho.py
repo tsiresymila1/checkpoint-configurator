@@ -521,6 +521,8 @@ class ZohoReader:
                 "deal_number": text(row.get("Deal_Number"), row.get("Deal_Number1"), row.get("Deal_Number__c"), row.get("D_Number")),
                 "stage": text(row.get("Stage")),
                 "owner": text(row.get("Owner")),
+                "pipeline": text(row.get("Pipeline")),
+                "account_type": text(row.get("Account_Type")),
             })
         page_info = body.get("info", body.get("page_info", {})) if isinstance(body, dict) else {}
         more = page_info.get("more_records", page_info.get("has_next_page")) if isinstance(page_info, dict) else None

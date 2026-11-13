@@ -81,6 +81,8 @@ def test_geoview_reads_only_allowlisted_crm_fields_and_normalizes_accounts():
         "deal_number": "",
         "stage": "",
         "owner": "",
+        "pipeline": "",
+        "account_type": "",
     }]
     assert gateway.calls[0][0:3] == ("user-1", "zoho", "ZohoCRM_getRecords")
     assert gateway.calls[0][3]["query_params"]["page"] == 2
