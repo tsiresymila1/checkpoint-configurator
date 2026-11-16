@@ -309,6 +309,40 @@ function World({
             depthWrite={false}
           />
         </mesh>
+        <Line
+          points={[
+            [0, b.height, b.length],
+            [b.width, b.height, b.length],
+          ]}
+          color="#8a9ca6"
+          lineWidth={1}
+        />
+        <Line
+          points={[
+            [b.width, b.height, 0],
+            [b.width, b.height, b.length],
+          ]}
+          color="#8a9ca6"
+          lineWidth={1}
+        />
+        <mesh position={[b.width / 2, b.height / 2, b.length]}>
+          <boxGeometry args={[b.width, b.height, 0.1]} />
+          <meshStandardMaterial
+            color="#91a5af"
+            transparent
+            opacity={0.12}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh position={[b.width, b.height / 2, b.length / 2]}>
+          <boxGeometry args={[0.1, b.height, b.length]} />
+          <meshStandardMaterial
+            color="#91a5af"
+            transparent
+            opacity={0.12}
+            depthWrite={false}
+          />
+        </mesh>
         {(stage === "storage" || stage === "mhe") &&
           r.accessAisles.map((aisle, i) => (
             <mesh
