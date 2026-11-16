@@ -16,11 +16,13 @@ from fastapi import Path as PathParam
 
 from backend.core.errors import ServiceError
 from backend.features.geo.places import router as places_router
+from backend.features.geo.routing import router as routing_router
 from backend.features.geo.upstream import user_agent
 from backend.features.projects.zoho_router import ZohoUser
 
 router = APIRouter(prefix="/geo", tags=["geo"])
 router.include_router(places_router)
+router.include_router(routing_router)
 
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 SEARCH_URL = "https://nominatim.openstreetmap.org/search"

@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search } from "lucide-react";
 import { GeoMap } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
+import { useRoutePlan } from "./geoview-plan";
+import { stopKey } from "./geoview-tools";
 import type { CrmRecord, Module, Place } from "./geoview-types";
 import "./geoview.css";
 
@@ -45,6 +47,7 @@ export default function GeoViewPage() {
     [dealsForAccounts, setDealsForAccounts] = useState<CrmRecord[]>([]),
     [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number } | null>(null),
     [place, setPlace] = useState<Place | null>(null),
+    plan = useRoutePlan(),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -214,6 +217,7 @@ export default function GeoViewPage() {
             tileUrl={config?.tile_url || undefined}
             attribution={config?.tile_attribution || undefined}
             googleKey={config?.google_maps_key || undefined}
+            plan={plan}
             onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
             onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />
@@ -222,6 +226,10 @@ export default function GeoViewPage() {
       <GeoDetail
         selected={selected}
         deals={dealsForAccounts}
+        routeKeys={new Set(plan.stops.map((s) => s.key))}
+        onAddStop={(record, at) =>
+          plan.add([{ key: stopKey(record), name: record.name, address: record.address, ...at }])
+        }
         onClose={() => setSelected(null)}
       />
       <GeoPlaceDetail place={place} onClose={() => setPlace(null)} />

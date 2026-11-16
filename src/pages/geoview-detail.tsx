@@ -1,4 +1,5 @@
-import { Building2, ExternalLink, MapPin, Phone } from "lucide-react";
+import { Building2, ExternalLink, MapPin, Phone, Route } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -85,10 +86,14 @@ export function GeoPlaceDetail({
 export function GeoDetail({
   selected,
   deals,
+  routeKeys,
+  onAddStop,
   onClose,
 }: {
   selected: { record: CrmRecord; lat: number; lng: number } | null;
   deals: CrmRecord[];
+  routeKeys: Set<string>;
+  onAddStop: (record: CrmRecord, at: { lat: number; lng: number }) => void;
   onClose: () => void;
 }) {
   const record = selected?.record;
@@ -146,9 +151,19 @@ export function GeoDetail({
                 )}
               </section>
             )}
-            <a className="geoview-detail-link" href={osm} target="_blank" rel="noreferrer">
-              Open in OpenStreetMap <ExternalLink size={13} />
-            </a>
+            <div className="geoview-detail-actions">
+              <Button
+                variant="outline"
+                disabled={routeKeys.has(`${record.module}-${record.id}`)}
+                onClick={() => onAddStop(record, { lat: selected.lat, lng: selected.lng })}
+              >
+                <Route size={15} />
+                {routeKeys.has(`${record.module}-${record.id}`) ? "In the route" : "Add to route"}
+              </Button>
+              <a className="geoview-detail-link" href={osm} target="_blank" rel="noreferrer">
+                Open in OpenStreetMap <ExternalLink size={13} />
+              </a>
+            </div>
           </>
         )}
       </DialogContent>

@@ -106,3 +106,41 @@
 .geoview-chips button:hover{border-color:var(--gv-accent)}
 .geoview-chips button[aria-pressed=true]{background:#8b5cc7;border-color:#8b5cc7;color:#fff}
 .geoview-gtip{font-size:12px;line-height:1.5;color:#233b44;max-width:260px}
+/* Nearby records and route planning, under the map. */
+.geoview-map-wrap{display:flex;flex-direction:column;gap:12px}
+.geoview-map-wrap>.geoview-map-panel{height:auto;flex:1 0 560px}
+.geoview-tools{border:1px solid var(--gv-line);background:var(--gv-card)}
+.geoview-tools-tabs{display:flex;border-bottom:1px solid var(--gv-line)}
+.geoview-tools-tabs button{display:inline-flex;align-items:center;gap:6px;padding:11px 16px;border:0;background:transparent;color:var(--gv-muted);font-size:12px;cursor:pointer;position:relative}
+.geoview-tools-tabs button[aria-selected=true]{color:var(--gv-head);font-weight:600}
+.geoview-tools-tabs button[aria-selected=true]:after{position:absolute;content:"";height:2px;left:10px;right:10px;bottom:-1px;background:var(--gv-accent)}
+.geoview-tools-body{display:grid;gap:10px;padding:12px 14px}
+.geoview-tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.geoview-tools-row button{height:32px;font-size:11px;padding:0 10px}
+.geoview-tools-row button[aria-pressed=true]{border-color:var(--gv-accent);color:var(--gv-accent)}
+.geoview-tools-radius,.geoview-tools-check,.geoview-tools-start{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--gv-muted)}
+.geoview-tools-radius select{height:32px;border:1px solid var(--gv-line);border-radius:3px;background:var(--gv-soft);color:var(--gv-text);font-size:11px;padding:0 6px}
+.geoview-tools-start strong{color:var(--gv-head)}
+.geoview-tools-hint{margin:0;font-size:11px;line-height:1.55;color:var(--gv-muted)}
+.geoview-tools-hint strong,.geoview-tools-total strong{color:var(--gv-head)}
+.geoview-tools-total{margin:0;font-size:12px;color:var(--gv-text)}
+.geoview-tools-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.geoview-tools-actions button{height:32px;font-size:11px}
+.geoview-tools-list{list-style:none;margin:0;padding:0;display:grid;max-height:280px;overflow:auto;border:1px solid var(--gv-line)}
+.geoview-tools-list li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--gv-line)}
+.geoview-tools-list li:first-child{border-top:0}
+.geoview-tools-list li>button:last-child:not([aria-label]){flex:0 0 auto;height:28px;font-size:11px}
+.geoview-tools-name{display:grid;gap:1px;min-width:0;flex:1;text-align:left;border:0;background:transparent;padding:0;color:inherit;cursor:default}
+button.geoview-tools-name{cursor:pointer}
+button.geoview-tools-name:hover strong{text-decoration:underline}
+.geoview-tools-name strong{font-size:12px;font-weight:600;color:var(--gv-head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geoview-tools-name span{font-size:11px;color:var(--gv-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geoview-tools-list em{font-style:normal;font-size:11px;color:var(--gv-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.geoview-tools-badge{display:grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#2a78d6;color:#fff;font-size:11px;font-weight:600}
+.geoview-tools-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--gv-accent);text-decoration:none}
+.geoview-tools-link:hover{text-decoration:underline}
+.geoview-tools-note{margin:0;padding:8px 14px;border-top:1px solid var(--gv-line);font-size:11px;color:var(--gv-muted)}
+.geoview-stop{background:transparent;border:0}
+.geoview-stop span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2a78d6;color:#fff;border:2px solid #fff;font:600 11px/1 system-ui,sans-serif;box-shadow:0 1px 4px #0005}
+.geoview-detail-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.geoview-detail-actions button{height:32px;font-size:12px}

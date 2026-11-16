@@ -1,7 +1,14 @@
 // The Google map: the base map shows Google's own places (restaurants, shops, hotels...), and a click on
 // one opens Google's own card. CRM addresses are drawn on top, like on the OpenStreetMap map. The key is
 // public by nature in the browser: it must be restricted to this app's HTTP referrers in Google Cloud.
-import { escapeHtml, recordLabel, type Engine, type EngineEvents } from "./geoview-engine";
+import {
+  escapeHtml,
+  recordLabel,
+  type Engine,
+  type EngineEvents,
+  type MapArea,
+  type MapRoute,
+} from "./geoview-engine";
 
 // Google's script has no bundled types here: only what is used below.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,7 +72,12 @@ export async function createGoogleEngine(
     styles: dark ? NIGHT : null,
   });
   const markers: G[] = [];
-  let searched: G = null;
+  let searched: G = null,
+    circle: G = null,
+    centre: G = null,
+    pickListener: G = null,
+    routeLine: G = null;
+  const routeMarkers: G[] = [];
   const hover = new google.maps.InfoWindow({ disableAutoPan: true, headerDisabled: true });
   const dot = (fill: string, scale: number) => ({
     path: google.maps.SymbolPath.CIRCLE,
@@ -79,6 +91,10 @@ export async function createGoogleEngine(
   return {
     destroy() {
       for (const marker of markers) marker.setMap(null);
+      for (const marker of routeMarkers) marker.setMap(null);
+      routeLine?.setMap(null);
+      circle?.setMap(null);
+      centre?.setMap(null);
       searched?.setMap(null);
       hover.close();
       google.maps.event.clearInstanceListeners(map);
@@ -136,6 +152,65 @@ export async function createGoogleEngine(
     },
     setDark(on) {
       map.setOptions({ styles: on ? NIGHT : null });
+    },
+    setArea(next: MapArea | null) {
+      circle?.setMap(null);
+      centre?.setMap(null);
+      circle = centre = null;
+      if (!next) return;
+      const at = { lat: next.lat, lng: next.lng };
+      circle = new google.maps.Circle({
+        map,
+        center: at,
+        radius: next.km * 1000,
+        strokeColor: "#168078",
+        strokeWeight: 1.5,
+        fillColor: "#168078",
+        fillOpacity: 0.07,
+        clickable: false,
+      });
+      centre = new google.maps.Marker({ map, position: at, icon: dot("#168078", 5), clickable: false });
+      map.fitBounds(circle.getBounds());
+    },
+    setPicking(on: boolean) {
+      if (pickListener) google.maps.event.removeListener(pickListener);
+      pickListener = null;
+      map.setOptions({ draggableCursor: on ? "crosshair" : null });
+      if (on)
+        pickListener = map.addListener("click", (e: G) => {
+          google.maps.event.removeListener(pickListener);
+          pickListener = null;
+          map.setOptions({ draggableCursor: null });
+          if (e.latLng) events.pick({ lat: e.latLng.lat(), lng: e.latLng.lng() });
+        });
+    },
+    showRoute(next: MapRoute | null) {
+      routeLine?.setMap(null);
+      for (const marker of routeMarkers.splice(0)) marker.setMap(null);
+      routeLine = null;
+      if (!next) return;
+      routeLine = new google.maps.Polyline({
+        map,
+        path: next.path.map(([lat, lng]) => ({ lat, lng })),
+        strokeColor: "#2a78d6",
+        strokeWeight: 4,
+        strokeOpacity: 0.85,
+        clickable: false,
+      });
+      const bounds = new google.maps.LatLngBounds();
+      for (const point of next.path) bounds.extend({ lat: point[0], lng: point[1] });
+      for (const stop of next.stops)
+        routeMarkers.push(
+          new google.maps.Marker({
+            map,
+            position: { lat: stop.lat, lng: stop.lng },
+            icon: dot("#2a78d6", 12),
+            label: { text: stop.label, color: "#ffffff", fontSize: "11px", fontWeight: "600" },
+            zIndex: 7,
+            clickable: false,
+          }),
+        );
+      map.fitBounds(bounds, 60);
     },
   };
 }

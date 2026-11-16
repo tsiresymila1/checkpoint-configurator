@@ -7,6 +7,8 @@ import {
   recordLabel,
   type Engine,
   type EngineEvents,
+  type MapArea,
+  type MapRoute,
 } from "./geoview-engine";
 
 // The server fetches the tiles from OpenStreetMap, identifies itself and keeps them for a week.
@@ -65,7 +67,15 @@ export function createLeafletEngine(
   });
   const records = L.layerGroup().addTo(map),
     searched = L.layerGroup().addTo(map),
-    places = L.layerGroup().addTo(map);
+    places = L.layerGroup().addTo(map),
+    area = L.layerGroup().addTo(map),
+    route = L.layerGroup().addTo(map);
+  let picking = false;
+  const picked = (e: L.LeafletMouseEvent) => {
+    picking = false;
+    map.getContainer().style.cursor = "";
+    events.pick({ lat: e.latlng.lat, lng: e.latlng.lng });
+  };
   const resize = new ResizeObserver(() => map.invalidateSize());
   resize.observe(node);
 
@@ -134,6 +144,7 @@ export function createLeafletEngine(
           className: "geoview-tooltip",
         })
         .on("click", () => {
+          if (picking) return; // the click is a pick on the map, not a record
           marker.closeTooltip();
           events.selectRecord(record, at);
         })
@@ -160,6 +171,54 @@ export function createLeafletEngine(
     },
     setDark() {
       // The dark theme is done in CSS (inverted tiles): nothing to do here.
+    },
+    setArea(next: MapArea | null) {
+      area.clearLayers();
+      if (!next) return;
+      const circle = L.circle([next.lat, next.lng], {
+        radius: next.km * 1000,
+        color: "#168078",
+        weight: 1.5,
+        fillColor: "#168078",
+        fillOpacity: 0.07,
+        interactive: false,
+      }).addTo(area);
+      L.circleMarker([next.lat, next.lng], {
+        radius: 5,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#168078",
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(area);
+      map.fitBounds(circle.getBounds().pad(0.1));
+    },
+    setPicking(on: boolean) {
+      map.off("click", picked);
+      picking = on;
+      map.getContainer().style.cursor = on ? "crosshair" : "";
+      if (on) map.once("click", picked);
+    },
+    showRoute(next: MapRoute | null) {
+      route.clearLayers();
+      if (!next) return;
+      const line = L.polyline(next.path, {
+        color: "#2a78d6",
+        weight: 4,
+        opacity: 0.85,
+        interactive: false,
+      }).addTo(route);
+      for (const stop of next.stops)
+        L.marker([stop.lat, stop.lng], {
+          interactive: false,
+          icon: L.divIcon({
+            className: "geoview-stop",
+            html: `<span>${escapeHtml(stop.label)}</span>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+          }),
+        }).addTo(route);
+      map.fitBounds(line.getBounds().pad(0.15));
     },
   };
 }

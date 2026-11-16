@@ -17,3 +17,10 @@ async def post(url: str, data: dict, timeout: float = 30) -> httpx.Response:
         timeout=timeout, headers={"User-Agent": user_agent()}, follow_redirects=False
     ) as client:
         return await client.post(url, data=data)
+
+
+async def get(url: str, params: dict | None = None, timeout: float = 20) -> httpx.Response:
+    async with httpx.AsyncClient(
+        timeout=timeout, headers={"User-Agent": user_agent()}, follow_redirects=False
+    ) as client:
+        return await client.get(url, params=params)

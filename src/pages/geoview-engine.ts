@@ -7,7 +7,15 @@ export type EngineEvents = {
   selectPlace(place: Place): void;
   placesNote(text: string): void;
   error(text: string): void;
+  /** The next click on the map, asked for by `setPicking(true)`. */
+  pick(at: { lat: number; lng: number }): void;
 };
+
+export type MapRoute = {
+  stops: { lat: number; lng: number; label: string }[];
+  path: [number, number][];
+};
+export type MapArea = { lat: number; lng: number; km: number };
 
 /** Both maps do the same job for the page, so the page does not care which one is behind it. */
 export interface Engine {
@@ -19,6 +27,12 @@ export interface Engine {
   /** OpenStreetMap places layer (restaurants, hotels...). Google shows its own places natively. */
   setCategory(id: string | null): void;
   setDark(dark: boolean): void;
+  /** A circle around a point (radius search), or none. */
+  setArea(area: MapArea | null): void;
+  /** While on, the next click on the map is sent to `events.pick` instead of opening a record. */
+  setPicking(on: boolean): void;
+  /** The planned route: numbered stops joined by the road path, or none. */
+  showRoute(route: MapRoute | null): void;
 }
 
 export const CATEGORIES = [

@@ -15,6 +15,9 @@ import {
   OSM_TILES,
 } from "./geoview-leaflet";
 import type { CrmRecord, Place } from "./geoview-types";
+import type { LatLng } from "./geoview-geo";
+import { GeoTools, type Located } from "./geoview-tools";
+import type { RoutePlan } from "./geoview-plan";
 
 const MAX_PLOTTED = 25;
 const PROVIDER_STORE = "geoview-provider";
@@ -39,6 +42,7 @@ export function GeoMap({
   tileUrl = OSM_TILES,
   attribution = OSM_ATTRIBUTION,
   googleKey = "",
+  plan,
   onSelect,
   onSelectPlace,
 }: {
@@ -46,6 +50,7 @@ export function GeoMap({
   tileUrl?: string;
   attribution?: string;
   googleKey?: string;
+  plan: RoutePlan;
   onSelect?: (record: CrmRecord, at: { lat: number; lng: number }) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -62,6 +67,9 @@ export function GeoMap({
     [query, setQuery] = useState(""),
     [searching, setSearching] = useState(false),
     [results, setResults] = useState<Hit[]>([]),
+    [located, setLocated] = useState<Located[]>([]),
+    [lastHit, setLastHit] = useState<Hit | null>(null),
+    picker = useRef<((at: LatLng) => void) | null>(null),
     callbacks = useRef({ onSelect, onSelectPlace }),
     darkNow = useRef(dark);
   callbacks.current = { onSelect, onSelectPlace };
@@ -90,6 +98,11 @@ export function GeoMap({
       selectPlace: (place) => callbacks.current.onSelectPlace?.(place),
       placesNote: (text) => live && setPlacesNote(text),
       error: (text) => live && setError(text),
+      pick: (at) => {
+        const handler = picker.current;
+        picker.current = null;
+        handler?.(at);
+      },
     };
     void (async () => {
       try {
@@ -121,11 +134,12 @@ export function GeoMap({
   useEffect(() => {
     if (!engine || !plot) return;
     let live = true;
-    const located = records.filter((r) => r.address).slice(0, MAX_PLOTTED);
+    const addresses = records.filter((r) => r.address).slice(0, MAX_PLOTTED);
     engine.clearRecords();
+    setLocated([]);
     setPlotting(true);
     setError("");
-    const waiting = unknownAddresses(located.map((r) => r.address));
+    const waiting = unknownAddresses(addresses.map((r) => r.address));
     setMessage(
       waiting
         ? `Looking up ${waiting} address${waiting === 1 ? "" : "es"}, about one per second...`
@@ -134,13 +148,14 @@ export function GeoMap({
     void (async () => {
       const points: [number, number][] = [];
       let done = 0;
-      for (const record of located) {
+      for (const record of addresses) {
         if (!live) return;
         try {
           const hit = await geocodeAddress(record.address);
           if (hit && live) {
             points.push([hit.lat, hit.lng]);
             engine.addRecord(record, { lat: hit.lat, lng: hit.lng });
+            setLocated((now) => [...now, { record, lat: hit.lat, lng: hit.lng }]);
           }
         } catch (e) {
           if (live) setError((e as Error).message);
@@ -148,13 +163,13 @@ export function GeoMap({
         }
         done += 1;
         if (live && waiting)
-          setMessage(`Plotting ${done} of ${located.length}...`);
+          setMessage(`Plotting ${done} of ${addresses.length}...`);
       }
       if (!live) return;
       if (points.length) engine.fit(points);
       setMessage(
         points.length
-          ? `${points.length} of ${located.length} visible CRM addresses plotted`
+          ? `${points.length} of ${addresses.length} visible CRM addresses plotted`
           : "No visible CRM records have a mappable address.",
       );
       setPlotting(false);
@@ -185,6 +200,7 @@ export function GeoMap({
 
   function show(hit: Hit) {
     engine?.showPlace(hit);
+    setLastHit(hit);
     setMessage(`Place selected: ${hit.label.split(",")[0]}`);
     setResults([]);
   }
@@ -198,7 +214,13 @@ export function GeoMap({
     }
   }
 
+  function requestPick(handler: ((at: LatLng) => void) | null) {
+    picker.current = handler;
+    engine?.setPicking(!!handler);
+  }
+
   return (
+    <>
     <section className="geoview-map-panel" aria-label="CRM map">
       <div className="geoview-map-canvas" ref={node} />
       <div className="geoview-map-tools">
@@ -294,5 +316,15 @@ export function GeoMap({
           : " Pick a place type above to see places around the visible area."}
       </p>
     </section>
+    <GeoTools
+      engine={engine}
+      located={located}
+      lastHit={lastHit}
+      plan={plan}
+      ensurePlotted={() => setPlot(true)}
+      requestPick={requestPick}
+      onSelect={(record, at) => callbacks.current.onSelect?.(record, at)}
+    />
+    </>
   );
 }
