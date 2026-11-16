@@ -15,14 +15,20 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi import Path as PathParam
 
 from backend.core.errors import ServiceError
+from backend.features.geo.geocode import router as geocode_router
 from backend.features.geo.places import router as places_router
+from backend.features.geo.routes import router as routes_router
 from backend.features.geo.routing import router as routing_router
 from backend.features.geo.upstream import user_agent
+from backend.features.geo.visits import router as visits_router
 from backend.features.projects.zoho_router import ZohoUser
 
 router = APIRouter(prefix="/geo", tags=["geo"])
+router.include_router(geocode_router)
 router.include_router(places_router)
 router.include_router(routing_router)
+router.include_router(routes_router)
+router.include_router(visits_router)
 
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 SEARCH_URL = "https://nominatim.openstreetmap.org/search"
@@ -107,14 +113,9 @@ async def spaced() -> None:
         _search_last = time.monotonic()
 
 
-@router.get("/search")
-async def search(
-    user: ZohoUser,
-    q: Annotated[str, Query(min_length=3, max_length=200)],
-    limit: Annotated[int, Query(ge=1, le=5)] = 5,
-):
-    """Places for an address or a name: [{lat, lng, label}]. Sent when the user validates, never
-    while typing (the public service forbids search-as-you-type)."""
+async def find(q: str, limit: int = 5) -> list[dict]:
+    """Places for an address or a name from OpenStreetMap's address service: [{lat, lng, label}].
+    One request a second at most; answers are kept for a day."""
     key = (" ".join(q.split()).lower(), limit)
     known = _searches.get(key)
     if known and time.time() - known[0] < SEARCH_SECONDS:
@@ -148,3 +149,14 @@ async def search(
         _searches.clear()
     _searches[key] = (time.time(), hits)
     return hits
+
+
+@router.get("/search")
+async def search(
+    user: ZohoUser,
+    q: Annotated[str, Query(min_length=3, max_length=200)],
+    limit: Annotated[int, Query(ge=1, le=5)] = 5,
+):
+    """Places for an address or a name: [{lat, lng, label}]. Sent when the user validates, never
+    while typing (the public service forbids search-as-you-type)."""
+    return await find(q, limit)

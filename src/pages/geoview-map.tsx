@@ -3,11 +3,11 @@ import { MapPinned, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   findPlaces,
-  geocodeAddress,
+  geocodeMany,
   unknownAddresses,
   type Hit,
 } from "./geoview-geocode";
-import { CATEGORIES, type Engine, type EngineEvents } from "./geoview-engine";
+import { CATEGORIES, type Engine, type EngineEvents, type Point } from "./geoview-engine";
 import { createGoogleEngine } from "./geoview-google";
 import {
   createLeafletEngine,
@@ -19,7 +19,8 @@ import type { LatLng } from "./geoview-geo";
 import { GeoTools, type Located } from "./geoview-tools";
 import type { RoutePlan } from "./geoview-plan";
 
-const MAX_PLOTTED = 25;
+const MAX_PLOTTED = 100;
+const MAX_SCANNED = 400;
 const PROVIDER_STORE = "geoview-provider";
 
 type Provider = "osm" | "google";
@@ -43,6 +44,8 @@ export function GeoMap({
   attribution = OSM_ATTRIBUTION,
   googleKey = "",
   plan,
+  recordsKey,
+  loadAll,
   onSelect,
   onSelectPlace,
 }: {
@@ -51,7 +54,14 @@ export function GeoMap({
   attribution?: string;
   googleKey?: string;
   plan: RoutePlan;
-  onSelect?: (record: CrmRecord, at: { lat: number; lng: number }) => void;
+  /** Changes when the list changes (module, page, filters): a scan of the old list is dropped. */
+  recordsKey: string;
+  /** Loads every record of the list (all its pages), or is missing when the list cannot be scanned. */
+  loadAll?: (
+    progress: (count: number) => void,
+    signal: AbortSignal,
+  ) => Promise<CrmRecord[]>;
+  onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
   const node = useRef<HTMLDivElement>(null),
@@ -68,6 +78,9 @@ export function GeoMap({
     [searching, setSearching] = useState(false),
     [results, setResults] = useState<Hit[]>([]),
     [located, setLocated] = useState<Located[]>([]),
+    [scanned, setScanned] = useState<CrmRecord[] | null>(null),
+    [scanning, setScanning] = useState<number | null>(null),
+    scanControl = useRef<AbortController | null>(null),
     [lastHit, setLastHit] = useState<Hit | null>(null),
     picker = useRef<((at: LatLng) => void) | null>(null),
     callbacks = useRef({ onSelect, onSelectPlace }),
@@ -130,56 +143,100 @@ export function GeoMap({
     [engine, category, provider],
   );
 
-  // Plot the visible CRM addresses: each is asked to the address service once, a second apart.
+  // Plot the CRM addresses (the visible page, or every record after a scan). Known addresses come from the
+  // server's memory at once; the others are looked up once, by the server or, with Google, by this browser.
   useEffect(() => {
     if (!engine || !plot) return;
     let live = true;
-    const addresses = records.filter((r) => r.address).slice(0, MAX_PLOTTED);
+    const control = new AbortController();
+    const source = (scanned ?? records)
+      .filter((r) => r.address)
+      .slice(0, scanned ? MAX_SCANNED : MAX_PLOTTED);
+    const byAddress = new Map<string, CrmRecord[]>();
+    for (const record of source)
+      byAddress.set(record.address, [...(byAddress.get(record.address) ?? []), record]);
     engine.clearRecords();
     setLocated([]);
     setPlotting(true);
     setError("");
-    const waiting = unknownAddresses(addresses.map((r) => r.address));
-    setMessage(
-      waiting
-        ? `Looking up ${waiting} address${waiting === 1 ? "" : "es"}, about one per second...`
-        : "",
-    );
+    const waiting = unknownAddresses(source.map((r) => r.address));
+    setMessage(waiting ? `Locating ${waiting} address${waiting === 1 ? "" : "es"}…` : "");
+    const points: [number, number][] = [];
+    let placed = 0,
+      approximate = 0;
     void (async () => {
-      const points: [number, number][] = [];
-      let done = 0;
-      for (const record of addresses) {
-        if (!live) return;
-        try {
-          const hit = await geocodeAddress(record.address);
-          if (hit && live) {
+      const result = await geocodeMany([...byAddress.keys()], {
+        external: engine.geocode,
+        signal: control.signal,
+        onHit(address, hit) {
+          if (!live) return;
+          const at: Point = { lat: hit.lat, lng: hit.lng, precision: hit.precision };
+          for (const record of byAddress.get(address) ?? []) {
+            engine.addRecord(record, at);
             points.push([hit.lat, hit.lng]);
-            engine.addRecord(record, { lat: hit.lat, lng: hit.lng });
-            setLocated((now) => [...now, { record, lat: hit.lat, lng: hit.lng }]);
+            placed += 1;
+            if (hit.precision === "area") approximate += 1;
+            setLocated((now) => [...now, { record, ...at }]);
           }
-        } catch (e) {
-          if (live) setError((e as Error).message);
-          break;
-        }
-        done += 1;
-        if (live && waiting)
-          setMessage(`Plotting ${done} of ${addresses.length}...`);
-      }
+        },
+        onProgress(done, total) {
+          if (live && done < total) setMessage(`Locating addresses: ${done} of ${total}…`);
+        },
+      });
       if (!live) return;
       if (points.length) engine.fit(points);
+      if (result.error) setError(result.error);
+      const notes = [
+        approximate && `${approximate} approximate (street not found)`,
+        result.notFound.length && `${result.notFound.length} address${result.notFound.length === 1 ? "" : "es"} not found`,
+        result.undone.length && `${result.undone.length} not done yet`,
+      ].filter(Boolean);
       setMessage(
-        points.length
-          ? `${points.length} of ${addresses.length} visible CRM addresses plotted`
-          : "No visible CRM records have a mappable address.",
+        placed
+          ? `${placed} of ${source.length} CRM records placed${notes.length ? `: ${notes.join(", ")}` : ""}`
+          : "No CRM record has an address that could be placed.",
       );
       setPlotting(false);
     })();
     return () => {
       live = false;
+      control.abort();
       engine.clearRecords();
       setPlotting(false);
     };
-  }, [engine, plot, records]);
+  }, [engine, plot, records, scanned]);
+
+  // A new list (another module, page or filter) drops the scan of the previous one.
+  useEffect(() => {
+    scanControl.current?.abort();
+    setScanned(null);
+    setScanning(null);
+  }, [recordsKey]);
+  useEffect(() => () => scanControl.current?.abort(), []);
+
+  async function scan() {
+    if (!loadAll) return;
+    scanControl.current?.abort();
+    const control = new AbortController();
+    scanControl.current = control;
+    setScanning(0);
+    setError("");
+    try {
+      const all = await loadAll((count) => setScanning(count), control.signal);
+      if (control.signal.aborted) return;
+      setScanned(all);
+      setPlot(true);
+    } catch (e) {
+      if (!control.signal.aborted) setError((e as Error).message);
+    } finally {
+      if (scanControl.current === control) setScanning(null);
+    }
+  }
+
+  function cancelScan() {
+    scanControl.current?.abort();
+    setScanning(null);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -321,6 +378,11 @@ export function GeoMap({
       located={located}
       lastHit={lastHit}
       plan={plan}
+      scan={
+        loadAll
+          ? { count: scanned?.length ?? null, loading: scanning, start: () => void scan(), cancel: cancelScan }
+          : null
+      }
       ensurePlotted={() => setPlot(true)}
       requestPick={requestPick}
       onSelect={(record, at) => callbacks.current.onSelect?.(record, at)}

@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  CalendarCheck,
+  CalendarPlus,
   Crosshair,
   Download,
   ExternalLink,
   LocateFixed,
   Navigation,
   Route as RouteIcon,
+  ScanSearch,
   Search,
   Trash2,
   X,
@@ -30,9 +33,24 @@ import {
   type Stop,
 } from "./geoview-geo";
 import { MAX_STOPS, type RoutePlan } from "./geoview-plan";
+import { SavedRoutes } from "./geoview-saved";
+import { VisitsPanel } from "./geoview-visit-views";
+import { createVisits, moduleOf } from "./geoview-visits";
 import type { CrmRecord } from "./geoview-types";
 
-export type Located = { record: CrmRecord; lat: number; lng: number };
+export type Located = {
+  record: CrmRecord;
+  lat: number;
+  lng: number;
+  precision?: "address" | "area";
+};
+/** Scanning every record of the list (all its pages), not only the visible page. */
+export type ScanControl = {
+  count: number | null;
+  loading: number | null;
+  start: () => void;
+  cancel: () => void;
+};
 type Centre = LatLng & { label: string };
 type Shown = {
   answer: RouteAnswer;
@@ -65,6 +83,7 @@ export function GeoTools({
   located,
   lastHit,
   plan,
+  scan,
   ensurePlotted,
   requestPick,
   onSelect,
@@ -73,11 +92,15 @@ export function GeoTools({
   located: Located[];
   lastHit: Hit | null;
   plan: RoutePlan;
+  scan: ScanControl | null;
   ensurePlotted: () => void;
   requestPick: (handler: ((at: LatLng) => void) | null) => void;
-  onSelect: (record: CrmRecord, at: LatLng) => void;
+  onSelect: (record: CrmRecord, at: Located) => void;
 }) {
-  const [tab, setTab] = useState<"nearby" | "route">("nearby"),
+  const [tab, setTab] = useState<"nearby" | "route" | "visits">("nearby"),
+    [routeId, setRouteId] = useState<string | null>(null),
+    [visitDate, setVisitDate] = useState(""),
+    [visitsToken, setVisitsToken] = useState(0),
     [centre, setCentre] = useState<Centre | null>(null),
     [radius, setRadius] = useState(25),
     [picking, setPicking] = useState<"centre" | "start" | null>(null),
@@ -223,9 +246,14 @@ export function GeoTools({
         <button role="tab" aria-selected={tab === "route"} onClick={() => setTab("route")}>
           <RouteIcon size={14} /> Route{plan.stops.length ? ` (${plan.stops.length})` : ""}
         </button>
+        <button role="tab" aria-selected={tab === "visits"} onClick={() => setTab("visits")}>
+          <CalendarCheck size={14} /> Visits
+        </button>
       </div>
 
-      {tab === "nearby" ? (
+      {tab === "visits" ? (
+        <VisitsPanel token={visitsToken} />
+      ) : tab === "nearby" ? (
         <div className="geoview-tools-body">
           <div className="geoview-tools-row">
             <Button variant="outline" aria-pressed={picking === "centre"} onClick={() => pickOnMap("centre")}>
@@ -253,6 +281,27 @@ export function GeoTools({
               </Button>
             )}
           </div>
+          {scan && (
+            <div className="geoview-tools-row">
+              {scan.loading === null ? (
+                <Button variant="outline" onClick={scan.start}>
+                  <ScanSearch size={15} />
+                  {scan.count === null ? "Scan all records" : `Scan again (${scan.count} loaded)`}
+                </Button>
+              ) : (
+                <>
+                  <span className="geoview-tools-start">Loading records… {scan.loading}</span>
+                  <Button variant="ghost" onClick={scan.cancel}>
+                    <X size={15} /> Cancel
+                  </Button>
+                </>
+              )}
+              <span className="geoview-tools-hint">
+                Looks at every record of the list (all pages, up to 400), not only the visible one. Each address is
+                located once, then kept for everybody.
+              </span>
+            </div>
+          )}
           {!centre ? (
             <p className="geoview-tools-hint">
               Pick a point, your location or a searched place to list the CRM records around it, nearest
@@ -301,6 +350,14 @@ export function GeoTools({
         </div>
       ) : (
         <div className="geoview-tools-body">
+          <SavedRoutes
+            plan={plan}
+            summary={route ? { distance_m: route.answer.distance_m, duration_s: route.answer.duration_s } : null}
+            onLoaded={(id) => {
+              setRouteId(id);
+              setShown(null);
+            }}
+          />
           <div className="geoview-tools-row">
             <span className="geoview-tools-start">
               <Navigation size={14} /> Start:{" "}
@@ -416,6 +473,40 @@ export function GeoTools({
               ))}
             </ol>
           )}
+        </div>
+      )}
+      {tab === "route" && plan.stops.length > 0 && (
+        <div className="geoview-tools-row geoview-tools-plan">
+          <CalendarPlus size={14} />
+          <span className="geoview-tools-hint">Plan a visit to each stop on</span>
+          <input className="geoview-field" type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} aria-label="Date of the visits" />
+          <Button
+            variant="outline"
+            disabled={!visitDate}
+            onClick={async () => {
+              try {
+                await createVisits(
+                  plan.stops.map((stop) => ({
+                    record_key: stop.key,
+                    module: moduleOf(stop.key),
+                    record_name: stop.name,
+                    address: stop.address,
+                    lat: stop.lat,
+                    lng: stop.lng,
+                    planned_for: visitDate,
+                    ...(routeId ? { route_id: routeId } : {}),
+                  })),
+                );
+                setVisitsToken((n) => n + 1);
+                setTab("visits");
+                setNote("");
+              } catch (e) {
+                setNote((e as Error).message);
+              }
+            }}
+          >
+            Plan {plan.stops.length} visit{plan.stops.length === 1 ? "" : "s"}
+          </Button>
         </div>
       )}
       {note && (

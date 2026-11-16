@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CrmRecord, Place } from "./geoview-types";
+import { RecordVisits } from "./geoview-visit-views";
 
 const kinds = { Accounts: "Account", Deals: "Deal", Vendors: "Vendor / Partner" };
 const same = (a: string, b: string) =>
@@ -90,7 +91,7 @@ export function GeoDetail({
   onAddStop,
   onClose,
 }: {
-  selected: { record: CrmRecord; lat: number; lng: number } | null;
+  selected: { record: CrmRecord; lat: number; lng: number; precision?: "address" | "area" } | null;
   deals: CrmRecord[];
   routeKeys: Set<string>;
   onAddStop: (record: CrmRecord, at: { lat: number; lng: number }) => void;
@@ -132,6 +133,7 @@ export function GeoDetail({
               <Row label="Pipeline" value={record.pipeline} />
               <Row label="Stage" value={record.stage} />
               <Row label="Owner" value={record.owner} />
+              <Row label="Location" value={selected.precision === "area" ? "Approximate: the street was not found, this is the area" : ""} />
               <Row label="Coordinates" value={`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`} />
             </dl>
             {record.module === "Accounts" && (
@@ -151,6 +153,16 @@ export function GeoDetail({
                 )}
               </section>
             )}
+            <RecordVisits
+              record={{
+                record_key: `${record.module}-${record.id}`,
+                module: record.module,
+                record_name: record.name,
+                address: record.address,
+                lat: selected.lat,
+                lng: selected.lng,
+              }}
+            />
             <div className="geoview-detail-actions">
               <Button
                 variant="outline"

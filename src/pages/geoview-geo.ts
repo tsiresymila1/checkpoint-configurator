@@ -16,6 +16,21 @@ export type RouteAnswer = {
 const EARTH_KM = 6371.0088;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
+/**
+ * The address, then simpler versions when it is not found: without the street, then only its last three
+ * parts (usually state or province, postal code and country). The second item says if the point is only
+ * approximate.
+ */
+export function addressVariants(address: string): { text: string; approximate: boolean }[] {
+  const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
+  const all = [{ text: address.replace(/\s+/g, " ").trim(), approximate: false }];
+  if (parts.length >= 3) all.push({ text: parts.slice(1).join(", "), approximate: true });
+  if (parts.length >= 4) all.push({ text: parts.slice(-3).join(", "), approximate: true });
+  return all.filter(
+    (v, i) => all.findIndex((o) => o.text.toLowerCase() === v.text.toLowerCase()) === i,
+  );
+}
+
 /** Straight-line distance between two points, in kilometres. */
 export function haversineKm(a: LatLng, b: LatLng): number {
   const dLat = rad(b.lat - a.lat),

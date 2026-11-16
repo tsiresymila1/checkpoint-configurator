@@ -1,6 +1,8 @@
 // The Google map: the base map shows Google's own places (restaurants, shops, hotels...), and a click on
 // one opens Google's own card. CRM addresses are drawn on top, like on the OpenStreetMap map. The key is
 // public by nature in the browser: it must be restricted to this app's HTTP referrers in Google Cloud.
+import { addressVariants } from "./geoview-geo";
+import type { Hit } from "./geoview-geocode";
 import {
   escapeHtml,
   recordLabel,
@@ -88,7 +90,39 @@ export async function createGoogleEngine(
     strokeWeight: 2,
   });
 
+  let geocoder: G = null;
+  // The Geocoding API: the whole address first, then simpler versions (approximate points).
+  async function locate(address: string): Promise<Hit | null> {
+    if (!geocoder) {
+      const { Geocoder } = await google.maps.importLibrary("geocoding");
+      geocoder = new Geocoder();
+    }
+    for (const [i, variant] of addressVariants(address).entries()) {
+      let results: G[] = [];
+      try {
+        ({ results } = await geocoder.geocode({ address: variant.text }));
+      } catch (e) {
+        const code = String((e as { code?: string }).code ?? (e as Error).message);
+        if (!code.includes("ZERO_RESULTS")) throw e;
+      }
+      const best = results?.[0];
+      if (!best) continue;
+      const exact =
+        i === 0 &&
+        !best.partial_match &&
+        ["ROOFTOP", "RANGE_INTERPOLATED"].includes(best.geometry.location_type);
+      return {
+        lat: best.geometry.location.lat(),
+        lng: best.geometry.location.lng(),
+        label: String(best.formatted_address ?? address).slice(0, 300),
+        precision: exact ? "address" : "area",
+      };
+    }
+    return null;
+  }
+
   return {
+    geocode: locate,
     destroy() {
       for (const marker of markers) marker.setMap(null);
       for (const marker of routeMarkers) marker.setMap(null);

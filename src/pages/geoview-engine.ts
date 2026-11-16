@@ -1,9 +1,12 @@
 import type { CrmRecord, Place } from "./geoview-types";
-import type { Hit } from "./geoview-geocode";
+import type { Hit, Resolver } from "./geoview-geocode";
+
+/** A point on the map: `precision` is "area" when the address was only found approximately. */
+export type Point = { lat: number; lng: number; precision?: "address" | "area" };
 
 /** What a map engine (Leaflet + OpenStreetMap, or Google Maps) tells the page. */
 export type EngineEvents = {
-  selectRecord(record: CrmRecord, at: { lat: number; lng: number }): void;
+  selectRecord(record: CrmRecord, at: Point): void;
   selectPlace(place: Place): void;
   placesNote(text: string): void;
   error(text: string): void;
@@ -21,9 +24,11 @@ export type MapArea = { lat: number; lng: number; km: number };
 export interface Engine {
   destroy(): void;
   clearRecords(): void;
-  addRecord(record: CrmRecord, at: { lat: number; lng: number }): void;
+  addRecord(record: CrmRecord, at: Point): void;
   fit(points: [number, number][]): void;
   showPlace(hit: Hit): void;
+  /** Finds an address in the browser (Google Maps only): fast, and no one-a-second limit. */
+  geocode?: Resolver;
   /** OpenStreetMap places layer (restaurants, hotels...). Google shows its own places natively. */
   setCategory(id: string | null): void;
   setDark(dark: boolean): void;

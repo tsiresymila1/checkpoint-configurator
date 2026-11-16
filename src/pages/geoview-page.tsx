@@ -45,7 +45,7 @@ export default function GeoViewPage() {
     [data, setData] = useState<Page | null>(null),
     [accountsForLookup, setAccountsForLookup] = useState<CrmRecord[]>([]),
     [dealsForAccounts, setDealsForAccounts] = useState<CrmRecord[]>([]),
-    [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number } | null>(null),
+    [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number; precision?: "address" | "area" } | null>(null),
     [place, setPlace] = useState<Place | null>(null),
     plan = useRoutePlan(),
     [busy, setBusy] = useState(true),
@@ -128,6 +128,18 @@ export default function GeoViewPage() {
   }, [accountsForLookup, data, dealsForAccounts, module]);
 
   const filtered = displayRecords;
+
+  // Every record of the current list (all its pages, up to 400), for the radius search and routes.
+  async function loadAll(progress: (count: number) => void, signal: AbortSignal) {
+    const all: CrmRecord[] = [];
+    for (let next = 1; next <= 16; next++) {
+      const result = await api<Page>(recordsUrl(module, next, filters), { signal });
+      all.push(...result.items);
+      progress(all.length);
+      if (!result.has_more) break;
+    }
+    return all;
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -218,6 +230,8 @@ export default function GeoViewPage() {
             attribution={config?.tile_attribution || undefined}
             googleKey={config?.google_maps_key || undefined}
             plan={plan}
+            recordsKey={`${module}|${page}|${query}|${locationFilter}|${industry}|${storageType}`}
+            loadAll={module === "Deals" ? undefined : loadAll}
             onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
             onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />

@@ -144,3 +144,23 @@ button.geoview-tools-name:hover strong{text-decoration:underline}
 .geoview-stop span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2a78d6;color:#fff;border:2px solid #fff;font:600 11px/1 system-ui,sans-serif;box-shadow:0 1px 4px #0005}
 .geoview-detail-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .geoview-detail-actions button{height:32px;font-size:12px}
+/* Saved routes, visits and the form fields they share. */
+.geoview-field{height:32px;min-width:0;border:1px solid var(--gv-line);border-radius:3px;background:var(--gv-soft);color:var(--gv-text);font-size:11px;padding:0 8px}
+textarea.geoview-field{height:auto;padding:6px 8px;resize:vertical;font-family:inherit;line-height:1.4}
+.geoview-saved{display:grid;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--gv-line)}
+.geoview-saved .geoview-field{flex:1 1 180px;max-width:320px}
+.geoview-tools-plan{padding:10px 14px;border-top:1px solid var(--gv-line)}
+.geoview-tools-list li.geoview-visit{display:grid;gap:6px}
+
+.geoview-visit-head{display:flex;align-items:center;gap:8px}
+.geoview-visit-note{margin:0;padding-left:2px;font-size:11px;line-height:1.5;color:var(--gv-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.geoview-visit-form{display:grid;gap:7px;padding:8px 0 2px}
+.geoview-detail .geoview-field{width:100%;max-width:none;background:var(--surface-soft,#f4f6f6);border-color:var(--border,#dfe5e7);color:var(--foreground,#233b44)}
+.geoview-detail .geoview-tools-hint,.geoview-detail .geoview-tools-check{color:var(--muted-foreground,#536976)}
+.geoview-detail .geoview-tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.geoview-detail .geoview-tools-row .geoview-field{width:auto;flex:1 1 130px}
+.geoview-detail .geoview-tools-list{list-style:none;margin:0;padding:0;display:grid;max-height:200px;overflow:auto;border:1px solid var(--border,#dfe5e7)}
+.geoview-detail .geoview-tools-list li{display:grid;gap:4px;padding:7px 9px;border-top:1px solid var(--border,#dfe5e7)}
+.geoview-detail .geoview-tools-name{display:grid;gap:1px;flex:1;min-width:0;text-align:left}
+.geoview-detail .geoview-tools-name strong{font-size:12px;color:var(--heading,#003144)}
+.geoview-detail .geoview-tools-name span{font-size:11px;color:var(--muted-foreground,#536976)}

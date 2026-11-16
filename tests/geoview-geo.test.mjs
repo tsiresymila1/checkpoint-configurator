@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  addressVariants,
   formatDistance,
   formatDuration,
   googleDirections,
@@ -72,4 +73,15 @@ test("a CSV neutralises formulas and doubles quotes", () => {
   assert.ok(lines[1].includes(`"'=HYPERLINK(""x"")"`));
   assert.ok(lines[1].includes('"Say ""hi"", ok"'));
   assert.ok(lines[2].includes(`"'+cmd"`));
+});
+
+test("an address that is not found is tried again without its street, then by area", () => {
+  const full = "2600 Avenue Marie-Curie, Saint-laurent, Quebec, H4S 2C3, Canada";
+  assert.deepEqual(addressVariants(full), [
+    { text: full, approximate: false },
+    { text: "Saint-laurent, Quebec, H4S 2C3, Canada", approximate: true },
+    { text: "Quebec, H4S 2C3, Canada", approximate: true },
+  ]);
+  assert.deepEqual(addressVariants("Ontario, Canada"), [{ text: "Ontario, Canada", approximate: false }]);
+  assert.equal(addressVariants("A, B, C").length, 2);
 });
