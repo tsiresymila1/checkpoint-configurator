@@ -197,6 +197,8 @@ textarea.geoview-field{height:auto;padding:6px 8px;resize:vertical;font-family:i
 .geoview-filter-more>input::placeholder{color:var(--gv-muted)}
 .geoview-results .geoview-disclaimer{flex:0 0 auto;margin:0;padding:7px 12px 9px;border-top:1px solid var(--gv-line)}
 .geoview-tools-note{border-top:1px solid var(--gv-line)}
+.geoview-record{cursor:pointer}
+.geoview-record:hover,.geoview-record:focus-visible{background:var(--gv-soft);outline:0}
 .geoview-tools-list{max-height:none}
 @media(max-width:800px){
   .geoview-page{height:calc(100dvh - 70px)}
@@ -226,7 +228,7 @@ textarea.geoview-field{height:auto;padding:6px 8px;resize:vertical;font-family:i
   .geoview-results,.geoview-tools{left:0;right:0;top:auto;bottom:var(--gv-dock);width:auto;height:min(50%,460px);max-height:none;border-width:1px 0 0;border-radius:16px 16px 0 0}
   .geoview-workspace.is-tall .geoview-results,.geoview-workspace.is-tall .geoview-tools{height:calc(100% - var(--gv-dock) - 6px)}
   .geoview-workspace.is-picking .geoview-results,.geoview-workspace.is-picking .geoview-tools{display:none}
-  .geoview-panel-head{position:relative;padding-top:12px}
+  .geoview-panel-head{position:relative;padding-top:12px;touch-action:none;cursor:grab}
   .geoview-panel-head:before{position:absolute;content:"";top:5px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:var(--gv-line)}
   .geoview-panel-head .geoview-panel-tall{display:grid}
   .geoview-filter-row{grid-template-columns:minmax(0,1fr) 34px 34px}

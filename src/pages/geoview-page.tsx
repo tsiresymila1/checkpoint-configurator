@@ -56,6 +56,7 @@ export default function GeoViewPage() {
     [tall, setTall] = useState(false),
     [picking, setPicking] = useState(false),
     [filtersOpen, setFiltersOpen] = useState(false),
+    [focus, setFocus] = useState<{ record: CrmRecord } | null>(null),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -170,6 +171,11 @@ export default function GeoViewPage() {
     }
   }
 
+  function focusRecord(record: CrmRecord) {
+    setFocus({ record });
+    // On a phone the sheet covers the map: close it so the place can be seen.
+    if (window.matchMedia("(max-width: 800px)").matches) setPanel(null);
+  }
   function openTool(tab: Tool) {
     setToolTab(tab);
     setPanel(tab);
@@ -180,7 +186,18 @@ export default function GeoViewPage() {
   }
 
   const head = (title: string) => (
-    <PanelHead title={title} tall={tall} onTall={() => setTall((value) => !value)} onClose={() => setPanel(null)} />
+    <PanelHead
+      title={title}
+      tall={tall}
+      onTall={() => setTall((value) => !value)}
+      onClose={() => setPanel(null)}
+      onSwipe={(direction) => {
+        if (!window.matchMedia("(max-width: 800px)").matches) return;
+        if (direction === "up") setTall(true);
+        else if (tall) setTall(false);
+        else setPanel(null);
+      }}
+    />
   );
   const toolsOpen = panel !== null && panel !== "records";
 
@@ -212,6 +229,7 @@ export default function GeoViewPage() {
             toolsOpen={toolsOpen}
             head={head}
             onPicking={setPicking}
+            focus={focus}
             onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
             onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />
@@ -251,7 +269,15 @@ export default function GeoViewPage() {
               <p className="geoview-empty">{config?.modules[module] ? "No records were returned from Zoho CRM." : config?.zoho_error || "Enable a read-only Zoho CRM records tool to load this module."}</p>
             )}
             {!refreshing && filtered.map((record) => (
-              <article className="geoview-record" key={`${record.module}-${record.id}`}>
+              <article
+                className="geoview-record"
+                key={`${record.module}-${record.id}`}
+                role="button"
+                tabIndex={0}
+                title="Show on the map"
+                onClick={() => focusRecord(record)}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); focusRecord(record); } }}
+              >
                 <span className="geoview-record-mark"><Building2 size={17} /></span>
                 <div className="geoview-record-content">
                   <strong>{record.name}</strong>

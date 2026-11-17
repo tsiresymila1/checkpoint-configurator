@@ -52,6 +52,7 @@ export function GeoMap({
   toolsOpen,
   head,
   onPicking,
+  focus,
   onSelect,
   onSelectPlace,
 }: {
@@ -74,6 +75,8 @@ export function GeoMap({
   head: PanelHeadRender;
   /** True while the next click on the map is meant to choose a point (the panel gets out of the way). */
   onPicking?: (picking: boolean) => void;
+  /** A record picked in the list: the map goes to its address. A new object each time, so the same record can be asked again. */
+  focus?: { record: CrmRecord } | null;
   onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -221,6 +224,33 @@ export function GeoMap({
       setPlotting(false);
     };
   }, [engine, plot, records, scanned]);
+
+  // A record picked in the list: find its address (from the shared memory, or by asking once) and go there.
+  useEffect(() => {
+    if (!focus || !engine) return;
+    const { record } = focus;
+    if (!record.address) return setMessage(`${record.name} has no address in Zoho.`);
+    let live = true,
+      found = false;
+    setMessage(`Locating ${record.name}…`);
+    void geocodeMany([record.address], {
+      external: engine.geocode,
+      onHit(_, hit) {
+        if (!live) return;
+        found = true;
+        const shown = { ...hit, label: `${record.name} — ${record.address}` };
+        engine.showPlace(shown);
+        setLastHit(shown);
+        setMessage(`${record.name}${hit.precision === "area" ? " (approximate: street not found)" : ""}`);
+      },
+    }).then((result) => {
+      if (live && !found)
+        setMessage(result.error || `The address of ${record.name} could not be found.`);
+    });
+    return () => {
+      live = false;
+    };
+  }, [focus, engine]);
 
   // A new list (another module, page or filter) drops the scan of the previous one.
   useEffect(() => {

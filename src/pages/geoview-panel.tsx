@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   CalendarCheck,
   ChevronDown,
@@ -47,20 +47,43 @@ export function Dock({
   );
 }
 
-/** Title bar of a panel: close it, and (on a phone) make the sheet taller or shorter. */
+const SWIPE = 40;
+
+/** Title bar of a panel: close it, and (on a phone) make the sheet taller or shorter, with the buttons or by
+ * dragging the bar up or down. */
 export function PanelHead({
   title,
   tall,
   onTall,
   onClose,
+  onSwipe,
 }: {
   title: string;
   tall: boolean;
   onTall: () => void;
   onClose: () => void;
+  onSwipe: (direction: "up" | "down") => void;
 }) {
+  const from = useRef<number | null>(null);
   return (
-    <div className="geoview-panel-head">
+    <div
+      className="geoview-panel-head"
+      onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
+        from.current = event.clientY;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerUp={(event) => {
+        if (from.current === null) return;
+        const moved = event.clientY - from.current;
+        from.current = null;
+        if (moved <= -SWIPE) onSwipe("up");
+        else if (moved >= SWIPE) onSwipe("down");
+      }}
+      onPointerCancel={() => {
+        from.current = null;
+      }}
+    >
       <strong>{title}</strong>
       <button
         type="button"
