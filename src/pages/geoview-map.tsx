@@ -7,7 +7,7 @@ import {
   unknownAddresses,
   type Hit,
 } from "./geoview-geocode";
-import { CATEGORIES, type Engine, type EngineEvents, type Point } from "./geoview-engine";
+import { CATEGORIES, type Engine, type EngineEvents, type Insets, type Point } from "./geoview-engine";
 import { createGoogleEngine } from "./geoview-google";
 import {
   createLeafletEngine,
@@ -29,6 +29,26 @@ type Provider = "osm" | "google";
 export type LocateState = "found" | "approximate" | "none" | "notfound";
 
 const isDark = () => document.documentElement.dataset.theme === "dark";
+
+/** The part of the map that the open panel and the toolbar hide, so the points are kept clear of it. */
+function overlayInsets(canvas: HTMLElement): Insets {
+  const map = canvas.getBoundingClientRect(),
+    insets = { top: 0, right: 0, bottom: 0, left: 0 },
+    toolbar = document.querySelector<HTMLElement>(".geoview-map-tools"),
+    panel = document.querySelector<HTMLElement>(
+      ".geoview-results:not([hidden]), .geoview-tools:not([hidden])",
+    );
+  if (toolbar) insets.top = Math.max(0, toolbar.getBoundingClientRect().bottom - map.top + 8);
+  if (panel && getComputedStyle(panel).display !== "none") {
+    const box = panel.getBoundingClientRect();
+    if (box.width >= map.width - 2) insets.bottom = Math.max(0, map.bottom - box.top + 8);
+    else insets.left = Math.max(0, box.right - map.left + 12);
+  }
+  // Never leave the points a sliver of map.
+  if (map.width - insets.left - insets.right < 150) insets.left = insets.right = 0;
+  if (map.height - insets.top - insets.bottom < 140) insets.top = insets.bottom = 0;
+  return insets;
+}
 
 function savedProvider(): Provider | null {
   try {
@@ -133,6 +153,7 @@ export function GeoMap({
       selectRecord: (record, at) => callbacks.current.onSelect?.(record, at),
       selectPlace: (place) => callbacks.current.onSelectPlace?.(place),
       placesNote: (text) => live && setPlacesNote(text),
+      insets: () => overlayInsets(host),
       error: (text) => live && setError(text),
       pick: (at) => {
         const handler = picker.current;

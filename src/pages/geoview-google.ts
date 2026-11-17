@@ -63,6 +63,16 @@ export async function createGoogleEngine(
   const google = await load(key);
   const { Map } = await google.maps.importLibrary("maps");
   await google.maps.importLibrary("marker");
+  // Padding that keeps what is shown out from under the panels.
+  const clear = () => {
+    const i = events.insets();
+    return {
+      top: Math.max(60, i.top),
+      right: Math.max(60, i.right),
+      bottom: Math.max(60, i.bottom),
+      left: Math.max(60, i.left),
+    };
+  };
   const map = new Map(node, {
     center: { lat: 30, lng: -30 },
     zoom: 2,
@@ -163,7 +173,7 @@ export async function createGoogleEngine(
     fit(points) {
       const bounds = new google.maps.LatLngBounds();
       for (const [lat, lng] of points) bounds.extend({ lat, lng });
-      map.fitBounds(bounds, 60);
+      map.fitBounds(bounds, clear());
       google.maps.event.addListenerOnce(map, "idle", () => {
         if ((map.getZoom() ?? 0) > 13) map.setZoom(13);
       });
@@ -178,8 +188,11 @@ export async function createGoogleEngine(
       });
       const info = new google.maps.InfoWindow({ content: `<div class="geoview-gtip">${escapeHtml(hit.label)}</div>` });
       info.open({ map, anchor: searched });
-      map.panTo({ lat: hit.lat, lng: hit.lng });
       map.setZoom(Math.max(map.getZoom() ?? 2, 12));
+      map.setCenter({ lat: hit.lat, lng: hit.lng });
+      // Centre the place in the part of the map the panels leave free.
+      const i = events.insets();
+      map.panBy(-(i.left - i.right) / 2, -(i.top - i.bottom) / 2);
     },
     setCategory() {
       // Google already draws its own places: the OpenStreetMap categories do not apply.
@@ -204,7 +217,7 @@ export async function createGoogleEngine(
         clickable: false,
       });
       centre = new google.maps.Marker({ map, position: at, icon: dot("#168078", 5), clickable: false });
-      map.fitBounds(circle.getBounds());
+      map.fitBounds(circle.getBounds(), clear());
     },
     setPicking(on: boolean) {
       if (pickListener) google.maps.event.removeListener(pickListener);
@@ -244,7 +257,7 @@ export async function createGoogleEngine(
             clickable: false,
           }),
         );
-      map.fitBounds(bounds, 60);
+      map.fitBounds(bounds, clear());
     },
   };
 }

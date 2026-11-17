@@ -4,6 +4,9 @@ import type { Hit, Resolver } from "./geoview-geocode";
 /** A point on the map: `precision` is "area" when the address was only found approximately. */
 export type Point = { lat: number; lng: number; precision?: "address" | "area" };
 
+/** Room taken on the map by what floats over it (the panel, the toolbar): the points must stay clear of it. */
+export type Insets = { top: number; right: number; bottom: number; left: number };
+
 /** What a map engine (Leaflet + OpenStreetMap, or Google Maps) tells the page. */
 export type EngineEvents = {
   selectRecord(record: CrmRecord, at: Point): void;
@@ -12,6 +15,8 @@ export type EngineEvents = {
   error(text: string): void;
   /** The next click on the map, asked for by `setPicking(true)`. */
   pick(at: { lat: number; lng: number }): void;
+  /** The part of the map hidden under the panels, read each time the map moves to show something. */
+  insets(): Insets;
 };
 
 export type MapRoute = {

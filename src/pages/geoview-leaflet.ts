@@ -76,6 +76,11 @@ export function createLeafletEngine(
     map.getContainer().style.cursor = "";
     events.pick({ lat: e.latlng.lat, lng: e.latlng.lng });
   };
+  // Padding that keeps what is shown out from under the panels.
+  const clear = (): L.FitBoundsOptions => {
+    const i = events.insets();
+    return { paddingTopLeft: L.point(i.left, i.top), paddingBottomRight: L.point(i.right, i.bottom) };
+  };
   const resize = new ResizeObserver(() => map.invalidateSize());
   resize.observe(node);
 
@@ -155,7 +160,7 @@ export function createLeafletEngine(
         .addTo(records);
     },
     fit(points) {
-      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13 });
+      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13, ...clear() });
     },
     showPlace(hit) {
       searched.clearLayers();
@@ -163,7 +168,13 @@ export function createLeafletEngine(
         .bindPopup(escapeHtml(hit.label))
         .addTo(searched)
         .openPopup();
-      map.flyTo([hit.lat, hit.lng], Math.max(map.getZoom(), 12));
+      // Centre the place in the part of the map the panels leave free.
+      const i = events.insets(),
+        zoom = Math.max(map.getZoom(), 12),
+        target = map
+          .project([hit.lat, hit.lng], zoom)
+          .subtract([(i.left - i.right) / 2, (i.top - i.bottom) / 2]);
+      map.flyTo(map.unproject(target, zoom), zoom);
     },
     setCategory(id) {
       category = id;
@@ -191,7 +202,7 @@ export function createLeafletEngine(
         fillOpacity: 1,
         interactive: false,
       }).addTo(area);
-      map.fitBounds(circle.getBounds().pad(0.1));
+      map.fitBounds(circle.getBounds().pad(0.1), clear());
     },
     setPicking(on: boolean) {
       map.off("click", picked);
@@ -218,7 +229,7 @@ export function createLeafletEngine(
             iconAnchor: [13, 13],
           }),
         }).addTo(route);
-      map.fitBounds(line.getBounds().pad(0.15));
+      map.fitBounds(line.getBounds().pad(0.15), clear());
     },
   };
 }
