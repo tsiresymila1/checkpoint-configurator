@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPinned, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import {
 import type { CrmRecord, Place } from "./geoview-types";
 import type { LatLng } from "./geoview-geo";
 import { GeoTools, type Located } from "./geoview-tools";
+import type { PanelHeadRender, Tool } from "./geoview-panel";
 import type { RoutePlan } from "./geoview-plan";
 
 const MAX_PLOTTED = 100;
@@ -46,6 +47,11 @@ export function GeoMap({
   plan,
   recordsKey,
   loadAll,
+  tab,
+  onTab,
+  toolsOpen,
+  head,
+  onPicking,
   onSelect,
   onSelectPlace,
 }: {
@@ -61,6 +67,13 @@ export function GeoMap({
     progress: (count: number) => void,
     signal: AbortSignal,
   ) => Promise<CrmRecord[]>;
+  /** The tool of the panel over the map, whether that panel is open, and its title bar. */
+  tab: Tool;
+  onTab: (tab: Tool) => void;
+  toolsOpen: boolean;
+  head: PanelHeadRender;
+  /** True while the next click on the map is meant to choose a point (the panel gets out of the way). */
+  onPicking?: (picking: boolean) => void;
   onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -82,10 +95,12 @@ export function GeoMap({
     [scanning, setScanning] = useState<number | null>(null),
     scanControl = useRef<AbortController | null>(null),
     [lastHit, setLastHit] = useState<Hit | null>(null),
+    [picking, setPicking] = useState(false),
     picker = useRef<((at: LatLng) => void) | null>(null),
-    callbacks = useRef({ onSelect, onSelectPlace }),
+    callbacks = useRef({ onSelect, onSelectPlace, onPicking }),
     darkNow = useRef(dark);
-  callbacks.current = { onSelect, onSelectPlace };
+  callbacks.current = { onSelect, onSelectPlace, onPicking };
+  useEffect(() => callbacks.current.onPicking?.(picking), [picking]);
   darkNow.current = dark;
   // Google is the default as soon as a key is set; the choice is remembered in this browser.
   const provider: Provider = googleKey && choice !== "osm" ? "google" : "osm";
@@ -114,6 +129,7 @@ export function GeoMap({
       pick: (at) => {
         const handler = picker.current;
         picker.current = null;
+        setPicking(false);
         handler?.(at);
       },
     };
@@ -271,10 +287,15 @@ export function GeoMap({
     }
   }
 
-  function requestPick(handler: ((at: LatLng) => void) | null) {
-    picker.current = handler;
-    engine?.setPicking(!!handler);
-  }
+  // Stable: the tools cancel a pending pick when this function changes.
+  const requestPick = useCallback(
+    (handler: ((at: LatLng) => void) | null) => {
+      picker.current = handler;
+      setPicking(!!handler);
+      engine?.setPicking(!!handler);
+    },
+    [engine],
+  );
 
   return (
     <>
@@ -310,13 +331,16 @@ export function GeoMap({
           variant="outline"
           disabled={!engine || plotting || !records.some((r) => r.address)}
           onClick={() => setPlot((value) => !value)}
+          title={plot ? "Hide the CRM addresses" : "Plot the visible CRM addresses"}
         >
           <MapPinned size={16} />
-          {plotting
-            ? "Plotting addresses…"
-            : plot
-              ? "Hide CRM addresses"
-              : "Plot visible CRM addresses"}
+          <span className="geoview-plot-label">
+            {plotting
+              ? "Plotting addresses…"
+              : plot
+                ? "Hide CRM addresses"
+                : "Plot visible CRM addresses"}
+          </span>
         </Button>
         {googleKey && (
           <div className="geoview-provider" role="group" aria-label="Map">
@@ -333,7 +357,7 @@ export function GeoMap({
           </div>
         )}
         {message && (
-          <span className="geoview-map-status" role="status">
+          <span className="geoview-map-status" role="status" title={message}>
             {message}
           </span>
         )}
@@ -359,6 +383,11 @@ export function GeoMap({
           </div>
         )}
       </div>
+      {picking && (
+        <p className="geoview-pick-banner" role="status">
+          Tap the map to choose the point
+        </p>
+      )}
       {error && (
         <p className="geoview-map-error" role="alert">
           {error}
@@ -383,6 +412,10 @@ export function GeoMap({
           ? { count: scanned?.length ?? null, loading: scanning, start: () => void scan(), cancel: cancelScan }
           : null
       }
+      tab={tab}
+      onTab={onTab}
+      open={toolsOpen}
+      head={head}
       ensurePlotted={() => setPlot(true)}
       requestPick={requestPick}
       onSelect={(record, at) => callbacks.current.onSelect?.(record, at)}

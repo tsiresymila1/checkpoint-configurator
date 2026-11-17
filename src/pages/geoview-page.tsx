@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
-import { Building2, RefreshCw, Search } from "lucide-react";
+import { Building2, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { GeoMap } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
+import { Dock, PanelHead, type Panel, type Tool } from "./geoview-panel";
 import { useRoutePlan } from "./geoview-plan";
 import { stopKey } from "./geoview-tools";
 import type { CrmRecord, Module, Place } from "./geoview-types";
@@ -48,6 +49,13 @@ export default function GeoViewPage() {
     [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number; precision?: "address" | "area" } | null>(null),
     [place, setPlace] = useState<Place | null>(null),
     plan = useRoutePlan(),
+    [panel, setPanel] = useState<Panel | null>(() =>
+      window.matchMedia("(max-width: 800px)").matches ? null : "records",
+    ),
+    [toolTab, setToolTab] = useState<Tool>("nearby"),
+    [tall, setTall] = useState(false),
+    [picking, setPicking] = useState(false),
+    [filtersOpen, setFiltersOpen] = useState(false),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -162,13 +170,26 @@ export default function GeoViewPage() {
     }
   }
 
+  function openTool(tab: Tool) {
+    setToolTab(tab);
+    setPanel(tab);
+  }
+  function choosePanel(next: Panel | null) {
+    if (next && next !== "records") setToolTab(next);
+    setPanel(next);
+  }
+
+  const head = (title: string) => (
+    <PanelHead title={title} tall={tall} onTall={() => setTall((value) => !value)} onClose={() => setPanel(null)} />
+  );
+  const toolsOpen = panel !== null && panel !== "records";
+
   return (
     <main className="geoview-page">
       <header className="geoview-heading">
         <div>
           <p className="geoview-kicker">CPG Studio · CRM intelligence</p>
           <h1>CPG GeoView</h1>
-          <p>Explore Zoho CRM accounts, deals and partners on an OpenStreetMap map.</p>
         </div>
         <span className="geoview-connected"><span /> Zoho account data</span>
       </header>
@@ -176,8 +197,28 @@ export default function GeoViewPage() {
       {config?.zoho_error && <div className="geoview-notice" role="alert"><strong>Zoho connection unavailable.</strong><span>{config.zoho_error}</span></div>}
       {error && <p className="geoview-error" role="alert">{error}</p>}
 
-      <div className="geoview-workspace">
-        <section className="geoview-results" aria-label="CRM records">
+      <div className={`geoview-workspace${panel ? " has-panel" : ""}${tall ? " is-tall" : ""}${picking ? " is-picking" : ""}`}>
+        <div className="geoview-map-wrap">
+          <GeoMap
+            records={refreshing ? [] : filtered}
+            tileUrl={config?.tile_url || undefined}
+            attribution={config?.tile_attribution || undefined}
+            googleKey={config?.google_maps_key || undefined}
+            plan={plan}
+            recordsKey={`${module}|${page}|${query}|${locationFilter}|${industry}|${storageType}`}
+            loadAll={module === "Deals" ? undefined : loadAll}
+            tab={toolTab}
+            onTab={openTool}
+            toolsOpen={toolsOpen}
+            head={head}
+            onPicking={setPicking}
+            onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
+            onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
+          />
+        </div>
+
+        <section className="geoview-results" hidden={panel !== "records"} aria-label="CRM records">
+          {head("CRM records")}
           <div className="geoview-module-tabs" role="tablist" aria-label="Zoho CRM module">
             {modules.map((item) => (
               <button
@@ -194,9 +235,12 @@ export default function GeoViewPage() {
           </div>
           <div className="geoview-filter-row">
             <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
-            <input aria-label="Filter by location" value={locationFilter} disabled={module === "Deals"} title={module === "Deals" ? "A deal has no address of its own: filter Accounts instead" : undefined} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
-            <input aria-label="Filter by industry" value={industry} disabled={module !== "Accounts"} title={module !== "Accounts" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
-            <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
+            <Button variant="ghost" size="icon" className="geoview-filter-toggle" aria-label="Filters" aria-pressed={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}><SlidersHorizontal size={16} /></Button>
+            <div className="geoview-filter-more" data-open={filtersOpen}>
+              <input aria-label="Filter by location" value={locationFilter} disabled={module === "Deals"} title={module === "Deals" ? "A deal has no address of its own: filter Accounts instead" : undefined} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
+              <input aria-label="Filter by industry" value={industry} disabled={module !== "Accounts"} title={module !== "Accounts" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
+              <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
+            </div>
             <Button variant="ghost" size="icon" aria-label="Refresh Zoho data" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>
           <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{refreshing ? "Loading…" : `${filtered.length} on this page`}</span></div>
@@ -221,21 +265,10 @@ export default function GeoViewPage() {
             <span>{refreshing ? "Loading..." : `Page ${page}${data?.has_more ? " · more records available" : " · end of list"}`}</span>
             <div><Button variant="outline" disabled={page <= 1 || refreshing} onClick={() => setPage((value) => value - 1)}>Previous</Button><Button variant="outline" disabled={!data?.has_more || refreshing} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
           </footer>
+          <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
         </section>
 
-        <div className="geoview-map-wrap">
-          <GeoMap
-            records={refreshing ? [] : filtered}
-            tileUrl={config?.tile_url || undefined}
-            attribution={config?.tile_attribution || undefined}
-            googleKey={config?.google_maps_key || undefined}
-            plan={plan}
-            recordsKey={`${module}|${page}|${query}|${locationFilter}|${industry}|${storageType}`}
-            loadAll={module === "Deals" ? undefined : loadAll}
-            onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
-            onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
-          />
-        </div>
+        <Dock panel={panel} routeCount={plan.stops.length} onChoose={choosePanel} />
       </div>
       <GeoDetail
         selected={selected}
@@ -247,7 +280,6 @@ export default function GeoViewPage() {
         onClose={() => setSelected(null)}
       />
       <GeoPlaceDetail place={place} onClose={() => setPlace(null)} />
-      <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
     </main>
   );
 }

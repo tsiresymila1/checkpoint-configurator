@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  CalendarCheck,
   CalendarPlus,
   Crosshair,
   Download,
@@ -19,6 +18,7 @@ import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import type { Hit } from "./geoview-geocode";
 import type { Engine } from "./geoview-engine";
+import type { PanelHeadRender, Tool } from "./geoview-panel";
 import {
   formatDistance,
   formatDuration,
@@ -60,6 +60,11 @@ type Shown = {
 };
 
 const RADII = [5, 10, 25, 50, 100, 250];
+const TITLES: Record<Tool, string> = {
+  nearby: "Records nearby",
+  route: "Route planner",
+  visits: "Visits",
+};
 export const stopKey = (record: CrmRecord) => `${record.module}-${record.id}`;
 export const stopOf = (item: Located): Stop => ({
   key: stopKey(item.record),
@@ -84,6 +89,10 @@ export function GeoTools({
   lastHit,
   plan,
   scan,
+  tab,
+  onTab,
+  open,
+  head,
   ensurePlotted,
   requestPick,
   onSelect,
@@ -93,11 +102,16 @@ export function GeoTools({
   lastHit: Hit | null;
   plan: RoutePlan;
   scan: ScanControl | null;
+  /** The tool shown, and whether its panel is open (it stays mounted when closed: the route and the search keep going). */
+  tab: Tool;
+  onTab: (tab: Tool) => void;
+  open: boolean;
+  head: PanelHeadRender;
   ensurePlotted: () => void;
   requestPick: (handler: ((at: LatLng) => void) | null) => void;
   onSelect: (record: CrmRecord, at: Located) => void;
 }) {
-  const [tab, setTab] = useState<"nearby" | "route" | "visits">("nearby"),
+  const setTab = onTab,
     [routeId, setRouteId] = useState<string | null>(null),
     [visitDate, setVisitDate] = useState(""),
     [visitsToken, setVisitsToken] = useState(0),
@@ -238,19 +252,9 @@ export function GeoTools({
     : null;
 
   return (
-    <section className="geoview-tools" aria-label="Nearby records and routes">
-      <div className="geoview-tools-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "nearby"} onClick={() => setTab("nearby")}>
-          <Crosshair size={14} /> Nearby
-        </button>
-        <button role="tab" aria-selected={tab === "route"} onClick={() => setTab("route")}>
-          <RouteIcon size={14} /> Route{plan.stops.length ? ` (${plan.stops.length})` : ""}
-        </button>
-        <button role="tab" aria-selected={tab === "visits"} onClick={() => setTab("visits")}>
-          <CalendarCheck size={14} /> Visits
-        </button>
-      </div>
-
+    <section className="geoview-tools" hidden={!open} aria-label="Nearby records and routes">
+      {head(TITLES[tab])}
+      <div className="geoview-panel-body">
       {tab === "visits" ? (
         <VisitsPanel token={visitsToken} />
       ) : tab === "nearby" ? (
@@ -514,6 +518,7 @@ export function GeoTools({
           {note}
         </p>
       )}
+      </div>
     </section>
   );
 }
