@@ -198,6 +198,8 @@ textarea.geoview-field{height:auto;padding:6px 8px;resize:vertical;font-family:i
 .geoview-results .geoview-disclaimer{flex:0 0 auto;margin:0;padding:7px 12px 9px;border-top:1px solid var(--gv-line)}
 .geoview-tools-note{border-top:1px solid var(--gv-line)}
 .geoview-record{cursor:pointer}
+.geoview-record-flag{justify-self:start;padding:1px 7px;border:1px solid var(--gv-error-line);border-radius:9px;color:var(--gv-error);font-size:10px;font-style:normal;font-weight:600}
+.geoview-record-flag[data-state=approximate]{border-color:var(--gv-notice-line);color:var(--gv-notice-strong);background:var(--gv-notice-bg)}
 .geoview-record:hover,.geoview-record:focus-visible{background:var(--gv-soft);outline:0}
 .geoview-tools-list{max-height:none}
 @media(max-width:800px){

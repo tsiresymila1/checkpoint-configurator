@@ -25,6 +25,8 @@ const MAX_SCANNED = 400;
 const PROVIDER_STORE = "geoview-provider";
 
 type Provider = "osm" | "google";
+/** Where a record picked in the list ended up. */
+export type LocateState = "found" | "approximate" | "none" | "notfound";
 
 const isDark = () => document.documentElement.dataset.theme === "dark";
 
@@ -53,6 +55,7 @@ export function GeoMap({
   head,
   onPicking,
   focus,
+  onLocate,
   onSelect,
   onSelectPlace,
 }: {
@@ -77,6 +80,8 @@ export function GeoMap({
   onPicking?: (picking: boolean) => void;
   /** A record picked in the list: the map goes to its address. A new object each time, so the same record can be asked again. */
   focus?: { record: CrmRecord } | null;
+  /** What came of looking for a record's address: the list marks the ones that could not be placed. */
+  onLocate?: (record: CrmRecord, state: LocateState) => void;
   onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -100,9 +105,9 @@ export function GeoMap({
     [lastHit, setLastHit] = useState<Hit | null>(null),
     [picking, setPicking] = useState(false),
     picker = useRef<((at: LatLng) => void) | null>(null),
-    callbacks = useRef({ onSelect, onSelectPlace, onPicking }),
+    callbacks = useRef({ onSelect, onSelectPlace, onPicking, onLocate }),
     darkNow = useRef(dark);
-  callbacks.current = { onSelect, onSelectPlace, onPicking };
+  callbacks.current = { onSelect, onSelectPlace, onPicking, onLocate };
   useEffect(() => callbacks.current.onPicking?.(picking), [picking]);
   darkNow.current = dark;
   // Google is the default as soon as a key is set; the choice is remembered in this browser.
@@ -229,7 +234,14 @@ export function GeoMap({
   useEffect(() => {
     if (!focus || !engine) return;
     const { record } = focus;
-    if (!record.address) return setMessage(`${record.name} has no address in Zoho.`);
+    if (!record.address) {
+      callbacks.current.onLocate?.(record, "none");
+      return setMessage(
+        record.module === "Deals"
+          ? `${record.name} has no address: a deal uses the address of its account (open Accounts first).`
+          : `${record.name} has no address in Zoho.`,
+      );
+    }
     let live = true,
       found = false;
     setMessage(`Locating ${record.name}…`);
@@ -238,14 +250,18 @@ export function GeoMap({
       onHit(_, hit) {
         if (!live) return;
         found = true;
+        callbacks.current.onLocate?.(record, hit.precision === "area" ? "approximate" : "found");
         const shown = { ...hit, label: `${record.name} — ${record.address}` };
         engine.showPlace(shown);
         setLastHit(shown);
         setMessage(`${record.name}${hit.precision === "area" ? " (approximate: street not found)" : ""}`);
       },
     }).then((result) => {
-      if (live && !found)
+      if (live && !found) {
+        // A failed service (error) is not an unknown address: only the second is marked on the record.
+        if (!result.error) callbacks.current.onLocate?.(record, "notfound");
         setMessage(result.error || `The address of ${record.name} could not be found.`);
+      }
     });
     return () => {
       live = false;

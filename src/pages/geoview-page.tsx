@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
-import { GeoMap } from "./geoview-map";
+import { GeoMap, type LocateState } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
 import { Dock, PanelHead, type Panel, type Tool } from "./geoview-panel";
 import { useRoutePlan } from "./geoview-plan";
@@ -57,6 +57,7 @@ export default function GeoViewPage() {
     [picking, setPicking] = useState(false),
     [filtersOpen, setFiltersOpen] = useState(false),
     [focus, setFocus] = useState<{ record: CrmRecord } | null>(null),
+    [locations, setLocations] = useState<Record<string, LocateState>>({}),
     [busy, setBusy] = useState(true),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
@@ -230,6 +231,7 @@ export default function GeoViewPage() {
             head={head}
             onPicking={setPicking}
             focus={focus}
+            onLocate={(record, state) => setLocations((now) => ({ ...now, [`${record.module}-${record.id}`]: state }))}
             onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
             onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />
@@ -282,6 +284,11 @@ export default function GeoViewPage() {
                 <div className="geoview-record-content">
                   <strong>{record.name}</strong>
                   <span>{record.address || record.account_name || "No address in Zoho"}</span>
+                  {(() => {
+                    const state = locations[`${record.module}-${record.id}`];
+                    const flag = state === "notfound" ? "Address not found" : state === "none" ? (record.module === "Deals" ? "No address (uses its account's)" : "No address in Zoho") : state === "approximate" ? "Approximate location" : "";
+                    return flag ? <em className="geoview-record-flag" data-state={state}>{flag}</em> : null;
+                  })()}
                   <small>{[record.industry, record.storage_type, record.deal_number && `Deal ${record.deal_number}`, record.stage].filter(Boolean).join(" · ") || "No industry or deal details"}</small>
                 </div>
               </article>
