@@ -82,6 +82,9 @@ export function createLeafletEngine(
     const i = events.insets();
     return { paddingTopLeft: L.point(i.left, i.top), paddingBottomRight: L.point(i.right, i.bottom) };
   };
+  // Leaflet scales the vector layers (the dots) with the map during a zoom animation, so a flight from the
+  // whole world down to a street shows them hundreds of times too big until it ends. The map therefore
+  // jumps to where it must go (the tiles fade in) instead of flying there.
   const resize = new ResizeObserver(() => map.invalidateSize());
   resize.observe(node);
 
@@ -170,7 +173,7 @@ export function createLeafletEngine(
         .addTo(records);
     },
     fit(points) {
-      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13, ...clear() });
+      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13, animate: false, ...clear() });
     },
     showPlace(hit) {
       searched.clearLayers();
@@ -184,7 +187,7 @@ export function createLeafletEngine(
         target = map
           .project([hit.lat, hit.lng], zoom)
           .subtract([(i.left - i.right) / 2, (i.top - i.bottom) / 2]);
-      map.flyTo(map.unproject(target, zoom), zoom);
+      map.setView(map.unproject(target, zoom), zoom, { animate: false });
     },
     setCategory(id) {
       category = id;
@@ -212,7 +215,7 @@ export function createLeafletEngine(
         fillOpacity: 1,
         interactive: false,
       }).addTo(area);
-      map.fitBounds(circle.getBounds().pad(0.1), clear());
+      map.fitBounds(circle.getBounds().pad(0.1), { animate: false, ...clear() });
     },
     setPicking(on: boolean) {
       map.off("click", picked);
@@ -239,7 +242,7 @@ export function createLeafletEngine(
             iconAnchor: [13, 13],
           }),
         }).addTo(route);
-      map.fitBounds(line.getBounds().pad(0.15), clear());
+      map.fitBounds(line.getBounds().pad(0.15), { animate: false, ...clear() });
     },
   };
 }
