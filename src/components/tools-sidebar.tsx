@@ -1,7 +1,9 @@
 import { useProject } from "@/features/projects/project-provider";
 import { useAuth } from "@/features/auth/auth-provider";
 import CpgBrand from "@/components/cpg-brand";
-import { Link, NavLink, useLocation } from "react-router";
+import { useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import ProjectPickerDialog from "@/components/project-picker-dialog";
 import {
   Boxes,
   ChartColumn,
@@ -36,10 +38,42 @@ export default function ToolsSidebar(p: Props) {
   const { pathname } = useLocation();
   const { project } = useProject();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  // The tool waiting for a project to be chosen (the tools of a project ask which one on entry).
+  const [picking, setPicking] = useState<{
+    label: string;
+    to: string;
+    zohoOnly: boolean;
+  } | null>(null);
+  const insideProject =
+    /^\/workspaces\/[^/]+\/(?:configurator|pallet-calculator|data-analysis)$/.test(pathname);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
-    const item = (label: string, to: string, icon: React.ReactNode) => (
+    const item = (
+      label: string,
+      to: string,
+      icon: React.ReactNode,
+      needsProject?: { zohoOnly?: boolean },
+    ) =>
+      needsProject && !insideProject ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className={`tool-nav-item ${pathname.endsWith(to) ? "is-active" : ""}`}
+              onClick={() => {
+                p.onMobileOpenChange(false);
+                setPicking({ label, to, zohoOnly: !!needsProject.zohoOnly });
+              }}
+            >
+              {icon}
+              <span className="tool-nav-label">{label}</span>
+            </button>
+          </TooltipTrigger>
+          {compact && <TooltipContent side="right">{label}</TooltipContent>}
+        </Tooltip>
+      ) : (
       <Tooltip>
         <TooltipTrigger asChild>
           <NavLink
@@ -57,7 +91,7 @@ export default function ToolsSidebar(p: Props) {
         </TooltipTrigger>
         {compact && <TooltipContent side="right">{label}</TooltipContent>}
       </Tooltip>
-    );
+      );
     return (
       <TooltipProvider delayDuration={200}>
         <Link
@@ -102,12 +136,12 @@ export default function ToolsSidebar(p: Props) {
           {allowed("chat") &&
             item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {allowed("pallet") &&
-            item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />)}
+            item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />, {})}
           {allowed("configurator") &&
-            item("WH Wizard", "/configurator", <Warehouse size={18} />)}
-          {project?.zoho_link &&
+            item("WH Wizard", "/configurator", <Warehouse size={18} />, {})}
+          {(insideProject ? project?.zoho_link : true) &&
             allowed("analysis") &&
-            item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
+            item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
         </nav>
         <nav className="tool-utilities" aria-label="General">
           {allowed("chat") &&
@@ -129,6 +163,13 @@ export default function ToolsSidebar(p: Props) {
       >
         {content(p.collapsed)}
       </aside>
+      <ProjectPickerDialog
+        open={!!picking}
+        tool={picking?.label ?? ""}
+        zohoOnly={!!picking?.zohoOnly}
+        onOpenChange={(open) => !open && setPicking(null)}
+        onPick={(id) => picking && navigate(`/workspaces/${id}${picking.to}`)}
+      />
       <Dialog open={p.mobileOpen} onOpenChange={p.onMobileOpenChange}>
         <DialogContent
           className="tools-mobile-drawer"

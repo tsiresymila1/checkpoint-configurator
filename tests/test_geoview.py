@@ -80,6 +80,7 @@ def test_geoview_reads_only_allowlisted_crm_fields_and_normalizes_accounts():
         "account_name": "",
         "deal_number": "",
         "stage": "",
+        "project_id": "",
         "owner": "",
         "pipeline": "",
         "account_type": "",

@@ -1,13 +1,18 @@
 """Read-only Zoho project adapter. Only explicitly supported MCP tools may be invoked."""
 
+import asyncio
 import base64
 import html
 import json
+import logging
 import re
 import time
+from typing import ClassVar
 from urllib.parse import urlsplit
 
 from backend.core.errors import ServiceError
+
+logger = logging.getLogger("checkpoint.zoho")
 
 OPERATIONS = {
     "portals": ("get_portals", "get_all_portals", "get_all_portals_with_details"),
@@ -85,6 +90,10 @@ PREFIXES = {
     "crm_vendors": "ZohoCRM_",
 }
 PAGE_SIZE = 25
+NUMBERS_SECONDS = 1800
+MAX_PROJECT_PAGES = 80
+PROJECT_WAVE = 4  # project pages asked at once
+NUMBERED = re.compile(r"^\s*(D-\d+)\b", re.IGNORECASE)
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
 DEAL_LOOKUP = "CRM deal lookup"
 MAX_RESPONSE_CHARS = 400000
@@ -126,7 +135,7 @@ CRM_MODULE_FIELDS = {
 }
 CRM_OPTIONAL_FIELDS = {
     "Accounts": "Storage_Type",
-    "Deals": "Deal_Number,Storage_Type",
+    "Deals": "Deal_Number,Storage_Type,Zoho_Projects_ID",
     "Vendors": "Storage_Type",
 }
 
@@ -292,6 +301,9 @@ def arguments(schema, values):
 
 
 class ZohoReader:
+    # Shared by everybody (the projects of Zoho are the same for all): see project_numbers.
+    numbers: ClassVar[dict] = {"items": {}, "at": 0.0}
+
     def __init__(self, gateway, user_id, catalog):
         self.gateway, self.user_id, self.catalog = gateway, user_id, catalog
 
@@ -440,6 +452,7 @@ class ZohoReader:
         sort_order="",
         id_between=None,
         ids=None,
+        filters=None,
     ):
         """Read a bounded, allowlisted CRM page for GeoView; never expose raw CRM rows."""
         if module not in CRM_MODULE_FIELDS:
@@ -477,6 +490,8 @@ class ZohoReader:
                 operation, module, search, location, industry, storage_type
             )
         )
+        if filters:
+            values["filters"] = filters
         if ids:
             values["ids"] = ",".join(str(i) for i in ids)  # ignored by a tool that has no such argument
         if id_between and "filters" not in values:
@@ -538,6 +553,8 @@ class ZohoReader:
                 "account_name": text(account) if isinstance(account, str) else text(account.get("name")) if isinstance(account, dict) else "",
                 "deal_number": text(row.get("Deal_Number"), row.get("Deal_Number1"), row.get("Deal_Number__c"), row.get("D_Number")),
                 "stage": text(row.get("Stage")),
+                # The Zoho Projects project of a deal: its name ("D-0021 - Account - Deal") has the deal number.
+                "project_id": text(row.get("Zoho_Projects_ID")),
                 "owner": text(row.get("Owner")),
                 "pipeline": text(row.get("Pipeline")),
                 "account_type": text(row.get("Account_Type")),
@@ -727,6 +744,101 @@ class ZohoReader:
             "owner": text((row.get("Owner") or {}).get("name")),
         }, ""
 
+    async def project_numbers(self, fresh=False):
+        """{Zoho Projects project id: {number, name}} for the projects named "D-0021 - Account - Deal".
+        The CRM deal has no number of its own: it is in the name of its project (and of its WorkDrive
+        folder). Every project is read once (a minute or so at most) and kept for a while, for everybody."""
+        cache = ZohoReader.numbers
+        if (
+            not fresh
+            and cache["items"]
+            and time.time() - cache["at"] < NUMBERS_SECONDS
+        ):
+            return cache["items"]
+        task = cache.get("task")
+        if task is None or task.done() or task.get_loop() is not asyncio.get_running_loop():
+            task = cache["task"] = asyncio.ensure_future(self._read_numbers())
+        return await asyncio.shield(task)
+
+    async def _read_numbers(self):
+        cache, found = ZohoReader.numbers, {}
+        complete = False
+        try:
+            for portal in (await self.listing("portals"))["items"][:3]:
+                page = 1
+                while page <= MAX_PROJECT_PAGES:
+                    wave = range(page, page + PROJECT_WAVE)
+                    answers = await asyncio.gather(
+                        *(
+                            self.listing("projects", {"portal_id": portal["id"]}, n)
+                            for n in wave
+                        )
+                    )
+                    last = False
+                    for answer in answers:
+                        for item in answer["items"]:
+                            match = NUMBERED.match(item["name"])
+                            if match:
+                                found[item["id"]] = {
+                                    "number": match.group(1).upper(),
+                                    "name": item["name"],
+                                }
+                        if not answer["items"] or not answer["has_more"]:
+                            last = True
+                            break
+                    if last:
+                        break
+                    page += PROJECT_WAVE
+            complete = True
+        except ServiceError:
+            pass  # the Zoho Projects tools are off or busy: deals are shown without a number
+        except Exception:  # never a failed deal list because of the numbers
+            logger.exception("Reading the Zoho Projects names failed")
+        # A partial read is used, but read again soon.
+        cache["items"] = found
+        cache["at"] = time.time() - (0 if complete else NUMBERS_SECONDS - 60)
+        return found
+
+    async def deal_choices(self, page=1, search="", fresh=False):
+        """A page of CRM deals to make a project from, each with its number and its project's name. The
+        search looks in the deal names and in the names of their projects (number, account, deal)."""
+        search = " ".join(str(search or "").split())[:100]
+        numbers = await self.project_numbers(fresh)
+        filters = None
+        if search:
+            ids = [
+                id
+                for id, project in numbers.items()
+                if search.casefold() in project["name"].casefold()
+            ][:40]
+            by_name = {
+                "comparator": "contains",
+                "field": {"api_name": "Deal_Name"},
+                "value": search,
+            }
+            filters = (
+                {
+                    "group_operator": "OR",
+                    "group": [
+                        by_name,
+                        {
+                            "comparator": "in",
+                            "field": {"api_name": "Zoho_Projects_ID"},
+                            "value": ids,
+                        },
+                    ],
+                }
+                if ids
+                else by_name
+            )
+        result = await self.crm_records("Deals", page=page, fresh=fresh, filters=filters)
+        for deal in result["items"]:
+            project = numbers.get(deal["project_id"])
+            deal["project_name"] = project["name"] if project else ""
+            if project:
+                deal["deal_number"] = project["number"]
+        return result
+
     async def deal_snapshot(self, deal_id, fresh=False):
         """The link of a project made from a CRM deal: the deal itself, read in Zoho."""
         deal = None
@@ -744,7 +856,11 @@ class ZohoReader:
             raise ServiceError(
                 502, "Zoho returned no such CRM deal. Nothing was linked."
             )
-        name = deal["name"][:120]
+        # Named like its Zoho Projects project ("D-0021 - Account - Deal") when it has one: the WorkDrive
+        # folder of the project has that name.
+        project = (await self.project_numbers()).get(deal["project_id"])
+        name = (project["name"] if project else deal["name"])[:120]
+        number = project["number"] if project else deal["deal_number"]
         text = lambda v: str(v)[:200] if v else None
         return {
             "connection_id": "zoho",
@@ -758,7 +874,7 @@ class ZohoReader:
             "deal": {
                 "id": deal_id,
                 "name": text(deal["name"]),
-                "number": text(deal["deal_number"]),
+                "number": text(number),
                 "pipeline": text(deal["pipeline"]),
                 "stage": text(deal["stage"]),
                 "account": text(deal["account_name"]),

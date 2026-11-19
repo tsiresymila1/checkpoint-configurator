@@ -30,11 +30,15 @@ type Deal = {
   name: string;
   account_name: string;
   deal_number: string;
+  /** The name of the deal's Zoho Projects project: "D-0021 - Account - Deal". */
+  project_name: string;
   stage: string;
 };
 type Page = { items: Deal[]; page: number; has_more: boolean };
+// "D-0021 - Account - Deal", as the projects were named before.
 const dealLabel = (d: Deal) =>
-  [d.deal_number, d.name, d.account_name && `(${d.account_name})`].filter(Boolean).join(" ");
+  d.project_name ||
+  [d.deal_number, d.account_name, d.name].filter(Boolean).join(" - ");
 export default function CreateProjectDialog({
   open,
   onOpenChange,
@@ -107,7 +111,7 @@ export default function CreateProjectDialog({
     setLoading(true);
     setError("");
     void api<Page>(
-      `/projects/sources/zoho/geoview/records?module=Deals&page=1&search=${encodeURIComponent(term)}`,
+      `/projects/sources/zoho/deals?page=1&search=${encodeURIComponent(term)}`,
     )
       .then((p) => {
         if (live) {
@@ -136,7 +140,7 @@ export default function CreateProjectDialog({
     setError("");
     try {
       const p = await api<Page>(
-        `/projects/sources/zoho/geoview/records?module=Deals&page=${page + 1}&search=${encodeURIComponent(term)}`,
+        `/projects/sources/zoho/deals?page=${page + 1}&search=${encodeURIComponent(term)}`,
       );
       if (scope !== requestScope.current) return;
       setDeals((v) => [
@@ -268,7 +272,7 @@ export default function CreateProjectDialog({
                             ? "Loading deals..."
                             : "Choose a deal"
                         }
-                        searchPlaceholder="Search all Zoho deals"
+                        searchPlaceholder="Search by deal number, account or name"
                         searching={loading}
                         onSearch={(q) => {
                           if (q === term) return;

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import mimetypes
 from typing import Annotated
@@ -45,6 +46,9 @@ async def capabilities(request: Request, user: ZohoUser, fresh: bool = False):
 
     try:
         reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
+        if reader.crm_modules()["Deals"]:
+            # The deal numbers take a moment to read: start now, the list of deals will wait for them.
+            asyncio.ensure_future(reader.project_numbers())
         return reader.capabilities()
     except ServiceError as exc:
         # Curated messages: safe to show, and they say what to fix.
@@ -54,6 +58,22 @@ async def capabilities(request: Request, user: ZohoUser, fresh: bool = False):
         return unavailable(
             True, f"unexpected {type(exc).__name__}; the details are in the server log."
         )
+
+
+@router.get("/sources/zoho/deals")
+async def deal_choices(
+    request: Request,
+    user: ZohoUser,
+    response: Response,
+    page: Annotated[int, Query(ge=1, le=500)] = 1,
+    search: Annotated[str, Query(max_length=100)] = "",
+    fresh: bool = False,
+):
+    """CRM deals to make a project from: {items: [{id, name, account_name, deal_number, project_name,
+    stage, ...}], page, has_more}. The number and project name come from the deal's Zoho project."""
+    response.headers["Cache-Control"] = "no-store"
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
+    return await reader.deal_choices(page=page, search=search, fresh=fresh)
 
 
 @router.get("/sources/zoho/geoview")

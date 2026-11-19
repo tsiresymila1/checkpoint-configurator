@@ -26,7 +26,19 @@ DEAL = {
     "Pipeline": "Storage Solutions",
     "Account_Name": {"name": "Fransyl Ltee", "id": "5886157000053716006"},
     "Owner": {"name": "Calvin Sacroug", "id": "5886157000039247001"},
+    "Zoho_Projects_ID": "201",
 }
+NUMBERED_PROJECT = {
+    "id": 201,
+    "name": "D-0021 - Fransyl Ltee - Racking installation Fransyl Ltee",
+}
+
+
+@pytest.fixture(autouse=True)
+def forget_numbers():
+    """The deal numbers are read once and kept for everybody: every test starts without them."""
+    ZohoReader.numbers.update(items={}, at=0.0)
+    ZohoReader.numbers.pop("task", None)
 
 
 class Gateway:
@@ -40,6 +52,8 @@ class Gateway:
         self.filters = False
         self.crm = False  # the CRM deals tool is only there when a test asks for it
         self.deal_by_ids = True  # the deals tool takes an `ids` argument
+        self.numbered = False  # a Zoho Projects project is named "D-0021 - Account - Deal"
+        self.list_all = False  # a deals call without `ids` nor id range lists the deals
 
     async def tools(self, server, fresh=False):
         assert server == "zoho"
@@ -112,9 +126,10 @@ class Gateway:
         if operation == "deal_search":
             query = arguments.get("query_params", {})
             wanted = query.get("ids")
-            between = (query.get("filters") or {}).get("value")
+            filters = query.get("filters") or {}
+            between = filters.get("value") if filters.get("comparator") == "between" else None
             # Without `ids` or an id range the tool returns some other deals, not this one.
-            shown = [DEAL] if wanted == DEAL["id"] else []
+            shown = [DEAL] if wanted == DEAL["id"] or (self.list_all and not between) else []
             if between and between[0] <= DEAL["id"] <= between[1]:
                 shown = [DEAL]
             return {
@@ -129,7 +144,8 @@ class Gateway:
         data = {
             "portals": {"portals": [{"id": 100, "name": "Checkpoint"}]},
             "projects": {
-                "projects": [{"id": 200, "name": "Distribution centre"}],
+                "projects": [{"id": 200, "name": "Distribution centre"}]
+                + ([NUMBERED_PROJECT] if self.numbered else []),
                 "page_info": {
                     "has_next_page": arguments.get("query_params", {}).get("page", 1)
                     == 1
@@ -554,8 +570,8 @@ def test_a_project_is_made_from_a_crm_deal(workspace):
         "owner": "Calvin Sacroug",
     }
     assert link["crm_deals"][0]["id"] == DEAL["id"] and link["workdrive_folders"] == []
-    # No Zoho Projects call was needed.
-    assert {c[1] for c in g.calls} == {"deal_search"}
+    # Only the deal and the names of the projects (for its number) were read: no project is opened.
+    assert {c[1] for c in g.calls} == {"deal_search", "portals", "projects"}
     refreshed = client.post(f"/api/projects/{response.json()['id']}/zoho/refresh")
     assert refreshed.status_code == 200, refreshed.text
     assert refreshed.json()["deal_id"] == DEAL["id"]
@@ -593,3 +609,51 @@ def test_a_selection_is_a_deal_or_a_zoho_projects_project_never_both(workspace):
     ):
         bad = client.post("/api/projects", json={"name": "x", "zoho": zoho})
         assert bad.status_code == 422, zoho
+
+
+def test_a_deal_made_into_a_project_takes_the_name_and_number_of_its_zoho_project(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    g.crm = g.numbered = True
+    app.state.chat_mcp = g
+    link = from_deal(client).json()["zoho_link"]
+    # Named like the Zoho Projects project, as is the WorkDrive folder Client Data looks for.
+    assert link["name"] == NUMBERED_PROJECT["name"]
+    assert link["deal"]["number"] == "D-0021"
+    assert link["deal"]["name"] == "Racking installation Fransyl Ltee"
+
+
+def test_deals_to_choose_from_show_their_number_and_are_found_by_it(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    g.crm = g.numbered = g.list_all = True
+    app.state.chat_mcp = g
+    shown = client.get("/api/projects/sources/zoho/deals").json()
+    deal = shown["items"][0]
+    assert deal["deal_number"] == "D-0021" and deal["project_name"] == NUMBERED_PROJECT["name"]
+    assert deal["name"] == "Racking installation Fransyl Ltee" and deal["account_name"] == "Fransyl Ltee"
+    # The search looks in the names of the projects too: "D-0021" finds the deal by its project's id.
+    client.get("/api/projects/sources/zoho/deals?search=d-0021")
+    sent = g.calls[-1][2]["query_params"]["filters"]
+    assert sent["group_operator"] == "OR"
+    assert {"comparator": "in", "field": {"api_name": "Zoho_Projects_ID"}, "value": ["201"]} in sent["group"]
+    assert sent["group"][0]["field"] == {"api_name": "Deal_Name"}
+    # A word no project has: the deal names only.
+    client.get("/api/projects/sources/zoho/deals?search=zzz")
+    assert g.calls[-1][2]["query_params"]["filters"]["comparator"] == "contains"
+
+
+def test_deals_without_a_zoho_project_are_listed_without_a_number(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    g.crm = g.list_all = True
+    app.state.chat_mcp = g
+    deal = client.get("/api/projects/sources/zoho/deals").json()["items"][0]
+    assert deal["deal_number"] == "" and deal["project_name"] == ""
+    # The Zoho Projects tools being off does not break the list either.
+    ZohoReader.numbers.update(items={}, at=0.0)
+    g.missing = {"projects"}
+    assert client.get("/api/projects/sources/zoho/deals").status_code == 200
