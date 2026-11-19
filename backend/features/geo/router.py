@@ -17,6 +17,7 @@ from fastapi import Path as PathParam
 from backend.core.errors import ServiceError
 from backend.features.geo.geocode import router as geocode_router
 from backend.features.geo.places import router as places_router
+from backend.features.geo.repair import router as repair_router
 from backend.features.geo.routes import router as routes_router
 from backend.features.geo.routing import router as routing_router
 from backend.features.geo.upstream import user_agent
@@ -25,6 +26,7 @@ from backend.features.projects.zoho_router import ZohoUser
 
 router = APIRouter(prefix="/geo", tags=["geo"])
 router.include_router(geocode_router)
+router.include_router(repair_router)
 router.include_router(places_router)
 router.include_router(routing_router)
 router.include_router(routes_router)

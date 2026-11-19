@@ -73,6 +73,7 @@ export function GeoMap({
   onPicking,
   focus,
   onLocate,
+  replot = 0,
   onSelect,
   onSelectPlace,
 }: {
@@ -94,6 +95,8 @@ export function GeoMap({
   focus?: { record: CrmRecord } | null;
   /** What came of looking for a record's address: the list marks the ones that could not be placed. */
   onLocate?: (entries: [CrmRecord, LocateState][]) => void;
+  /** Changes when the addresses must be looked up again (the server repaired some). */
+  replot?: number;
   onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -237,7 +240,7 @@ export function GeoMap({
         placed += 1;
         if (hit.precision === "area") approximate += 1;
         buffer.push({ record, ...at });
-        if (hit.precision === "area") marks.push([record, "approximate"]);
+        marks.push([record, hit.precision === "area" ? "approximate" : "found"]);
       }
     };
     const missing = (list: string[]) => {
@@ -293,7 +296,7 @@ export function GeoMap({
       engine.clearRecords();
       setPlotting(false);
     };
-  }, [engine, plot, records]);
+  }, [engine, plot, records, replot]);
 
   // A record picked in the list: find its address (from the shared memory, or by asking once) and go there.
   useEffect(() => {

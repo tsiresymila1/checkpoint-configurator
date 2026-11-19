@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "@/api";
+import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
-import { Building2, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { Building2, RefreshCw, Search, SlidersHorizontal, Sparkles } from "lucide-react";
 import { GeoMap, type LocateState } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
 import { dealNumbersByAccount, filterRecords, useAllRecords } from "./geoview-data";
@@ -25,6 +25,8 @@ const labels: Record<Module, string> = {
   Deals: "Deals",
   Vendors: "Vendors / Partners",
 };
+type Repair = { state: "idle" | "running" | "done" | "error"; total: number; done: number; repaired: number; failed: number; error: string };
+const noRepair: Repair = { state: "idle", total: 0, done: 0, repaired: 0, failed: 0, error: "" };
 // The list shows the records a page at a time, but all of them are read once and drawn on the map.
 const PAGE_SIZE = 25;
 
@@ -44,6 +46,8 @@ export default function GeoViewPage() {
     [filtersOpen, setFiltersOpen] = useState(false),
     [focus, setFocus] = useState<{ record: CrmRecord } | null>(null),
     [locations, setLocations] = useState<Record<string, LocateState>>({}),
+    [repair, setRepair] = useState<Repair>(noRepair),
+    [replot, setReplot] = useState(0),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
@@ -82,6 +86,51 @@ export default function GeoViewPage() {
       return numbers.size ? { ...account, deal_number: [...numbers].join(", ") } : account;
     });
   }, [module, current.items, dealNumbers]);
+  // The addresses the map service could not place (or only roughly) can be repaired by the AI.
+  const repairable = useMemo(() => {
+    const found = new Map<string, string>();
+    for (const record of records) {
+      const state = locations[`${record.module}-${record.id}`];
+      if ((state === "notfound" || state === "approximate") && record.address && !isPlaceholderAddress(record.address))
+        if (!found.has(record.address)) found.set(record.address, record.name);
+    }
+    return [...found].map(([address, name]) => ({ address, name }));
+  }, [records, locations]);
+
+  useEffect(() => {
+    if (repair.state !== "running") return;
+    let live = true;
+    const timer = window.setInterval(() => {
+      void api<Repair>("/geo/geocode/repair").then((now) => {
+        if (!live) return;
+        setRepair(now);
+        if (now.state !== "running") setReplot((n) => n + 1);
+      }).catch(() => undefined);
+    }, 3000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [repair.state]);
+
+  useEffect(() => {
+    void api<Repair>("/geo/geocode/repair").then((now) => now.state === "running" && setRepair(now)).catch(() => undefined);
+  }, []);
+
+  async function startRepair() {
+    setError("");
+    try {
+      const answer = await api<{ started: boolean; queued: number; skipped: number }>(
+        "/geo/geocode/repair",
+        json({ items: repairable.slice(0, 300) }),
+      );
+      if (!answer.started) {
+        setRepair({ ...noRepair, state: "done" });
+        return;
+      }
+      setRepair({ ...noRepair, state: "running", total: answer.queued });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   const filtered = useMemo(
     () => filterRecords(records, filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,6 +220,7 @@ export default function GeoViewPage() {
             head={head}
             onPicking={setPicking}
             focus={focus}
+            replot={replot}
             onLocate={(entries) => setLocations((now) => {
               const next = { ...now };
               for (const [record, state] of entries) next[`${record.module}-${record.id}`] = state;
@@ -208,6 +258,22 @@ export default function GeoViewPage() {
             <Button variant="ghost" size="icon" aria-label="Read the CRM again" disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>
           <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{loading ? "Reading…" : `${filtered.length}${filtered.length === records.length ? "" : ` of ${records.length}`} records`}</span></div>
+          {(repair.state !== "idle" || repairable.length > 0) && (
+            <div className="geoview-repair" role="status" data-state={repair.state}>
+              {repair.state === "running" ? (
+                <span><Sparkles size={14} /> The AI is repairing addresses: {repair.done} of {repair.total}…</span>
+              ) : repair.state === "error" ? (
+                <span>{repair.error || "The repair stopped."}</span>
+              ) : repair.state === "done" ? (
+                <span>{repair.total ? `${repair.repaired} repaired, ${repair.failed} could not be repaired.` : "The AI already tried these addresses."}</span>
+              ) : (
+                <span>{repairable.length} address{repairable.length === 1 ? "" : "es"} not found or approximate</span>
+              )}
+              {repair.state !== "running" && repairable.length > 0 && (
+                <Button variant="outline" size="sm" onClick={() => void startRepair()}><Sparkles size={14} /> Repair with AI</Button>
+              )}
+            </div>
+          )}
           <div className="geoview-record-list">
             {busy || loading ? (
               <p className="geoview-loading" role="status"><RefreshCw size={14} /> Reading {labels[module]} from Zoho… {current.loaded ? `${current.loaded} so far` : ""}</p>
