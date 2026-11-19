@@ -1,4 +1,4 @@
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import DataAnalysis from "@/features/analysis/data-analysis";
@@ -8,8 +8,12 @@ import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 
 export default function AnalysisPage() {
   const { user } = useAuth(),
-    { project, busy } = useProject();
+    { project, busy } = useProject(),
+    { workspaceId } = useParams();
   if (!project && busy) return <WorkspaceLoader />;
+  // The project of the address is being opened: the one open until now is not this page's project, and
+  // must not decide where to go (it may not be made from Zoho).
+  if (project && workspaceId && project.id !== workspaceId) return <WorkspaceLoader />;
   if (!project)
     return (
       <div className="main-content">
