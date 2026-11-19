@@ -55,6 +55,7 @@ def seed(app, *keys):
 def connect(client, tmp_path, monkeypatch):
     script = tmp_path / "fake_claude.py"
     script.write_text(FAKE_CLAUDE)
+    monkeypatch.setattr(repair, "find_cli", lambda name="claude": name)  # not installed on every machine
     monkeypatch.setattr(repair, "command", lambda cli, model: [sys.executable, str(script)])
     return client.post(
         "/api/chat/providers",
