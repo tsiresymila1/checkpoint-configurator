@@ -318,6 +318,9 @@ class ZohoReader:
         supported = {key: self.tool(key) is not None for key in OPERATIONS}
         return {
             "configured": True,
+            # A project is made from a CRM deal: that is what the dialog needs.
+            "deals": self.crm_modules()["Deals"],
+            # The Zoho Projects tools only serve the projects linked before that.
             "ready": all(supported[k] for k in ("portals", "projects", "project")),
             "supported": supported,
             "missing": [
@@ -436,6 +439,7 @@ class ZohoReader:
         page_size=PAGE_SIZE,
         sort_order="",
         id_between=None,
+        ids=None,
     ):
         """Read a bounded, allowlisted CRM page for GeoView; never expose raw CRM rows."""
         if module not in CRM_MODULE_FIELDS:
@@ -473,6 +477,8 @@ class ZohoReader:
                 operation, module, search, location, industry, storage_type
             )
         )
+        if ids:
+            values["ids"] = ",".join(str(i) for i in ids)  # ignored by a tool that has no such argument
         if id_between and "filters" not in values:
             # Records whose id is in a range: how a list longer than 2,000 records is read in pieces.
             values["filters"] = {
@@ -721,7 +727,50 @@ class ZohoReader:
             "owner": text((row.get("Owner") or {}).get("name")),
         }, ""
 
+    async def deal_snapshot(self, deal_id, fresh=False):
+        """The link of a project made from a CRM deal: the deal itself, read in Zoho."""
+        deal = None
+        for kind in ("ids", "range"):
+            page = await self.crm_records(
+                "Deals",
+                fresh=fresh,
+                page_size=5,
+                **({"ids": [deal_id]} if kind == "ids" else {"id_between": (deal_id, deal_id)}),
+            )
+            deal = next((d for d in page["items"] if d["id"] == deal_id), None)
+            if deal:
+                break
+        if not deal:
+            raise ServiceError(
+                502, "Zoho returned no such CRM deal. Nothing was linked."
+            )
+        name = deal["name"][:120]
+        text = lambda v: str(v)[:200] if v else None
+        return {
+            "connection_id": "zoho",
+            "portal_id": "",
+            "project_id": "",
+            "deal_id": deal_id,
+            "name": name,
+            "url": None,
+            "crm_deals": [{"id": deal_id, "name": name, "url": None}],
+            "workdrive_folders": [],
+            "deal": {
+                "id": deal_id,
+                "name": text(deal["name"]),
+                "number": text(deal["deal_number"]),
+                "pipeline": text(deal["pipeline"]),
+                "stage": text(deal["stage"]),
+                "account": text(deal["account_name"]),
+                "owner": text(deal["owner"]),
+            },
+            "issues": [],
+            "fetched_at": time.time(),
+        }
+
     async def snapshot(self, selection, fresh=False):
+        if selection.deal_id:
+            return await self.deal_snapshot(selection.deal_id, fresh)
         values = {"portal_id": selection.portal_id, "project_id": selection.project_id}
         body = await self.read("project", values, fresh=fresh)
         candidates = rows(body, ("projects",))

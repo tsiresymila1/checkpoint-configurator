@@ -188,7 +188,13 @@ class Scanner:
                     rf"^{re.escape(number)}(?![0-9A-Za-z])", p["name"], re.IGNORECASE
                 )
             ]
-        candidates = exact or by_number
+        by_name = []
+        if not exact and not by_number and normalize(project_name):
+            # A folder named "D-0042 - Account - <deal name>": the deal's name is inside it.
+            by_name = [
+                p for p in projects if normalize(project_name) in normalize(p["name"])
+            ]
+        candidates = exact or by_number or by_name
         if not candidates:
             return outcome(
                 "project_missing",

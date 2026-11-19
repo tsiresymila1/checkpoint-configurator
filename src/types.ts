@@ -54,8 +54,10 @@ export type ClientData = {
 };
 export type ZohoLink = {
   connection_id: string;
+  /** Empty for a project made from a CRM deal (only the links made from a Zoho Projects project have them). */
   portal_id: string;
   project_id: string;
+  deal_id?: string;
   name: string;
   url?: string | null;
   crm_deals: ZohoReference[];
@@ -65,7 +67,7 @@ export type ZohoLink = {
   issues: string[];
   fetched_at: number;
 };
-export type ZohoSelection = { portal_id: string; project_id: string };
+export type ZohoSelection = { deal_id: string };
 export type Project = {
   zoho_link?: ZohoLink | null;
   id: string;

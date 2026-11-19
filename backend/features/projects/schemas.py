@@ -1,6 +1,13 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from backend.features.documents.schemas import DocumentRead
 
@@ -15,9 +22,24 @@ class Requirement(BaseModel):
 
 
 class ZohoSelection(BaseModel):
+    """What a project is linked to in Zoho: a CRM deal (how projects are created), or, for the links made
+    before that, a Zoho Projects project (portal and project)."""
+
     model_config = ConfigDict(extra="forbid")
-    portal_id: str = Field(pattern=r"^\d{1,40}$")
-    project_id: str = Field(pattern=r"^\d{1,40}$")
+    deal_id: str | None = Field(default=None, pattern=r"^\d{1,40}$")
+    portal_id: str | None = Field(default=None, pattern=r"^\d{1,40}$")
+    project_id: str | None = Field(default=None, pattern=r"^\d{1,40}$")
+
+    @model_validator(mode="after")
+    def one_source(self):
+        project = self.portal_id is not None and self.project_id is not None
+        if (self.deal_id is not None) == project or (
+            self.deal_id is None and not project
+        ):
+            raise ValueError("Choose a CRM deal.")
+        if self.deal_id is not None and (self.portal_id or self.project_id):
+            raise ValueError("Choose a CRM deal, not a deal and a project.")
+        return self
 
 
 class ProjectCreate(BaseModel):

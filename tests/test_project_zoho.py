@@ -17,6 +17,15 @@ NAMES = {
     "deals": "ZohoProjects_get_crm_deals_associated_with_a_project",
     "folders": "ZohoProjects_get_project_team_folder_settings",
     "files": "ZohoWorkDrive_list_files_in_folder",
+    "deal_search": "ZohoCRM_getDealsRecords",
+}
+DEAL = {
+    "id": "5886157000053716011",
+    "Deal_Name": "Racking installation Fransyl Ltee",
+    "Stage": "QUOTE",
+    "Pipeline": "Storage Solutions",
+    "Account_Name": {"name": "Fransyl Ltee", "id": "5886157000053716006"},
+    "Owner": {"name": "Calvin Sacroug", "id": "5886157000039247001"},
 }
 
 
@@ -29,14 +38,20 @@ class Gateway:
         self.fail = set()
         self.wrong_id = False
         self.filters = False
+        self.crm = False  # the CRM deals tool is only there when a test asks for it
+        self.deal_by_ids = True  # the deals tool takes an `ids` argument
 
     async def tools(self, server, fresh=False):
         assert server == "zoho"
         result = []
         for operation, name in NAMES.items():
-            if operation in self.missing:
+            if operation in self.missing or (operation == "deal_search" and not self.crm):
                 continue
-            path = {} if operation == "portals" else {"portal_id": {"type": "string"}}
+            path = (
+                {}
+                if operation in ("portals", "deal_search")
+                else {"portal_id": {"type": "string"}}
+            )
             if operation in ("project", "deals", "folders"):
                 path["project_id"] = {"type": "string"}
             if operation == "files":
@@ -53,6 +68,16 @@ class Gateway:
             }
             if operation == "projects" and self.filters:
                 props["query_params"]["properties"]["filter"] = {"type": "string"}
+            if operation == "deal_search":
+                more = {
+                    "fields": {"type": "string"},
+                    "filters": {"type": "object"},
+                    "sort_by": {"type": "string"},
+                    "sort_order": {"type": "string"},
+                }
+                if self.deal_by_ids:
+                    more["ids"] = {"type": "string"}
+                props["query_params"]["properties"].update(more)
             required = []
             if path:
                 props["path_variables"] = {
@@ -84,6 +109,23 @@ class Gateway:
         self.calls.append((user_id, operation, arguments, kwargs))
         if operation in self.fail:
             raise ServiceError(502, "Temporary MCP failure.")
+        if operation == "deal_search":
+            query = arguments.get("query_params", {})
+            wanted = query.get("ids")
+            between = (query.get("filters") or {}).get("value")
+            # Without `ids` or an id range the tool returns some other deals, not this one.
+            shown = [DEAL] if wanted == DEAL["id"] else []
+            if between and between[0] <= DEAL["id"] <= between[1]:
+                shown = [DEAL]
+            return {
+                "isError": False,
+                "content": {
+                    "structuredContent": {
+                        "status": "success",
+                        "data": {"data": shown, "info": {"more_records": False}},
+                    }
+                },
+            }, False
         data = {
             "portals": {"portals": [{"id": 100, "name": "Checkpoint"}]},
             "projects": {
@@ -478,3 +520,76 @@ def test_capabilities_never_answer_500_and_name_what_failed(workspace):
     app.state.chat_mcp = Unconfigured()
     body = client.get("/api/projects/sources/zoho/capabilities").json()
     assert body["configured"] is False and "not found" in body["error"]
+
+
+def from_deal(client, deal_id=DEAL["id"], name="Fransyl racking"):
+    return client.post(
+        "/api/projects", json={"name": name, "zoho": {"deal_id": deal_id}}
+    )
+
+
+def test_a_project_is_made_from_a_crm_deal(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    app.state.chat_mcp = g
+    assert client.get("/api/projects/sources/zoho/capabilities").json()["deals"] is False
+    g.crm = True
+    assert (
+        client.get("/api/projects/sources/zoho/capabilities?fresh=true").json()["deals"]
+        is True
+    )
+    response = from_deal(client)
+    assert response.status_code == 200, response.text
+    link = response.json()["zoho_link"]
+    assert link["deal_id"] == DEAL["id"] and link["project_id"] == "" and link["portal_id"] == ""
+    assert link["name"] == "Racking installation Fransyl Ltee"
+    assert link["deal"] == {
+        "id": DEAL["id"],
+        "name": "Racking installation Fransyl Ltee",
+        "number": None,
+        "pipeline": "Storage Solutions",
+        "stage": "QUOTE",
+        "account": "Fransyl Ltee",
+        "owner": "Calvin Sacroug",
+    }
+    assert link["crm_deals"][0]["id"] == DEAL["id"] and link["workdrive_folders"] == []
+    # No Zoho Projects call was needed.
+    assert {c[1] for c in g.calls} == {"deal_search"}
+    refreshed = client.post(f"/api/projects/{response.json()['id']}/zoho/refresh")
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["deal_id"] == DEAL["id"]
+
+
+def test_the_deal_is_found_by_its_id_range_when_the_tool_has_no_ids_argument(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    g.crm, g.deal_by_ids = True, False
+    app.state.chat_mcp = g
+    assert from_deal(client).status_code == 200
+    assert any("filters" in c[2]["query_params"] for c in g.calls)
+
+
+def test_an_unknown_deal_links_nothing(workspace):
+    app, client = workspace
+    setup(client)
+    g = Gateway()
+    g.crm = True
+    app.state.chat_mcp = g
+    refused = from_deal(client, deal_id="123")
+    assert refused.status_code == 502 and "no such CRM deal" in refused.json()["detail"]
+    assert client.get("/api/projects").json() == []
+
+
+def test_a_selection_is_a_deal_or_a_zoho_projects_project_never_both(workspace):
+    _, client = workspace
+    setup(client)
+    for zoho in (
+        {"deal_id": "1", "portal_id": "2", "project_id": "3"},
+        {"deal_id": "1", "portal_id": "2"},
+        {"portal_id": "2"},
+        {},
+    ):
+        bad = client.post("/api/projects", json={"name": "x", "zoho": zoho})
+        assert bad.status_code == 422, zoho

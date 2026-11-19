@@ -156,8 +156,12 @@ async def refreshed_link(session, project_id, reader):
     original = require_project(session, project_id).zoho_link
     if not original:
         raise ServiceError(409, "This is an independent project.")
-    selection = ZohoSelection(
-        portal_id=original["portal_id"], project_id=original["project_id"]
+    selection = (
+        ZohoSelection(deal_id=original["deal_id"])
+        if original.get("deal_id")
+        else ZohoSelection(
+            portal_id=original["portal_id"], project_id=original["project_id"]
+        )
     )
     updated = await reader.snapshot(selection, fresh=True)
     # Keep the last verified references if an optional integration is temporarily unavailable.

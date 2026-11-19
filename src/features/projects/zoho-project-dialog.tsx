@@ -154,7 +154,7 @@ export function ZohoProjectDialog({
     >
       <DialogContent className="modal zoho-project-dialog">
         <DialogHeader>
-          <DialogTitle>Zoho project data</DialogTitle>
+          <DialogTitle>Zoho data</DialogTitle>
           <DialogDescription>
             {project?.name} - saved references and linked files.
           </DialogDescription>
@@ -169,7 +169,7 @@ export function ZohoProjectDialog({
           {link && (
             <>
               <section>
-                <h3>Zoho Projects</h3>
+                <h3>{link.project_id ? "Zoho Projects" : "Zoho CRM"}</h3>
                 {link.url ? (
                   <a href={link.url} target="_blank" rel="noopener noreferrer">
                     {link.name}
@@ -178,10 +178,19 @@ export function ZohoProjectDialog({
                   <strong>{link.name}</strong>
                 )}
                 <dl className="zoho-identifiers">
-                  <dt>Portal ID</dt>
-                  <dd>{link.portal_id}</dd>
-                  <dt>Project ID</dt>
-                  <dd>{link.project_id}</dd>
+                  {link.project_id ? (
+                    <>
+                      <dt>Portal ID</dt>
+                      <dd>{link.portal_id}</dd>
+                      <dt>Project ID</dt>
+                      <dd>{link.project_id}</dd>
+                    </>
+                  ) : (
+                    <>
+                      <dt>Deal ID</dt>
+                      <dd>{link.deal_id}</dd>
+                    </>
+                  )}
                 </dl>
                 <p className="form-note">
                   Updated {new Date(link.fetched_at * 1000).toLocaleString()}

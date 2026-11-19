@@ -13,17 +13,28 @@ import {
   DialogBody,
   DialogFooter,
 } from "@/components/ui/dialog";
-import type { Project, ZohoReference, ZohoSelection } from "@/types";
+import type { Project, ZohoSelection } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Link } from "react-router";
 import { Loader2 } from "lucide-react";
 type Capabilities = {
   ready: boolean;
+  /** The CRM deals tool is enabled: projects are made from deals. */
+  deals?: boolean;
   configured: boolean;
   missing: string[];
   error?: string;
 };
-type Page = { items: ZohoReference[]; page: number; has_more: boolean };
+type Deal = {
+  id: string;
+  name: string;
+  account_name: string;
+  deal_number: string;
+  stage: string;
+};
+type Page = { items: Deal[]; page: number; has_more: boolean };
+const dealLabel = (d: Deal) =>
+  [d.deal_number, d.name, d.account_name && `(${d.account_name})`].filter(Boolean).join(" ");
 export default function CreateProjectDialog({
   open,
   onOpenChange,
@@ -45,13 +56,11 @@ export default function CreateProjectDialog({
     [loading, setLoading] = useState(false);
   const [cap, setCap] = useState<Capabilities | null>(null),
     [retry, setRetry] = useState(0),
-    [portals, setPortals] = useState<ZohoReference[]>([]),
-    [portal, setPortal] = useState(""),
-    [projects, setProjects] = useState<ZohoReference[]>([]),
+    [deals, setDeals] = useState<Deal[]>([]),
     [selected, setSelected] = useState(""),
     [page, setPage] = useState(1),
     [more, setMore] = useState(false),
-    // What the user typed in the project search: it is looked up in Zoho, not only in the loaded list.
+    // What the user typed in the deal search: it is looked up in Zoho, not only in the loaded list.
     [term, setTerm] = useState(""),
     [searching, setSearching] = useState(false);
   useEffect(() => {
@@ -61,9 +70,8 @@ export default function CreateProjectDialog({
       setName("");
       setError("");
       setSelected("");
-      setPortal("");
       setCap(null);
-      setProjects([]);
+      setDeals([]);
       setPage(1);
       setRetry(0);
       setTerm("");
@@ -78,18 +86,8 @@ export default function CreateProjectDialog({
     void api<Capabilities>(
       "/projects/sources/zoho/capabilities" + (retry ? "?fresh=true" : ""),
     )
-      .then(async (c) => {
-        if (!live) return;
-        setCap(c);
-        if (c.ready) {
-          const p = await api<Page>("/projects/sources/zoho/portals");
-          if (live) {
-            setPortals(p.items);
-            setPortal((v) =>
-              p.items.some((p) => p.id === v) ? v : (p.items[0]?.id ?? ""),
-            );
-          }
-        }
+      .then((c) => {
+        if (live) setCap(c);
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -102,18 +100,18 @@ export default function CreateProjectDialog({
     };
   }, [open, mode, retry]);
   useEffect(() => {
-    if (!open || mode !== "zoho" || !cap?.ready || !portal) return;
+    if (!open || mode !== "zoho" || !cap?.deals) return;
     let live = true;
     setPage(1);
     setMore(false);
     setLoading(true);
     setError("");
     void api<Page>(
-      `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=1&search=${encodeURIComponent(term)}`,
+      `/projects/sources/zoho/geoview/records?module=Deals&page=1&search=${encodeURIComponent(term)}`,
     )
       .then((p) => {
         if (live) {
-          setProjects(p.items);
+          setDeals(p.items);
           setMore(p.has_more);
         }
       })
@@ -129,24 +127,19 @@ export default function CreateProjectDialog({
     return () => {
       live = false;
     };
-  }, [open, mode, portal, cap, term]);
-  useEffect(() => {
-    setSelected("");
-    setTerm("");
-    setSearching(false);
-  }, [portal]);
+  }, [open, mode, cap, term]);
   const requestScope = useRef("");
-  requestScope.current = `${open}:${mode}:${portal}:${term}`;
+  requestScope.current = `${open}:${mode}:${term}`;
   async function loadMore() {
     const scope = requestScope.current;
     setLoading(true);
     setError("");
     try {
       const p = await api<Page>(
-        `/projects/sources/zoho/projects?portal_id=${encodeURIComponent(portal)}&page=${page + 1}&search=${encodeURIComponent(term)}`,
+        `/projects/sources/zoho/geoview/records?module=Deals&page=${page + 1}&search=${encodeURIComponent(term)}`,
       );
       if (scope !== requestScope.current) return;
-      setProjects((v) => [
+      setDeals((v) => [
         ...v,
         ...p.items.filter(
           (item) => !v.some((existing) => existing.id === item.id),
@@ -161,14 +154,12 @@ export default function CreateProjectDialog({
     }
   }
   const loadingMessage = searching
-    ? "Searching Zoho projects..."
+    ? "Searching Zoho deals..."
     : !cap
     ? "Connecting to Zoho..."
-    : !portals.length
-      ? "Loading Zoho portals..."
-      : !projects.length
-        ? "Loading Zoho projects..."
-        : "Loading more projects...";
+    : !deals.length
+      ? "Loading Zoho deals..."
+      : "Loading more deals...";
   return (
     <Dialog
       open={open}
@@ -180,8 +171,7 @@ export default function CreateProjectDialog({
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
           <DialogDescription>
-            Create an independent project or link an existing Zoho Projects
-            project.
+            Create an independent project or make one from a Zoho CRM deal.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -195,7 +185,7 @@ export default function CreateProjectDialog({
                 const p = await create(
                   name.trim(),
                   mode === "zoho"
-                    ? { portal_id: portal, project_id: selected }
+                    ? { deal_id: selected }
                     : undefined,
                 );
                 onOpenChange(false);
@@ -232,7 +222,7 @@ export default function CreateProjectDialog({
                     setLoading(true);
                   }}
                 />{" "}
-                From Zoho Projects
+                From a Zoho deal
               </label>
             </fieldset>
             {mode === "local" ? (
@@ -251,68 +241,44 @@ export default function CreateProjectDialog({
                     <span>{loadingMessage}</span>
                   </div>
                 )}
-                {cap && !cap.ready && (
+                {cap && !cap.deals && (
                   <div className="project-source-notice" role="status">
                     <strong>Zoho integration is not ready</strong>
                     <p>
                       {cap.error ??
-                        (cap.missing.length
-                          ? "Enable these read-only tools in Zoho MCP: " +
-                            cap.missing.join(", ") +
-                            "."
-                          : "Ask an administrator to configure the Zoho MCP connection.")}
+                        (cap.configured === false
+                          ? "Ask an administrator to configure the Zoho MCP connection."
+                          : "Enable the read-only CRM deals tool (Get deals records) in Zoho MCP.")}
                     </p>
                     {user?.role === "admin" && (
                       <Link to="/admin/connections">Manage connections</Link>
                     )}
                   </div>
                 )}
-                {cap?.ready && (
+                {cap?.deals && (
                   <>
                     <label>
-                      Zoho portal
-                      <Select
-                        aria-label="Zoho portal"
-                        value={portal}
-                        disabled={loading || busy}
-                        placeholder={
-                          loading ? "Loading portals..." : "Choose a portal"
-                        }
-                        options={portals.map((p) => ({
-                          value: p.id,
-                          label: p.name,
-                        }))}
-                        onValueChange={(id) => {
-                          setPortal(id);
-                          setSelected("");
-                          setName("");
-                          setProjects([]);
-                          setMore(false);
-                        }}
-                      />
-                    </label>
-                    <label>
-                      Zoho project
+                      Zoho deal
                       <Combobox
-                        aria-label="Zoho project"
+                        aria-label="Zoho deal"
                         value={selected}
                         disabled={(loading && !searching) || busy}
                         placeholder={
-                          loading && !projects.length
-                            ? "Loading projects..."
-                            : "Choose a project"
+                          loading && !deals.length
+                            ? "Loading deals..."
+                            : "Choose a deal"
                         }
-                        searchPlaceholder="Search all Zoho projects"
+                        searchPlaceholder="Search all Zoho deals"
                         searching={loading}
                         onSearch={(q) => {
                           if (q === term) return;
                           setSearching(true);
                           setTerm(q);
                         }}
-                        emptyText="No project matches"
-                        options={projects.map((p) => ({
-                          value: p.id,
-                          label: p.name,
+                        emptyText="No deal matches"
+                        options={deals.map((d) => ({
+                          value: d.id,
+                          label: dealLabel(d),
                         }))}
                         footer={
                           more && (
@@ -322,27 +288,24 @@ export default function CreateProjectDialog({
                               disabled={loading || busy}
                               onClick={() => void loadMore()}
                             >
-                              Load more projects
+                              Load more deals
                             </Button>
                           )
                         }
                         onValueChange={(id) => {
                           setSelected(id);
-                          setName(
-                            projects
-                              .find((p) => p.id === id)
-                              ?.name.slice(0, 120) ?? "",
-                          );
+                          const deal = deals.find((d) => d.id === id);
+                          setName(deal ? dealLabel(deal).slice(0, 120) : "");
                         }}
                       />
                     </label>
-                    {!loading && !projects.length && !term && (
-                      <p>No projects were returned for this portal.</p>
+                    {!loading && !deals.length && !term && (
+                      <p>No deals were returned from Zoho CRM.</p>
                     )}
                     <p className="form-note">
-                      Available CRM deal IDs and WorkDrive folders will be
-                      linked. File access depends on the read-only tools enabled
-                      in Zoho MCP.
+                      The project is linked to the deal. Its Client Data folder
+                      is found in WorkDrive from the deal's pipeline and name.
+                      Access depends on the read-only tools enabled in Zoho MCP.
                     </p>
                   </>
                 )}
@@ -391,7 +354,7 @@ export default function CreateProjectDialog({
               busy ||
               loading ||
               !name.trim() ||
-              (mode === "zoho" && (!cap?.ready || !selected))
+              (mode === "zoho" && (!cap?.deals || !selected))
             }
           >
             {busy ? "Creating..." : "Create project"}
