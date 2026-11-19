@@ -48,7 +48,7 @@ export default function ToolsSidebar(p: Props) {
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
-            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) || (to === "/workspaces" && pathname.startsWith("/workspaces/")) ? "is-active" : ""}`}
+            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) ? "is-active" : ""}`}
             onClick={() => p.onMobileOpenChange(false)}
           >
             {icon}
@@ -95,20 +95,19 @@ export default function ToolsSidebar(p: Props) {
         </div>
         <nav aria-label="Navigation">
           {item("Projects", "/workspaces", <FolderOpen size={18} />)}
+        </nav>
+        {/* The tools are all at the same level: the ones of a project open it, GeoView needs none. */}
+        <nav className="tool-nav-group" aria-label="Tools">
+          <p className="tool-nav-section tool-nav-label">Tools</p>
           {allowed("chat") &&
             item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
-          {project && pathname.startsWith(`/workspaces/${project.id}/`) && (
-            <div className="workspace-tool-nav">
-              <p className="tool-nav-label">{project.name}</p>
-              {allowed("pallet") &&
-                item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />)}
-              {allowed("configurator") &&
-                item("WH Wizard", "/configurator", <Warehouse size={18} />)}
-              {project.zoho_link &&
-                allowed("analysis") &&
-                item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
-            </div>
-          )}
+          {allowed("pallet") &&
+            item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />)}
+          {allowed("configurator") &&
+            item("WH Wizard", "/configurator", <Warehouse size={18} />)}
+          {project?.zoho_link &&
+            allowed("analysis") &&
+            item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
         </nav>
         <nav className="tool-utilities" aria-label="General">
           {allowed("chat") &&

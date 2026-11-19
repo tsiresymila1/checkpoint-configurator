@@ -1465,11 +1465,10 @@ body:has(.tools-layout) {
 .tools-mobile-drawer .sidebar-brand{padding:0 20px}
 @media(max-width:700px){.tools-layout>.studio-appbar{margin-left:0;width:100%;padding-left:14px}.studio-appbar .mobile-app-brand{display:flex}.tools-mobile-drawer .tools-sidebar-heading{margin-top:14px}}
 
-.workspace-tool-nav { margin: 8px 0 12px 12px; padding-left: 8px; border-left: 1px solid var(--border); }
-.workspace-tool-nav > p { padding: 8px 10px; font-size: 12px; color: inherit; opacity: .8; overflow-wrap: anywhere; }
-.tools-sidebar.is-collapsed .workspace-tool-nav { margin-left: 0; padding-left: 0; border-left: 0; }
-
-.workspace-tool-nav .tool-nav-item + .tool-nav-item { margin-top: 6px; }
+/* Projects, then the tools (GeoView, SKU Wizard, WH Wizard, Data & Operation Analysis) as equals. */
+.tools-sidebar .tool-nav-group { margin-top: 14px; }
+.tool-nav-section { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8fb0bf; }
+.tools-sidebar.is-collapsed .tool-nav-group { padding-top: 12px; border-top: 1px solid #ffffff1f; }
 
 /* SKU Wizard fits the viewport like WH Wizard: the page does not scroll, the input column does. */
 @media (min-width: 801px) and (min-height: 600px) {
