@@ -84,6 +84,10 @@ def test_geoview_reads_only_allowlisted_crm_fields_and_normalizes_accounts():
         "owner": "",
         "pipeline": "",
         "account_type": "",
+        "phone": "",
+        "website": "",
+        "amount": "",
+        "closing_date": "",
     }]
     assert gateway.calls[0][0:3] == ("user-1", "zoho", "ZohoCRM_getRecords")
     assert gateway.calls[0][3]["query_params"]["page"] == 2
@@ -204,3 +208,37 @@ def test_geoview_sends_the_filters_to_the_tool_not_only_to_the_loaded_page():
     # No filter, no `filters` argument.
     asyncio.run(reader.crm_records("Accounts", 1))
     assert "filters" not in gateway.calls[-1]["query_params"]
+
+
+def test_the_panel_of_a_record_reads_more_fields_and_nothing_else():
+    gateway = GeoGateway([{
+        "id": "acc-1",
+        "Account_Name": "Example Foods",
+        "Phone": "514 555 0100",
+        "Website": "examplefoods.test",
+        "Employees": 120,
+        "Annual_Revenue": 4500000,
+        "Parent_Account": {"name": "Example Group", "id": "9"},
+        "Rating": None,
+        "Description": "Cold storage.",
+        "Private_Field": "must not leave this adapter",
+    }])
+
+    async def run(record_id):
+        reader = await ZohoReader.load(gateway, "user-1")
+        return await reader.record_detail("Accounts", record_id)
+
+    detail = asyncio.run(run("acc-1"))
+    shown = {f["label"]: f for f in detail["facts"]}
+    assert shown["Phone"]["value"] == "514 555 0100"
+    assert shown["Employees"] == {"label": "Employees", "value": "120", "kind": "number"}
+    assert shown["Annual revenue"]["kind"] == "money"
+    assert shown["Parent account"]["value"] == "Example Group"
+    assert "Rating" not in shown  # an empty field is left out
+    assert "must not leave" not in str(detail)
+    assert detail["project"] is None
+    sent = gateway.calls[-1][3]["query_params"]["fields"].split(",")
+    assert "Private_Field" not in sent and "Annual_Revenue" in sent
+    with pytest.raises(ServiceError) as missing:
+        asyncio.run(run("other"))
+    assert missing.value.status_code == 404

@@ -134,9 +134,45 @@ CRM_MODULE_FIELDS = {
     "Vendors": "Vendor_Name,Street,City,State,Zip_Code,Country",
 }
 CRM_OPTIONAL_FIELDS = {
-    "Accounts": "Storage_Type",
-    "Deals": "Deal_Number,Storage_Type,Zoho_Projects_ID",
-    "Vendors": "Storage_Type",
+    "Accounts": "Storage_Type,Phone,Website",
+    "Deals": "Deal_Number,Storage_Type,Zoho_Projects_ID,Amount,Closing_Date",
+    "Vendors": "Storage_Type,Phone,Website",
+}
+# What the panel of one record shows besides the list's fields: (label, field, kind), in this order.
+# A field the org does not have is left out by Zoho, so the lists can be generous.
+DETAIL_FIELDS = {
+    "Accounts": (
+        ("Phone", "Phone", ""),
+        ("Website", "Website", "link"),
+        ("Rating", "Rating", ""),
+        ("Ownership", "Ownership", ""),
+        ("Employees", "Employees", "number"),
+        ("Annual revenue", "Annual_Revenue", "money"),
+        ("Parent account", "Parent_Account", ""),
+        ("Created", "Created_Time", "date"),
+        ("Last change", "Modified_Time", "date"),
+        ("Description", "Description", "long"),
+    ),
+    "Deals": (
+        ("Amount", "Amount", "money"),
+        ("Closing date", "Closing_Date", "date"),
+        ("Probability", "Probability", "percent"),
+        ("Type", "Type", ""),
+        ("Lead source", "Lead_Source", ""),
+        ("Contact", "Contact_Name", ""),
+        ("Next step", "Next_Step", ""),
+        ("Created", "Created_Time", "date"),
+        ("Last change", "Modified_Time", "date"),
+        ("Description", "Description", "long"),
+    ),
+    "Vendors": (
+        ("Phone", "Phone", ""),
+        ("Email", "Email", ""),
+        ("Website", "Website", "link"),
+        ("Category", "Category", ""),
+        ("Created", "Created_Time", "date"),
+        ("Description", "Description", "long"),
+    ),
 }
 
 
@@ -558,6 +594,10 @@ class ZohoReader:
                 "owner": text(row.get("Owner")),
                 "pipeline": text(row.get("Pipeline")),
                 "account_type": text(row.get("Account_Type")),
+                "phone": text(row.get("Phone")),
+                "website": text(row.get("Website")),
+                "amount": text(row.get("Amount")),
+                "closing_date": text(row.get("Closing_Date")),
             })
         page_info = body.get("info", body.get("page_info", {})) if isinstance(body, dict) else {}
         more = page_info.get("more_records", page_info.get("has_next_page")) if isinstance(page_info, dict) else None
@@ -571,6 +611,52 @@ class ZohoReader:
             "has_more": str(more).lower() == "true",
             "rows": len(source_rows),
         }
+
+    async def record_detail(self, module, record_id, fresh=False):
+        """The panel of one CRM record: {facts: [{label, value, kind}], project: {number, name} | None}.
+        Only the allowlisted fields, as text; the page formats them (money, dates, links)."""
+        if module not in DETAIL_FIELDS:
+            raise ServiceError(422, "Choose Accounts, Deals, or Vendors.")
+        if not self.crm_modules()[module]:
+            raise ServiceError(503, f"Zoho MCP does not expose a read-only records tool for {module}.")
+        operation = "crm_records"
+        if module == "Deals" and not self.tool(operation):
+            operation = "crm_deals" if self.tool("crm_deals") else "deal_search"
+        elif not self.tool(operation):
+            operation = CRM_MODULE_OPERATIONS[module]
+        wanted = [field for _, field, _ in DETAIL_FIELDS[module]]
+        values = {
+            "module": module,
+            "module_api_name": module,
+            "fields": ",".join([*wanted, "Zoho_Projects_ID"] if module == "Deals" else wanted),
+            "ids": str(record_id),
+            "page": 1,
+            "per_page": 1,
+            "limit": 1,
+            "page[limit]": 1,
+        }
+        found = rows(await self.read(operation, values, fresh=fresh), ("data", "records", module.lower()))
+        row = next((r for r in found if str(r.get("id") or r.get("record_id")) == str(record_id)), None)
+        if row is None:
+            raise ServiceError(404, "This record was not found in Zoho.")
+
+        def text(value):
+            if isinstance(value, dict):
+                value = value.get("name") or value.get("value")
+            return "" if value is None else str(value).strip()[:600]
+
+        facts = []
+        for label, field, kind in DETAIL_FIELDS[module]:
+            value = text(row.get(field))
+            if value and value.lower() != "null":
+                facts.append({"label": label, "value": value, "kind": kind})
+        project = None
+        if module == "Deals":
+            try:
+                project = (await self.project_numbers()).get(text(row.get("Zoho_Projects_ID")))
+            except ServiceError:
+                project = None
+        return {"facts": facts, "project": project}
 
     async def read(self, operation, values=None, fresh=False):
         tool = self.tool(operation)

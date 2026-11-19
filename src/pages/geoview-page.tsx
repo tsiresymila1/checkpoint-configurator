@@ -316,6 +316,7 @@ export default function GeoViewPage() {
       <GeoDetail
         selected={selected}
         deals={dealsAll.items}
+        accounts={accountsAll.items}
         routeKeys={new Set(plan.stops.map((s) => s.key))}
         onAddStop={(record, at) =>
           plan.add([{ key: stopKey(record), name: record.name, address: record.address, ...at }])

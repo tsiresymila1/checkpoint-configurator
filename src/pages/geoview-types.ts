@@ -16,6 +16,16 @@ export type CrmRecord = {
   owner: string;
   pipeline: string;
   account_type: string;
+  phone?: string;
+  website?: string;
+  amount?: string;
+  closing_date?: string;
+};
+
+/** More of one record, read when its panel opens. */
+export type RecordDetail = {
+  facts: { label: string; value: string; kind: "" | "link" | "number" | "money" | "percent" | "date" | "long" }[];
+  project: { number: string; name: string } | null;
 };
 
 /** A place around the map (restaurant, hotel, warehouse...) from OpenStreetMap. */

@@ -126,6 +126,20 @@ async def geoview_records(
     )
 
 
+@router.get("/sources/zoho/geoview/record")
+async def geoview_record(
+    request: Request,
+    user: ZohoUser,
+    response: Response,
+    module: Annotated[str, Query(pattern=r"^(Accounts|Deals|Vendors)$")],
+    id: Annotated[str, Query(pattern=r"^\d{1,40}$")],
+):
+    """More of one record, for its panel on the map: {facts: [{label, value, kind}], project}."""
+    response.headers["Cache-Control"] = "no-store"
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    return await reader.record_detail(module, id)
+
+
 @router.get("/sources/zoho/geoview/all")
 async def geoview_all_records(
     request: Request,
