@@ -224,3 +224,83 @@ export function findPlaces(query: string): Promise<Hit[]> {
     return api<Hit[]>(`/geo/search?${params}`);
   });
 }
+
+const LOOKUP_CHUNK = 500;
+const POLL_MS = 5000;
+const POLL_WINDOW = 300;
+const SECONDS_PER_ADDRESS = 1.3;
+
+export type LocateOptions = {
+  /** An address whose place is known. */
+  onHit: (address: string, hit: Hit) => void;
+  /** Addresses that no service could find. */
+  onMissing: (addresses: string[]) => void;
+  /** Called with how many addresses are still being located by the server, and a rough time left in minutes. */
+  onProgress: (left: number, minutes: number) => void;
+  /** Called once what the server already knew has been delivered (the rest comes as it is located). */
+  onKnown?: () => void;
+  signal?: AbortSignal;
+};
+
+/**
+ * Locates a long list of addresses (the whole CRM): what the server already knows comes at once; the
+ * rest is queued on the server, which locates it in the background (about one a second, whether or not
+ * this page stays open), and is asked for again until all are done. Returns an error message, or "".
+ */
+export async function locateMany(addresses: string[], options: LocateOptions): Promise<string> {
+  const { onHit, onMissing, onProgress, onKnown, signal } = options;
+  const unique = [...new Map(addresses.map((a) => [normalize(a), a.trim()])).values()].filter(
+    (a) => normalize(a).length >= 3,
+  );
+  const missing: string[] = [];
+  let unknown: string[] = [];
+  const ask = async (list: string[]) => {
+    const answer = await api<{ results: Record<string, Hit | null>; queued: number }>(
+      "/geo/geocode/lookup",
+      json({ addresses: list }),
+    );
+    const left: string[] = [];
+    for (const address of list) {
+      if (!(address in answer.results)) left.push(address);
+      else if (answer.results[address]) onHit(address, answer.results[address]!);
+      else missing.push(address);
+    }
+    return { left, queued: answer.queued };
+  };
+  try {
+    for (let i = 0; i < unique.length && !signal?.aborted; i += LOOKUP_CHUNK)
+      unknown.push(...(await ask(unique.slice(i, i + LOOKUP_CHUNK))).left);
+    if (missing.length) onMissing(missing.splice(0));
+    onKnown?.();
+    if (!unknown.length || signal?.aborted) return "";
+    let requeued = 0,
+      quiet = 0;
+    const queue = async () => {
+      for (let i = 0; i < unknown.length; i += 6000)
+        await api("/geo/geocode/queue", json({ addresses: unknown.slice(i, i + 6000) }));
+    };
+    await queue();
+    onProgress(unknown.length, Math.ceil((unknown.length * SECONDS_PER_ADDRESS) / 60));
+    while (unknown.length && !signal?.aborted) {
+      await pause(POLL_MS, signal);
+      if (signal?.aborted) break;
+      const window = unknown.slice(0, POLL_WINDOW);
+      const { left, queued } = await ask(window);
+      const done = window.length - left.length;
+      if (missing.length) onMissing(missing.splice(0));
+      if (done) {
+        const gone = new Set(window.filter((a) => !left.includes(a)));
+        unknown = unknown.filter((a) => !gone.has(a));
+        quiet = 0;
+      } else quiet += 1;
+      onProgress(unknown.length, Math.ceil((unknown.length * SECONDS_PER_ADDRESS) / 60));
+      // The server's queue is empty yet some are still unknown: it gave up on them (service busy), ask again.
+      if (!done && !queued && ++requeued > 3) return "The address service did not answer for some addresses. Reload to try again.";
+      if (!done && !queued) await queue();
+      if (quiet > 120) return "The address service stopped answering. Reload to try again.";
+    }
+    return "";
+  } catch (e) {
+    return signal?.aborted ? "" : (e as Error).message;
+  }
+}

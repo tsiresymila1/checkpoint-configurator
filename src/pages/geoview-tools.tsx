@@ -9,7 +9,6 @@ import {
   LocateFixed,
   Navigation,
   Route as RouteIcon,
-  ScanSearch,
   Search,
   Trash2,
   X,
@@ -43,13 +42,6 @@ export type Located = {
   lat: number;
   lng: number;
   precision?: "address" | "area";
-};
-/** Scanning every record of the list (all its pages), not only the visible page. */
-export type ScanControl = {
-  count: number | null;
-  loading: number | null;
-  start: () => void;
-  cancel: () => void;
 };
 type Centre = LatLng & { label: string };
 type Shown = {
@@ -88,7 +80,6 @@ export function GeoTools({
   located,
   lastHit,
   plan,
-  scan,
   tab,
   onTab,
   open,
@@ -101,7 +92,6 @@ export function GeoTools({
   located: Located[];
   lastHit: Hit | null;
   plan: RoutePlan;
-  scan: ScanControl | null;
   /** The tool shown, and whether its panel is open (it stays mounted when closed: the route and the search keep going). */
   tab: Tool;
   onTab: (tab: Tool) => void;
@@ -285,31 +275,10 @@ export function GeoTools({
               </Button>
             )}
           </div>
-          {scan && (
-            <div className="geoview-tools-row">
-              {scan.loading === null ? (
-                <Button variant="outline" onClick={scan.start}>
-                  <ScanSearch size={15} />
-                  {scan.count === null ? "Scan all records" : `Scan again (${scan.count} loaded)`}
-                </Button>
-              ) : (
-                <>
-                  <span className="geoview-tools-start">Loading records… {scan.loading}</span>
-                  <Button variant="ghost" onClick={scan.cancel}>
-                    <X size={15} /> Cancel
-                  </Button>
-                </>
-              )}
-              <span className="geoview-tools-hint">
-                Looks at every record of the list (all pages, up to 400), not only the visible one. Each address is
-                located once, then kept for everybody.
-              </span>
-            </div>
-          )}
           {!centre ? (
             <p className="geoview-tools-hint">
               Pick a point, your location or a searched place to list the CRM records around it, nearest
-              first. It looks at the addresses placed on the map (the visible page of records).
+              first. It looks at the addresses placed on the map (the whole list, as the filters show it).
             </p>
           ) : (
             <>

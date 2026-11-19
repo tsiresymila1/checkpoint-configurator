@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/api";
+import type { CrmRecord, Module } from "./geoview-types";
+
+/** Every record of a module, read once by the server and kept there (see backend geoview_all). */
+export type AllRecords = {
+  status: "idle" | "loading" | "ready" | "error";
+  /** How many records the server has read so far. */
+  loaded: number;
+  items: CrmRecord[];
+  error: string;
+  /** True when the CRM tool could not reach some records. */
+  truncated: boolean;
+};
+
+const idle: AllRecords = { status: "idle", loaded: 0, items: [], error: "", truncated: false };
+
+type Answer = {
+  status: "loading" | "ready" | "error";
+  loaded: number;
+  items?: CrmRecord[];
+  truncated?: boolean;
+  error?: string;
+  refreshing?: boolean;
+};
+
+function same(a: CrmRecord[], b: CrmRecord[]) {
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.id === b[i].id && r.name === b[i].name && r.address === b[i].address && r.stage === b[i].stage)
+  );
+}
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = window.setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
+
+/**
+ * Reads a whole module from the server, which loads it in the background: this asks again until it is
+ * ready, and tells the progress meanwhile. `reload` makes the server read the CRM again.
+ */
+export function useAllRecords(module: Module, enabled: boolean): [AllRecords, () => void] {
+  const [state, setState] = useState<AllRecords>(idle),
+    [round, setRound] = useState(0),
+    fresh = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      setState(idle);
+      return;
+    }
+    const control = new AbortController();
+    const asked = fresh.current;
+    fresh.current = false;
+    setState({ ...idle, status: "loading" });
+    void (async () => {
+      let again = asked;
+      while (!control.signal.aborted) {
+        try {
+          const params = new URLSearchParams({ module });
+          if (again) params.set("fresh", "true");
+          again = false;
+          const answer = await api<Answer>(`/projects/sources/zoho/geoview/all?${params}`, {
+            signal: control.signal,
+          });
+          if (control.signal.aborted) return;
+          if (answer.status === "error") {
+            setState({ ...idle, status: "error", error: answer.error ?? "" });
+            return;
+          }
+          if (answer.status === "loading") {
+            setState((now) => ({ ...now, status: "loading", loaded: answer.loaded }));
+            await pause(1500, control.signal);
+            continue;
+          }
+          const items = answer.items ?? [];
+          setState((now) => ({
+            status: "ready",
+            loaded: answer.loaded,
+            // The same records again (a newer read of an unchanged CRM): keep the list, so the map is not redrawn.
+            items: same(now.items, items) ? now.items : items,
+            error: answer.error ?? "",
+            truncated: !!answer.truncated,
+          }));
+          // An older answer is served while a newer one is read: ask again later for the new one.
+          if (!answer.refreshing) return;
+          await pause(6000, control.signal);
+        } catch (e) {
+          if (!control.signal.aborted)
+            setState({ ...idle, status: "error", error: (e as Error).message });
+          return;
+        }
+      }
+    })();
+    return () => control.abort();
+  }, [module, enabled, round]);
+
+  const reload = useCallback(() => {
+    fresh.current = true;
+    setRound((n) => n + 1);
+  }, []);
+  return [state, reload];
+}
+
+export type Filters = {
+  search: string;
+  location: string;
+  industry: string;
+  storage_type: string;
+};
+
+const lower = (value: string) => value.toLocaleLowerCase();
+
+/** The records that match what is typed in the filters (each word box looks inside the right fields). */
+export function filterRecords(records: CrmRecord[], filters: Filters): CrmRecord[] {
+  const search = lower(filters.search.trim()),
+    location = lower(filters.location.trim()),
+    industry = lower(filters.industry.trim()),
+    storage = lower(filters.storage_type.trim());
+  if (!search && !location && !industry && !storage) return records;
+  return records.filter(
+    (r) =>
+      (!search ||
+        lower(r.name).includes(search) ||
+        lower(r.deal_number).includes(search) ||
+        lower(r.account_name).includes(search)) &&
+      (!location || lower(`${r.address} ${r.city} ${r.state} ${r.country}`).includes(location)) &&
+      (!industry || lower(r.industry).includes(industry)) &&
+      (!storage || lower(r.storage_type).includes(storage)),
+  );
+}
+
+/** The deal numbers of each account (the accounts list shows them), from every deal read. */
+export function dealNumbersByAccount(deals: CrmRecord[]): Map<string, string[]> {
+  const found = new Map<string, Set<string>>();
+  const add = (key: string, number: string) => {
+    if (!key || !number) return;
+    found.set(key, (found.get(key) ?? new Set()).add(number));
+  };
+  for (const deal of deals) {
+    add(`id:${deal.account_id}`, deal.deal_number);
+    add(`name:${lower(deal.account_name.trim())}`, deal.deal_number);
+  }
+  return new Map([...found].map(([key, numbers]) => [key, [...numbers]]));
+}

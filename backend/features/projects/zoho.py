@@ -433,6 +433,9 @@ class ZohoReader:
         location="",
         industry="",
         storage_type="",
+        page_size=PAGE_SIZE,
+        sort_order="",
+        id_between=None,
     ):
         """Read a bounded, allowlisted CRM page for GeoView; never expose raw CRM rows."""
         if module not in CRM_MODULE_FIELDS:
@@ -457,17 +460,26 @@ class ZohoReader:
             "module_api_name": module,
             "fields": ",".join((CRM_MODULE_FIELDS[module], CRM_OPTIONAL_FIELDS[module])),
             "page": page,
-            "per_page": PAGE_SIZE,
-            "limit": PAGE_SIZE,
-            "offset": (page - 1) * PAGE_SIZE,
-            "page[offset]": (page - 1) * PAGE_SIZE,
-            "page[limit]": PAGE_SIZE,
+            "per_page": page_size,
+            "limit": page_size,
+            "offset": (page - 1) * page_size,
+            "page[offset]": (page - 1) * page_size,
+            "page[limit]": page_size,
         }
+        if sort_order:
+            values["sort_by"], values["sort_order"] = "id", sort_order
         values.update(
             self._crm_filter_values(
                 operation, module, search, location, industry, storage_type
             )
         )
+        if id_between and "filters" not in values:
+            # Records whose id is in a range: how a list longer than 2,000 records is read in pieces.
+            values["filters"] = {
+                "comparator": "between",
+                "field": {"api_name": "id"},
+                "value": [str(id_between[0]), str(id_between[1])],
+            }
         try:
             body = await self.read(operation, values, fresh=fresh)
         except ServiceError as exc:
@@ -488,7 +500,7 @@ class ZohoReader:
             return ""
 
         items = []
-        for row in source_rows[:PAGE_SIZE]:
+        for row in source_rows[:page_size]:
             if module == "Accounts":
                 name = text(row.get("Account_Name"), row.get("name"))
                 street, city, state = (text(row.get(key)) for key in ("Billing_Street", "Billing_City", "Billing_State"))
@@ -527,8 +539,15 @@ class ZohoReader:
         page_info = body.get("info", body.get("page_info", {})) if isinstance(body, dict) else {}
         more = page_info.get("more_records", page_info.get("has_next_page")) if isinstance(page_info, dict) else None
         if more is None:
-            more = len(source_rows) >= PAGE_SIZE
-        return {"items": items, "page": page, "has_more": str(more).lower() == "true"}
+            more = len(source_rows) >= page_size
+        # `rows` is what the tool returned (before rows without an id or a name are dropped): a caller
+        # reading everything uses it to see whether the tool honoured the page size it asked for.
+        return {
+            "items": items,
+            "page": page,
+            "has_more": str(more).lower() == "true",
+            "rows": len(source_rows),
+        }
 
     async def read(self, operation, values=None, fresh=False):
         tool = self.tool(operation)

@@ -1,6 +1,8 @@
 """GeoView keeps where addresses are: known ones come from the database, unknown ones are looked up
 once (with simpler versions of the address), and a request never lasts long."""
 
+import time
+
 import httpx
 from test_auth import HEADERS, setup
 from test_auth import workspace as workspace  # noqa: PLC0414
@@ -121,3 +123,84 @@ def test_simpler_versions_of_an_address():
     ]
     assert gc.variants("Ontario, Canada") == [("Ontario, Canada", "address")]
     assert gc.variants("A, B, C") == [("A, B, C", "address"), ("B, C", "area")]
+
+
+def lookup(client, *addresses):
+    return client.post("/api/geo/geocode/lookup", json={"addresses": list(addresses)}, headers=HEADERS)
+
+
+def queue(client, *addresses):
+    return client.post("/api/geo/geocode/queue", json={"addresses": list(addresses)}, headers=HEADERS)
+
+
+def wait_for(client, address, tries=100):
+    for _ in range(tries):
+        got = lookup(client, address).json()["results"]
+        if address in got:
+            return got[address]
+        time.sleep(0.05)
+    raise AssertionError("the worker did not locate " + address)
+
+
+def test_lookup_only_reads_the_database_and_never_starts_a_search(workspace, monkeypatch):
+    _, client = workspace
+    setup(client)
+    monkeypatch.setattr(geo, "SEARCH_GAP", 0)
+    calls = fake(monkeypatch, *rows(HIT))
+    ask(client, FULL)  # kept by the database
+    before = len(calls)
+    answer = lookup(client, FULL, "9 Unknown Street, Laval, Quebec, Canada", "ab").json()
+    assert answer["results"][FULL]["lat"] == 45.5
+    assert "9 Unknown Street, Laval, Quebec, Canada" not in answer["results"]  # not known yet
+    assert answer["results"]["ab"] is None  # too short to be an address
+    assert len(calls) == before
+
+
+def test_queued_addresses_are_located_in_the_background_and_kept(workspace, monkeypatch):
+    _, client = workspace
+    setup(client)
+    gc._queue.clear()
+    monkeypatch.setattr(geo, "SEARCH_GAP", 0)
+    calls = fake(monkeypatch, *rows(HIT))
+    ask(client, FULL)
+    before = len(calls)
+    one, two = "1 Main Street, Laval, Quebec, Canada", "2 Main Street, Laval, Quebec, Canada"
+    answer = queue(client, FULL, one, two, one.upper()).json()
+    assert answer["known"] == 1  # FULL was already known; the upper-case spelling is the same address as `one`
+    assert wait_for(client, one)["lat"] == 45.5 and wait_for(client, two)["lat"] == 45.5
+    assert len(calls) - before == 2  # each address asked once
+    assert queue(client, one, two).json()["known"] == 2  # now known: nothing is queued again
+
+
+def test_a_busy_service_is_waited_for_then_the_address_is_left_for_a_later_request(workspace, monkeypatch):
+    _, client = workspace
+    setup(client)
+    gc._queue.clear()
+    gc._attempts.clear()
+    monkeypatch.setattr(geo, "SEARCH_GAP", 0)
+    monkeypatch.setattr(gc, "RETRY_SECONDS", 0.01)
+    fake(monkeypatch, Answer(status=429, kind="text/html"))
+    address = "7 Main Street, Laval, Quebec, Canada"
+    assert queue(client, address).json()["queued"] >= 1
+    for _ in range(100):
+        if not gc._queue:
+            break
+        time.sleep(0.05)
+    assert not gc._queue  # given up after a few tries, not kept forever
+    assert address not in lookup(client, address).json()["results"]  # never wrongly stored as "not found"
+
+
+def test_only_signed_in_users_use_the_address_queue(workspace):
+    app, client = workspace
+    setup(client)
+    with client.__class__(app) as stranger:
+        assert stranger.post("/api/geo/geocode/lookup", json={"addresses": [FULL]}, headers=HEADERS).status_code == 401
+        assert stranger.post("/api/geo/geocode/queue", json={"addresses": [FULL]}, headers=HEADERS).status_code == 401
+    assert lookup(client).status_code == 422  # at least one address
+
+
+def test_a_part_typed_twice_is_kept_once_before_the_address_is_looked_up():
+    assert gc.variants("1255 rang double, rougemont, j0l 1m0, J0L 1M0, canada") == [
+        ("1255 rang double, rougemont, j0l 1m0, canada", "address"),
+        ("rougemont, j0l 1m0, canada", "area"),
+    ]

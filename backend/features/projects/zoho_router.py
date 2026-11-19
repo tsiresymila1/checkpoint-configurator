@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import AdminDep, UserDep, analysis_access
-from backend.features.projects import workdrive
+from backend.features.projects import geoview_all, workdrive
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ZohoSelection
 from backend.features.projects.zoho import DEAL_LOOKUP, ZohoReader
@@ -104,6 +104,26 @@ async def geoview_records(
         industry=industry,
         storage_type=storage_type,
     )
+
+
+@router.get("/sources/zoho/geoview/all")
+async def geoview_all_records(
+    request: Request,
+    user: ZohoUser,
+    response: Response,
+    module: Annotated[str, Query(pattern=r"^(Accounts|Deals|Vendors)$")],
+    fresh: bool = False,
+):
+    """Every record of the module, read once and kept for a while. {status: loading | ready | error,
+    loaded, items (when ready), truncated, error, refreshing}: ask again while it is `loading`."""
+    response.headers["Cache-Control"] = "no-store"
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
+    if not reader.crm_modules()[module]:
+        raise ServiceError(
+            503,
+            f"Zoho MCP does not expose a read-only records tool for {module}. Enable the CRM get records tool.",
+        )
+    return await geoview_all.answer(reader, module, user.id, fresh)
 
 
 @router.get("/sources/zoho/portals")

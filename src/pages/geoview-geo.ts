@@ -59,6 +59,15 @@ export function formatDistance(meters: number): string {
     : `${(meters / 1000).toFixed(meters < 100000 ? 1 : 0)} km`;
 }
 
+const PLACEHOLDER = /^(tbd|tba|n\/?a|none|unknown|\?+|-+|x{2,})$/i;
+
+/** A CRM address filled with placeholders ("TBD, TBD, ON, TBD, Canada"): it names no place, so it is not
+ * looked up (the province and country alone would only put the record in the middle of nowhere). */
+export function isPlaceholderAddress(address: string): boolean {
+  const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
+  return parts.filter((part) => PLACEHOLDER.test(part)).length >= 2;
+}
+
 export function formatKm(km: number): string {
   return formatDistance(km * 1000);
 }

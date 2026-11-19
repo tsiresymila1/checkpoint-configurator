@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
   findPlaces,
   geocodeMany,
-  unknownAddresses,
+  locateMany,
   type Hit,
 } from "./geoview-geocode";
 import { CATEGORIES, type Engine, type EngineEvents, type Insets, type Point } from "./geoview-engine";
@@ -15,13 +15,11 @@ import {
   OSM_TILES,
 } from "./geoview-leaflet";
 import type { CrmRecord, Place } from "./geoview-types";
-import type { LatLng } from "./geoview-geo";
+import { isPlaceholderAddress, type LatLng } from "./geoview-geo";
 import { GeoTools, type Located } from "./geoview-tools";
 import type { PanelHeadRender, Tool } from "./geoview-panel";
 import type { RoutePlan } from "./geoview-plan";
 
-const MAX_PLOTTED = 100;
-const MAX_SCANNED = 400;
 const PROVIDER_STORE = "geoview-provider";
 
 type Provider = "osm" | "google";
@@ -67,8 +65,7 @@ export function GeoMap({
   attribution = OSM_ATTRIBUTION,
   googleKey = "",
   plan,
-  recordsKey,
-  loadAll,
+  loading = "",
   tab,
   onTab,
   toolsOpen,
@@ -84,13 +81,8 @@ export function GeoMap({
   attribution?: string;
   googleKey?: string;
   plan: RoutePlan;
-  /** Changes when the list changes (module, page, filters): a scan of the old list is dropped. */
-  recordsKey: string;
-  /** Loads every record of the list (all its pages), or is missing when the list cannot be scanned. */
-  loadAll?: (
-    progress: (count: number) => void,
-    signal: AbortSignal,
-  ) => Promise<CrmRecord[]>;
+  /** What is going on while the CRM is being read (shown on the map, which may have no panel open). */
+  loading?: string;
   /** The tool of the panel over the map, whether that panel is open, and its title bar. */
   tab: Tool;
   onTab: (tab: Tool) => void;
@@ -101,7 +93,7 @@ export function GeoMap({
   /** A record picked in the list: the map goes to its address. A new object each time, so the same record can be asked again. */
   focus?: { record: CrmRecord } | null;
   /** What came of looking for a record's address: the list marks the ones that could not be placed. */
-  onLocate?: (record: CrmRecord, state: LocateState) => void;
+  onLocate?: (entries: [CrmRecord, LocateState][]) => void;
   onSelect?: (record: CrmRecord, at: Point) => void;
   onSelectPlace?: (place: Place) => void;
 }) {
@@ -110,7 +102,7 @@ export function GeoMap({
     [choice, setChoice] = useState<Provider | null>(savedProvider),
     [dark, setDark] = useState(isDark),
     [category, setCategory] = useState<string | null>(null),
-    [plot, setPlot] = useState(false),
+    [plot, setPlot] = useState(true),
     [plotting, setPlotting] = useState(false),
     [message, setMessage] = useState(""),
     [placesNote, setPlacesNote] = useState(""),
@@ -119,9 +111,6 @@ export function GeoMap({
     [searching, setSearching] = useState(false),
     [results, setResults] = useState<Hit[]>([]),
     [located, setLocated] = useState<Located[]>([]),
-    [scanned, setScanned] = useState<CrmRecord[] | null>(null),
-    [scanning, setScanning] = useState<number | null>(null),
-    scanControl = useRef<AbortController | null>(null),
     [lastHit, setLastHit] = useState<Hit | null>(null),
     [picking, setPicking] = useState(false),
     picker = useRef<((at: LatLng) => void) | null>(null),
@@ -188,78 +177,137 @@ export function GeoMap({
     [engine, category, provider],
   );
 
-  // Plot the CRM addresses (the visible page, or every record after a scan). Known addresses come from the
-  // server's memory at once; the others are looked up once, by the server or, with Google, by this browser.
+  // Plot the CRM addresses (every record of the list). What the server already knows comes at once; the rest
+  // is located in the background by the server (or, with Google, by this browser) and appears as it comes.
   useEffect(() => {
     if (!engine || !plot) return;
     let live = true;
     const control = new AbortController();
-    const source = (scanned ?? records)
-      .filter((r) => r.address)
-      .slice(0, scanned ? MAX_SCANNED : MAX_PLOTTED);
+    const source = records.filter((r) => r.address && !isPlaceholderAddress(r.address));
     const byAddress = new Map<string, CrmRecord[]>();
     for (const record of source)
       byAddress.set(record.address, [...(byAddress.get(record.address) ?? []), record]);
+    const addresses = [...byAddress.keys()];
     engine.clearRecords();
     setLocated([]);
-    setPlotting(true);
     setError("");
-    const waiting = unknownAddresses(source.map((r) => r.address));
-    setMessage(waiting ? `Locating ${waiting} address${waiting === 1 ? "" : "es"}…` : "");
+    if (!source.length) {
+      setPlotting(false);
+      setMessage(records.length ? "None of these records has an address that can be located." : "");
+      return;
+    }
+    setPlotting(true);
+    setMessage(`Locating ${source.length} CRM record${source.length === 1 ? "" : "s"}…`);
     const points: [number, number][] = [];
     let placed = 0,
-      approximate = 0;
-    void (async () => {
-      const result = await geocodeMany([...byAddress.keys()], {
-        external: engine.geocode,
-        signal: control.signal,
-        onHit(address, hit) {
-          if (!live) return;
-          const at: Point = { lat: hit.lat, lng: hit.lng, precision: hit.precision };
-          for (const record of byAddress.get(address) ?? []) {
-            engine.addRecord(record, at);
-            points.push([hit.lat, hit.lng]);
-            placed += 1;
-            if (hit.precision === "area") approximate += 1;
-            setLocated((now) => [...now, { record, ...at }]);
-          }
-        },
-        onProgress(done, total) {
-          if (live && done < total) setMessage(`Locating addresses: ${done} of ${total}…`);
-        },
-      });
+      approximate = 0,
+      fitted = false,
+      buffer: Located[] = [],
+      marks: [CrmRecord, LocateState][] = [],
+      note = "";
+    const fitOnce = () => {
+      if (fitted || !points.length) return;
+      fitted = true;
+      engine.fit(points);
+    };
+    // Many hits arrive together: the React state and the list's tags are updated a few times a second.
+    const flush = () => {
       if (!live) return;
-      if (points.length) engine.fit(points);
-      if (result.error) setError(result.error);
-      const notes = [
-        approximate && `${approximate} approximate (street not found)`,
-        result.notFound.length && `${result.notFound.length} address${result.notFound.length === 1 ? "" : "es"} not found`,
-        result.undone.length && `${result.undone.length} not done yet`,
-      ].filter(Boolean);
+      if (buffer.length) {
+        const chunk = buffer;
+        buffer = [];
+        setLocated((now) => now.concat(chunk));
+      }
+      if (marks.length) {
+        const chunk = marks;
+        marks = [];
+        callbacks.current.onLocate?.(chunk);
+      }
       setMessage(
-        placed
-          ? `${placed} of ${source.length} CRM records placed${notes.length ? `: ${notes.join(", ")}` : ""}`
-          : "No CRM record has an address that could be placed.",
+        `${placed} of ${source.length} CRM records placed${approximate ? `, ${approximate} approximate` : ""}${note ? `. ${note}` : ""}`,
       );
-      setPlotting(false);
-    })();
+    };
+    const timer = window.setInterval(flush, 400);
+    const deliver = (address: string, hit: Hit) => {
+      if (!live) return;
+      const at: Point = { lat: hit.lat, lng: hit.lng, precision: hit.precision };
+      for (const record of byAddress.get(address) ?? []) {
+        engine.addRecord(record, at);
+        points.push([hit.lat, hit.lng]);
+        placed += 1;
+        if (hit.precision === "area") approximate += 1;
+        buffer.push({ record, ...at });
+        if (hit.precision === "area") marks.push([record, "approximate"]);
+      }
+    };
+    const missing = (list: string[]) => {
+      for (const address of list)
+        for (const record of byAddress.get(address) ?? []) marks.push([record, "notfound"]);
+    };
+    // A short wait first: typing in a filter changes the list many times in a second.
+    const start = window.setTimeout(() => {
+      void (async () => {
+        let problem = "";
+        if (engine.geocode) {
+          const result = await geocodeMany(addresses, {
+            external: engine.geocode,
+            signal: control.signal,
+            onHit: deliver,
+            onProgress(done, total) {
+              if (live && done < total) note = `Locating addresses: ${done} of ${total}…`;
+              fitOnce();
+            },
+          });
+          missing(result.notFound);
+          problem = result.error;
+        } else {
+          problem = await locateMany(addresses, {
+            signal: control.signal,
+            onHit: deliver,
+            onMissing: missing,
+            onKnown: () => {
+              flush();
+              fitOnce();
+            },
+            onProgress(left, minutes) {
+              const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+              note = left
+                ? `${left} address${left === 1 ? "" : "es"} still being located by the server (about ${time}): they appear as they are found`
+                : "";
+            },
+          });
+        }
+        if (!live) return;
+        note = "";
+        fitOnce();
+        flush();
+        if (problem) setError(problem);
+        setPlotting(false);
+      })();
+    }, 350);
     return () => {
       live = false;
       control.abort();
+      window.clearTimeout(start);
+      window.clearInterval(timer);
       engine.clearRecords();
       setPlotting(false);
     };
-  }, [engine, plot, records, scanned]);
+  }, [engine, plot, records]);
 
   // A record picked in the list: find its address (from the shared memory, or by asking once) and go there.
   useEffect(() => {
     if (!focus || !engine) return;
     const { record } = focus;
+    if (record.address && isPlaceholderAddress(record.address)) {
+      callbacks.current.onLocate?.([[record, "none"]]);
+      return setMessage(`${record.name} has no usable address in Zoho (${record.address}).`);
+    }
     if (!record.address) {
-      callbacks.current.onLocate?.(record, "none");
+      callbacks.current.onLocate?.([[record, "none"]]);
       return setMessage(
         record.module === "Deals"
-          ? `${record.name} has no address: a deal uses the address of its account (open Accounts first).`
+          ? `${record.name} has no address, and neither has its account in Zoho.`
           : `${record.name} has no address in Zoho.`,
       );
     }
@@ -271,7 +319,7 @@ export function GeoMap({
       onHit(_, hit) {
         if (!live) return;
         found = true;
-        callbacks.current.onLocate?.(record, hit.precision === "area" ? "approximate" : "found");
+        callbacks.current.onLocate?.([[record, hit.precision === "area" ? "approximate" : "found"]]);
         const shown = { ...hit, label: `${record.name} — ${record.address}` };
         engine.showPlace(shown);
         setLastHit(shown);
@@ -280,7 +328,7 @@ export function GeoMap({
     }).then((result) => {
       if (live && !found) {
         // A failed service (error) is not an unknown address: only the second is marked on the record.
-        if (!result.error) callbacks.current.onLocate?.(record, "notfound");
+        if (!result.error) callbacks.current.onLocate?.([[record, "notfound"]]);
         setMessage(result.error || `The address of ${record.name} could not be found.`);
       }
     });
@@ -288,38 +336,6 @@ export function GeoMap({
       live = false;
     };
   }, [focus, engine]);
-
-  // A new list (another module, page or filter) drops the scan of the previous one.
-  useEffect(() => {
-    scanControl.current?.abort();
-    setScanned(null);
-    setScanning(null);
-  }, [recordsKey]);
-  useEffect(() => () => scanControl.current?.abort(), []);
-
-  async function scan() {
-    if (!loadAll) return;
-    scanControl.current?.abort();
-    const control = new AbortController();
-    scanControl.current = control;
-    setScanning(0);
-    setError("");
-    try {
-      const all = await loadAll((count) => setScanning(count), control.signal);
-      if (control.signal.aborted) return;
-      setScanned(all);
-      setPlot(true);
-    } catch (e) {
-      if (!control.signal.aborted) setError((e as Error).message);
-    } finally {
-      if (scanControl.current === control) setScanning(null);
-    }
-  }
-
-  function cancelScan() {
-    scanControl.current?.abort();
-    setScanning(null);
-  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -396,17 +412,13 @@ export function GeoMap({
         </form>
         <Button
           variant="outline"
-          disabled={!engine || plotting || !records.some((r) => r.address)}
+          disabled={!engine}
           onClick={() => setPlot((value) => !value)}
-          title={plot ? "Hide the CRM addresses" : "Plot the visible CRM addresses"}
+          title={plot ? "Hide the CRM addresses" : "Show the CRM addresses on the map"}
         >
           <MapPinned size={16} />
           <span className="geoview-plot-label">
-            {plotting
-              ? "Plotting addresses…"
-              : plot
-                ? "Hide CRM addresses"
-                : "Plot visible CRM addresses"}
+            {plot ? "Hide CRM addresses" : "Show CRM addresses"}
           </span>
         </Button>
         {googleKey && (
@@ -423,9 +435,9 @@ export function GeoMap({
             ))}
           </div>
         )}
-        {message && (
-          <span className="geoview-map-status" role="status" title={message}>
-            {message}
+        {(loading || message) && (
+          <span className="geoview-map-status" role="status" title={loading || message}>
+            {loading || message}
           </span>
         )}
         {provider === "osm" && (
@@ -461,9 +473,9 @@ export function GeoMap({
         </p>
       )}
       <p className="geoview-map-footnote">
-        Plotting asks up to {MAX_PLOTTED} visible CRM addresses to
-        OpenStreetMap&apos;s public address service, about one per second; the
-        answers are kept in this browser.
+        Every CRM address is located once, with OpenStreetMap&apos;s public
+        address service (about one per second, in the background), then kept
+        for everybody.
         {provider === "google"
           ? " Click a restaurant, shop or other place on the map for its Google card."
           : " Pick a place type above to see places around the visible area."}
@@ -474,11 +486,6 @@ export function GeoMap({
       located={located}
       lastHit={lastHit}
       plan={plan}
-      scan={
-        loadAll
-          ? { count: scanned?.length ?? null, loading: scanning, start: () => void scan(), cancel: cancelScan }
-          : null
-      }
       tab={tab}
       onTab={onTab}
       open={toolsOpen}

@@ -17,6 +17,7 @@ export const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 const PLACES_MIN_ZOOM = 13;
 const MAX_PLACES = 80;
+const SVG_MARKERS = 1000;
 
 const recordStyle: L.CircleMarkerOptions = {
   radius: 8,
@@ -84,6 +85,8 @@ export function createLeafletEngine(
   const resize = new ResizeObserver(() => map.invalidateSize());
   resize.observe(node);
 
+  const dense = L.canvas({ padding: 0.5 });
+  let drawn = 0;
   let category: string | null = null,
     timer = 0,
     ask = 0;
@@ -140,9 +143,16 @@ export function createLeafletEngine(
       resize.disconnect();
       map.remove();
     },
-    clearRecords: () => records.clearLayers(),
+    clearRecords() {
+      records.clearLayers();
+      drawn = 0;
+    },
     addRecord(record, at) {
-      const marker = L.circleMarker([at.lat, at.lng], recordStyle)
+      // Thousands of SVG shapes make the map heavy: past a thousand, the markers are drawn on a canvas.
+      const marker = L.circleMarker(
+        [at.lat, at.lng],
+        drawn++ >= SVG_MARKERS ? { ...recordStyle, renderer: dense } : recordStyle,
+      )
         .bindTooltip(recordLabel(record), {
           direction: "top",
           offset: [0, -6],

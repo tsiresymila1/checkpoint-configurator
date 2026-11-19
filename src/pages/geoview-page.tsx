@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { GeoMap, type LocateState } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
+import { dealNumbersByAccount, filterRecords, useAllRecords } from "./geoview-data";
+import { isPlaceholderAddress } from "./geoview-geo";
 import { Dock, PanelHead, type Panel, type Tool } from "./geoview-panel";
 import { useRoutePlan } from "./geoview-plan";
 import { stopKey } from "./geoview-tools";
@@ -17,35 +19,19 @@ type GeoConfig = {
   modules: Record<Module, boolean>;
   zoho_error: string;
 };
-type Page = { items: CrmRecord[]; page: number; has_more: boolean };
 const modules: Module[] = ["Accounts", "Deals", "Vendors"];
 const labels: Record<Module, string> = {
   Accounts: "Accounts",
   Deals: "Deals",
   Vendors: "Vendors / Partners",
 };
-
-function recordsUrl(
-  module: Module,
-  page: number,
-  filters: { search: string; location: string; industry: string; storage_type: string },
-  fresh = false,
-) {
-  const params = new URLSearchParams({ module, page: String(page) });
-  for (const [key, value] of Object.entries(filters)) {
-    if (value.trim()) params.set(key, value.trim());
-  }
-  if (fresh) params.set("fresh", "true");
-  return `/projects/sources/zoho/geoview/records?${params.toString()}`;
-}
+// The list shows the records a page at a time, but all of them are read once and drawn on the map.
+const PAGE_SIZE = 25;
 
 export default function GeoViewPage() {
   const [config, setConfig] = useState<GeoConfig | null>(null),
     [module, setModule] = useState<Module>("Accounts"),
     [page, setPage] = useState(1),
-    [data, setData] = useState<Page | null>(null),
-    [accountsForLookup, setAccountsForLookup] = useState<CrmRecord[]>([]),
-    [dealsForAccounts, setDealsForAccounts] = useState<CrmRecord[]>([]),
     [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number; precision?: "address" | "area" } | null>(null),
     [place, setPlace] = useState<Place | null>(null),
     plan = useRoutePlan(),
@@ -59,7 +45,6 @@ export default function GeoViewPage() {
     [focus, setFocus] = useState<{ record: CrmRecord } | null>(null),
     [locations, setLocations] = useState<Record<string, LocateState>>({}),
     [busy, setBusy] = useState(true),
-    [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
     [locationFilter, setLocationFilter] = useState(""),
@@ -76,114 +61,56 @@ export default function GeoViewPage() {
     return () => { live = false; };
   }, []);
 
-  useEffect(() => {
-    if (!config?.modules[module]) {
-      setData(null);
-      setRefreshing(false);
-      return;
-    }
-    let live = true;
-    setRefreshing(true);
-    setError("");
-    setData(null);
-    const timer = window.setTimeout(() => {
-      void api<Page>(recordsUrl(module, page, filters))
-        .then((value) => live && setData(value))
-        .catch((e) => live && setError((e as Error).message))
-        .finally(() => live && setRefreshing(false));
-    }, 250);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [config?.modules[module], module, page, query, locationFilter, industry, storageType]);
+  // Every record of every module is read once by the server (in the background) and kept there: the list
+  // pages through them and the map draws them all, so "around this point" sees the whole CRM.
+  const [accountsAll, reloadAccounts] = useAllRecords("Accounts", !!config?.modules.Accounts),
+    [dealsAll, reloadDeals] = useAllRecords("Deals", !!config?.modules.Deals),
+    [vendorsAll, reloadVendors] = useAllRecords("Vendors", !!config?.modules.Vendors);
+  const current = { Accounts: accountsAll, Deals: dealsAll, Vendors: vendorsAll }[module];
+  const reload = { Accounts: reloadAccounts, Deals: reloadDeals, Vendors: reloadVendors }[module];
+  const loading = current.status === "loading";
 
-  useEffect(() => {
-    if (module !== "Accounts" || !config?.modules.Deals) {
-      setDealsForAccounts([]);
-      return;
-    }
-    let live = true;
-    void api<Page>("/projects/sources/zoho/geoview/records?module=Deals&page=1")
-      .then((value) => live && setDealsForAccounts(value.items))
-      .catch(() => live && setDealsForAccounts([]));
-    return () => { live = false; };
-  }, [config?.modules.Deals, module]);
+  const dealNumbers = useMemo(() => dealNumbersByAccount(dealsAll.items), [dealsAll.items]);
+  const records = useMemo(() => {
+    if (module !== "Accounts") return current.items;
+    // An account shows the numbers of its deals.
+    return current.items.map((account) => {
+      const numbers = new Set([
+        ...(dealNumbers.get(`id:${account.id}`) ?? []),
+        ...(dealNumbers.get(`name:${account.name.trim().toLocaleLowerCase()}`) ?? []),
+      ]);
+      return numbers.size ? { ...account, deal_number: [...numbers].join(", ") } : account;
+    });
+  }, [module, current.items, dealNumbers]);
+  const filtered = useMemo(
+    () => filterRecords(records, filters),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [records, query, locationFilter, industry, storageType],
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)),
+    shownPage = Math.min(page, pages),
+    pageItems = filtered.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
 
-  const displayRecords = useMemo(() => {
-    const byId = new Map(accountsForLookup.map((account) => [account.id, account]));
-    const byName = new Map(accountsForLookup.map((account) => [account.name.trim().toLocaleLowerCase(), account]));
-    if (module === "Deals") {
-      return (data?.items ?? []).map((deal) => {
-        const account = byId.get(deal.account_id) || byName.get(deal.account_name.trim().toLocaleLowerCase());
-        return account ? {
-          ...deal,
-          address: deal.address || account.address,
-          city: deal.city || account.city,
-          state: deal.state || account.state,
-          country: deal.country || account.country,
-          industry: deal.industry || account.industry,
-          storage_type: deal.storage_type || account.storage_type,
-          account_type: deal.account_type || account.account_type,
-        } : deal;
-      });
-    }
-    if (module === "Accounts") {
-      return (data?.items ?? []).map((account) => {
-        const related = dealsForAccounts.filter((deal) =>
-          (deal.account_id && deal.account_id === account.id) ||
-          (deal.account_name && deal.account_name.trim().toLocaleLowerCase() === account.name.trim().toLocaleLowerCase()),
-        );
-        return { ...account, deal_number: [...new Set(related.map((deal) => deal.deal_number).filter(Boolean))].join(", ") };
-      });
-    }
-    return data?.items ?? [];
-  }, [accountsForLookup, data, dealsForAccounts, module]);
-
-  const filtered = displayRecords;
-
-  // Every record of the current list (all its pages, up to 400), for the radius search and routes.
-  async function loadAll(progress: (count: number) => void, signal: AbortSignal) {
-    const all: CrmRecord[] = [];
-    for (let next = 1; next <= 16; next++) {
-      const result = await api<Page>(recordsUrl(module, next, filters), { signal });
-      all.push(...result.items);
-      progress(all.length);
-      if (!result.has_more) break;
-    }
-    return all;
-  }
+  const shownError = error || (current.status === "error" ? current.error : "");
+  const readingNote = loading
+    ? `Reading ${labels[module]} from Zoho… ${current.loaded} so far`
+    : current.truncated
+      ? `Some ${labels[module]} could not be reached in Zoho: the list is not complete.`
+      : "";
 
   async function refresh() {
-    setRefreshing(true);
     setError("");
-    setData(null);
     try {
-      const latestConfig = await api<GeoConfig>("/projects/sources/zoho/geoview?fresh=true");
-      setConfig(latestConfig);
-      if (!latestConfig.modules[module]) {
-        setData(null);
-        setError(latestConfig.zoho_error || `The ${labels[module]} read-only tool is not available in Zoho MCP.`);
+      const latest = await api<GeoConfig>("/projects/sources/zoho/geoview?fresh=true");
+      setConfig(latest);
+      if (!latest.modules[module]) {
+        setError(latest.zoho_error || `The ${labels[module]} read-only tool is not available in Zoho MCP.`);
         return;
       }
-      const result = await api<Page>(recordsUrl(module, page, filters, true));
-      setData(result);
+      reload();
     } catch (e) {
       setError((e as Error).message);
-    } finally {
-      setRefreshing(false);
     }
-  }
-
-  function focusRecord(record: CrmRecord) {
-    setFocus({ record });
-    // On a phone the sheet covers the map: close it so the place can be seen.
-    if (window.matchMedia("(max-width: 800px)").matches) setPanel(null);
-  }
-  function openTool(tab: Tool) {
-    setToolTab(tab);
-    setPanel(tab);
-  }
-  function choosePanel(next: Panel | null) {
-    if (next && next !== "records") setToolTab(next);
-    setPanel(next);
   }
 
   const head = (title: string) => (
@@ -202,6 +129,20 @@ export default function GeoViewPage() {
   );
   const toolsOpen = panel !== null && panel !== "records";
 
+  function focusRecord(record: CrmRecord) {
+    setFocus({ record });
+    // On a phone the sheet covers the map: close it so the place can be seen.
+    if (window.matchMedia("(max-width: 800px)").matches) setPanel(null);
+  }
+  function openTool(tab: Tool) {
+    setToolTab(tab);
+    setPanel(tab);
+  }
+  function choosePanel(next: Panel | null) {
+    if (next && next !== "records") setToolTab(next);
+    setPanel(next);
+  }
+
   return (
     <main className="geoview-page">
       <header className="geoview-heading">
@@ -213,25 +154,28 @@ export default function GeoViewPage() {
       </header>
 
       {config?.zoho_error && <div className="geoview-notice" role="alert"><strong>Zoho connection unavailable.</strong><span>{config.zoho_error}</span></div>}
-      {error && <p className="geoview-error" role="alert">{error}</p>}
+      {shownError && <p className="geoview-error" role="alert">{shownError}</p>}
 
       <div className={`geoview-workspace${panel ? " has-panel" : ""}${tall ? " is-tall" : ""}${picking ? " is-picking" : ""}`}>
         <div className="geoview-map-wrap">
           <GeoMap
-            records={refreshing ? [] : filtered}
+            records={filtered}
             tileUrl={config?.tile_url || undefined}
             attribution={config?.tile_attribution || undefined}
             googleKey={config?.google_maps_key || undefined}
             plan={plan}
-            recordsKey={`${module}|${page}|${query}|${locationFilter}|${industry}|${storageType}`}
-            loadAll={module === "Deals" ? undefined : loadAll}
+            loading={readingNote}
             tab={toolTab}
             onTab={openTool}
             toolsOpen={toolsOpen}
             head={head}
             onPicking={setPicking}
             focus={focus}
-            onLocate={(record, state) => setLocations((now) => ({ ...now, [`${record.module}-${record.id}`]: state }))}
+            onLocate={(entries) => setLocations((now) => {
+              const next = { ...now };
+              for (const [record, state] of entries) next[`${record.module}-${record.id}`] = state;
+              return next;
+            })}
             onSelect={(record, at) => { setPlace(null); setSelected({ record, ...at }); }}
             onSelectPlace={(item) => { setSelected(null); setPlace(item); }}
           />
@@ -246,7 +190,7 @@ export default function GeoViewPage() {
                 role="tab"
                 aria-selected={module === item}
                 disabled={!config?.modules[item]}
-                onClick={() => { if (item === module) { void refresh(); return; } if (module === "Accounts" && data) setAccountsForLookup(data.items); setData(null); setRefreshing(true); setError(""); setModule(item); setPage(1); setLocationFilter(""); setIndustry(""); setStorageType(""); }}
+                onClick={() => { if (item === module) { void refresh(); return; } setError(""); setModule(item); setPage(1); setLocationFilter(""); setIndustry(""); setStorageType(""); }}
               >
                 {labels[item]}
                 {!config?.modules[item] && <small>Unavailable</small>}
@@ -257,20 +201,20 @@ export default function GeoViewPage() {
             <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
             <Button variant="ghost" size="icon" className="geoview-filter-toggle" aria-label="Filters" aria-pressed={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}><SlidersHorizontal size={16} /></Button>
             <div className="geoview-filter-more" data-open={filtersOpen}>
-              <input aria-label="Filter by location" value={locationFilter} disabled={module === "Deals"} title={module === "Deals" ? "A deal has no address of its own: filter Accounts instead" : undefined} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
-              <input aria-label="Filter by industry" value={industry} disabled={module !== "Accounts"} title={module !== "Accounts" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
+              <input aria-label="Filter by location" value={locationFilter} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
+              <input aria-label="Filter by industry" value={industry} disabled={module === "Vendors"} title={module === "Vendors" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
               <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
             </div>
-            <Button variant="ghost" size="icon" aria-label="Refresh Zoho data" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Read the CRM again" disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>
-          <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{refreshing ? "Loading…" : `${filtered.length} on this page`}</span></div>
+          <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{loading ? "Reading…" : `${filtered.length}${filtered.length === records.length ? "" : ` of ${records.length}`} records`}</span></div>
           <div className="geoview-record-list">
-            {busy || refreshing ? (
-              <p className="geoview-loading" role="status"><RefreshCw size={14} /> Loading {labels[module]} from Zoho...</p>
-            ) : !busy && !data?.items.length && !error && (
-              <p className="geoview-empty">{config?.modules[module] ? "No records were returned from Zoho CRM." : config?.zoho_error || "Enable a read-only Zoho CRM records tool to load this module."}</p>
+            {busy || loading ? (
+              <p className="geoview-loading" role="status"><RefreshCw size={14} /> Reading {labels[module]} from Zoho… {current.loaded ? `${current.loaded} so far` : ""}</p>
+            ) : !pageItems.length && !shownError && (
+              <p className="geoview-empty">{!config?.modules[module] ? config?.zoho_error || "Enable a read-only Zoho CRM records tool to load this module." : records.length ? "No record matches these filters." : "No records were returned from Zoho CRM."}</p>
             )}
-            {!refreshing && filtered.map((record) => (
+            {!loading && pageItems.map((record) => (
               <article
                 className="geoview-record"
                 key={`${record.module}-${record.id}`}
@@ -286,8 +230,8 @@ export default function GeoViewPage() {
                   <span>{record.address || record.account_name || "No address in Zoho"}</span>
                   {(() => {
                     const state = locations[`${record.module}-${record.id}`];
-                    const flag = state === "notfound" ? "Address not found" : state === "none" ? (record.module === "Deals" ? "No address (uses its account's)" : "No address in Zoho") : state === "approximate" ? "Approximate location" : "";
-                    return flag ? <em className="geoview-record-flag" data-state={state}>{flag}</em> : null;
+                    const flag = record.address && isPlaceholderAddress(record.address) ? "Address to be defined (TBD)" : state === "notfound" ? "Address not found" : state === "none" ? "No address in Zoho" : state === "approximate" ? "Approximate location" : !record.address ? (record.module === "Deals" ? "No address (nor its account)" : "No address in Zoho") : "";
+                    return flag ? <em className="geoview-record-flag" data-state={state === "approximate" ? "approximate" : "problem"}>{flag}</em> : null;
                   })()}
                   <small>{[record.industry, record.storage_type, record.deal_number && `Deal ${record.deal_number}`, record.stage].filter(Boolean).join(" · ") || "No industry or deal details"}</small>
                 </div>
@@ -295,17 +239,17 @@ export default function GeoViewPage() {
             ))}
           </div>
           <footer className="geoview-pagination">
-            <span>{refreshing ? "Loading..." : `Page ${page}${data?.has_more ? " · more records available" : " · end of list"}`}</span>
-            <div><Button variant="outline" disabled={page <= 1 || refreshing} onClick={() => setPage((value) => value - 1)}>Previous</Button><Button variant="outline" disabled={!data?.has_more || refreshing} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
+            <span>{loading ? "Reading…" : `Page ${shownPage} of ${pages}`}</span>
+            <div><Button variant="outline" disabled={shownPage <= 1 || loading} onClick={() => setPage(shownPage - 1)}>Previous</Button><Button variant="outline" disabled={shownPage >= pages || loading} onClick={() => setPage(shownPage + 1)}>Next</Button></div>
           </footer>
-          <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. Address plotting is optional: it looks up the addresses shown on this page with OpenStreetMap.</p>
+          <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. The whole list is read once and drawn on the map; each address is located once with OpenStreetMap, then kept for everybody.</p>
         </section>
 
         <Dock panel={panel} routeCount={plan.stops.length} onChoose={choosePanel} />
       </div>
       <GeoDetail
         selected={selected}
-        deals={dealsForAccounts}
+        deals={dealsAll.items}
         routeKeys={new Set(plan.stops.map((s) => s.key))}
         onAddStop={(record, at) =>
           plan.add([{ key: stopKey(record), name: record.name, address: record.address, ...at }])

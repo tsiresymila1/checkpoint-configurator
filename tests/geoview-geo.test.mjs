@@ -7,6 +7,7 @@ import {
   googleDirections,
   haversineKm,
   inOrder,
+  isPlaceholderAddress,
   routeCsv,
   within,
 } from "../src/pages/geoview-geo.ts";
@@ -84,4 +85,14 @@ test("an address that is not found is tried again without its street, then by ar
   ]);
   assert.deepEqual(addressVariants("Ontario, Canada"), [{ text: "Ontario, Canada", approximate: false }]);
   assert.equal(addressVariants("A, B, C").length, 2);
+});
+
+test("an address made of placeholders names no place", () => {
+  assert.equal(isPlaceholderAddress("TBD, TBD, ON, TBD, Canada"), true);
+  assert.equal(isPlaceholderAddress("tbd, tbd, Türkiye, tbd, Türkiye"), true);
+  assert.equal(isPlaceholderAddress("N/A, n/a, Quebec"), true);
+  // One unknown part (no postal code yet) is still an address.
+  assert.equal(isPlaceholderAddress("2600 Avenue Marie-Curie, Saint-Laurent, Quebec, TBD, Canada"), false);
+  assert.equal(isPlaceholderAddress("Ontario, Canada"), false);
+  assert.equal(isPlaceholderAddress(""), false);
 });
