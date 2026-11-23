@@ -1,9 +1,10 @@
 import { useProject } from "@/features/projects/project-provider";
 import { useAuth } from "@/features/auth/auth-provider";
 import CpgBrand from "@/components/cpg-brand";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import ProjectPickerDialog from "@/components/project-picker-dialog";
+import { SOON_TOOLS } from "@/features/coming-soon/tools";
 import {
   Boxes,
   ChartColumn,
@@ -55,6 +56,7 @@ export default function ToolsSidebar(p: Props) {
       to: string,
       icon: React.ReactNode,
       needsProject?: { zohoOnly?: boolean },
+      soon = false,
     ) =>
       needsProject && !insideProject ? (
         <Tooltip>
@@ -87,6 +89,7 @@ export default function ToolsSidebar(p: Props) {
           >
             {icon}
             <span className="tool-nav-label">{label}</span>
+            {soon && <small className="tool-nav-soon tool-nav-label">Soon</small>}
           </NavLink>
         </TooltipTrigger>
         {compact && <TooltipContent side="right">{label}</TooltipContent>}
@@ -142,6 +145,12 @@ export default function ToolsSidebar(p: Props) {
           {(insideProject ? project?.zoho_link : true) &&
             allowed("analysis") &&
             item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
+          {/* Announced tools: their page says they are coming soon. */}
+          {SOON_TOOLS.map((tool) => (
+            <Fragment key={tool.path}>
+              {item(tool.label, tool.path, <tool.icon size={18} />, undefined, true)}
+            </Fragment>
+          ))}
         </nav>
         <nav className="tool-utilities" aria-label="General">
           {allowed("chat") &&

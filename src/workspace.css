@@ -1519,3 +1519,15 @@ button.tool-nav-item { background: transparent; border: 0; text-align: left; cur
 .project-picker-list strong { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
 .project-picker-list small { font-size: 12px; opacity: .7; min-height: 14px; }
 .project-picker-empty { padding: 8px 4px; opacity: .7; }
+
+/* Tools announced in the sidebar whose page is not built yet. */
+.tool-nav-soon { margin-left: auto; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; background: #ffffff1a; color: #9fc0cd; }
+.tools-sidebar .tool-nav-item.is-active .tool-nav-soon { background: #17405033; color: inherit; }
+.coming-soon { display: grid; place-items: center; }
+.coming-soon-card { display: grid; justify-items: center; gap: 10px; max-width: 460px; padding: 48px 12px; text-align: center; }
+.coming-soon-icon { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 18px; background: color-mix(in srgb, var(--teal, #2bb5a0) 14%, transparent); color: var(--teal, #2bb5a0); }
+.coming-soon-badge { padding: 3px 11px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; background: color-mix(in srgb, var(--teal, #2bb5a0) 16%, transparent); color: var(--teal, #2bb5a0); }
+.coming-soon-card h1 { margin: 2px 0 0; }
+.coming-soon-card p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted-foreground, #536976); }
+.coming-soon-note { font-size: 12px !important; }
+.coming-soon-card .button, .coming-soon-card a { margin-top: 10px; }

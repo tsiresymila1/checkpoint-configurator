@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ToolsSidebar from "@/components/tools-sidebar";
+import { soonTool } from "@/features/coming-soon/tools";
 import { useAuth } from "@/features/auth/auth-provider";
 import {
   ProjectProvider,
@@ -101,7 +102,8 @@ function AppLayout() {
   );
   useEffect(() => setAccountOpen(false), [location.pathname]);
   const tool =
-    location.pathname === "/chat"
+    soonTool(location.pathname)?.label ??
+    (location.pathname === "/chat"
       ? "Chat"
       : location.pathname.endsWith("/pallet-calculator")
         ? "SKU Wizard"
@@ -115,7 +117,7 @@ function AppLayout() {
                 ? "Administration / Connections"
                 : location.pathname === "/workspaces"
                   ? "Projects"
-                  : "My profile";
+                  : "My profile");
   // Actions on the current project make no sense on the project list or the global chat.
   const showProjectActions =
     project &&
