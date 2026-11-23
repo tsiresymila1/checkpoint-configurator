@@ -6,7 +6,7 @@ Nothing here is real. The data is generated from a fixed seed, so every run give
 `sample_GROUND_TRUTH.md` lists the figures that the files contain, to compare with what the analysis
 reports: every number of a report must be found there (or be a plain sum of numbers found there).
 
-    python scripts/make_sample_data.py [--out data/samples/sample_demo]
+    python scripts/make_sample_data.py [--out data/samples/sample_demo] [--seed 7]
 
 The standard library only (the xlsx, the SpreadsheetML .xls and the PDF are written by hand).
 """
@@ -347,8 +347,10 @@ def abc(units_by_sku):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default="data/samples/sample_demo", help="the sample set folder")
-    out = Path(parser.parse_args().out)
-    rng = random.Random(SEED)
+    parser.add_argument("--seed", type=int, default=SEED, help="another seed gives other data (same shapes)")
+    args = parser.parse_args()
+    out = Path(args.out)
+    rng = random.Random(args.seed)
     skus = make_catalog(rng)
     weights = [s["pull"] for s in skus]
     truth: list[str] = []
