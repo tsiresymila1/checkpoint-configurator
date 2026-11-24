@@ -1,15 +1,9 @@
-import { Calculator, FlaskConical, LayoutGrid, Truck, type LucideIcon } from "lucide-react";
+import { Calculator, FlaskConical, Truck, type LucideIcon } from "lucide-react";
 
 /** Tools announced in the sidebar whose page is not built yet: each opens a "coming soon" page. */
 export type SoonTool = { path: string; label: string; icon: LucideIcon; blurb: string };
 
 export const SOON_TOOLS: SoonTool[] = [
-  {
-    path: "/solution-browser",
-    label: "Solution Browser",
-    icon: LayoutGrid,
-    blurb: "Browse the storage and automation solutions of CPG and compare them for a project.",
-  },
   {
     path: "/innovation-lab",
     label: "CPG Innovation Lab",

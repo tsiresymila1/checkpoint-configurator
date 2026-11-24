@@ -8,6 +8,7 @@ import { SOON_TOOLS } from "@/features/coming-soon/tools";
 import {
   Boxes,
   ChartColumn,
+  LayoutGrid,
   CircleHelp,
   FolderOpen,
   PanelLeftClose,
@@ -48,7 +49,7 @@ export default function ToolsSidebar(p: Props) {
   } | null>(null);
   const insideProject =
     /^\/workspaces\/[^/]+\/(?:configurator|pallet-calculator|data-analysis)$/.test(pathname);
-  const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis") =>
+  const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
     const item = (
@@ -84,7 +85,7 @@ export default function ToolsSidebar(p: Props) {
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
-            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) ? "is-active" : ""}`}
+            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) || (to === "/solution-browser" && pathname.startsWith(to)) ? "is-active" : ""}`}
             onClick={() => p.onMobileOpenChange(false)}
           >
             {icon}
@@ -145,6 +146,7 @@ export default function ToolsSidebar(p: Props) {
           {(insideProject ? project?.zoho_link : true) &&
             allowed("analysis") &&
             item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
+          {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />)}
           {/* Announced tools: their page says they are coming soon. */}
           {SOON_TOOLS.map((tool) => (
             <Fragment key={tool.path}>

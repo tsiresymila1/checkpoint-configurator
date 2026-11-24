@@ -1,0 +1,279 @@
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router";
+import { Eye, EyeOff, FolderTree, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { api, json } from "@/api";
+import ConfirmDialog from "@/components/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { CatalogImage } from "./catalog-image";
+import type { Category, ProductCard } from "./types";
+import { useCatalog } from "./use-catalog";
+
+/** Add, rename and delete the families of products. A deleted category leaves its products without a family. */
+function CategoriesDialog({
+  open,
+  categories,
+  onOpenChange,
+  onChanged,
+}: {
+  open: boolean;
+  categories: Category[];
+  onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="modal catalog-categories">
+        <DialogHeader>
+          <DialogTitle>Categories</DialogTitle>
+          <DialogDescription>The families of the catalog, shown as a filter in the shop.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <ul className="catalog-category-list">
+            {categories.map((c) => (
+              <li key={c.id}>
+                <input
+                  aria-label={`Name of ${c.name}`}
+                  value={edits[c.id] ?? c.name}
+                  maxLength={80}
+                  onChange={(e) => setEdits({ ...edits, [c.id]: e.target.value })}
+                  onBlur={() => {
+                    const next = (edits[c.id] ?? c.name).trim();
+                    if (next && next !== c.name) void run(() => api(`/catalog/categories/${c.id}`, json({ name: next, position: c.position }, "PUT")));
+                    setEdits(({ [c.id]: _, ...rest }) => rest);
+                  }}
+                />
+                <small>{c.count} {c.count === 1 ? "product" : "products"}</small>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Delete ${c.name}`}
+                  disabled={busy}
+                  onClick={() => void run(() => api(`/catalog/categories/${c.id}`, { method: "DELETE" }))}
+                >
+                  <Trash2 size={15} />
+                </Button>
+              </li>
+            ))}
+            {!categories.length && <li className="catalog-empty-row">No category yet.</li>}
+          </ul>
+          <form
+            className="catalog-category-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              void run(async () => {
+                await api("/catalog/categories", json({ name, position: categories.length }));
+                setName("");
+              });
+            }}
+          >
+            <input aria-label="New category" placeholder="New category" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <Button type="submit" variant="outline" size="sm" disabled={busy || !name.trim()}>
+              <Plus size={14} /> Add
+            </Button>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button onClick={() => onOpenChange(false)}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The catalog tab: every product, published or not, to add, edit, publish and delete. */
+export default function ManagePage() {
+  const { manager } = useOutletContext<{ manager: boolean }>();
+  const { catalog, error, loading, reload } = useCatalog(true);
+  const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("all");
+  const [cats, setCats] = useState(false);
+  const [removing, setRemoving] = useState<ProductCard | null>(null);
+  const [failure, setFailure] = useState("");
+  const [busy, setBusy] = useState(false);
+  const products = catalog?.products ?? [];
+  const categories = catalog?.categories ?? [];
+  const shown = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          (status === "all" || p.status === status) &&
+          (!q.trim() || `${p.name} ${p.eyebrow} ${p.tags.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())),
+      ),
+    [products, q, status],
+  );
+  if (!manager)
+    return (
+      <div className="catalog-empty" role="alert">
+        <h2>Catalog management</h2>
+        <p>Your account cannot manage the catalog. Ask an administrator for the “Solution Browser catalog” right.</p>
+      </div>
+    );
+  async function publish(p: ProductCard) {
+    setFailure("");
+    try {
+      await api(`/catalog/products/${p.id}/status`, json({ status: p.status === "published" ? "draft" : "published" }, "PUT"));
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    }
+  }
+  async function remove() {
+    if (!removing) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      await api(`/catalog/products/${removing.id}`, { method: "DELETE" });
+      setRemoving(null);
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="catalog-manage" aria-label="Catalog management">
+      <div className="catalog-manage-bar">
+        <label className="catalog-search">
+          <Search size={16} />
+          <input placeholder="Search the catalog" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <Select
+          aria-label="Status"
+          className="catalog-sort"
+          value={status}
+          onValueChange={setStatus}
+          options={[
+            { value: "all", label: "All products" },
+            { value: "published", label: "Published" },
+            { value: "draft", label: "Drafts" },
+          ]}
+        />
+        <Button variant="outline" onClick={() => setCats(true)}>
+          <FolderTree size={15} /> Categories
+        </Button>
+        <Button onClick={() => navigate("/solution-browser/manage/new")}>
+          <Plus size={16} /> New product
+        </Button>
+      </div>
+      {(error || failure) && (
+        <p className="form-error" role="alert">
+          {error || failure}
+        </p>
+      )}
+      {loading ? (
+        <p className="catalog-empty" role="status">Reading the catalog…</p>
+      ) : !products.length ? (
+        <div className="catalog-empty">
+          <h2>The catalog is empty</h2>
+          <p>Add a product, its photos and its specifications, then publish it to show it in the shop.</p>
+        </div>
+      ) : (
+        <div className="catalog-table-wrap">
+          <table className="catalog-table">
+            <thead>
+              <tr>
+                <th scope="col">Product</th>
+                <th scope="col">Category</th>
+                <th scope="col">Type</th>
+                <th scope="col">Status</th>
+                <th scope="col" className="is-narrow">Specs</th>
+                <th scope="col" className="is-narrow">Updated</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <Link to={`/solution-browser/manage/p/${p.slug}`} className="catalog-table-name">
+                      <span className="catalog-table-thumb">{p.cover && <CatalogImage fileId={p.cover} alt="" />}</span>
+                      <span>
+                        <strong>{p.name}</strong>
+                        {p.eyebrow && <small>{p.eyebrow}</small>}
+                      </span>
+                    </Link>
+                  </td>
+                  <td>{categories.find((c) => c.id === p.category_id)?.name ?? "—"}</td>
+                  <td>{p.kind === "service" ? "Service" : "Product"}</td>
+                  <td>
+                    <span className={`catalog-status is-${p.status}`}>{p.status === "published" ? "Published" : "Draft"}</span>
+                  </td>
+                  <td className="is-narrow">{p.attributes.length}</td>
+                  <td className="is-narrow">{new Date(p.updated_at * 1000).toLocaleDateString("en-CA")}</td>
+                  <td className="catalog-table-actions">
+                    <Button variant="ghost" size="icon-sm" aria-label={`${p.status === "published" ? "Unpublish" : "Publish"} ${p.name}`} title={p.status === "published" ? "Unpublish" : "Publish"} onClick={() => void publish(p)}>
+                      {p.status === "published" ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </Button>
+                    <Button asChild variant="ghost" size="icon-sm">
+                      <Link to={`/solution-browser/manage/p/${p.slug}`} aria-label={`Edit ${p.name}`} title="Edit">
+                        <Pencil size={15} />
+                      </Link>
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Delete ${p.name}`} title="Delete" onClick={() => setRemoving(p)}>
+                      <Trash2 size={15} />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+              {!shown.length && (
+                <tr>
+                  <td colSpan={7} className="catalog-empty-row">
+                    No product matches.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <CategoriesDialog open={cats} categories={categories} onOpenChange={setCats} onChanged={() => void reload()} />
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title="Delete this product?"
+        description={`${removing?.name ?? ""} leaves the catalog, and the selections of the users that contain it.`}
+        confirmLabel="Delete"
+        destructive
+        busy={busy}
+        error={failure}
+        onConfirm={() => void remove()}
+      />
+    </section>
+  );
+}

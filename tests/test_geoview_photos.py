@@ -8,6 +8,7 @@ from PIL import Image
 from backend.core.errors import ServiceError
 from backend.features.chat.mcp_client import McpGateway
 from backend.features.projects import geoview_photos as photos
+from backend.features.projects import images
 from backend.features.projects.zoho import ZohoReader
 
 TEAM = {
@@ -117,7 +118,9 @@ class PhotoGateway:
 def fresh_index():
     photos._index.update(at=0.0, team="", data=None)
     photos._listed.clear()
-    photos._lock = photos._gate = None
+    photos._lock = images._gate = None
+    images._failed.clear()
+    images._running.clear()
 
 
 def run(gateway, coroutine):
@@ -201,7 +204,7 @@ def test_an_iphone_photo_in_heic_is_shown_as_a_jpeg():
 
     out = io.BytesIO()
     from_pillow(Image.new("RGB", (900, 600), (20, 90, 200))).save(out)
-    made = photos._shrink(out.getvalue())
+    made = images.shrink(out.getvalue())
     assert Image.open(io.BytesIO(made["thumb"])).format == "JPEG"
     assert max(Image.open(io.BytesIO(made["thumb"])).size) == 360
     assert Image.open(io.BytesIO(made["large"])).size == (900, 600)

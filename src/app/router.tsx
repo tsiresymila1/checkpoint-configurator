@@ -18,6 +18,11 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   connections: () => import("@/pages/connections-page"),
   geoview: () => import("@/pages/geoview-page"),
   soon: () => import("@/pages/coming-soon-page"),
+  solution: () => import("@/features/catalog/solution-layout"),
+  solutionBrowse: () => import("@/features/catalog/browse-page"),
+  solutionProduct: () => import("@/features/catalog/product-page"),
+  solutionManage: () => import("@/features/catalog/manage-page"),
+  solutionEditor: () => import("@/features/catalog/editor-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
@@ -60,7 +65,17 @@ export const router = createBrowserRouter([
           },
           { path: "/chat", lazy: page("chat") },
           { path: "/geoview", lazy: page("geoview") },
-          { path: "/solution-browser", lazy: page("soon") },
+          {
+            path: "/solution-browser",
+            lazy: page("solution"),
+            children: [
+              { index: true, lazy: page("solutionBrowse") },
+              { path: "p/:slug", lazy: page("solutionProduct") },
+              { path: "manage", lazy: page("solutionManage") },
+              { path: "manage/new", lazy: page("solutionEditor") },
+              { path: "manage/p/:slug", lazy: page("solutionEditor") },
+            ],
+          },
           { path: "/innovation-lab", lazy: page("soon") },
           { path: "/truck-loader", lazy: page("soon") },
           { path: "/engineering-calculator", lazy: page("soon") },

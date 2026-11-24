@@ -1,0 +1,488 @@
+"""Solution Browser: the catalog of products and services (what the shop shows, what the managers edit) and the
+selection a user builds from it (products added to a project to be quoted).
+
+Everybody signed in reads the published products. Managing them (administrators and the users who got the
+"catalog" right) is separate. The images live in WorkDrive: the server reads them (see projects/images.py)."""
+
+import asyncio
+import re
+import time
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from sqlalchemy import delete
+from sqlmodel import Session, select
+
+from backend.core.database import SessionDep
+from backend.core.errors import ServiceError
+from backend.features.auth.dependencies import UserDep, catalog_access
+from backend.features.catalog import media as media_links
+from backend.features.catalog.models import (
+    CatalogCategory,
+    CatalogProduct,
+    CatalogSelection,
+)
+from backend.features.catalog.schemas import (
+    CategoryIn,
+    FolderIn,
+    ProductIn,
+    SelectionIn,
+    SelectionUpdate,
+)
+from backend.features.projects import images
+from backend.features.projects.models import Project
+from backend.features.projects.permissions import require_project
+from backend.features.projects.workdrive import Scanner
+from backend.features.projects.zoho import ZohoReader
+from backend.features.users.schemas import UserRead
+
+router = APIRouter(prefix="/catalog", tags=["catalog"])
+Manager = Annotated[UserRead, Depends(catalog_access)]
+MAX_PRODUCTS = 2000
+MAX_CATEGORIES = 100
+MAX_SELECTION = 200
+WARM_IMAGES = 40
+ALLOWED_SECONDS = 30
+_allowed: dict = {"at": 0.0, "published": set(), "all": set()}
+
+
+def can_manage(user: UserRead) -> bool:
+    return user.role == "admin" or "catalog" in user.tools
+
+
+def directory(request: Request) -> Path:
+    return request.app.state.settings.data_dir / "catalog-images"
+
+
+def slugify(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:60] or "product"
+
+
+def unique_slug(session: Session, name: str, own_id: str = "") -> str:
+    base, slug, n = slugify(name), slugify(name), 1
+    while True:
+        other = session.exec(select(CatalogProduct.id).where(CatalogProduct.slug == slug)).first()
+        if not other or other == own_id:
+            return slug
+        n += 1
+        slug = f"{base[:55]}-{n}"
+
+
+def cover_of(product: CatalogProduct) -> str:
+    return next((m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")), "")
+
+
+def card(product: CatalogProduct) -> dict:
+    """What a product shows in the grid and what the filters work on."""
+    return {
+        "id": product.id,
+        "slug": product.slug,
+        "name": product.name,
+        "kind": product.kind,
+        "category_id": product.category_id,
+        "eyebrow": product.eyebrow,
+        "tagline": product.tagline,
+        "cover": cover_of(product),
+        "tags": product.tags,
+        "attributes": product.attributes,
+        "models": [m["name"] for m in product.models],
+        "status": product.status,
+        "updated_at": product.updated_at,
+    }
+
+
+def detail(product: CatalogProduct, related: list[CatalogProduct]) -> dict:
+    return {
+        **card(product),
+        "overview": product.overview,
+        "highlights": product.highlights,
+        "patent": product.patent,
+        "warranty": product.warranty,
+        "models": product.models,
+        "media": product.media,
+        "related": product.related,
+        "related_cards": [card(p) for p in related],
+    }
+
+
+def touch_allowed():
+    _allowed["at"] = 0.0
+
+
+def allowed_images(session: Session, manager: bool) -> set[str]:
+    """The WorkDrive files the catalog shows: only those can be asked for, so the server is not a window on WorkDrive."""
+    if time.monotonic() - _allowed["at"] > ALLOWED_SECONDS:
+        published, every = set(), set()
+        for product in session.exec(select(CatalogProduct)).all():
+            ids = {m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")}
+            every |= ids
+            if product.status == "published":
+                published |= ids
+        _allowed.update(at=time.monotonic(), published=published, all=every)
+    return _allowed["all" if manager else "published"]
+
+
+def product_by_slug(session: Session, slug: str, user: UserRead) -> CatalogProduct:
+    product = session.exec(select(CatalogProduct).where(CatalogProduct.slug == slug)).first()
+    if not product or (product.status != "published" and not can_manage(user)):
+        raise ServiceError(404, "This product does not exist.")
+    return product
+
+
+@router.get("")
+def read_catalog(user: UserDep, session: SessionDep, response: Response, drafts: bool = False):
+    """The categories and the cards of the products. `drafts` (managers only) adds the products not published yet."""
+    response.headers["Cache-Control"] = "no-store"
+    with_drafts = drafts and can_manage(user)
+    query = select(CatalogProduct).order_by(CatalogProduct.name)
+    if not with_drafts:
+        query = query.where(CatalogProduct.status == "published")
+    products = session.exec(query).all()
+    counts: dict[str, int] = {}
+    for product in products:
+        if product.category_id:
+            counts[product.category_id] = counts.get(product.category_id, 0) + 1
+    categories = session.exec(select(CatalogCategory).order_by(CatalogCategory.position, CatalogCategory.name)).all()
+    return {
+        "can_manage": can_manage(user),
+        "categories": [{"id": c.id, "name": c.name, "position": c.position, "count": counts.get(c.id, 0)} for c in categories],
+        "products": [card(p) for p in products],
+    }
+
+
+@router.get("/products/{slug}")
+def read_product(slug: str, user: UserDep, session: SessionDep, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    product = product_by_slug(session, slug, user)
+    related = []
+    if product.related:
+        found = session.exec(select(CatalogProduct).where(CatalogProduct.id.in_(product.related))).all()
+        by_id = {p.id: p for p in found if p.status == "published" or can_manage(user)}
+        related = [by_id[i] for i in product.related if i in by_id]
+    return detail(product, related)
+
+
+# --- Media -------------------------------------------------------------------
+
+
+@router.get("/media/{file_id}")
+async def read_media(
+    file_id: str,
+    request: Request,
+    user: UserDep,
+    session: SessionDep,
+    size: Annotated[str, Query(pattern=r"^(thumb|large)$")] = "thumb",
+):
+    """An image of the catalog as a JPEG. One that is not kept yet answers 202 and is read in the background:
+    the page asks again in a few seconds."""
+    images.check(file_id, size)
+    if file_id not in allowed_images(session, can_manage(user)):
+        raise ServiceError(404, "This image is not in the catalog.")
+    folder = directory(request)
+    data = images.kept(folder, file_id, size)
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    if data is not None:
+        return Response(data, media_type="image/jpeg", headers=headers)
+    reason = images.failure(file_id)
+    if not reason:
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+        if images.start(reader, folder, file_id) == "failed":
+            reason = images.failure(file_id)
+    if reason:
+        raise ServiceError(415, reason)
+    return JSONResponse({"status": "pending"}, status_code=202, headers={"Cache-Control": "no-store"})
+
+
+async def warm(request: Request, user: UserRead, product: CatalogProduct):
+    """Read the images of a product just saved, so the first visitor does not wait for WorkDrive."""
+    ids = [m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")]
+    if not ids:
+        return
+    try:
+        reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    except ServiceError:
+        return  # the images are read when somebody asks for them
+    for file_id in ids[:WARM_IMAGES]:
+        images.start(reader, directory(request), file_id)
+
+
+@router.post("/workdrive/folder")
+async def import_folder(body: FolderIn, request: Request, manager: Manager):
+    """The images, videos and PDF of a WorkDrive folder, to add to a product in one go."""
+    folder = media_links.folder_id(body.link)
+    reader = await ZohoReader.load(request.app.state.chat_mcp, manager.id)
+    scanner = Scanner(reader, "", fresh=True)
+    found = await asyncio.gather(*(scanner.first_page(folder, kind) for kind in ("images", "video", "pdf")))
+    result = {"more": any(len(page) >= 50 for page in found)}
+    for key, kind, page in zip(("images", "videos", "documents"), ("image", "video", "document"), found, strict=True):
+        result[key] = [
+            {
+                "kind": kind,
+                "title": re.sub(r"\.[A-Za-z0-9]{2,5}$", "", item["name"]),
+                "link": media_links.file_link(item["id"]),
+            }
+            for item in page
+        ]
+    return result
+
+
+# --- Products (managers) -----------------------------------------------------
+
+
+def build_fields(session: Session, body: ProductIn, own_id: str = "") -> dict:
+    """The stored fields of a product from what the editor sent: links read, ids kept, references checked."""
+    if body.category_id and not session.get(CatalogCategory, body.category_id):
+        raise ServiceError(422, "This category does not exist.")
+    media, seen = [], set()
+    for item in body.media:
+        parsed = media_links.parse(item.kind, item.link)
+        mid = item.id if re.fullmatch(r"[A-Za-z0-9_-]{4,60}", item.id or "") and item.id not in seen else uuid4().hex[:12]
+        seen.add(mid)
+        media.append({"id": mid, "kind": item.kind, "title": item.title, **parsed})
+    image_ids = {m["id"] for m in media if m["kind"] == "image"}
+    models, used = [], set()
+    for item in body.models:
+        mid = item.id if re.fullmatch(r"[A-Za-z0-9_-]{4,60}", item.id or "") and item.id not in used else uuid4().hex[:12]
+        used.add(mid)
+        models.append(
+            {"id": mid, "name": item.name, "summary": item.summary, "image": item.image if item.image in image_ids else ""}
+        )
+    related = list(dict.fromkeys(i for i in body.related if i != own_id))
+    if related:
+        known = set(session.exec(select(CatalogProduct.id).where(CatalogProduct.id.in_(related))).all())
+        related = [i for i in related if i in known]
+    return {
+        "name": body.name,
+        "kind": body.kind,
+        "category_id": body.category_id or None,
+        "eyebrow": body.eyebrow,
+        "tagline": body.tagline,
+        "overview": body.overview,
+        "highlights": body.highlights,
+        "patent": body.patent,
+        "warranty": body.warranty,
+        "tags": body.tags,
+        "attributes": [a.model_dump() for a in body.attributes],
+        "models": models,
+        "media": media,
+        "related": related,
+        "status": body.status,
+    }
+
+
+def related_of(session: Session, product: CatalogProduct) -> list[CatalogProduct]:
+    if not product.related:
+        return []
+    by_id = {p.id: p for p in session.exec(select(CatalogProduct).where(CatalogProduct.id.in_(product.related))).all()}
+    return [by_id[i] for i in product.related if i in by_id]
+
+
+@router.post("/products", status_code=201)
+async def create_product(body: ProductIn, request: Request, manager: Manager, session: SessionDep):
+    if len(session.exec(select(CatalogProduct.id)).all()) >= MAX_PRODUCTS:
+        raise ServiceError(409, f"The catalog keeps {MAX_PRODUCTS} products at most.")
+    product = CatalogProduct(slug=unique_slug(session, body.name), updated_by=manager.name, **build_fields(session, body))
+    session.add(product)
+    session.commit()
+    touch_allowed()
+    await warm(request, manager, product)
+    return detail(product, related_of(session, product))
+
+
+@router.put("/products/{product_id}")
+async def update_product(product_id: str, body: ProductIn, request: Request, manager: Manager, session: SessionDep):
+    product = session.get(CatalogProduct, product_id)
+    if not product:
+        raise ServiceError(404, "This product does not exist.")
+    for key, value in build_fields(session, body, product.id).items():
+        setattr(product, key, value)
+    product.updated_at, product.updated_by = time.time(), manager.name
+    session.add(product)
+    session.commit()
+    touch_allowed()
+    await warm(request, manager, product)
+    return detail(product, related_of(session, product))
+
+
+class StatusIn(BaseModel):
+    status: Literal["draft", "published"]
+
+
+@router.put("/products/{product_id}/status")
+def set_status(product_id: str, body: StatusIn, manager: Manager, session: SessionDep):
+    """Publish a product or take it back to a draft, from the list."""
+    product = session.get(CatalogProduct, product_id)
+    if not product:
+        raise ServiceError(404, "This product does not exist.")
+    product.status, product.updated_at, product.updated_by = body.status, time.time(), manager.name
+    session.add(product)
+    session.commit()
+    touch_allowed()
+    return card(product)
+
+
+@router.delete("/products/{product_id}", status_code=204)
+def delete_product(product_id: str, manager: Manager, session: SessionDep):
+    product = session.get(CatalogProduct, product_id)
+    if not product:
+        raise ServiceError(404, "This product does not exist.")
+    session.exec(delete(CatalogSelection).where(CatalogSelection.product_id == product_id))
+    for other in session.exec(select(CatalogProduct)).all():
+        if product_id in other.related:
+            other.related = [i for i in other.related if i != product_id]
+            session.add(other)
+    session.delete(product)
+    session.commit()
+    touch_allowed()
+
+
+# --- Categories (managers) ---------------------------------------------------
+
+
+def category_view(category: CatalogCategory) -> dict:
+    return {"id": category.id, "name": category.name, "position": category.position}
+
+
+@router.post("/categories", status_code=201)
+def create_category(body: CategoryIn, manager: Manager, session: SessionDep):
+    if len(session.exec(select(CatalogCategory.id)).all()) >= MAX_CATEGORIES:
+        raise ServiceError(409, f"The catalog keeps {MAX_CATEGORIES} categories at most.")
+    if session.exec(select(CatalogCategory).where(CatalogCategory.name == body.name)).first():
+        raise ServiceError(409, "A category has this name already.")
+    category = CatalogCategory(**body.model_dump())
+    session.add(category)
+    session.commit()
+    return category_view(category)
+
+
+@router.put("/categories/{category_id}")
+def update_category(category_id: str, body: CategoryIn, manager: Manager, session: SessionDep):
+    category = session.get(CatalogCategory, category_id)
+    if not category:
+        raise ServiceError(404, "This category does not exist.")
+    other = session.exec(select(CatalogCategory).where(CatalogCategory.name == body.name)).first()
+    if other and other.id != category.id:
+        raise ServiceError(409, "A category has this name already.")
+    category.name, category.position = body.name, body.position
+    session.add(category)
+    session.commit()
+    return category_view(category)
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: str, manager: Manager, session: SessionDep):
+    category = session.get(CatalogCategory, category_id)
+    if not category:
+        raise ServiceError(404, "This category does not exist.")
+    for product in session.exec(select(CatalogProduct).where(CatalogProduct.category_id == category_id)).all():
+        product.category_id = None  # the products stay, without a family
+        session.add(product)
+    session.delete(category)
+    session.commit()
+
+
+# --- Selection: what a user picked to quote ----------------------------------
+
+
+def selection_view(item: CatalogSelection, products: dict, projects: dict) -> dict:
+    product = products.get(item.product_id)
+    return {
+        "id": item.id,
+        "product": {"id": product.id, "slug": product.slug, "name": product.name, "cover": cover_of(product)}
+        if product
+        else None,
+        "model": item.model,
+        "quantity": item.quantity,
+        "note": item.note,
+        "project": {"id": item.project_id, "name": projects[item.project_id].name}
+        if item.project_id and item.project_id in projects
+        else None,
+        "created_at": item.created_at,
+    }
+
+
+def own_selection(session: Session, user: UserRead) -> list[dict]:
+    items = session.exec(
+        select(CatalogSelection).where(CatalogSelection.owner_id == user.id).order_by(CatalogSelection.created_at)
+    ).all()
+    products = {
+        p.id: p
+        for p in session.exec(select(CatalogProduct).where(CatalogProduct.id.in_({i.product_id for i in items}))).all()
+    }
+    projects = {
+        p.id: p
+        for p in session.exec(select(Project).where(Project.id.in_({i.project_id for i in items if i.project_id}))).all()
+    }
+    return [selection_view(i, products, projects) for i in items]
+
+
+@router.get("/selection")
+def read_selection(user: UserDep, session: SessionDep, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return own_selection(session, user)
+
+
+@router.post("/selection", status_code=201)
+def add_to_selection(body: SelectionIn, user: UserDep, session: SessionDep):
+    product = session.get(CatalogProduct, body.product_id)
+    if not product or (product.status != "published" and not can_manage(user)):
+        raise ServiceError(404, "This product does not exist.")
+    session.info["principal"] = user
+    if body.project_id:
+        require_project(session, body.project_id)  # a project of the user, or one shared with them
+    names = [m["name"] for m in product.models]
+    if names and body.model not in names:
+        raise ServiceError(422, "Choose one of the models of this product.")
+    if not names and body.model:
+        raise ServiceError(422, "This product has no models.")
+    mine = session.exec(select(CatalogSelection).where(CatalogSelection.owner_id == user.id)).all()
+    same = next(
+        (i for i in mine if i.product_id == product.id and i.project_id == body.project_id and i.model == body.model),
+        None,
+    )
+    if same:
+        same.quantity = min(100_000, same.quantity + body.quantity)
+        same.note = body.note or same.note
+        session.add(same)
+    else:
+        if len(mine) >= MAX_SELECTION:
+            raise ServiceError(409, f"Your selection keeps {MAX_SELECTION} lines at most: remove some first.")
+        session.add(
+            CatalogSelection(
+                owner_id=user.id,
+                project_id=body.project_id,
+                product_id=product.id,
+                model=body.model,
+                quantity=body.quantity,
+                note=body.note,
+            )
+        )
+    session.commit()
+    return own_selection(session, user)
+
+
+def own_line(session: Session, line_id: str, user: UserRead) -> CatalogSelection:
+    item = session.get(CatalogSelection, line_id)
+    if not item or item.owner_id != user.id:
+        raise ServiceError(404, "This line is not in your selection.")
+    return item
+
+
+@router.put("/selection/{line_id}")
+def update_selection(line_id: str, body: SelectionUpdate, user: UserDep, session: SessionDep):
+    item = own_line(session, line_id, user)
+    item.model, item.quantity, item.note = body.model, body.quantity, body.note
+    session.add(item)
+    session.commit()
+    return own_selection(session, user)
+
+
+@router.delete("/selection/{line_id}")
+def remove_from_selection(line_id: str, user: UserDep, session: SessionDep):
+    session.delete(own_line(session, line_id, user))
+    session.commit()
+    return own_selection(session, user)

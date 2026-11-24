@@ -35,3 +35,10 @@ def configurator_access(user: UserDep):
     if user.role != "admin" and "configurator" not in user.tools:
         raise ServiceError(403, "Configurator access is not assigned to your account.")
     return user
+
+
+def catalog_access(user: UserDep):
+    """Who manages the catalog of the Solution Browser: the administrators and who they gave the right to."""
+    if user.role != "admin" and "catalog" not in user.tools:
+        raise ServiceError(403, "Catalog management is not assigned to your account.")
+    return user

@@ -9,13 +9,13 @@ through the same MCP download tool as the Client Data, shrunk, and kept on disk.
 """
 
 import asyncio
-import io
 import logging
 import re
 import time
 from pathlib import Path
 
 from backend.core.errors import ServiceError
+from backend.features.projects import images
 from backend.features.projects.workdrive import Scanner
 from backend.features.projects.zoho import ZohoReader, normalize, rows
 
@@ -25,9 +25,6 @@ TEAM_FOLDER = "photosrawfootage"
 PROJECTS = ("projectsphotos", "projectphotos")
 INDEX_SECONDS = 600
 MAX_FOLDERS = 12  # folders returned for one record
-MAX_DOWNLOAD = 12 * 1024 * 1024
-SIZES = {"thumb": 360, "large": 1600}
-CACHE_FILES = 1500
 IMAGES = {"jpg", "jpeg", "png", "webp", "gif", "heic", "heif"}  # the phones of the team save HEIC
 STOP = {
     "the", "and", "et", "of", "de", "du", "la", "le", "les", "des", "inc", "corp", "corporation",
@@ -37,7 +34,6 @@ NUMBER = re.compile(r"(?<![A-Za-z0-9])D[-\s]?0*(\d{1,5})(?!\d)", re.IGNORECASE)
 
 _index: dict = {"at": 0.0, "team": "", "data": None}
 _lock: asyncio.Lock | None = None
-_gate: asyncio.Semaphore | None = None
 # What may be served: the photos listed for a record (a visitor cannot ask for any other WorkDrive file).
 _listed: dict[str, str] = {}
 
@@ -170,57 +166,9 @@ async def find(reader: ZohoReader, team_id: str, numbers, account, pipeline="", 
     return {"folders": folders}
 
 
-def _shrink(data: bytes) -> dict[str, bytes]:
-    from PIL import Image, ImageOps
-
-    try:
-        from pillow_heif import register_heif_opener
-
-        register_heif_opener()
-    except ImportError:  # without it a HEIC photo is shown as a link to WorkDrive
-        pass
-    Image.MAX_IMAGE_PIXELS = 120_000_000
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-    image = image.convert("RGB")
-    result = {}
-    for size, edge in SIZES.items():
-        copy = image.copy()
-        copy.thumbnail((edge, edge))
-        out = io.BytesIO()
-        copy.save(out, "JPEG", quality=80 if size == "thumb" else 84, optimize=True)
-        result[size] = out.getvalue()
-    return result
-
-
-def _prune(directory: Path):
-    files = sorted(directory.glob("*.jpg"), key=lambda p: p.stat().st_mtime)
-    for path in files[: max(0, len(files) - CACHE_FILES)]:
-        path.unlink(missing_ok=True)
-
-
 async def photo(reader: ZohoReader, directory: Path, photo_id: str, size: str) -> bytes:
-    """A listed photo as a JPEG of the asked size ('thumb' or 'large'): cached on disk after the first read."""
-    global _gate
-    if size not in SIZES or not re.fullmatch(r"[A-Za-z0-9]{10,80}", photo_id):
-        raise ServiceError(422, "Unknown photo size.")
+    """A listed photo as a JPEG of the asked size ('thumb' or 'large'): kept on disk after the first read."""
+    images.check(photo_id, size)
     if photo_id not in _listed:
         raise ServiceError(404, "Open the record again to see its photos.")
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{photo_id}-{size}.jpg"
-    if path.exists():
-        path.touch()
-        return path.read_bytes()
-    _gate = _gate or asyncio.Semaphore(2)
-    async with _gate:
-        if path.exists():  # read by another request while this one waited
-            return path.read_bytes()
-        raw = await reader.download(photo_id, max_bytes=MAX_DOWNLOAD)
-        try:
-            made = await asyncio.to_thread(_shrink, raw)
-        except Exception as exc:  # noqa: BLE001  not an image Pillow reads (HEIC, damaged file, too large)
-            logger.info("Photo %s cannot be shown: %s", photo_id, type(exc).__name__)
-            raise ServiceError(415, "This photo cannot be shown here: open it in WorkDrive.") from None
-        for name, data in made.items():
-            (directory / f"{photo_id}-{name}.jpg").write_bytes(data)
-        await asyncio.to_thread(_prune, directory)
-        return made[size]
+    return await images.fetch(reader, directory, photo_id, size)
