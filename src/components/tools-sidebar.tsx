@@ -9,6 +9,8 @@ import {
   Boxes,
   ChartColumn,
   LayoutGrid,
+  PackageOpen,
+  Store,
   CircleHelp,
   FolderOpen,
   PanelLeftClose,
@@ -47,6 +49,8 @@ export default function ToolsSidebar(p: Props) {
     to: string;
     zohoOnly: boolean;
   } | null>(null);
+  const inSolutions = pathname.startsWith("/solution-browser");
+  const managingCatalog = pathname.startsWith("/solution-browser/manage");
   const insideProject =
     /^\/workspaces\/[^/]+\/(?:configurator|pallet-calculator|data-analysis)$/.test(pathname);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
@@ -58,6 +62,7 @@ export default function ToolsSidebar(p: Props) {
       icon: React.ReactNode,
       needsProject?: { zohoOnly?: boolean },
       soon = false,
+      extra: { active?: boolean; className?: string } = {},
     ) =>
       needsProject && !insideProject ? (
         <Tooltip>
@@ -85,7 +90,7 @@ export default function ToolsSidebar(p: Props) {
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
-            className={`tool-nav-item ${pathname === to || pathname.endsWith(to) || (to === "/solution-browser" && pathname.startsWith(to)) ? "is-active" : ""}`}
+            className={`tool-nav-item ${extra.className ?? ""} ${extra.active ?? (pathname === to || pathname.endsWith(to)) ? "is-active" : ""}`}
             onClick={() => p.onMobileOpenChange(false)}
           >
             {icon}
@@ -146,7 +151,21 @@ export default function ToolsSidebar(p: Props) {
           {(insideProject ? project?.zoho_link : true) &&
             allowed("analysis") &&
             item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
-          {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />)}
+          {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />, undefined, false, {
+            active: false,
+            className: inSolutions ? "is-parent" : "",
+          })}
+          <div className="tool-nav-sub" role="group" aria-label="Solution Browser">
+            {item("Browse", "/solution-browser", <Store size={16} />, undefined, false, {
+              active: inSolutions && !managingCatalog,
+              className: "is-sub",
+            })}
+            {allowed("catalog") &&
+              item("Catalog", "/solution-browser/manage", <PackageOpen size={16} />, undefined, false, {
+                active: managingCatalog,
+                className: "is-sub",
+              })}
+          </div>
           {/* Announced tools: their page says they are coming soon. */}
           {SOON_TOOLS.map((tool) => (
             <Fragment key={tool.path}>

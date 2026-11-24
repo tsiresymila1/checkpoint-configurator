@@ -1531,3 +1531,9 @@ button.tool-nav-item { background: transparent; border: 0; text-align: left; cur
 .coming-soon-card p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted-foreground, #536976); }
 .coming-soon-note { font-size: 12px !important; }
 .coming-soon-card .button, .coming-soon-card a { margin-top: 10px; }
+
+/* Solution Browser: its two pages are sub-menus under the tool. */
+.tool-nav-sub { display: grid; gap: 2px; margin: 0 0 4px 20px; padding-left: 8px; border-left: 1px solid #ffffff22; }
+.tools-layout .tools-sidebar .tool-nav-item.is-sub, .tools-mobile-drawer .tool-nav-item.is-sub { height: 34px; font-size: 12.5px; }
+.tools-layout .tools-sidebar .tool-nav-item.is-parent, .tools-mobile-drawer .tool-nav-item.is-parent { color: #fff; }
+.tools-sidebar.is-collapsed .tool-nav-sub { margin-left: 0; padding-left: 0; border-left: 0; }

@@ -85,6 +85,8 @@ export default function ProductPage() {
     if (at >= 0) setCurrent(at);
   };
   const lines = product.overview.split("\n").filter((l) => l.trim());
+  const modelImage = (id: string) => product.media.find((m) => m.id === id && m.kind === "image");
+  const chosen = product.models.find((m) => m.name === model);
   return (
     <article className="catalog-product">
       <nav className="catalog-breadcrumb" aria-label="Breadcrumb">
@@ -97,91 +99,99 @@ export default function ProductPage() {
           Draft: only the managers of the catalog see this product.
         </p>
       )}
-      <div className="catalog-hero">
-        <div className="catalog-gallery">
-          <div className="catalog-stage">
-            <Stage item={gallery[current]} name={product.name} />
-          </div>
-          {gallery.length > 1 && (
-            <ul className="catalog-thumbs" aria-label="Pictures">
-              {gallery.map((item, i) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={i === current ? "is-current" : ""}
-                    aria-label={item.title || `${item.kind} ${i + 1}`}
-                    aria-current={i === current}
-                    onClick={() => setCurrent(i)}
-                  >
-                    {item.kind === "video" ? <PlayCircle size={22} strokeWidth={1.4} /> : <CatalogImage fileId={item.file_id} alt="" />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+      <header className="catalog-product-head">
+        {(product.eyebrow || category) && <span className="catalog-eyebrow">{product.eyebrow || category}</span>}
+        <h2>{product.name}</h2>
+        {product.tagline && <p className="catalog-tagline">{product.tagline}</p>}
+      </header>
+      <div className="catalog-gallery">
+        <div className="catalog-stage">
+          <Stage item={gallery[current]} name={product.name} />
         </div>
-        <div className="catalog-summary">
-          {(product.eyebrow || category) && <span className="catalog-eyebrow">{product.eyebrow || category}</span>}
-          <h2>{product.name}</h2>
-          {product.tagline && <p className="catalog-tagline">{product.tagline}</p>}
+        {gallery.length > 1 && (
+          <ul className="catalog-thumbs" aria-label="Pictures">
+            {gallery.map((item, i) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={i === current ? "is-current" : ""}
+                  aria-label={item.title || `${item.kind} ${i + 1}`}
+                  aria-current={i === current}
+                  onClick={() => setCurrent(i)}
+                >
+                  {item.kind === "video" ? <PlayCircle size={22} strokeWidth={1.4} /> : <CatalogImage fileId={item.file_id} alt="" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {product.models.length > 0 && (
+        <div className="catalog-models" role="radiogroup" aria-label="Model">
+          <span>Model</span>
+          <div>
+            {product.models.map((m) => {
+              const image = modelImage(m.image);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={model === m.name}
+                  className={model === m.name ? "is-current" : ""}
+                  onClick={() => pick(m.name)}
+                >
+                  {image && (
+                    <span className="catalog-model-thumb">
+                      <CatalogImage fileId={image.file_id} alt="" />
+                    </span>
+                  )}
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+          {chosen?.summary && <small>{chosen.summary}</small>}
+        </div>
+      )}
+      {(product.patent || product.warranty) && (
+        <div className="catalog-facts">
           {product.patent && <p className="catalog-patent">{product.patent}</p>}
           {product.warranty && (
             <p className="catalog-warranty">
               <ShieldCheck size={16} /> {product.warranty}
             </p>
           )}
-          {product.models.length > 0 && (
-            <div className="catalog-models" role="radiogroup" aria-label="Model">
-              <span>Model</span>
-              <div>
-                {product.models.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={model === m.name}
-                    className={model === m.name ? "is-current" : ""}
-                    onClick={() => pick(m.name)}
-                  >
-                    {m.name}
-                  </button>
-                ))}
-              </div>
-              {product.models.find((m) => m.name === model)?.summary && (
-                <small>{product.models.find((m) => m.name === model)?.summary}</small>
-              )}
-            </div>
-          )}
-          <div className="catalog-cta">
-            <Button onClick={() => setAdding(true)}>
-              <ListPlus size={16} /> Add to a project
-            </Button>
-            {manager && (
-              <Button asChild variant="outline">
-                <Link to={`/solution-browser/manage/p/${product.slug}`}>
-                  <Pencil size={15} /> Edit
-                </Link>
-              </Button>
-            )}
-          </div>
-          {documents.length > 0 && (
-            <section className="catalog-documents" aria-label="Documents">
-              <h3>Documents</h3>
-              <ul>
-                {documents.map((d) => (
-                  <li key={d.id}>
-                    <FileText size={18} strokeWidth={1.5} />
-                    <span>{d.title || "Document"}</span>
-                    <a href={d.link} target="_blank" rel="noreferrer noopener">
-                      Open <ExternalLink size={13} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
+      )}
+      <div className="catalog-cta">
+        <Button onClick={() => setAdding(true)}>
+          <ListPlus size={16} /> Add to a project
+        </Button>
+        {manager && (
+          <Button asChild variant="outline">
+            <Link to={`/solution-browser/manage/p/${product.slug}`}>
+              <Pencil size={15} /> Edit
+            </Link>
+          </Button>
+        )}
       </div>
+      {documents.length > 0 && (
+        <section className="catalog-documents" aria-label="Documents">
+          <h3>Documents</h3>
+          <ul>
+            {documents.map((d) => (
+              <li key={d.id}>
+                <FileText size={22} strokeWidth={1.4} />
+                <span>{d.title || "Document"}</span>
+                <a href={d.link} target="_blank" rel="noreferrer noopener">
+                  Open <ExternalLink size={13} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(lines.length > 0 || product.highlights.length > 0) && (
         <section className="catalog-overview" aria-label="Overview">
           <h3>Overview</h3>
@@ -215,8 +225,16 @@ export default function ProductPage() {
           </table>
         </section>
       )}
+      <section className="catalog-quote" aria-label="Add to a project">
+        <h3>Interested in {product.name}?</h3>
+        <p>Add it to a project with the model and the quantity you need.</p>
+        <Button onClick={() => setAdding(true)}>
+          <ListPlus size={16} /> Add to a project
+        </Button>
+      </section>
       {product.related_cards.length > 0 && (
         <section className="catalog-related" aria-label="Often paired with">
+          <span className="catalog-eyebrow">Complete the system</span>
           <h3>Often paired with</h3>
           <div className="catalog-grid">
             {product.related_cards.map((p) => (

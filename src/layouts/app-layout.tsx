@@ -103,7 +103,11 @@ function AppLayout() {
   useEffect(() => setAccountOpen(false), [location.pathname]);
   const tool =
     soonTool(location.pathname)?.label ??
-    (location.pathname.startsWith("/solution-browser") ? "Solution Browser" : null) ??
+    (location.pathname.startsWith("/solution-browser/manage")
+      ? "Solution Browser · Catalog"
+      : location.pathname.startsWith("/solution-browser")
+        ? "Solution Browser"
+        : null) ??
     (location.pathname === "/chat"
       ? "Chat"
       : location.pathname.endsWith("/pallet-calculator")
