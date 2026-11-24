@@ -11,6 +11,7 @@ from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import AdminDep, UserDep, analysis_access
 from backend.features.projects import geoview_all, workdrive
+from backend.features.projects import geoview_photos as geoview_photos_module
 from backend.features.projects.permissions import require_project
 from backend.features.projects.schemas import ZohoSelection
 from backend.features.projects.zoho import DEAL_LOOKUP, ZohoReader
@@ -79,6 +80,7 @@ async def deal_choices(
 @router.get("/sources/zoho/geoview")
 async def geoview_config(
     request: Request,
+    session: SessionDep,
     user: ZohoUser,
     response: Response,
     fresh: bool = False,
@@ -89,6 +91,10 @@ async def geoview_config(
     try:
         reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
         modules = reader.crm_modules()
+        config = workdrive.get_config(session)
+        if config and reader.tool("team_folders"):
+            # The photo folders of the panels are read now, while the records load, not when a panel opens.
+            asyncio.ensure_future(geoview_photos_module.warm(reader, config["team_id"]))
     except ServiceError as exc:
         error = exc.detail
     return {
@@ -138,6 +144,53 @@ async def geoview_record(
     response.headers["Cache-Control"] = "no-store"
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
     return await reader.record_detail(module, id)
+
+
+@router.get("/sources/zoho/geoview/photos")
+async def geoview_photos(
+    request: Request,
+    session: SessionDep,
+    user: ZohoUser,
+    response: Response,
+    module: Annotated[str, Query(pattern=r"^(Accounts|Deals)$")],
+    account: Annotated[str, Query(max_length=200)] = "",
+    numbers: Annotated[str, Query(max_length=600)] = "",
+    pipeline: Annotated[str, Query(max_length=100)] = "",
+):
+    """The WorkDrive photo folders of a deal (its number) or of an account (its deals' numbers, its name):
+    {folders: [{id, name, pipeline, url, match, count, more, photos: [{id, name}]}]}."""
+    response.headers["Cache-Control"] = "no-store"
+    config = workdrive.get_config(session)
+    if not config:
+        raise ServiceError(409, "An administrator must set the All project folder in Connections.")
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    return await geoview_photos_module.find(
+        reader,
+        config["team_id"],
+        [n.strip() for n in numbers.split(",") if n.strip()][:60],
+        account.strip(),
+        pipeline.strip(),
+        own_deal=module == "Deals",
+    )
+
+
+@router.get("/sources/zoho/geoview/photo")
+async def geoview_photo(
+    request: Request,
+    user: ZohoUser,
+    id: Annotated[str, Query(pattern=r"^[A-Za-z0-9]{10,80}$")],
+    size: Annotated[str, Query(pattern=r"^(thumb|large)$")] = "thumb",
+):
+    """One listed photo, shrunk to a JPEG ('thumb' for the grid, 'large' to look at it)."""
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    data = await geoview_photos_module.photo(
+        reader, request.app.state.settings.data_dir / "geoview-photos", id, size
+    )
+    return Response(
+        data,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/sources/zoho/geoview/all")

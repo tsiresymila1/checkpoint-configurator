@@ -74,7 +74,56 @@
 .geoview-map-canvas .leaflet-control-attribution{background:color-mix(in srgb,var(--gv-card) 85%,transparent);color:var(--gv-muted);font-size:10px}
 .geoview-map-canvas .leaflet-control-attribution a{color:var(--gv-accent)}
 /* The place panel is portaled outside the page, so it takes the app tokens itself (light and dark). */
-.geoview-detail{max-width:440px;max-height:min(86vh,640px);overflow:auto;background:var(--background,#fff);color:var(--foreground,#233b44);border:1px solid var(--border,#dfe5e7)}
+.geoview-detail{background:var(--background,#fff);color:var(--foreground,#233b44);border:1px solid var(--border,#dfe5e7)}
+.geoview-detail-small{max-width:440px;max-height:min(86vh,640px);overflow:auto}
+/* The panel of a record: header and footer stay, the body between them scrolls. */
+.geoview-detail-wide{display:flex;flex-direction:column;overflow:hidden;max-height:min(90vh,860px)}
+.geoview-detail-head{flex:0 0 auto;gap:6px;padding:18px 54px 14px 24px;border-bottom:1px solid var(--border,#dfe5e7)}
+.geoview-detail-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 24px}
+.geoview-detail-foot{flex:0 0 auto;padding:11px 24px;border-top:1px solid var(--border,#dfe5e7);background:var(--background,#fff)}
+.geoview-detail-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.geoview-detail-col{display:grid;gap:14px;min-width:0;align-content:start}
+@media (max-width:760px){.geoview-detail-cols{grid-template-columns:minmax(0,1fr)}.geoview-detail-head{padding:16px 48px 12px 16px}.geoview-detail-body{padding:14px 16px}.geoview-detail-foot{padding:10px 16px}}
+.geoview-detail-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
+.geoview-detail .geoview-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border:1px solid transparent;border-radius:11px;font-size:11px;font-weight:600;white-space:nowrap}
+.geoview-detail .geoview-chip-done{color:#157347;background:color-mix(in srgb,#1f9d63 14%,transparent);border-color:color-mix(in srgb,#1f9d63 38%,transparent)}
+.geoview-detail .geoview-chip-open{color:#8a5a00;background:color-mix(in srgb,#e0a100 16%,transparent);border-color:color-mix(in srgb,#e0a100 42%,transparent)}
+.geoview-detail .geoview-chip-lost{color:#b3261e;background:color-mix(in srgb,#d33 12%,transparent);border-color:color-mix(in srgb,#d33 36%,transparent)}
+.geoview-detail .geoview-chip-stage{color:#168078;background:color-mix(in srgb,#168078 12%,transparent);border-color:color-mix(in srgb,#168078 34%,transparent)}
+.geoview-detail .geoview-chip-plain{color:var(--muted-foreground,#536976);background:var(--surface-soft,#f4f6f6);border-color:var(--border,#dfe5e7);font-weight:500}
+:root[data-theme="dark"] .geoview-detail .geoview-chip-done{color:#4cd08d}
+:root[data-theme="dark"] .geoview-detail .geoview-chip-open{color:#f0c050}
+:root[data-theme="dark"] .geoview-detail .geoview-chip-lost{color:#ff8a80}
+:root[data-theme="dark"] .geoview-detail .geoview-chip-stage{color:#34bab0}
+.geoview-deal-line{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.geoview-deal-line strong{min-width:0;overflow-wrap:anywhere}
+.geoview-deal-line .geoview-chip{flex:0 0 auto}
+/* Photos of the deal or account, from WorkDrive. */
+.geoview-photos h3{display:flex;align-items:center;gap:6px}
+.geoview-photo-folder{display:grid;gap:6px;margin-bottom:12px}
+.geoview-photo-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.geoview-photo-head strong{min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--heading,#003144)}
+.geoview-photo-meta{font-size:11px;color:var(--muted-foreground,#536976)}
+.geoview-photo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.geoview-photo-tile{position:relative;aspect-ratio:1;padding:0;border:1px solid var(--border,#dfe5e7);border-radius:4px;overflow:hidden;background:var(--surface-soft,#f4f6f6);cursor:zoom-in}
+.geoview-photo-tile img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .15s}
+.geoview-photo-tile:hover img{transform:scale(1.05)}
+.geoview-photo-tile:focus-visible{outline:2px solid #168078;outline-offset:1px}
+.geoview-photo-missing{display:grid;place-items:center;gap:3px;aspect-ratio:1;padding:4px;border:1px dashed var(--border,#dfe5e7);border-radius:4px;color:var(--muted-foreground,#536976);font-size:9px;text-decoration:none;text-align:center;overflow:hidden}
+.geoview-photo-missing span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geoview-photo-more{justify-self:start;padding:0;border:0;background:transparent;color:#168078;font-size:11px;cursor:pointer}
+:root[data-theme="dark"] .geoview-photo-more{color:#34bab0}
+.geoview-photo-more:hover{text-decoration:underline}
+.geoview-viewer{display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden;max-height:92vh;background:var(--background,#fff);color:var(--foreground,#233b44);border:1px solid var(--border,#dfe5e7)}
+.geoview-viewer-title{padding:12px 48px 10px 18px;font-size:13px;border-bottom:1px solid var(--border,#dfe5e7)}
+.geoview-viewer-stage{position:relative;display:grid;place-items:center;min-height:240px;background:#0d1417}
+.geoview-viewer-stage img{display:block;max-width:100%;max-height:calc(92vh - 110px);object-fit:contain;opacity:0;transition:opacity .2s}
+.geoview-viewer-stage img.is-loaded{opacity:1}
+.geoview-viewer-wait{position:absolute;margin:0;font-size:12px;color:#c5d2d6}
+.geoview-viewer-nav{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:#0009;color:#fff;cursor:pointer}
+.geoview-viewer-nav:hover{background:#000c}
+.geoview-viewer-nav.is-prev{left:10px}.geoview-viewer-nav.is-next{right:10px}
+.geoview-viewer-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;border-top:1px solid var(--border,#dfe5e7);font-size:12px;color:var(--muted-foreground,#536976)}
 .geoview-detail-kind{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#168078;font-weight:600}
 :root[data-theme="dark"] .geoview-detail-kind{color:#34bab0}
 .geoview-detail-address{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.5;color:var(--muted-foreground,#536976)}
@@ -84,7 +133,7 @@
 .geoview-detail-row dt{color:var(--muted-foreground,#536976)}
 .geoview-detail-row dd{margin:0;overflow-wrap:anywhere}
 .geoview-detail-deals h3{margin:4px 0 6px;font-size:12px;font-weight:600;color:var(--heading,#003144)}
-.geoview-detail-deals ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;max-height:160px;overflow:auto}
+.geoview-detail-deals ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;max-height:260px;overflow:auto}
 .geoview-detail-deals li{display:grid;gap:1px;padding:7px 9px;border:1px solid var(--border,#dfe5e7);border-radius:4px;font-size:12px}
 .geoview-detail-deals li span,.geoview-detail-deals p{margin:0;font-size:11px;color:var(--muted-foreground,#536976)}
 .geoview-detail-deals h3 small{font-weight:400;color:var(--muted-foreground,#536976)}
@@ -253,3 +302,10 @@ textarea.geoview-field{height:auto;padding:6px 8px;resize:vertical;font-family:i
 .geoview-repair[data-state=error]{border-color:var(--gv-error-line);color:var(--gv-error)}
 .geoview-repair span{display:inline-flex;align-items:center;gap:6px}
 .geoview-repair button{flex:0 0 auto}
+.geoview-photo-tile.is-waiting{cursor:progress;background:linear-gradient(100deg,var(--surface-soft,#f4f6f6) 30%,color-mix(in srgb,var(--border,#dfe5e7) 70%,transparent) 50%,var(--surface-soft,#f4f6f6) 70%) 0 0/200% 100%;animation:geoview-photo-wait 1.4s linear infinite}
+@keyframes geoview-photo-wait{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.geoview-photo-tile.is-waiting{animation:none}}
+.geoview-photo-fold{display:flex;align-items:center;gap:5px;min-width:0;padding:0;border:0;background:transparent;color:var(--heading,#003144);cursor:pointer;text-align:left}
+.geoview-photo-fold:disabled{cursor:default;opacity:.6}
+.geoview-photo-fold svg{flex:0 0 auto;transition:transform .15s}
+.geoview-photo-fold svg.is-folded{transform:rotate(-90deg)}

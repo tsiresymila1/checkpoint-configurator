@@ -49,6 +49,7 @@ OPERATIONS = {
         "get_file_list",
     ),
     "download": ("download_server_file",),
+    "team_folders": ("get_all_team_folders",),
     "deal_search": ("getdealsrecords",),
     "crm_records": (
         "getrecords",
@@ -83,6 +84,7 @@ OPERATIONS = {
 PREFIXES = {
     "files": "ZohoWorkDrive_",
     "download": "ZohoWorkDrive_",
+    "team_folders": "ZohoWorkDrive_",
     "deal_search": "ZohoCRM_",
     "crm_records": "ZohoCRM_",
     "crm_accounts": "ZohoCRM_",
@@ -105,6 +107,7 @@ LABELS = {
     "folders": "Get project team folder settings",
     "files": "WorkDrive list files in folder",
     "download": "WorkDrive download file",
+    "team_folders": "WorkDrive get all team folders",
     "deal_search": "CRM get deals records",
     "crm_records": "CRM get records",
     "crm_accounts": "CRM get accounts",

@@ -91,6 +91,10 @@ class Scanner:
             if row.get("id")
         ]
 
+    async def first_page(self, folder_id, kind):
+        """The first PAGE items of a folder ('images', 'folder', ...), without reading the rest."""
+        return await self._page(folder_id, kind, 0)
+
     async def children(self, folder_id, kind):
         """All folders ('folder') or files ('allfiles') directly inside a folder."""
         key = f"{folder_id}:{kind}"

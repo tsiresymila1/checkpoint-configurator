@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Building2, ExternalLink, MapPin, Phone, Route } from "lucide-react";
+import {
+  Building2,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  ExternalLink,
+  MapPin,
+  Phone,
+  Route,
+} from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +19,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CrmRecord, Place, RecordDetail } from "./geoview-types";
+import { PhotoGallery } from "./geoview-photos";
+import { dealStatus, stageLabel, statusCounts, type DealStatus } from "./geoview-status";
 import { RecordVisits } from "./geoview-visit-views";
 
 const kinds = { Accounts: "Account", Deals: "Deal", Vendors: "Vendor / Partner" };
@@ -83,6 +94,29 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Done, in progress or lost: the state of a deal at a glance. */
+function StatusChip({ status }: { status: DealStatus }) {
+  if (status.key === "none") return null;
+  const Icon = status.key === "done" ? CircleCheck : status.key === "lost" ? CircleX : CircleDashed;
+  return (
+    <span className={`geoview-chip geoview-chip-${status.key}`}>
+      <Icon size={13} /> {status.label}
+    </span>
+  );
+}
+
+/** What an account's deals add up to: "1 done · 2 in progress · 1 lost". */
+function Counts({ deals }: { deals: CrmRecord[] }) {
+  const counts = statusCounts(deals);
+  return (
+    <>
+      {counts.done > 0 && <span className="geoview-chip geoview-chip-done"><CircleCheck size={13} /> {counts.done} done</span>}
+      {counts.open > 0 && <span className="geoview-chip geoview-chip-open"><CircleDashed size={13} /> {counts.open} in progress</span>}
+      {counts.lost > 0 && <span className="geoview-chip geoview-chip-lost"><CircleX size={13} /> {counts.lost} lost</span>}
+    </>
+  );
+}
+
 /** The panel for a place around the map (restaurant, hotel, warehouse...) from OpenStreetMap. */
 export function GeoPlaceDetail({
   place,
@@ -93,7 +127,7 @@ export function GeoPlaceDetail({
 }) {
   return (
     <Dialog open={!!place} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="geoview-detail">
+      <DialogContent className="geoview-detail geoview-detail-small">
         {place && (
           <>
             <DialogHeader>
@@ -142,7 +176,8 @@ export function GeoPlaceDetail({
   );
 }
 
-/** The place panel opened by a click on a map point, like the one Google Maps shows for a place. */
+/** The place panel opened by a click on a map point: a fixed header (name, status, stage) and footer (actions)
+ *  around a body that scrolls (the record, its account or deals, its photos and visits). */
 export function GeoDetail({
   selected,
   deals,
@@ -173,6 +208,16 @@ export function GeoDetail({
           (a) => (record.account_id && a.id === record.account_id) || (record.account_name && same(a.name, record.account_name)),
         )
       : undefined;
+  // The other deals of the account of a deal.
+  const siblings =
+    record?.module === "Deals"
+      ? deals.filter(
+          (deal) =>
+            deal.id !== record.id &&
+            ((deal.account_id && deal.account_id === record.account_id) ||
+              (deal.account_name && record.account_name && same(deal.account_name, record.account_name))),
+        )
+      : [];
   const total = related.reduce((sum, deal) => sum + (Number(deal.amount) || 0), 0);
   // More of the record (size, rating, description, project...) is read when the panel opens.
   const [more, setMore] = useState<{ key: string; detail: RecordDetail | null; error: string } | null>(null);
@@ -206,12 +251,14 @@ export function GeoDetail({
   const osm = selected
     ? `https://www.openstreetmap.org/?mlat=${selected.lat}&mlon=${selected.lng}#map=17/${selected.lat}/${selected.lng}`
     : "";
+  const status = dealStatus(record?.stage);
+  const dealNumber = record?.deal_number || extra?.detail?.project?.number || "";
   return (
     <Dialog open={!!selected} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="geoview-detail">
+      <DialogContent className="geoview-detail geoview-detail-wide sm:max-w-4xl p-0 gap-0">
         {record && selected && (
           <>
-            <DialogHeader>
+            <DialogHeader className="geoview-detail-head">
               <span className="geoview-detail-kind">
                 <Building2 size={14} /> {kinds[record.module]}
                 {record.account_type && ` · ${record.account_type}`}
@@ -221,112 +268,162 @@ export function GeoDetail({
                 <MapPin size={14} />
                 {record.address || "No address in Zoho"}
               </DialogDescription>
-            </DialogHeader>
-            <dl className="geoview-detail-grid">
               {record.module === "Deals" && (
-                <>
-                  <Row label="Deal number" value={record.deal_number} />
-                  <Row label="Zoho project" value={extra?.detail?.project?.name ?? ""} />
-                  <Row label="Stage" value={record.stage} />
-                  <Row label="Pipeline" value={record.pipeline} />
-                  <Row label="Amount" value={priced(record.amount)} />
-                  <Row label="Closing date" value={record.closing_date ? day(record.closing_date) : ""} />
-                  <Row label="Owner" value={record.owner} />
-                </>
+                <div className="geoview-detail-chips">
+                  <StatusChip status={status} />
+                  {record.stage && <span className="geoview-chip geoview-chip-stage">Stage · {stageLabel(record.stage)}</span>}
+                  {record.pipeline && <span className="geoview-chip geoview-chip-plain">{record.pipeline}</span>}
+                  {dealNumber && <span className="geoview-chip geoview-chip-plain">{dealNumber}</span>}
+                </div>
               )}
-              <Row label="Industry" value={record.industry} />
-              <Row label="Storage type" value={record.storage_type} />
-              {record.module === "Accounts" && (
-                <>
-                  <Row label="Deals" value={record.deal_number} />
-                  <Row label="Owner" value={record.owner} />
-                </>
+              {record.module === "Accounts" && related.length > 0 && (
+                <div className="geoview-detail-chips">
+                  <Counts deals={related} />
+                </div>
               )}
-              {record.phone && <Fact label="Phone">{phoneLink(record.phone)}</Fact>}
-              {record.website && <Fact label="Website">{siteLink(record.website)}</Fact>}
-              {facts.map((fact) => (
-                <Fact key={fact.label} label={fact.label}>
-                  {fact.kind === "long" ? <span className="geoview-detail-long">{fact.value}</span> : formatted(fact)}
-                </Fact>
-              ))}
-              <Row label="Location" value={selected.precision === "area" ? "Approximate: the street was not found, this is the area" : ""} />
-              <Row label="Coordinates" value={`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`} />
-            </dl>
-            {!extra && <p className="geoview-detail-note">Reading more from Zoho…</p>}
-            {extra?.error && <p className="geoview-detail-note">More details could not be read: {extra.error}</p>}
-            {record.module === "Deals" && (
-              <section className="geoview-detail-deals" aria-label="Account of this deal">
-                <h3>Account</h3>
-                <ul>
-                  <li>
-                    <strong>{record.account_name || "No account"}</strong>
-                    <span>
-                      {account
-                        ? [account.account_type, account.industry, account.owner && `Owner ${account.owner}`]
-                            .filter(Boolean)
-                            .join(" · ") || "No other detail in Zoho"
-                        : "Not among the accounts loaded from Zoho."}
-                    </span>
-                    {account?.address && <span>{account.address}</span>}
-                    {(account?.phone || account?.website) && (
-                      <span className="geoview-detail-contact">
-                        {account.phone && phoneLink(account.phone)}
-                        {account.website && siteLink(account.website)}
-                      </span>
+            </DialogHeader>
+            <div className="geoview-detail-body">
+              <div className="geoview-detail-cols">
+                <div className="geoview-detail-col">
+                  <dl className="geoview-detail-grid">
+                    {record.module === "Deals" && (
+                      <>
+                        <Row label="Deal number" value={dealNumber} />
+                        <Row label="Zoho project" value={extra?.detail?.project?.name ?? ""} />
+                        <Row label="Stage" value={stageLabel(record.stage)} />
+                        <Row label="Status" value={status.key === "none" ? "" : status.label} />
+                        <Row label="Pipeline" value={record.pipeline} />
+                        <Row label="Amount" value={priced(record.amount)} />
+                        <Row label="Closing date" value={record.closing_date ? day(record.closing_date) : ""} />
+                        <Row label="Owner" value={record.owner} />
+                      </>
                     )}
-                  </li>
-                </ul>
-              </section>
-            )}
-            {record.module === "Accounts" && (
-              <section className="geoview-detail-deals" aria-label="Deals of this account">
-                <h3>
-                  Deals{related.length ? ` (${related.length})` : ""}
-                  {total > 0 && <small> · {money(String(total))} in total</small>}
-                </h3>
-                {related.length ? (
-                  <ul>
-                    {related.map((deal) => (
-                      <li key={deal.id}>
-                        <strong>{deal.deal_number ? `${deal.deal_number} · ` : ""}{deal.name}</strong>
-                        <span>{[deal.pipeline, deal.stage, deal.owner].filter(Boolean).join(" · ")}</span>
-                        {(priced(deal.amount) || deal.closing_date) && (
-                          <span>
-                            {[priced(deal.amount), deal.closing_date && `closing ${day(deal.closing_date)}`]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        )}
-                      </li>
+                    <Row label="Industry" value={record.industry} />
+                    <Row label="Storage type" value={record.storage_type} />
+                    {record.module === "Accounts" && (
+                      <>
+                        <Row label="Deals" value={record.deal_number} />
+                        <Row label="Owner" value={record.owner} />
+                      </>
+                    )}
+                    {record.phone && <Fact label="Phone">{phoneLink(record.phone)}</Fact>}
+                    {record.website && <Fact label="Website">{siteLink(record.website)}</Fact>}
+                    {facts.map((fact) => (
+                      <Fact key={fact.label} label={fact.label}>
+                        {fact.kind === "long" ? <span className="geoview-detail-long">{fact.value}</span> : formatted(fact)}
+                      </Fact>
                     ))}
-                  </ul>
-                ) : (
-                  <p>No deal found among the latest deals loaded from Zoho.</p>
-                )}
-              </section>
-            )}
-            <RecordVisits
-              record={{
-                record_key: `${record.module}-${record.id}`,
-                module: record.module,
-                record_name: record.name,
-                address: record.address,
-                lat: selected.lat,
-                lng: selected.lng,
-              }}
-            />
-            <div className="geoview-detail-actions">
-              <Button
-                variant="outline"
-                disabled={routeKeys.has(`${record.module}-${record.id}`)}
-                onClick={() => onAddStop(record, { lat: selected.lat, lng: selected.lng })}
-              >
-                <Route size={15} />
-                {routeKeys.has(`${record.module}-${record.id}`) ? "In the route" : "Add to route"}
-              </Button>
-              <a className="geoview-detail-link" href={osm} target="_blank" rel="noreferrer">
-                Open in OpenStreetMap <ExternalLink size={13} />
-              </a>
+                    <Row label="Location" value={selected.precision === "area" ? "Approximate: the street was not found, this is the area" : ""} />
+                    <Row label="Coordinates" value={`${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`} />
+                  </dl>
+                  {!extra && <p className="geoview-detail-note">Reading more from Zoho…</p>}
+                  {extra?.error && <p className="geoview-detail-note">More details could not be read: {extra.error}</p>}
+                  {record.module === "Deals" && (
+                    <section className="geoview-detail-deals" aria-label="Account of this deal">
+                      <h3>
+                        Account
+                        {siblings.length > 0 && (
+                          <small> · {siblings.length} other deal{siblings.length > 1 ? "s" : ""}</small>
+                        )}
+                      </h3>
+                      <ul>
+                        <li>
+                          <strong>{record.account_name || "No account"}</strong>
+                          <span>
+                            {account
+                              ? [account.account_type, account.industry, account.owner && `Owner ${account.owner}`]
+                                  .filter(Boolean)
+                                  .join(" · ") || "No other detail in Zoho"
+                              : "Not among the accounts loaded from Zoho."}
+                          </span>
+                          {account?.address && <span>{account.address}</span>}
+                          {(account?.phone || account?.website) && (
+                            <span className="geoview-detail-contact">
+                              {account.phone && phoneLink(account.phone)}
+                              {account.website && siteLink(account.website)}
+                            </span>
+                          )}
+                          {siblings.length > 0 && (
+                            <span className="geoview-detail-chips">
+                              <Counts deals={siblings} />
+                            </span>
+                          )}
+                        </li>
+                      </ul>
+                    </section>
+                  )}
+                  {record.module === "Accounts" && (
+                    <section className="geoview-detail-deals" aria-label="Deals of this account">
+                      <h3>
+                        Deals{related.length ? ` (${related.length})` : ""}
+                        {total > 0 && <small> · {money(String(total))} in total</small>}
+                      </h3>
+                      {related.length ? (
+                        <ul>
+                          {related.map((deal) => (
+                            <li key={deal.id}>
+                              <span className="geoview-deal-line">
+                                <strong>{deal.deal_number ? `${deal.deal_number} · ` : ""}{deal.name}</strong>
+                                <StatusChip status={dealStatus(deal.stage)} />
+                              </span>
+                              <span>{[deal.pipeline, stageLabel(deal.stage), deal.owner].filter(Boolean).join(" · ")}</span>
+                              {(priced(deal.amount) || deal.closing_date) && (
+                                <span>
+                                  {[priced(deal.amount), deal.closing_date && `closing ${day(deal.closing_date)}`]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No deal found among the latest deals loaded from Zoho.</p>
+                      )}
+                    </section>
+                  )}
+                </div>
+                <div className="geoview-detail-col">
+                  {record.module !== "Vendors" && (
+                    <PhotoGallery
+                      module={record.module}
+                      account={record.module === "Deals" ? record.account_name : record.name}
+                      numbers={
+                        record.module === "Deals"
+                          ? [dealNumber].filter(Boolean)
+                          : related.map((deal) => deal.deal_number).filter(Boolean)
+                      }
+                      pipeline={record.pipeline}
+                      hold={record.module === "Deals" && !dealNumber && !extra}
+                    />
+                  )}
+                  <RecordVisits
+                    record={{
+                      record_key: `${record.module}-${record.id}`,
+                      module: record.module,
+                      record_name: record.name,
+                      address: record.address,
+                      lat: selected.lat,
+                      lng: selected.lng,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="geoview-detail-foot">
+              <div className="geoview-detail-actions">
+                <Button
+                  variant="outline"
+                  disabled={routeKeys.has(`${record.module}-${record.id}`)}
+                  onClick={() => onAddStop(record, { lat: selected.lat, lng: selected.lng })}
+                >
+                  <Route size={15} />
+                  {routeKeys.has(`${record.module}-${record.id}`) ? "In the route" : "Add to route"}
+                </Button>
+                <a className="geoview-detail-link" href={osm} target="_blank" rel="noreferrer">
+                  Open in OpenStreetMap <ExternalLink size={13} />
+                </a>
+              </div>
             </div>
           </>
         )}
