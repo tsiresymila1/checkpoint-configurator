@@ -16,21 +16,23 @@ export default function SolutionLayout() {
   return (
     <SelectionProvider>
       <div className="main-content catalog">
-        <header className={`catalog-head ${onProduct ? "is-compact" : ""}`}>
-          {!onProduct && (
-            <div>
-              <h1>{managing ? "Catalog" : "Solution Browser"}</h1>
-              <p>
-                {managing
-                  ? "Add, edit and publish the products and services shown in the Solution Browser."
-                  : "The products and services of CPG: compare them, then add what fits to a project."}
-              </p>
-            </div>
-          )}
-          <SelectionButton onClick={() => setPicked(true)} />
-        </header>
-        <Outlet context={{ manager }} />
-        <SelectionDialog open={picked} onOpenChange={setPicked} />
+        <div className="catalog-inner">
+          <header className={`catalog-head ${onProduct ? "is-compact" : ""}`}>
+            {!onProduct && (
+              <div>
+                <h1>{managing ? "Catalog" : "Solution Browser"}</h1>
+                <p>
+                  {managing
+                    ? "Add, edit and publish the products and services shown in the Solution Browser."
+                    : "The products and services of CPG: compare them, then add what fits to a project."}
+                </p>
+              </div>
+            )}
+            <SelectionButton onClick={() => setPicked(true)} />
+          </header>
+          <Outlet context={{ manager }} />
+          <SelectionDialog open={picked} onOpenChange={setPicked} />
+        </div>
       </div>
     </SelectionProvider>
   );

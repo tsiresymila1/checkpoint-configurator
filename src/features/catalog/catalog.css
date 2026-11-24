@@ -189,7 +189,7 @@
 .catalog-category-add input{flex:1}
 
 /* Manager: the editor. */
-.catalog-editor{display:grid;gap:18px;max-width:980px}
+.catalog-editor{display:grid;gap:18px;width:100%;max-width:980px;margin:0 auto}
 .catalog-editor-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;background:var(--background);border-bottom:1px solid var(--cat-line)}
 .catalog-editor-bar h2{margin:2px 0 0;font-size:18px;color:var(--cat-head)}
 .catalog-back{font-size:12px;color:var(--cat-accent);text-decoration:none}
@@ -246,3 +246,5 @@
 .catalog-editor-section>button,.catalog-field>button{justify-self:start}
 .catalog-head.is-compact{justify-content:flex-end;margin-bottom:6px}
 .catalog-quote h3{font-weight:600}
+/* On a large screen the content keeps a readable width and sits in the middle of the page. */
+.catalog-inner{width:100%;max-width:1320px;margin:0 auto}
