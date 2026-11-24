@@ -246,5 +246,5 @@
 .catalog-editor-section>button,.catalog-field>button{justify-self:start}
 .catalog-head.is-compact{justify-content:flex-end;margin-bottom:6px}
 .catalog-quote h3{font-weight:600}
-/* On a large screen the content keeps a readable width and sits in the middle of the page. */
-.catalog-inner{width:100%;max-width:1320px;margin:0 auto}
+/* The shop and the list use the whole page; the form and the product page keep their own centered width. */
+.catalog-inner{width:100%}
