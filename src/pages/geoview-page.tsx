@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
-import { Building2, RefreshCw, Search, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Building2, RefreshCw, Search, SlidersHorizontal, Sparkles, User } from "lucide-react";
 import { GeoMap, type LocateState } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
 import { dealNumbersByAccount, filterRecords, useAllRecords } from "./geoview-data";
 import { isPlaceholderAddress } from "./geoview-geo";
+import { dealStatus } from "./geoview-status";
 import { Dock, PanelHead, type Panel, type Tool } from "./geoview-panel";
 import { useRoutePlan } from "./geoview-plan";
 import { stopKey } from "./geoview-tools";
@@ -19,7 +20,7 @@ type GeoConfig = {
   modules: Record<Module, boolean>;
   zoho_error: string;
 };
-const modules: Module[] = ["Accounts", "Deals", "Vendors"];
+const modules: Module[] = ["Deals", "Accounts", "Vendors"];
 const labels: Record<Module, string> = {
   Accounts: "Accounts",
   Deals: "Deals",
@@ -32,7 +33,7 @@ const PAGE_SIZE = 25;
 
 export default function GeoViewPage() {
   const [config, setConfig] = useState<GeoConfig | null>(null),
-    [module, setModule] = useState<Module>("Accounts"),
+    [module, setModule] = useState<Module>("Deals"),
     [page, setPage] = useState(1),
     [selected, setSelected] = useState<{ record: CrmRecord; lat: number; lng: number; precision?: "address" | "area" } | null>(null),
     [place, setPlace] = useState<Place | null>(null),
@@ -299,7 +300,16 @@ export default function GeoViewPage() {
                     const flag = record.address && isPlaceholderAddress(record.address) ? "Address to be defined (TBD)" : state === "notfound" ? "Address not found" : state === "none" ? "No address in Zoho" : state === "approximate" ? "Approximate location" : !record.address ? (record.module === "Deals" ? "No address (nor its account)" : "No address in Zoho") : "";
                     return flag ? <em className="geoview-record-flag" data-state={state === "approximate" ? "approximate" : "problem"}>{flag}</em> : null;
                   })()}
-                  <small>{[record.industry, record.storage_type, record.deal_number && `Deal ${record.deal_number}`, record.stage].filter(Boolean).join(" · ") || "No industry or deal details"}</small>
+                  {record.module === "Deals" ? (
+                    <span className="geoview-record-meta">
+                      {record.stage && <span className={`geoview-stage geoview-stage-${dealStatus(record.stage).key}`}>{record.stage}</span>}
+                      {record.owner && <span className="geoview-record-owner"><User size={11} /> {record.owner}</span>}
+                      {record.deal_number && <small>Deal {record.deal_number}</small>}
+                      {[record.industry, record.storage_type].filter(Boolean).map((text) => <small key={text}>{text}</small>)}
+                    </span>
+                  ) : (
+                    <small>{[record.industry, record.storage_type, record.deal_number && `Deal ${record.deal_number}`].filter(Boolean).join(" · ") || "No industry or deal details"}</small>
+                  )}
                 </div>
               </article>
             ))}
