@@ -31,7 +31,8 @@ export interface Engine {
   clearRecords(): void;
   addRecord(record: CrmRecord, at: Point): void;
   fit(points: [number, number][]): void;
-  showPlace(hit: Hit): void;
+  /** `onPick`: what a click on the point does (a record picked in the list opens its panel). */
+  showPlace(hit: Hit, onPick?: () => void): void;
   /** Finds an address in the browser (Google Maps only): fast, and no one-a-second limit. */
   geocode?: Resolver;
   /** OpenStreetMap places layer (restaurants, hotels...). Google shows its own places natively. */

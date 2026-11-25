@@ -175,12 +175,13 @@ export function createLeafletEngine(
     fit(points) {
       map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 13, animate: false, ...clear() });
     },
-    showPlace(hit) {
+    showPlace(hit, onPick) {
       searched.clearLayers();
-      L.circleMarker([hit.lat, hit.lng], searchedStyle)
+      const point = L.circleMarker([hit.lat, hit.lng], searchedStyle)
         .bindPopup(escapeHtml(hit.label))
         .addTo(searched)
         .openPopup();
+      if (onPick) point.on("click", onPick);
       // Centre the place in the part of the map the panels leave free.
       const i = events.insets(),
         zoom = Math.max(map.getZoom(), 12),

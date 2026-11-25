@@ -324,11 +324,12 @@ export function GeoMap({
         found = true;
         callbacks.current.onLocate?.([[record, hit.precision === "area" ? "approximate" : "found"]]);
         const shown = { ...hit, label: `${record.name} — ${record.address}` };
-        engine.showPlace(shown);
+        // A click on the point opens the panel of the record, as a click on any other point does.
+        engine.showPlace(shown, () =>
+          callbacks.current.onSelect?.(record, { lat: hit.lat, lng: hit.lng, precision: hit.precision }),
+        );
         setLastHit(shown);
         setMessage(`${record.name}${hit.precision === "area" ? " (approximate: street not found)" : ""}`);
-        // The record picked in the list opens its panel, as a click on its point does.
-        callbacks.current.onSelect?.(record, { lat: hit.lat, lng: hit.lng, precision: hit.precision });
       },
     }).then((result) => {
       if (live && !found) {

@@ -178,7 +178,7 @@ export async function createGoogleEngine(
         if ((map.getZoom() ?? 0) > 13) map.setZoom(13);
       });
     },
-    showPlace(hit) {
+    showPlace(hit, onPick) {
       searched?.setMap(null);
       searched = new google.maps.Marker({
         map,
@@ -188,6 +188,7 @@ export async function createGoogleEngine(
       });
       const info = new google.maps.InfoWindow({ content: `<div class="geoview-gtip">${escapeHtml(hit.label)}</div>` });
       info.open({ map, anchor: searched });
+      if (onPick) searched.addListener("click", onPick);
       map.setZoom(Math.max(map.getZoom() ?? 2, 12));
       map.setCenter({ lat: hit.lat, lng: hit.lng });
       // Centre the place in the part of the map the panels leave free.
