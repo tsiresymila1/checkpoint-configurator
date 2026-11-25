@@ -7,6 +7,7 @@ import { CatalogImage } from "./catalog-image";
 import { FilterPanel } from "./filter-panel";
 import { activeCount, applyFilters, emptyFilters, type FilterState } from "./filters";
 import type { Category, ProductCard } from "./types";
+import { SkuHint } from "./sku-hint";
 import { useCatalog } from "./use-catalog";
 
 const MODELS_SHOWN = 3;
@@ -175,6 +176,7 @@ export default function BrowsePage() {
         <p className="catalog-count-line" role="status">
           {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
         </p>
+        <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />
         {shown.length && groups.length > 1 ? (
           groups.map((g) => (
