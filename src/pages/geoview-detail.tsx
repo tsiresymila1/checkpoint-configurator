@@ -290,10 +290,10 @@ export function GeoDetail({
                       <>
                         <Row label="Deal number" value={dealNumber} />
                         <Row label="Zoho project" value={extra?.detail?.project?.name ?? ""} />
-                        <Row label="Stage" value={stageLabel(record.stage)} />
+                        <Row label="Stage in the CRM" value={record.stage || "Empty in Zoho"} />
                         <Row label="Status" value={status.key === "none" ? "" : status.label} />
                         <Row label="Pipeline" value={record.pipeline} />
-                        <Row label="Amount" value={priced(record.amount)} />
+                        <Row label="Amount" value={priced(record.amount) || "Not priced yet in Zoho"} />
                         <Row label="Closing date" value={record.closing_date ? day(record.closing_date) : ""} />
                         <Row label="Owner" value={record.owner} />
                       </>

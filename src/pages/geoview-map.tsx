@@ -327,6 +327,8 @@ export function GeoMap({
         engine.showPlace(shown);
         setLastHit(shown);
         setMessage(`${record.name}${hit.precision === "area" ? " (approximate: street not found)" : ""}`);
+        // The record picked in the list opens its panel, as a click on its point does.
+        callbacks.current.onSelect?.(record, { lat: hit.lat, lng: hit.lng, precision: hit.precision });
       },
     }).then((result) => {
       if (live && !found) {
