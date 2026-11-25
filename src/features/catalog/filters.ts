@@ -1,4 +1,4 @@
-import { sectionOrder, type Spec, type SpecSection } from "./specs";
+import { sectionOrder, type Spec, type SpecSection } from "./specs.ts";
 import type { Attribute, ProductCard } from "./types";
 
 /** The filters of the shop. Everything here is computed from the products: a specification that several

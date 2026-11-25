@@ -77,3 +77,26 @@ test('the number of filters in place does not count the search',()=>{
   assert.equal(activeCount(state({category:'x',tags:['a','b'],choices:{Material:['Steel']},ranges:{Weight:[1,null],Other:[null,null]}})),5)
   assert.equal(matches(products[0],state({q:'  '})),true)
 })
+
+test('the specs matrix groups the filters under its headings, in its order, and keeps out what it does not filter',()=>{
+  const spec=(name,section,kind,over={})=>({id:name,name,section,kind,unit:'',options:[],filterable:true,position:0,...over})
+  const specs=[
+    spec('Weight','size','number',{unit:'lb',position:1}),
+    spec('Impact rating','performance','number',{unit:'kJ'}),
+    spec('Selectivity','selectivity','choice',{options:['100%','Medium','Low (dense)']}),
+    spec('Temperature','other','number',{filterable:false}),
+  ]
+  const many=[
+    item('A',{attributes:[a('Weight','5','lb'),a('Impact rating','3'),a('Selectivity','Medium'),a('Temperature','0'),a('Material','Steel')]}),
+    item('B',{attributes:[a('Weight','9','lb'),a('Impact rating','8'),a('Selectivity','100%'),a('Temperature','10'),a('Material','Rubber')]}),
+  ]
+  const facets=buildFacets(many,specs)
+  // by heading (performance, size, selectivity, then the specifications the matrix does not know), "Temperature" left out
+  assert.deepEqual(facets.map(f=>`${f.section}:${f.label}`),['performance:Impact rating','size:Weight','selectivity:Selectivity','other:Material'])
+  // a choice keeps the order of its options in the matrix, and the unit comes from the matrix
+  assert.deepEqual(facets[2].options.map(o=>o.value),['100%','Medium'])
+  assert.equal(facets[0].unit,'kJ')
+  assert.equal(facets[0].kind,'range')
+  // without a matrix, every specification is "other" and the shop works as before
+  assert.ok(buildFacets(many).every(f=>f.section==='other'))
+})
