@@ -1,6 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router";
-import { ArrowDown, ArrowUp, ExternalLink, FolderDown, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useBlocker, useNavigate, useOutletContext, useParams } from "react-router";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ExternalLink,
+  FileText,
+  FolderDown,
+  Image as ImageIcon,
+  Layers,
+  Link2,
+  ListChecks,
+  Plus,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { api, json } from "@/api";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -79,6 +95,20 @@ const move = <T,>(list: T[], i: number, by: number) => {
 };
 const replace = <T,>(list: T[], i: number, patch: Partial<T>) => list.map((item, k) => (k === i ? { ...item, ...patch } : item));
 const FILE = /\/files?\/([A-Za-z0-9]{10,80})/;
+const MEDIA_KINDS = [
+  { value: "image", label: "Image" },
+  { value: "video", label: "Video" },
+  { value: "document", label: "Document" },
+];
+
+type Tab = "basics" | "media" | "models" | "specs" | "related";
+const TABS: { id: Tab; label: string; hint: string; icon: LucideIcon }[] = [
+  { id: "basics", label: "Basics", hint: "Name, description and highlights", icon: FileText },
+  { id: "media", label: "Photos & files", hint: "Photos, videos and documents", icon: ImageIcon },
+  { id: "models", label: "Models", hint: "The variants of the product", icon: Layers },
+  { id: "specs", label: "Specifications", hint: "Weight, material, finish…", icon: ListChecks },
+  { id: "related", label: "Paired with", hint: "Other products shown below", icon: Link2 },
+];
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -168,27 +198,37 @@ function FolderDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenChan
           {found && !all.length && <p className="catalog-empty-row">Nothing to import in this folder.</p>}
           {found?.more && <p className="catalog-note">Only the first 50 files of each kind are listed.</p>}
           {all.length > 0 && (
-            <ul className="catalog-import-list">
-              {all.map((m) => (
-                <li key={m.link}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={chosen.has(m.link)}
-                      onChange={() =>
-                        setChosen((prev) => {
-                          const next = new Set(prev);
-                          if (!next.delete(m.link)) next.add(m.link);
-                          return next;
-                        })
-                      }
-                    />
-                    <span>{m.title}</span>
-                    <small>{m.kind}</small>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="catalog-import-all">
+                <button type="button" className="catalog-link-button" onClick={() => setChosen(new Set(all.map((m) => m.link)))}>
+                  Select all
+                </button>
+                <button type="button" className="catalog-link-button" onClick={() => setChosen(new Set())}>
+                  Select none
+                </button>
+              </p>
+              <ul className="catalog-import-list">
+                {all.map((m) => (
+                  <li key={m.link}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={chosen.has(m.link)}
+                        onChange={() =>
+                          setChosen((prev) => {
+                            const next = new Set(prev);
+                            if (!next.delete(m.link)) next.add(m.link);
+                            return next;
+                          })
+                        }
+                      />
+                      <span>{m.title}</span>
+                      <small>{m.kind}</small>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </DialogBody>
         <DialogFooter>
@@ -210,7 +250,8 @@ function FolderDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenChan
   );
 }
 
-/** The product editor: what the shop shows (text, media, models, specifications) and whether it is published. */
+/** The product editor: what the shop shows (text, media, models, specifications) and whether it is published.
+ *  One tab per topic, a checklist of what is still missing, and the save buttons always in sight. */
 export default function EditorPage() {
   const { slug } = useParams();
   const { manager } = useOutletContext<{ manager: boolean }>();
@@ -229,7 +270,17 @@ export default function EditorPage() {
   const [newLink, setNewLink] = useState("");
   const [newKind, setNewKind] = useState<MediaKind>("image");
   const [tagText, setTagText] = useState("");
+  const [tab, setTab] = useState<Tab>("basics");
+  const [nameMissing, setNameMissing] = useState(false);
+  const [relatedQuery, setRelatedQuery] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
+  const leaving = useRef(false);
   useEffect(() => {
+    leaving.current = false;
+    setTab("basics");
+    setNameMissing(false);
+    setError("");
+    setNotice("");
     if (creating) {
       setForm(blank);
       setSaved(null);
@@ -253,15 +304,64 @@ export default function EditorPage() {
     };
   }, [slug]);
   const dirty = JSON.stringify(form) !== initial;
+
+  // Leaving with changes that are not saved: ask first (another page of the app, or closing the tab).
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  // Ctrl+S / Cmd+S saves.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!busy && manager && !loading) void save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  useEffect(() => {
+    if (nameMissing && tab === "basics") nameRef.current?.focus();
+  }, [nameMissing, tab]);
+
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   // The images of the saved product can be previewed: the server only serves what the catalog holds.
   const preview = useMemo(() => Object.fromEntries((saved?.media ?? []).map((m) => [m.id, { file: m.file_id, link: m.link }])), [saved]);
   const images = form.media.filter((m) => m.kind === "image" && m.id);
+  const coverAt = form.media.findIndex((m) => m.kind === "image");
   const labels = useMemo(
     () => [...new Set((catalog?.products ?? []).flatMap((p) => p.attributes.map((a) => a.label)))].sort(),
     [catalog],
   );
+  const unusedLabels = labels.filter((l) => !form.attributes.some((a) => a.label.trim().toLowerCase() === l.toLowerCase())).slice(0, 10);
   const others = (catalog?.products ?? []).filter((p) => p.id !== saved?.id);
+  const shownOthers = others.filter((p) => !relatedQuery.trim() || p.name.toLowerCase().includes(relatedQuery.trim().toLowerCase()));
+  const specCount = form.attributes.filter((a) => a.label.trim() && a.value.trim()).length;
+  const counts: Record<Tab, number> = {
+    basics: 0,
+    media: form.media.length,
+    models: form.models.filter((m) => m.name.trim()).length,
+    specs: specCount,
+    related: form.related.length,
+  };
+  // What a good product page has: advisory, nothing here blocks saving (except the name).
+  const checks: { label: string; ok: boolean; tab: Tab }[] = [
+    { label: "A name", ok: !!form.name.trim(), tab: "basics" },
+    { label: "A category", ok: !!form.category_id, tab: "basics" },
+    { label: "A tagline", ok: !!form.tagline.trim(), tab: "basics" },
+    { label: "An overview", ok: !!form.overview.trim(), tab: "basics" },
+    { label: "A cover image", ok: coverAt >= 0, tab: "media" },
+    { label: "A specification", ok: specCount > 0, tab: "specs" },
+  ];
+  const done = checks.filter((c) => c.ok).length;
+  const at = TABS.findIndex((t) => t.id === tab);
+
   if (!manager)
     return (
       <div className="catalog-empty" role="alert">
@@ -286,7 +386,7 @@ export default function EditorPage() {
   function addLink() {
     const link = newLink.trim();
     if (!link) return;
-    const kind: MediaKind = /youtu\.?be|vimeo\.com/i.test(link) ? "video" : newKind;
+    const kind: MediaKind = /youtu\.?be|vimeo\.com/i.test(link) ? "video" : /\.pdf(\?|$)/i.test(link) ? "document" : newKind;
     addMedia([{ id: "", kind, title: "", link }]);
     setNewLink("");
   }
@@ -296,9 +396,18 @@ export default function EditorPage() {
     setTagText("");
   }
   async function save(status?: Form["status"]) {
+    if (!form.name.trim()) {
+      setTab("basics");
+      setNameMissing(true);
+      setNotice("");
+      setError("Give the product a name before saving.");
+      nameRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
+    setNameMissing(false);
     const body = {
       ...form,
       status: status ?? form.status,
@@ -315,7 +424,10 @@ export default function EditorPage() {
       setForm(fromProduct(result));
       setInitial(JSON.stringify(fromProduct(result)));
       setNotice(result.status === "published" ? "Saved and published." : "Saved as a draft.");
-      if (creating) navigate(`/solution-browser/manage/p/${result.slug}`, { replace: true });
+      if (creating) {
+        leaving.current = true;
+        navigate(`/solution-browser/manage/p/${result.slug}`, { replace: true });
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -327,6 +439,7 @@ export default function EditorPage() {
     setBusy(true);
     try {
       await api(`/catalog/products/${saved.id}`, { method: "DELETE" });
+      leaving.current = true;
       navigate("/solution-browser/manage", { replace: true });
     } catch (e) {
       setError((e as Error).message);
@@ -335,279 +448,408 @@ export default function EditorPage() {
       setBusy(false);
     }
   }
+  const status = saved?.status ?? "draft";
   return (
-    <form
-      className="catalog-editor"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <div className="catalog-editor-bar">
-        <div>
-          <Link to="/solution-browser/manage" className="catalog-back">
-            ← Catalog
-          </Link>
-          <h2>{creating ? "New product" : form.name || saved?.name}</h2>
-        </div>
-        <div className="catalog-editor-actions">
-          {dirty && <span className="catalog-unsaved">Unsaved changes</span>}
-          {!creating && saved?.status === "published" && (
-            <Button asChild variant="outline" size="sm">
-              <Link to={`/solution-browser/p/${saved.slug}`}>
-                View in the shop <ExternalLink size={13} />
-              </Link>
-            </Button>
-          )}
-          <Select
-            aria-label="Status"
-            className="catalog-sort"
-            value={form.status}
-            onValueChange={(v) => set("status", v as Form["status"])}
-            options={[
-              { value: "draft", label: "Draft" },
-              { value: "published", label: "Published" },
-            ]}
-          />
-          <Button type="submit" disabled={busy || !form.name.trim()}>
-            {busy ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      </div>
-      {(error || notice) && (
-        <p className={error ? "form-error" : "catalog-saved"} role={error ? "alert" : "status"}>
-          {error || notice}
-        </p>
-      )}
-
-      <Section title="Basics" hint="What the card and the title of the page say.">
-        <div className="catalog-form-grid">
-          <label className="catalog-field is-wide">
-            <span>Name</span>
-            <input required maxLength={120} value={form.name} onChange={(e) => set("name", e.target.value)} />
-          </label>
-          <label className="catalog-field">
-            <span>Type</span>
-            <Select
-              aria-label="Type"
-              value={form.kind}
-              onValueChange={(v) => set("kind", v as Form["kind"])}
-              options={[
-                { value: "product", label: "Product" },
-                { value: "service", label: "Service" },
-              ]}
-            />
-          </label>
-          <label className="catalog-field">
-            <span>Category</span>
-            <Select
-              aria-label="Category"
-              value={form.category_id || "none"}
-              onValueChange={(v) => set("category_id", v === "none" ? "" : v)}
-              options={[{ value: "none", label: "No category" }, ...(catalog?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
-            />
-          </label>
-          <label className="catalog-field">
-            <span>Use-case label</span>
-            <input maxLength={80} placeholder="Rack Protection" value={form.eyebrow} onChange={(e) => set("eyebrow", e.target.value)} />
-          </label>
-          <label className="catalog-field is-wide">
-            <span>Tagline</span>
-            <input maxLength={240} value={form.tagline} onChange={(e) => set("tagline", e.target.value)} />
-          </label>
-          <label className="catalog-field is-full">
-            <span>Overview</span>
-            <Textarea rows={6} maxLength={6000} value={form.overview} onChange={(e) => set("overview", e.target.value)} />
-          </label>
-          <label className="catalog-field">
-            <span>Patent</span>
-            <input maxLength={160} value={form.patent} onChange={(e) => set("patent", e.target.value)} />
-          </label>
-          <label className="catalog-field">
-            <span>Warranty</span>
-            <input maxLength={160} value={form.warranty} onChange={(e) => set("warranty", e.target.value)} />
-          </label>
-        </div>
-        <div className="catalog-field">
-          <span>Highlights</span>
-          <Rows>
-            {form.highlights.map((h, i) => (
-              <li key={i}>
-                <input
-                  aria-label={`Highlight ${i + 1}`}
-                  maxLength={200}
-                  value={h}
-                  onChange={(e) => set("highlights", form.highlights.map((v, k) => (k === i ? e.target.value : v)))}
-                />
-                <RowTools i={i} count={form.highlights.length} label={`highlight ${i + 1}`} onMove={(by) => set("highlights", move(form.highlights, i, by))} onRemove={() => set("highlights", form.highlights.filter((_, k) => k !== i))} />
-              </li>
-            ))}
-          </Rows>
-          <Button type="button" variant="outline" size="sm" onClick={() => set("highlights", [...form.highlights, ""])}>
-            <Plus size={14} /> Add a highlight
-          </Button>
-        </div>
-        <div className="catalog-field">
-          <span>Tags</span>
-          <div className="catalog-tag-input">
-            {form.tags.map((t) => (
-              <button type="button" key={t} className="catalog-chip" aria-label={`Remove tag ${t}`} onClick={() => set("tags", form.tags.filter((x) => x !== t))}>
-                {t} ×
-              </button>
-            ))}
-            <input
-              aria-label="New tag"
-              placeholder="Add a tag and press Enter"
-              maxLength={40}
-              value={tagText}
-              onChange={(e) => setTagText(e.target.value.replace(",", ""))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === ",") {
-                  e.preventDefault();
-                  addTag();
-                }
-              }}
-              onBlur={addTag}
-            />
+    <>
+      <form
+        className="catalog-editor"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        onKeyDown={(e) => {
+          // Enter in a text field must not save the whole product by surprise.
+          if (e.key === "Enter" && e.currentTarget.contains(e.target as Node) && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault();
+        }}
+      >
+        <div className="catalog-editor-bar">
+          <div>
+            <Link to="/solution-browser/manage" className="catalog-back">
+              ← Catalog
+            </Link>
+            <div className="catalog-editor-title">
+              <h2>{creating ? "New product" : form.name || saved?.name}</h2>
+              <span className={`catalog-status is-${status}`}>{creating ? "New" : status === "published" ? "Published" : "Draft"}</span>
+            </div>
+          </div>
+          <div className="catalog-editor-actions">
+            {dirty ? <span className="catalog-unsaved">Unsaved changes</span> : notice ? <span className="catalog-saved-note">{notice}</span> : null}
+            {!creating && saved?.status === "published" && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to={`/solution-browser/p/${saved.slug}`}>
+                  View in the shop <ExternalLink size={13} />
+                </Link>
+              </Button>
+            )}
+            {status === "published" ? (
+              <>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void save("draft")}>
+                  Unpublish
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="submit" variant="outline" disabled={busy}>
+                  {busy ? "Saving…" : creating ? "Save as a draft" : "Save"}
+                </Button>
+                <Button type="button" disabled={busy} onClick={() => void save("published")}>
+                  {creating ? "Save and publish" : "Publish"}
+                </Button>
+              </>
+            )}
           </div>
         </div>
-      </Section>
-
-      <Section title="Photos, videos and documents" hint="They stay in WorkDrive: paste the link of a file. A YouTube or Vimeo link plays in the page.">
-        <Rows>
-          {form.media.map((m, i) => {
-            const known = m.id ? preview[m.id] : undefined;
-            const thumb = known && known.file && m.kind === "image" && known.link === m.link ? known.file : "";
-            return (
-              <li key={m.id || `new-${i}`} className="catalog-media-row">
-                <span className="catalog-media-thumb">
-                  {thumb ? <CatalogImage fileId={thumb} alt="" /> : <small>{m.kind === "image" ? (m.id ? "…" : "After saving") : m.kind}</small>}
-                </span>
-                <Select
-                  aria-label={`Kind of media ${i + 1}`}
-                  className="catalog-kind"
-                  value={m.kind}
-                  onValueChange={(v) => set("media", replace(form.media, i, { kind: v as MediaKind }))}
-                  options={[
-                    { value: "image", label: "Image" },
-                    { value: "video", label: "Video" },
-                    { value: "document", label: "Document" },
-                  ]}
-                />
-                <input aria-label={`Title of media ${i + 1}`} placeholder="Title" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
-                <input aria-label={`Link of media ${i + 1}`} placeholder="Link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
-                <RowTools i={i} count={form.media.length} label={`media ${i + 1}`} onMove={(by) => set("media", move(form.media, i, by))} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
-              </li>
-            );
-          })}
-        </Rows>
-        <div className="catalog-media-add">
-          <Select
-            aria-label="Kind of the new media"
-            className="catalog-kind"
-            value={newKind}
-            onValueChange={(v) => setNewKind(v as MediaKind)}
-            options={[
-              { value: "image", label: "Image" },
-              { value: "video", label: "Video" },
-              { value: "document", label: "Document" },
-            ]}
-          />
-          <input
-            aria-label="Link of the new media"
-            placeholder="https://workdrive.zoho.com/file/… or a YouTube link"
-            value={newLink}
-            onChange={(e) => setNewLink(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addLink();
-              }
-            }}
-          />
-          <Button type="button" variant="outline" size="sm" disabled={!newLink.trim()} onClick={addLink}>
-            <Plus size={14} /> Add
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
-            <FolderDown size={14} /> From a folder
-          </Button>
-        </div>
-        {FILE.test(newLink) && newKind === "image" && <p className="catalog-note">The image is read from WorkDrive when you save: the first time it takes a few seconds.</p>}
-      </Section>
-
-      <Section title="Models" hint="The variants of the product (PR80, PR100…). A model can point to one of its images.">
-        <Rows>
-          {form.models.map((m, i) => (
-            <li key={m.id || `model-${i}`} className="catalog-model-row">
-              <input aria-label={`Name of model ${i + 1}`} placeholder="Name" maxLength={80} value={m.name} onChange={(e) => set("models", replace(form.models, i, { name: e.target.value }))} />
-              <input aria-label={`Summary of model ${i + 1}`} placeholder="Short description" maxLength={300} value={m.summary} onChange={(e) => set("models", replace(form.models, i, { summary: e.target.value }))} />
-              <Select
-                aria-label={`Image of model ${i + 1}`}
-                className="catalog-kind"
-                value={m.image || "none"}
-                onValueChange={(v) => set("models", replace(form.models, i, { image: v === "none" ? "" : v }))}
-                options={[{ value: "none", label: "No image" }, ...images.map((im, k) => ({ value: im.id, label: im.title || `Image ${k + 1}` }))]}
-              />
-              <RowTools i={i} count={form.models.length} label={`model ${i + 1}`} onMove={(by) => set("models", move(form.models, i, by))} onRemove={() => set("models", form.models.filter((_, k) => k !== i))} />
-            </li>
-          ))}
-        </Rows>
-        <Button type="button" variant="outline" size="sm" onClick={() => set("models", [...form.models, { id: "", name: "", summary: "", image: "" }])}>
-          <Plus size={14} /> Add a model
-        </Button>
-      </Section>
-
-      <Section title="Specifications" hint="Weight, material, finish… Those shared by several products become filters in the shop; use the same label each time.">
-        <datalist id="catalog-labels">
-          {labels.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <Rows>
-          {form.attributes.map((a, i) => (
-            <li key={i} className="catalog-spec-row">
-              <input aria-label={`Label of specification ${i + 1}`} list="catalog-labels" placeholder="Label" maxLength={60} value={a.label} onChange={(e) => set("attributes", replace(form.attributes, i, { label: e.target.value }))} />
-              <input aria-label={`Value of specification ${i + 1}`} placeholder="Value" maxLength={200} value={a.value} onChange={(e) => set("attributes", replace(form.attributes, i, { value: e.target.value }))} />
-              <input aria-label={`Unit of specification ${i + 1}`} placeholder="Unit" maxLength={20} value={a.unit} onChange={(e) => set("attributes", replace(form.attributes, i, { unit: e.target.value }))} />
-              <RowTools i={i} count={form.attributes.length} label={`specification ${i + 1}`} onMove={(by) => set("attributes", move(form.attributes, i, by))} onRemove={() => set("attributes", form.attributes.filter((_, k) => k !== i))} />
-            </li>
-          ))}
-        </Rows>
-        <Button type="button" variant="outline" size="sm" onClick={() => set("attributes", [...form.attributes, { label: "", value: "", unit: "" }])}>
-          <Plus size={14} /> Add a specification
-        </Button>
-      </Section>
-
-      <Section title="Often paired with" hint="Other products shown at the bottom of the page.">
-        {others.length ? (
-          <ul className="catalog-related-pick">
-            {others.map((p) => (
-              <li key={p.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={form.related.includes(p.id)}
-                    disabled={!form.related.includes(p.id) && form.related.length >= 12}
-                    onChange={() => set("related", form.related.includes(p.id) ? form.related.filter((x) => x !== p.id) : [...form.related, p.id])}
-                  />
-                  <span>{p.name}</span>
-                  {p.status === "draft" && <small>draft</small>}
-                </label>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="catalog-empty-row">No other product yet.</p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
         )}
-      </Section>
 
-      {!creating && (
-        <div className="catalog-danger">
-          <Button type="button" variant="outline" onClick={() => setRemoving(true)}>
-            <Trash2 size={15} /> Delete this product
-          </Button>
+        <div className="catalog-editor-layout">
+          <aside className="catalog-editor-aside" aria-label="Sections of the product">
+            <nav>
+              <ul className="catalog-steps">
+                {TABS.map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <li key={t.id}>
+                      <button type="button" className="catalog-step" aria-current={tab === t.id} onClick={() => setTab(t.id)}>
+                        <Icon size={16} />
+                        <span>{t.label}</span>
+                        {t.id === "basics" && nameMissing ? (
+                          <small className="is-alert" title="The name is missing">!</small>
+                        ) : counts[t.id] > 0 ? (
+                          <small>{counts[t.id]}</small>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+            <div className="catalog-ready">
+              <div className="catalog-ready-head">
+                <strong>Before publishing</strong>
+                <span>
+                  {done} of {checks.length}
+                </span>
+              </div>
+              <div className="catalog-ready-bar" role="progressbar" aria-valuemin={0} aria-valuemax={checks.length} aria-valuenow={done} aria-label="Product page completeness">
+                <span style={{ width: `${(done / checks.length) * 100}%` }} />
+              </div>
+              <ul>
+                {checks.map((c) => (
+                  <li key={c.label} data-ok={c.ok}>
+                    <button type="button" onClick={() => setTab(c.tab)}>
+                      <span className="catalog-ready-mark">{c.ok && <Check size={11} strokeWidth={3} />}</span>
+                      {c.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+
+          <div className="catalog-panel">
+            {tab === "basics" && (
+              <>
+                <Section title="Identity" hint="What the card and the title of the page say.">
+                  <div className="catalog-form-grid">
+                    <label className="catalog-field is-wide">
+                      <span>Name *</span>
+                      <input
+                        ref={nameRef}
+                        autoFocus={creating}
+                        maxLength={120}
+                        aria-invalid={nameMissing && !form.name.trim()}
+                        placeholder="Rack guard PR100"
+                        value={form.name}
+                        onChange={(e) => set("name", e.target.value)}
+                      />
+                    </label>
+                    <label className="catalog-field">
+                      <span>Type</span>
+                      <Select
+                        aria-label="Type"
+                        value={form.kind}
+                        onValueChange={(v) => set("kind", v as Form["kind"])}
+                        options={[
+                          { value: "product", label: "Product" },
+                          { value: "service", label: "Service" },
+                        ]}
+                      />
+                    </label>
+                    <label className="catalog-field">
+                      <span>Category</span>
+                      <Select
+                        aria-label="Category"
+                        value={form.category_id || "none"}
+                        onValueChange={(v) => set("category_id", v === "none" ? "" : v)}
+                        options={[{ value: "none", label: "No category" }, ...(catalog?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+                      />
+                    </label>
+                    <label className="catalog-field is-wide">
+                      <span>Use-case label</span>
+                      <input maxLength={80} placeholder="Rack Protection" value={form.eyebrow} onChange={(e) => set("eyebrow", e.target.value)} />
+                    </label>
+                  </div>
+                </Section>
+
+                <Section title="Description" hint="The sentence under the title, then the full story of the product.">
+                  <label className="catalog-field">
+                    <span>Tagline</span>
+                    <input maxLength={240} placeholder="One sentence that says what it does" value={form.tagline} onChange={(e) => set("tagline", e.target.value)} />
+                    <small className="catalog-counter">{form.tagline.length}/240</small>
+                  </label>
+                  <label className="catalog-field">
+                    <span>Overview</span>
+                    <Textarea rows={7} maxLength={6000} value={form.overview} onChange={(e) => set("overview", e.target.value)} />
+                    <small className="catalog-counter">{form.overview.length}/6000</small>
+                  </label>
+                  <div className="catalog-field">
+                    <span>Highlights</span>
+                    <Rows>
+                      {form.highlights.map((h, i) => (
+                        <li key={i}>
+                          <input
+                            aria-label={`Highlight ${i + 1}`}
+                            maxLength={200}
+                            placeholder="A strong point, in a few words"
+                            value={h}
+                            onChange={(e) => set("highlights", form.highlights.map((v, k) => (k === i ? e.target.value : v)))}
+                          />
+                          <RowTools i={i} count={form.highlights.length} label={`highlight ${i + 1}`} onMove={(by) => set("highlights", move(form.highlights, i, by))} onRemove={() => set("highlights", form.highlights.filter((_, k) => k !== i))} />
+                        </li>
+                      ))}
+                    </Rows>
+                    <Button type="button" variant="outline" size="sm" onClick={() => set("highlights", [...form.highlights, ""])}>
+                      <Plus size={14} /> Add a highlight
+                    </Button>
+                  </div>
+                </Section>
+
+                <Section title="Details" hint="Optional: shown with the product and used to find it.">
+                  <div className="catalog-form-grid">
+                    <label className="catalog-field is-wide">
+                      <span>Patent</span>
+                      <input maxLength={160} value={form.patent} onChange={(e) => set("patent", e.target.value)} />
+                    </label>
+                    <label className="catalog-field">
+                      <span>Warranty</span>
+                      <input maxLength={160} placeholder="5 years" value={form.warranty} onChange={(e) => set("warranty", e.target.value)} />
+                    </label>
+                  </div>
+                  <div className="catalog-field">
+                    <span>Tags</span>
+                    <div className="catalog-tag-input">
+                      {form.tags.map((t) => (
+                        <button type="button" key={t} className="catalog-chip" aria-label={`Remove tag ${t}`} onClick={() => set("tags", form.tags.filter((x) => x !== t))}>
+                          {t} ×
+                        </button>
+                      ))}
+                      <input
+                        aria-label="New tag"
+                        placeholder="Add a tag and press Enter"
+                        maxLength={40}
+                        value={tagText}
+                        onChange={(e) => setTagText(e.target.value.replace(",", ""))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === ",") {
+                            e.preventDefault();
+                            addTag();
+                          }
+                        }}
+                        onBlur={addTag}
+                      />
+                    </div>
+                  </div>
+                </Section>
+              </>
+            )}
+
+            {tab === "media" && (
+              <Section title="Photos, videos and documents" hint="They stay in WorkDrive: paste the link of a file, or import a whole folder. A YouTube or Vimeo link plays in the page. The first image is the cover.">
+                <div className="catalog-dropbox">
+                  <div className="catalog-media-add">
+                    <input
+                      aria-label="Link of the new media"
+                      placeholder="https://workdrive.zoho.com/file/… or a YouTube link"
+                      value={newLink}
+                      onChange={(e) => setNewLink(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addLink();
+                        }
+                      }}
+                    />
+                    <Select aria-label="Kind of the new media" className="catalog-kind" value={newKind} onValueChange={(v) => setNewKind(v as MediaKind)} options={MEDIA_KINDS} />
+                    <Button type="button" variant="outline" size="sm" disabled={!newLink.trim()} onClick={addLink}>
+                      <Plus size={14} /> Add
+                    </Button>
+                  </div>
+                  <div className="catalog-dropbox-or">
+                    <span>or</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
+                      <FolderDown size={14} /> Import a WorkDrive folder
+                    </Button>
+                  </div>
+                  {FILE.test(newLink) && newKind === "image" && <p className="catalog-note">The image is read from WorkDrive when you save: the first time it takes a few seconds.</p>}
+                </div>
+                {form.media.length ? (
+                  <Rows>
+                    {form.media.map((m, i) => {
+                      const known = m.id ? preview[m.id] : undefined;
+                      const thumb = known && known.file && m.kind === "image" && known.link === m.link ? known.file : "";
+                      return (
+                        <li key={m.id || `new-${i}`} className="catalog-media-row">
+                          <span className="catalog-media-thumb">
+                            {thumb ? <CatalogImage fileId={thumb} alt="" /> : <small>{m.kind === "image" ? (m.id ? "…" : "After saving") : m.kind}</small>}
+                          </span>
+                          <Select aria-label={`Kind of media ${i + 1}`} className="catalog-kind" value={m.kind} onValueChange={(v) => set("media", replace(form.media, i, { kind: v as MediaKind }))} options={MEDIA_KINDS} />
+                          <input aria-label={`Title of media ${i + 1}`} placeholder="Title" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
+                          <input aria-label={`Link of media ${i + 1}`} placeholder="Link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
+                          {i === coverAt && <em className="catalog-cover-badge">Cover</em>}
+                          <RowTools i={i} count={form.media.length} label={`media ${i + 1}`} onMove={(by) => set("media", move(form.media, i, by))} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
+                        </li>
+                      );
+                    })}
+                  </Rows>
+                ) : (
+                  <p className="catalog-empty-row">No file yet. Add at least one image: it is the cover of the card in the shop.</p>
+                )}
+              </Section>
+            )}
+
+            {tab === "models" && (
+              <Section title="Models" hint="The variants of the product (PR80, PR100…). A model can point to one of its images. Skip this if there is only one version.">
+                {form.models.length ? (
+                  <Rows>
+                    {form.models.map((m, i) => (
+                      <li key={m.id || `model-${i}`} className="catalog-model-row">
+                        <input aria-label={`Name of model ${i + 1}`} placeholder="Name" maxLength={80} value={m.name} onChange={(e) => set("models", replace(form.models, i, { name: e.target.value }))} />
+                        <input aria-label={`Summary of model ${i + 1}`} placeholder="Short description" maxLength={300} value={m.summary} onChange={(e) => set("models", replace(form.models, i, { summary: e.target.value }))} />
+                        <Select
+                          aria-label={`Image of model ${i + 1}`}
+                          className="catalog-kind"
+                          value={m.image || "none"}
+                          onValueChange={(v) => set("models", replace(form.models, i, { image: v === "none" ? "" : v }))}
+                          options={[{ value: "none", label: "No image" }, ...images.map((im, k) => ({ value: im.id, label: im.title || `Image ${k + 1}` }))]}
+                        />
+                        <RowTools i={i} count={form.models.length} label={`model ${i + 1}`} onMove={(by) => set("models", move(form.models, i, by))} onRemove={() => set("models", form.models.filter((_, k) => k !== i))} />
+                      </li>
+                    ))}
+                  </Rows>
+                ) : (
+                  <p className="catalog-empty-row">No model: the product is shown as a single version.</p>
+                )}
+                {form.models.length > 0 && !images.length && <p className="catalog-note">A model can only point to an image that is already saved: add the images, save, then choose them here.</p>}
+                <Button type="button" variant="outline" size="sm" onClick={() => set("models", [...form.models, { id: "", name: "", summary: "", image: "" }])}>
+                  <Plus size={14} /> Add a model
+                </Button>
+              </Section>
+            )}
+
+            {tab === "specs" && (
+              <Section title="Specifications" hint="Weight, material, finish… Those shared by several products become filters in the shop; use the same label each time.">
+                <datalist id="catalog-labels">
+                  {labels.map((l) => (
+                    <option key={l} value={l} />
+                  ))}
+                </datalist>
+                {form.attributes.length > 0 && (
+                  <div className="catalog-spec-head" aria-hidden="true">
+                    <span>Label</span>
+                    <span>Value</span>
+                    <span>Unit</span>
+                  </div>
+                )}
+                <Rows>
+                  {form.attributes.map((a, i) => (
+                    <li key={i} className="catalog-spec-row">
+                      <input aria-label={`Label of specification ${i + 1}`} list="catalog-labels" placeholder="Weight" maxLength={60} value={a.label} onChange={(e) => set("attributes", replace(form.attributes, i, { label: e.target.value }))} />
+                      <input aria-label={`Value of specification ${i + 1}`} placeholder="12" maxLength={200} value={a.value} onChange={(e) => set("attributes", replace(form.attributes, i, { value: e.target.value }))} />
+                      <input aria-label={`Unit of specification ${i + 1}`} placeholder="kg" maxLength={20} value={a.unit} onChange={(e) => set("attributes", replace(form.attributes, i, { unit: e.target.value }))} />
+                      <RowTools i={i} count={form.attributes.length} label={`specification ${i + 1}`} onMove={(by) => set("attributes", move(form.attributes, i, by))} onRemove={() => set("attributes", form.attributes.filter((_, k) => k !== i))} />
+                    </li>
+                  ))}
+                </Rows>
+                <Button type="button" variant="outline" size="sm" onClick={() => set("attributes", [...form.attributes, { label: "", value: "", unit: "" }])}>
+                  <Plus size={14} /> Add a specification
+                </Button>
+                {unusedLabels.length > 0 && (
+                  <div className="catalog-suggest">
+                    <span>Already used by other products:</span>
+                    {unusedLabels.map((l) => (
+                      <button type="button" key={l} className="catalog-chip" onClick={() => set("attributes", [...form.attributes, { label: l, value: "", unit: "" }])}>
+                        + {l}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            )}
+
+            {tab === "related" && (
+              <Section title="Often paired with" hint="Other products shown at the bottom of the page (12 at most).">
+                {others.length ? (
+                  <>
+                    <div className="catalog-related-bar">
+                      <input aria-label="Search the products" placeholder="Search a product" value={relatedQuery} onChange={(e) => setRelatedQuery(e.target.value)} />
+                      <span>{form.related.length} of 12 selected</span>
+                    </div>
+                    <ul className="catalog-related-pick">
+                      {shownOthers.map((p) => (
+                        <li key={p.id}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={form.related.includes(p.id)}
+                              disabled={!form.related.includes(p.id) && form.related.length >= 12}
+                              onChange={() => set("related", form.related.includes(p.id) ? form.related.filter((x) => x !== p.id) : [...form.related, p.id])}
+                            />
+                            <span>{p.name}</span>
+                            {p.status === "draft" && <small>draft</small>}
+                          </label>
+                        </li>
+                      ))}
+                      {!shownOthers.length && <li className="catalog-empty-row">No product matches.</li>}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="catalog-empty-row">No other product yet.</p>
+                )}
+              </Section>
+            )}
+
+            <div className="catalog-panel-nav">
+              {at > 0 ? (
+                <Button type="button" variant="ghost" onClick={() => setTab(TABS[at - 1].id)}>
+                  <ArrowLeft size={14} /> {TABS[at - 1].label}
+                </Button>
+              ) : (
+                <span />
+              )}
+              {at < TABS.length - 1 && (
+                <Button type="button" variant="outline" onClick={() => setTab(TABS[at + 1].id)}>
+                  {TABS[at + 1].label} <ArrowRight size={14} />
+                </Button>
+              )}
+            </div>
+
+            {!creating && (
+              <div className="catalog-danger">
+                <Button type="button" variant="ghost" onClick={() => setRemoving(true)}>
+                  <Trash2 size={15} /> Delete this product
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </form>
       <FolderDialog open={importing} onOpenChange={setImporting} onAdd={addMedia} />
       <ConfirmDialog
         open={removing}
@@ -619,6 +861,16 @@ export default function EditorPage() {
         busy={busy}
         onConfirm={() => void remove()}
       />
-    </form>
+      <ConfirmDialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => !open && blocker.state === "blocked" && blocker.reset()}
+        title="Leave without saving?"
+        description="The changes you made to this product are not saved yet."
+        confirmLabel="Leave"
+        destructive
+        busy={false}
+        onConfirm={() => blocker.state === "blocked" && blocker.proceed()}
+      />
+    </>
   );
 }
