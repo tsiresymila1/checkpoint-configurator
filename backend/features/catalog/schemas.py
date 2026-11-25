@@ -83,7 +83,7 @@ class AttributesIn(BaseModel):
 
 class MediaIn(BaseModel):
     id: str = Field(default="", max_length=60)
-    kind: Literal["image", "video", "document"]
+    kind: Literal["image", "video", "document", "model3d"]
     title: str = Field(default="", max_length=120)
     link: str = Field(min_length=1, max_length=600)
 
@@ -91,6 +91,32 @@ class MediaIn(BaseModel):
     @classmethod
     def trimmed(cls, value):
         return tidy(value)
+
+
+class UseCaseIn(BaseModel):
+    """A customer who uses the product: who, in which sector, what they did, and their logo (a WorkDrive image)."""
+
+    id: str = Field(default="", max_length=60)
+    client: str = Field(min_length=1, max_length=80)
+    sector: str = Field(default="", max_length=60)
+    title: str = Field(default="", max_length=120)
+    text: str = Field(default="", max_length=1500)
+    logo: str = Field(default="", max_length=600)
+
+    @field_validator("client")
+    @classmethod
+    def filled(cls, value):
+        return required(value)
+
+    @field_validator("sector", "title", "logo")
+    @classmethod
+    def trimmed(cls, value):
+        return tidy(value)
+
+    @field_validator("text")
+    @classmethod
+    def paragraphs(cls, value):
+        return "\n".join(line.rstrip() for line in value.strip().splitlines())
 
 
 class ModelIn(BaseModel):
@@ -124,6 +150,7 @@ class ProductIn(BaseModel):
     attributes: list[Attribute] = Field(default_factory=list, max_length=40)
     models: list[ModelIn] = Field(default_factory=list, max_length=20)
     media: list[MediaIn] = Field(default_factory=list, max_length=60)
+    use_cases: list[UseCaseIn] = Field(default_factory=list, max_length=12)
     related: list[str] = Field(default_factory=list, max_length=12)
     status: Literal["draft", "published"] = "draft"
 

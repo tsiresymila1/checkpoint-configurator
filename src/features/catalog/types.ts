@@ -1,7 +1,7 @@
 import type { Spec } from "./specs";
 
 export type Attribute = { label: string; value: string; unit: string };
-export type MediaKind = "image" | "video" | "document";
+export type MediaKind = "image" | "video" | "document" | "model3d";
 export type MediaItem = {
   id: string;
   kind: MediaKind;
@@ -13,6 +13,8 @@ export type MediaItem = {
   /** The player of a YouTube or Vimeo video. */
   embed: string;
 };
+/** A customer who uses the product. The logo is a WorkDrive image, read by the server. */
+export type UseCase = { id: string; client: string; sector: string; title: string; text: string; logo: string; logo_file_id: string };
 export type ProductModel = { id: string; name: string; summary: string; image: string };
 
 /** What the grid shows and the filters work on. */
@@ -38,6 +40,7 @@ export type Product = Omit<ProductCard, "models"> & {
   warranty: string;
   models: ProductModel[];
   media: MediaItem[];
+  use_cases: UseCase[];
   related: string[];
   related_cards: ProductCard[];
 };

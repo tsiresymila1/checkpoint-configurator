@@ -94,6 +94,12 @@ def spec_view(spec: CatalogSpec) -> dict:
     }
 
 
+def image_ids_of(product: CatalogProduct) -> set[str]:
+    """The WorkDrive images a product shows: its pictures and the logos of its use cases."""
+    ids = {m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")}
+    return ids | {u["logo_file_id"] for u in product.use_cases if u.get("logo_file_id")}
+
+
 def card(product: CatalogProduct) -> dict:
     """What a product shows in the grid and what the filters work on."""
     return {
@@ -122,6 +128,7 @@ def detail(product: CatalogProduct, related: list[CatalogProduct]) -> dict:
         "warranty": product.warranty,
         "models": product.models,
         "media": product.media,
+        "use_cases": product.use_cases,
         "related": product.related,
         "related_cards": [card(p) for p in related],
     }
@@ -136,7 +143,7 @@ def allowed_images(session: Session, manager: bool) -> set[str]:
     if time.monotonic() - _allowed["at"] > ALLOWED_SECONDS:
         published, every = set(), set()
         for product in session.exec(select(CatalogProduct)).all():
-            ids = {m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")}
+            ids = image_ids_of(product)
             every |= ids
             if product.status == "published":
                 published |= ids
@@ -218,7 +225,7 @@ async def read_media(
 
 async def warm(request: Request, user: UserRead, product: CatalogProduct):
     """Read the images of a product just saved, so the first visitor does not wait for WorkDrive."""
-    ids = [m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")]
+    ids = sorted(image_ids_of(product))
     if not ids:
         return
     try:
@@ -270,6 +277,22 @@ def build_fields(session: Session, body: ProductIn, own_id: str = "") -> dict:
         models.append(
             {"id": mid, "name": item.name, "summary": item.summary, "image": item.image if item.image in image_ids else ""}
         )
+    use_cases, taken = [], set()
+    for item in body.use_cases:
+        uid = item.id if re.fullmatch(r"[A-Za-z0-9_-]{4,60}", item.id or "") and item.id not in taken else uuid4().hex[:12]
+        taken.add(uid)
+        logo = media_links.parse("image", item.logo) if item.logo else {"link": "", "file_id": ""}
+        use_cases.append(
+            {
+                "id": uid,
+                "client": item.client,
+                "sector": item.sector,
+                "title": item.title,
+                "text": item.text,
+                "logo": logo["link"],
+                "logo_file_id": logo["file_id"],
+            }
+        )
     related = list(dict.fromkeys(i for i in body.related if i != own_id))
     if related:
         known = set(session.exec(select(CatalogProduct.id).where(CatalogProduct.id.in_(related))).all())
@@ -288,6 +311,7 @@ def build_fields(session: Session, body: ProductIn, own_id: str = "") -> dict:
         "attributes": spec_rules.normalize(body.attributes, session.exec(select(CatalogSpec)).all()),
         "models": models,
         "media": media,
+        "use_cases": use_cases,
         "related": related,
         "status": body.status,
     }

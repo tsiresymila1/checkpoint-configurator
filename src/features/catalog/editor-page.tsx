@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   Box,
+  Building2,
   Check,
   ExternalLink,
   FileText,
@@ -35,7 +36,7 @@ import {
 import { CatalogImage } from "./catalog-image";
 import { numeric } from "./filters";
 import { inMatrixOrder, SECTIONS, type Spec } from "./specs";
-import type { Attribute, FolderMedia, MediaKind, Product } from "./types";
+import type { Attribute, FolderMedia, MediaKind, Product, UseCase } from "./types";
 import { useCatalog } from "./use-catalog";
 
 type Form = {
@@ -52,6 +53,7 @@ type Form = {
   attributes: Attribute[];
   models: { id: string; name: string; summary: string; image: string }[];
   media: { id: string; kind: MediaKind; title: string; link: string }[];
+  use_cases: { id: string; client: string; sector: string; title: string; text: string; logo: string }[];
   related: string[];
   status: "draft" | "published";
 };
@@ -69,6 +71,7 @@ const blank: Form = {
   attributes: [],
   models: [],
   media: [],
+  use_cases: [],
   related: [],
   status: "draft",
 };
@@ -86,6 +89,7 @@ const fromProduct = (p: Product): Form => ({
   attributes: p.attributes,
   models: p.models,
   media: p.media.map((m) => ({ id: m.id, kind: m.kind, title: m.title, link: m.link })),
+  use_cases: p.use_cases.map((u) => ({ id: u.id, client: u.client, sector: u.sector, title: u.title, text: u.text, logo: u.logo })),
   related: p.related,
   status: p.status,
 });
@@ -98,19 +102,20 @@ const move = <T,>(list: T[], i: number, by: number) => {
 };
 const replace = <T,>(list: T[], i: number, patch: Partial<T>) => list.map((item, k) => (k === i ? { ...item, ...patch } : item));
 const FILE = /\/files?\/([A-Za-z0-9]{10,80})/;
-const DOC_PRESETS = ["Product sheet", "Installation guide", "Warranty", "Brochure", "Certificate", "CAD / BIM file", "3D view", "Safety data sheet"];
+const DOC_PRESETS = ["Product sheet", "Installation guide", "Warranty", "Brochure", "Certificate", "CAD / BIM file", "Safety data sheet"];
 const MEDIA_KINDS = [
   { value: "image", label: "Image" },
   { value: "video", label: "Video" },
   { value: "document", label: "Document" },
 ];
 
-type Tab = "basics" | "media" | "models" | "specs" | "related";
+type Tab = "basics" | "media" | "models" | "specs" | "usecases" | "related";
 const TABS: { id: Tab; label: string; hint: string; icon: LucideIcon }[] = [
   { id: "basics", label: "Basics", hint: "Name, description and highlights", icon: FileText },
   { id: "media", label: "Photos & documents", hint: "Photos, videos, sheets and guides", icon: ImageIcon },
   { id: "models", label: "Models", hint: "The variants of the product", icon: Layers },
   { id: "specs", label: "Specifications", hint: "Weight, material, finish…", icon: ListChecks },
+  { id: "usecases", label: "Use cases", hint: "Customers who use it, with their logo", icon: Building2 },
   { id: "related", label: "Paired with", hint: "Other products shown below", icon: Link2 },
 ];
 
@@ -337,10 +342,14 @@ export default function EditorPage() {
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   // The images of the saved product can be previewed: the server only serves what the catalog holds.
   const preview = useMemo(() => Object.fromEntries((saved?.media ?? []).map((m) => [m.id, { file: m.file_id, link: m.link }])), [saved]);
+  // The logos of the saved use cases can be previewed too (only while the link is the saved one).
+  const logos = useMemo(() => Object.fromEntries((saved?.use_cases ?? []).map((u: UseCase) => [u.id, { file: u.logo_file_id, link: u.logo }])), [saved]);
+  const setCase = (i: number, patch: Partial<Form["use_cases"][number]>) => set("use_cases", replace(form.use_cases, i, patch));
   const images = form.media.filter((m) => m.kind === "image" && m.id);
   const coverAt = form.media.findIndex((m) => m.kind === "image");
   // The photos and videos, and the documents, are two lists of the same array (their order is kept inside each).
-  const gallery = form.media.flatMap((m, i) => (m.kind === "document" ? [] : [i]));
+  const gallery = form.media.flatMap((m, i) => (m.kind === "image" || m.kind === "video" ? [i] : []));
+  const models3d = form.media.flatMap((m, i) => (m.kind === "model3d" ? [i] : []));
   const docs = form.media.flatMap((m, i) => (m.kind === "document" ? [i] : []));
   const freePresets = DOC_PRESETS.filter((t) => !docs.some((i) => form.media[i].title.trim().toLowerCase() === t.toLowerCase()));
   const labels = useMemo(
@@ -380,6 +389,7 @@ export default function EditorPage() {
     media: form.media.length,
     models: form.models.filter((m) => m.name.trim()).length,
     specs: specCount,
+    usecases: form.use_cases.length,
     related: form.related.length,
   };
   // What a good product page has: advisory, nothing here blocks saving (except the name).
@@ -455,6 +465,7 @@ export default function EditorPage() {
       models: form.models.filter((m) => m.name.trim()),
       attributes: form.attributes.filter((a) => a.label.trim() && a.value.trim()),
       media: form.media.filter((m) => m.link.trim()),
+      use_cases: form.use_cases.filter((u) => u.client.trim()),
     };
     try {
       const result = creating
@@ -800,6 +811,31 @@ export default function EditorPage() {
                     ))}
                   </div>
                 </Section>
+
+                <Section title="3D models" hint="When there is one: a link to the file or viewer (the Engineering Library in WorkDrive, or any https link). It opens in a new tab from the product page.">
+                  {models3d.length ? (
+                    <Rows>
+                      {models3d.map((i, p) => {
+                        const m = form.media[i];
+                        return (
+                          <li key={m.id || `3d-${i}`} className="catalog-doc-row">
+                            <span className="catalog-doc-icon">
+                              <Box size={18} />
+                            </span>
+                            <input aria-label={`Name of 3D model ${p + 1}`} placeholder="View in 3D" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
+                            <input aria-label={`Link of 3D model ${p + 1}`} placeholder="https://workdrive.zoho.com/file/… or any https link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
+                            <RowTools i={p} count={models3d.length} label={`3D model ${p + 1}`} onMove={(by) => shift(models3d, p, by)} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
+                          </li>
+                        );
+                      })}
+                    </Rows>
+                  ) : (
+                    <p className="catalog-empty-row">No 3D model yet.</p>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => addMedia([{ id: "", kind: "model3d", title: "", link: "" }])}>
+                    <Plus size={14} /> Add a 3D model
+                  </Button>
+                </Section>
               </>
             )}
 
@@ -925,6 +961,56 @@ export default function EditorPage() {
                   <Link to="/solution-browser/manage/specs">Open the specs matrix</Link> to define the specifications, or to fill them for several products at once.
                 </p>
               </>
+            )}
+
+            {tab === "usecases" && (
+              <Section title="Use cases" hint="The customers who use this product, shown on its page with their logo (12 at most). Ask the customer before showing their name or logo.">
+                {form.use_cases.length ? (
+                  <ul className="catalog-cases">
+                    {form.use_cases.map((u, i) => {
+                      const known = u.id ? logos[u.id] : undefined;
+                      const thumb = known && known.file && known.link === u.logo ? known.file : "";
+                      return (
+                        <li key={u.id || `case-${i}`} className="catalog-case">
+                          <div className="catalog-case-logo">
+                            {thumb ? <CatalogImage fileId={thumb} alt="" /> : <small>{u.logo ? (u.id ? "…" : "After saving") : "No logo"}</small>}
+                          </div>
+                          <div className="catalog-case-fields">
+                            <div className="catalog-form-grid is-two">
+                              <label className="catalog-field">
+                                <span>Customer *</span>
+                                <input aria-label={`Customer of use case ${i + 1}`} maxLength={80} value={u.client} onChange={(e) => setCase(i, { client: e.target.value })} />
+                              </label>
+                              <label className="catalog-field">
+                                <span>Sector</span>
+                                <input aria-label={`Sector of use case ${i + 1}`} maxLength={60} placeholder="3PL, Food, Pharma…" value={u.sector} onChange={(e) => setCase(i, { sector: e.target.value })} />
+                              </label>
+                            </div>
+                            <label className="catalog-field">
+                              <span>Title</span>
+                              <input aria-label={`Title of use case ${i + 1}`} maxLength={120} placeholder="What they did with it" value={u.title} onChange={(e) => setCase(i, { title: e.target.value })} />
+                            </label>
+                            <label className="catalog-field">
+                              <span>Story</span>
+                              <Textarea aria-label={`Story of use case ${i + 1}`} rows={3} maxLength={1500} value={u.text} onChange={(e) => setCase(i, { text: e.target.value })} />
+                            </label>
+                            <label className="catalog-field">
+                              <span>Logo (WorkDrive image link)</span>
+                              <input aria-label={`Logo of use case ${i + 1}`} placeholder="https://workdrive.zoho.com/file/…" value={u.logo} onChange={(e) => setCase(i, { logo: e.target.value })} />
+                            </label>
+                          </div>
+                          <RowTools i={i} count={form.use_cases.length} label={`use case ${i + 1}`} onMove={(by) => set("use_cases", move(form.use_cases, i, by))} onRemove={() => set("use_cases", form.use_cases.filter((_, k) => k !== i))} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="catalog-empty-row">No use case yet.</p>
+                )}
+                <Button type="button" variant="outline" size="sm" disabled={form.use_cases.length >= 12} onClick={() => set("use_cases", [...form.use_cases, { id: "", client: "", sector: "", title: "", text: "", logo: "" }])}>
+                  <Plus size={14} /> Add a use case
+                </Button>
+              </Section>
             )}
 
             {tab === "related" && (

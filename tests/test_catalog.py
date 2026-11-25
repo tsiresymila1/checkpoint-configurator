@@ -327,3 +327,55 @@ def test_the_specs_matrix_names_what_a_product_may_say(workspace):
         client.put(f"/api/catalog/products/{saved.json()['id']}/specs", json={"attributes": []}),
     ):
         assert call.status_code == 403
+
+
+def test_a_product_tells_who_uses_it_and_links_its_3d_model(workspace, monkeypatch):
+    app, client = workspace
+    setup(client)
+    assert media.parse("model3d", "https://example.com/models/pr100.step")["source"] == "url"
+    assert media.parse("model3d", f"https://workdrive.zoho.com/file/{FILE_B}")["file_id"] == FILE_B
+    with pytest.raises(ServiceError):
+        media.parse("model3d", "http://example.com/model.step")
+    body = {
+        **PRODUCT,
+        "media": [*PRODUCT["media"], {"kind": "model3d", "title": "3D model", "link": "https://example.com/pr100.step"}],
+        "use_cases": [
+            {
+                "client": "  Acme   Logistics ",
+                "sector": "3PL",
+                "title": "Dock protection",
+                "text": "Line one.  \nLine two.",
+                "logo": f"https://workdrive.zoho.com/file/{FILE_B}?x=1",
+            },
+            {"id": "keepme1", "client": "No logo Inc."},
+        ],
+    }
+    saved = client.post("/api/catalog/products", json=body)
+    assert saved.status_code == 201
+    saved = saved.json()
+    assert [m["kind"] for m in saved["media"]] == ["image", "video", "document", "model3d"]
+    first, second = saved["use_cases"]
+    assert first["client"] == "Acme Logistics" and first["text"] == "Line one.\nLine two." and first["id"]
+    assert first["logo"] == f"https://workdrive.zoho.com/file/{FILE_B}" and first["logo_file_id"] == FILE_B
+    assert second == {"id": "keepme1", "client": "No logo Inc.", "sector": "", "title": "", "text": "", "logo": "", "logo_file_id": ""}
+    assert client.get("/api/catalog/products/rack-protector").json()["use_cases"][0]["client"] == "Acme Logistics"
+    # A logo is an image of WorkDrive, a use case names its customer, and there are twelve at most.
+    for bad in (
+        [{"client": "X", "logo": "https://example.com/logo.png"}],
+        [{"client": " "}],
+        [{"client": str(i)} for i in range(13)],
+    ):
+        assert client.post("/api/catalog/products", json={**PRODUCT, "name": "Other", "use_cases": bad}).status_code == 422
+    # The logo is served like a picture of the product, to those who may see the product.
+    started = []
+
+    async def load(gateway, user_id, fresh=False):
+        return Reader()
+
+    monkeypatch.setattr(catalog_router.ZohoReader, "load", load)
+    monkeypatch.setattr(images, "start", lambda reader, directory, file_id: started.append(file_id) or "pending")
+    assert client.get(f"/api/catalog/media/{FILE_B}").status_code == 202 and FILE_B in started
+    client.put(f"/api/catalog/products/{saved['id']}/status", json={"status": "draft"})
+    catalog_router.touch_allowed()
+    member(client, ["chat"])
+    assert client.get(f"/api/catalog/media/{FILE_B}").status_code == 404

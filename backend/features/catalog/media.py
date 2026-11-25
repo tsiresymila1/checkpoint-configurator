@@ -1,7 +1,8 @@
 """Where the media of a product are: links to WorkDrive files and videos on YouTube or Vimeo.
 
 An image must be a WorkDrive file (the server reads it, see projects/images.py). A video is embedded when it is a
-YouTube or Vimeo link, else it is a link to open. A document is a link to open (WorkDrive or any web page).
+YouTube or Vimeo link, else it is a link to open. A document or a 3D model is a link to open (WorkDrive or any
+web page).
 """
 
 import re
@@ -14,7 +15,7 @@ FILE = re.compile(r"/files?/([A-Za-z0-9]{10,80})(?:[/?#]|$)")
 FOLDER = re.compile(r"/(?:folders?|ws)/([A-Za-z0-9]{10,80})(?:[/?#]|$)")
 YOUTUBE = re.compile(r"^(?:www\.|m\.)?(?:youtube\.com|youtube-nocookie\.com)$", re.IGNORECASE)
 VIMEO = re.compile(r"^(?:www\.)?vimeo\.com$", re.IGNORECASE)
-KINDS = ("image", "video", "document")
+KINDS = ("image", "video", "document", "model3d")
 
 
 def _split(link: str):
@@ -44,7 +45,7 @@ def file_link(file_id: str) -> str:
 def parse(kind: str, link: str) -> dict:
     """{link, source, file_id, embed} for a media link of this kind; a 422 that says what to paste when it is wrong."""
     if kind not in KINDS:
-        raise ServiceError(422, "A media is an image, a video or a document.")
+        raise ServiceError(422, "A media is an image, a video, a document or a 3D model.")
     link, parts = _split(link)
     host, found = parts.hostname or "", {"link": link, "source": "url", "file_id": "", "embed": ""}
     if WORKDRIVE.match(host):

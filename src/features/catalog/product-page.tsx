@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
-import { Box, ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Pencil, PlayCircle } from "lucide-react";
+import { Box, Building2, ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Pencil, PlayCircle } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { CatalogImage } from "./catalog-image";
@@ -136,8 +136,9 @@ export default function ProductPage() {
       .then((c) => setCategories(Object.fromEntries(c.categories.map((x) => [x.id, x.name]))))
       .catch(() => undefined);
   }, []);
-  const gallery = useMemo(() => (product?.media ?? []).filter((m) => m.kind !== "document"), [product]);
+  const gallery = useMemo(() => (product?.media ?? []).filter((m) => m.kind === "image" || m.kind === "video"), [product]);
   const documents = (product?.media ?? []).filter((m) => m.kind === "document");
+  const models3d = (product?.media ?? []).filter((m) => m.kind === "model3d");
   if (error)
     return (
       <div className="catalog-empty" role="alert">
@@ -234,6 +235,13 @@ export default function ProductPage() {
             <Button onClick={() => setAdding(true)}>
               <ListPlus size={16} /> Add to a project
             </Button>
+            {models3d.map((m) => (
+              <Button asChild variant="outline" key={m.id}>
+                <a href={m.link} target="_blank" rel="noreferrer noopener">
+                  <Box size={15} /> {m.title || (models3d.length > 1 ? "3D model" : "View in 3D")}
+                </a>
+              </Button>
+            ))}
             {manager && (
               <Button asChild variant="outline">
                 <Link to={`/solution-browser/manage/p/${product.slug}`}>
@@ -288,6 +296,29 @@ export default function ProductPage() {
                 <a href={d.link} target="_blank" rel="noreferrer noopener">
                   Open <ExternalLink size={13} />
                 </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {product.use_cases.length > 0 && (
+        <section className="catalog-usecases" aria-label="Use cases">
+          <span className="catalog-eyebrow">Trusted by</span>
+          <h3>Use cases</h3>
+          <ul>
+            {product.use_cases.map((u) => (
+              <li key={u.id}>
+                <span className="catalog-usecase-logo">
+                  {u.logo_file_id ? <CatalogImage fileId={u.logo_file_id} alt={`${u.client} logo`} /> : <Building2 size={26} strokeWidth={1.3} />}
+                </span>
+                <div>
+                  <p className="catalog-usecase-client">
+                    <strong>{u.client}</strong>
+                    {u.sector && <small>{u.sector}</small>}
+                  </p>
+                  {u.title && <h4>{u.title}</h4>}
+                  {u.text && u.text.split("\n").filter((l) => l.trim()).map((line, i) => <p key={i}>{line}</p>)}
+                </div>
               </li>
             ))}
           </ul>
