@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Building2, RefreshCw, Search, SlidersHorizontal, Sparkles, User } from "lucide-react";
 import { GeoMap, type LocateState } from "./geoview-map";
 import { GeoDetail, GeoPlaceDetail } from "./geoview-detail";
-import { dealNumbersByAccount, filterRecords, useAllRecords } from "./geoview-data";
+import { activeFilters, dealNumbersByAccount, filterRecords, noFilters, useAllRecords, type Filters } from "./geoview-data";
+import { FilterPanel } from "./geoview-filters";
 import { isPlaceholderAddress } from "./geoview-geo";
 import { dealStatus } from "./geoview-status";
 import { Dock, PanelHead, type Panel, type Tool } from "./geoview-panel";
@@ -51,11 +52,11 @@ export default function GeoViewPage() {
     [replot, setReplot] = useState(0),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
-    [query, setQuery] = useState(""),
-    [locationFilter, setLocationFilter] = useState(""),
-    [industry, setIndustry] = useState(""),
-    [storageType, setStorageType] = useState("");
-  const filters = { search: query, location: locationFilter, industry, storage_type: storageType };
+    [filters, setFilters] = useState<Filters>(noFilters);
+  const changeFilters = (patch: Partial<Filters>) => {
+    setFilters((now) => ({ ...now, ...patch }));
+    setPage(1);
+  };
 
   useEffect(() => {
     let live = true;
@@ -132,11 +133,8 @@ export default function GeoViewPage() {
     }
   }
 
-  const filtered = useMemo(
-    () => filterRecords(records, filters),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [records, query, locationFilter, industry, storageType],
-  );
+  const filtered = useMemo(() => filterRecords(records, filters), [records, filters]);
+  const filterCount = activeFilters(filters);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)),
     shownPage = Math.min(page, pages),
     pageItems = filtered.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
@@ -241,7 +239,7 @@ export default function GeoViewPage() {
                 role="tab"
                 aria-selected={module === item}
                 disabled={!config?.modules[item]}
-                onClick={() => { if (item === module) { void refresh(); return; } setError(""); setModule(item); setPage(1); setLocationFilter(""); setIndustry(""); setStorageType(""); }}
+                onClick={() => { if (item === module) { void refresh(); return; } setError(""); setModule(item); setPage(1); setFilters((now) => ({ ...noFilters, search: now.search })); }}
               >
                 {labels[item]}
                 {!config?.modules[item] && <small>Unavailable</small>}
@@ -249,12 +247,13 @@ export default function GeoViewPage() {
             ))}
           </div>
           <div className="geoview-filter-row">
-            <label className="geoview-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Name or deal number" aria-label="Search CRM records" /></label>
-            <Button variant="ghost" size="icon" className="geoview-filter-toggle" aria-label="Filters" aria-pressed={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}><SlidersHorizontal size={16} /></Button>
+            <label className="geoview-search"><Search size={16} /><input value={filters.search} onChange={(event) => changeFilters({ search: event.target.value })} placeholder="Name, deal number or account" aria-label="Search CRM records" /></label>
+            <Button variant="ghost" size="icon" className="geoview-filter-toggle" aria-label={filterCount ? `Filters (${filterCount} set)` : "Filters"} aria-pressed={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>
+              <SlidersHorizontal size={16} />
+              {filterCount > 0 && <b className="geoview-filter-count">{filterCount}</b>}
+            </Button>
             <div className="geoview-filter-more" data-open={filtersOpen}>
-              <input aria-label="Filter by location" value={locationFilter} onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }} placeholder="Location" />
-              <input aria-label="Filter by industry" value={industry} disabled={module === "Vendors"} title={module === "Vendors" ? "Industry is an Accounts field" : undefined} onChange={(event) => { setIndustry(event.target.value); setPage(1); }} placeholder="Industry" />
-              <input aria-label="Filter by storage type" value={storageType} onChange={(event) => { setStorageType(event.target.value); setPage(1); }} placeholder="Storage type" />
+              <FilterPanel module={module} records={records} value={filters} onChange={changeFilters} />
             </div>
             <Button variant="ghost" size="icon" aria-label="Read the CRM again" disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>

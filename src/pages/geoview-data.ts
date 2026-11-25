@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api";
+import { dealStatus } from "./geoview-status";
 import type { CrmRecord, Module } from "./geoview-types";
 
 /** Every record of a module, read once by the server and kept there (see backend geoview_all). */
@@ -127,31 +128,97 @@ export function useAllRecords(module: Module, enabled: boolean): [AllRecords, ()
 }
 
 export type Filters = {
+  /** Typed: the name, the deal number or the account name. */
   search: string;
   location: string;
-  industry: string;
-  storage_type: string;
+  account: string;
+  /** Ticked: a record matches when it has one of the ticked values (nothing ticked = no filter). */
+  statuses: string[];
+  stages: string[];
+  owners: string[];
+  pipelines: string[];
+  account_types: string[];
+  industries: string[];
+  storage_types: string[];
+  amount_min: string;
+  amount_max: string;
+  closing_from: string;
+  closing_to: string;
+  priced: "" | "yes" | "no";
+  address: "" | "with" | "without";
+};
+
+export const noFilters: Filters = {
+  search: "",
+  location: "",
+  account: "",
+  statuses: [],
+  stages: [],
+  owners: [],
+  pipelines: [],
+  account_types: [],
+  industries: [],
+  storage_types: [],
+  amount_min: "",
+  amount_max: "",
+  closing_from: "",
+  closing_to: "",
+  priced: "",
+  address: "",
 };
 
 const lower = (value: string) => value.toLocaleLowerCase();
 
-/** The records that match what is typed in the filters (each word box looks inside the right fields). */
+/** How many filters are set (the search box is not counted: it is always in sight). */
+export function activeFilters(filters: Filters): number {
+  const { search: _search, ...rest } = filters;
+  return Object.values(rest).filter((v) => (Array.isArray(v) ? v.length > 0 : v !== "")).length;
+}
+
+/** The different values of a field among the records, most common first, with how many records have each. */
+export function distinct(records: CrmRecord[], pick: (record: CrmRecord) => string): { value: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const record of records) {
+    const value = pick(record)?.trim();
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+}
+
+/** The records that match every filter that is set (a ticked list matches any of its values). */
 export function filterRecords(records: CrmRecord[], filters: Filters): CrmRecord[] {
   const search = lower(filters.search.trim()),
     location = lower(filters.location.trim()),
-    industry = lower(filters.industry.trim()),
-    storage = lower(filters.storage_type.trim());
-  if (!search && !location && !industry && !storage) return records;
-  return records.filter(
-    (r) =>
-      (!search ||
-        lower(r.name).includes(search) ||
-        lower(r.deal_number).includes(search) ||
-        lower(r.account_name).includes(search)) &&
-      (!location || lower(`${r.address} ${r.city} ${r.state} ${r.country}`).includes(location)) &&
-      (!industry || lower(r.industry).includes(industry)) &&
-      (!storage || lower(r.storage_type).includes(storage)),
-  );
+    account = lower(filters.account.trim()),
+    min = filters.amount_min.trim() === "" ? null : Number(filters.amount_min),
+    max = filters.amount_max.trim() === "" ? null : Number(filters.amount_max);
+  const any = (list: string[], value: string) => list.length === 0 || list.includes(value);
+  const day = (value?: string) => (value ?? "").slice(0, 10);
+  const hasAmount = (r: CrmRecord) => Number(r.amount) > 0;
+  return records.filter((r) => {
+    if (
+      search &&
+      !(lower(r.name).includes(search) || lower(r.deal_number).includes(search) || lower(r.account_name).includes(search))
+    )
+      return false;
+    if (location && !lower(`${r.address} ${r.city} ${r.state} ${r.country}`).includes(location)) return false;
+    if (account && !lower(r.account_name).includes(account)) return false;
+    if (!any(filters.statuses, dealStatus(r.stage).key)) return false;
+    if (!any(filters.stages, r.stage) || !any(filters.owners, r.owner) || !any(filters.pipelines, r.pipeline)) return false;
+    if (!any(filters.account_types, r.account_type) || !any(filters.industries, r.industry)) return false;
+    if (!any(filters.storage_types, r.storage_type)) return false;
+    if (min !== null && !(Number(r.amount) >= min)) return false;
+    if (max !== null && !(hasAmount(r) && Number(r.amount) <= max)) return false;
+    if (filters.priced === "yes" && !hasAmount(r)) return false;
+    if (filters.priced === "no" && hasAmount(r)) return false;
+    if (filters.closing_from && !(day(r.closing_date) >= filters.closing_from)) return false;
+    if (filters.closing_to && !(day(r.closing_date) !== "" && day(r.closing_date) <= filters.closing_to)) return false;
+    if (filters.address === "with" && !r.address) return false;
+    if (filters.address === "without" && r.address) return false;
+    return true;
+  });
 }
 
 /** The deal numbers of each account (the accounts list shows them), from every deal read. */
