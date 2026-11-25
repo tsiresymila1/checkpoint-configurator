@@ -209,7 +209,7 @@ export default function GeoViewPage() {
       <div className={`geoview-workspace${panel ? " has-panel" : ""}${tall ? " is-tall" : ""}${picking ? " is-picking" : ""}`}>
         <div className="geoview-map-wrap">
           <GeoMap
-            records={filtered}
+            records={loading ? [] : filtered}
             tileUrl={config?.tile_url || undefined}
             attribution={config?.tile_attribution || undefined}
             googleKey={config?.google_maps_key || undefined}
@@ -258,7 +258,7 @@ export default function GeoViewPage() {
             </div>
             <Button variant="ghost" size="icon" aria-label="Read the CRM again" disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} /></Button>
           </div>
-          <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{loading ? "Reading…" : `${filtered.length}${filtered.length === records.length ? "" : ` of ${records.length}`} records`}</span></div>
+          <div className="geoview-list-heading"><strong>{labels[module]}</strong><span>{loading ? `${filtered.length} read so far…` : `${filtered.length}${filtered.length === records.length ? "" : ` of ${records.length}`} records`}</span></div>
           {(repair.state !== "idle" || repairable.length > 0) && (
             <div className="geoview-repair" role="status" data-state={repair.state}>
               {repair.state === "running" ? (
@@ -278,10 +278,11 @@ export default function GeoViewPage() {
           <div className="geoview-record-list">
             {busy || loading ? (
               <p className="geoview-loading" role="status"><RefreshCw size={14} /> Reading {labels[module]} from Zoho… {current.loaded ? `${current.loaded} so far` : ""}</p>
-            ) : !pageItems.length && !shownError && (
+            ) : null}
+            {!busy && !loading && !pageItems.length && !shownError && (
               <p className="geoview-empty">{!config?.modules[module] ? config?.zoho_error || "Enable a read-only Zoho CRM records tool to load this module." : records.length ? "No record matches these filters." : "No records were returned from Zoho CRM."}</p>
             )}
-            {!loading && pageItems.map((record) => (
+            {pageItems.map((record) => (
               <article
                 className="geoview-record"
                 key={`${record.module}-${record.id}`}
@@ -315,8 +316,8 @@ export default function GeoViewPage() {
             ))}
           </div>
           <footer className="geoview-pagination">
-            <span>{loading ? "Reading…" : `Page ${shownPage} of ${pages}`}</span>
-            <div><Button variant="outline" disabled={shownPage <= 1 || loading} onClick={() => setPage(shownPage - 1)}>Previous</Button><Button variant="outline" disabled={shownPage >= pages || loading} onClick={() => setPage(shownPage + 1)}>Next</Button></div>
+            <span>{`Page ${shownPage} of ${pages}${loading ? " (still reading)" : ""}`}</span>
+            <div><Button variant="outline" disabled={shownPage <= 1} onClick={() => setPage(shownPage - 1)}>Previous</Button><Button variant="outline" disabled={shownPage >= pages} onClick={() => setPage(shownPage + 1)}>Next</Button></div>
           </footer>
           <p className="geoview-disclaimer">Zoho CRM records are read-only in GeoView. The whole list is read once and drawn on the map; each address is located once with OpenStreetMap, then kept for everybody.</p>
         </section>

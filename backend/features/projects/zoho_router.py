@@ -200,9 +200,11 @@ async def geoview_all_records(
     response: Response,
     module: Annotated[str, Query(pattern=r"^(Accounts|Deals|Vendors)$")],
     fresh: bool = False,
+    since: Annotated[int, Query(ge=0)] = 0,
 ):
     """Every record of the module, read once and kept for a while. {status: loading | ready | error,
-    loaded, items (when ready), truncated, error, refreshing}: ask again while it is `loading`."""
+    loaded, items, truncated, error, refreshing}: ask again while it is `loading`. While loading, `items` are
+    the records read after the first `since` ones (`offset` repeats `since`); when ready, they are all of them."""
     response.headers["Cache-Control"] = "no-store"
     reader = await ZohoReader.load(request.app.state.chat_mcp, user.id, fresh)
     if not reader.crm_modules()[module]:
@@ -210,7 +212,7 @@ async def geoview_all_records(
             503,
             f"Zoho MCP does not expose a read-only records tool for {module}. Enable the CRM get records tool.",
         )
-    return await geoview_all.answer(reader, module, user.id, fresh)
+    return await geoview_all.answer(reader, module, user.id, fresh, since)
 
 
 @router.get("/sources/zoho/portals")

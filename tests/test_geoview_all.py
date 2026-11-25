@@ -180,3 +180,28 @@ def clean():
     geoview_all.reset()
     yield
     geoview_all.reset()
+
+
+def test_while_a_read_goes_on_the_browser_gets_the_records_read_so_far_and_only_the_new_ones():
+    load = geoview_all.Load("Deals")
+    geoview_all.keep(load, [{"id": "1"}, {"id": "2"}, {"id": "3"}])
+    geoview_all.keep(load, [{"id": "3"}, {"id": "4"}])  # a record read twice is kept once
+    first = geoview_all.describe(load, load)
+    assert first["status"] == "loading" and [i["id"] for i in first["items"]] == ["1", "2", "3", "4"]
+    later = geoview_all.describe(load, load, since=3)
+    assert later["offset"] == 3 and [i["id"] for i in later["items"]] == ["4"]
+
+
+def test_a_finished_read_has_streamed_every_record():
+    geoview_all.reset()
+    zoho = Zoho(accounts(450))
+
+    async def go():
+        reader = await ZohoReader.load(zoho, "user-1")
+        await geoview_all.answer(reader, "Accounts", "user-1")
+        running = geoview_all._slots[("user-1", "Accounts")].running
+        await running.task
+        return running
+
+    load = asyncio.run(go())
+    assert len(load.partial) == len(load.items) == 450

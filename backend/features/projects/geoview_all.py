@@ -37,6 +37,8 @@ class Load:
     finished_at: float = 0.0
     loaded: int = 0
     items: list[dict] = field(default_factory=list)
+    # What has been read so far, in the order it came: the browser gets it while the read goes on.
+    partial: dict[str, dict] = field(default_factory=dict)
     error: str = ""
     truncated: bool = False
     task: asyncio.Task | None = None
@@ -62,6 +64,12 @@ def reset() -> None:
     _slots.clear()
 
 
+def keep(load: Load, items: list[dict]) -> None:
+    """Records read so far, available to the browser before the whole read is over."""
+    for item in items:
+        load.partial.setdefault(item["id"], item)
+
+
 async def fetch(reader, module, **options):
     """One page, tried again when the connection to Zoho hiccups (a long read makes many calls)."""
     for attempt in range(3):
@@ -80,6 +88,7 @@ async def read_pages(reader, module, size, fresh, order, first, load, base=0, id
     """The pages Zoho can number (up to 2,000 records), several at a time. Returns (records, more)."""
     items = list(first["items"])
     more = first["has_more"]
+    keep(load, items)
     load.loaded = max(load.loaded, base + len(items))
     last_page, page = max(1, MAX_PAGED_RECORDS // size), 2
     while more and page <= last_page:
@@ -97,6 +106,7 @@ async def read_pages(reader, module, size, fresh, order, first, load, base=0, id
             if isinstance(result, BaseException):
                 raise result
             items.extend(result["items"])
+            keep(load, result["items"])
             load.loaded = max(load.loaded, base + len(items))
             more = result["has_more"]
             if not more:
@@ -121,6 +131,7 @@ async def read_window(reader, module, size, fresh, load, seen, low, high) -> lis
         raise ServiceError(502, "The CRM tool ignored the range of ids it was asked for.")
     for item in found:
         seen[item["id"]] = item
+    keep(load, found)
     load.loaded = len(seen)
     return []
 
@@ -178,9 +189,12 @@ def with_account_addresses(deals: list[dict], accounts: list[dict]) -> list[dict
 
 async def run(reader, module: str, load: Load, fresh: bool, user_id: str) -> None:
     try:
-        await read_all(reader, module, load, fresh)
+        accounts = None
         if module == "Deals" and reader.crm_modules()["Accounts"]:
+            # The accounts (whose addresses the deals take) are read at the same time as the deals.
             accounts = await ensure(reader, "Accounts", user_id, fresh=False)
+        await read_all(reader, module, load, fresh)
+        if accounts is not None:
             await accounts.task  # type: ignore[misc]
             if accounts.error:
                 raise ServiceError(502, f"The accounts could not be read: {accounts.error}")
@@ -219,7 +233,7 @@ async def ensure(reader, module: str, user_id: str, fresh: bool = False) -> Load
     return slot.current if slot.current is not None else slot.running  # type: ignore[return-value]
 
 
-def describe(load: Load, slot_running: Load | None) -> dict:
+def describe(load: Load, slot_running: Load | None, since: int = 0) -> dict:
     refreshing = slot_running is not None and slot_running is not load
     if load.done:
         if load.error and not load.items:
@@ -233,9 +247,15 @@ def describe(load: Load, slot_running: Load | None) -> dict:
             "refreshing": refreshing,
             "loaded_at": load.finished_at,
         }
-    return {"status": "loading", "loaded": load.loaded}
+    # Only what the browser does not have yet: `since` is how many records it already holds.
+    return {
+        "status": "loading",
+        "loaded": load.loaded,
+        "offset": since,
+        "items": list(load.partial.values())[since:],
+    }
 
 
-async def answer(reader, module: str, user_id: str, fresh: bool = False) -> dict:
+async def answer(reader, module: str, user_id: str, fresh: bool = False, since: int = 0) -> dict:
     load = await ensure(reader, module, user_id, fresh)
-    return describe(load, _slots[(user_id, module)].running)
+    return describe(load, _slots[(user_id, module)].running, since)

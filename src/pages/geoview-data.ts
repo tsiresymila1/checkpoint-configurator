@@ -18,6 +18,8 @@ const idle: AllRecords = { status: "idle", loaded: 0, items: [], error: "", trun
 type Answer = {
   status: "loading" | "ready" | "error";
   loaded: number;
+  /** While loading: the records after the first `since` ones asked for. */
+  offset?: number;
   items?: CrmRecord[];
   truncated?: boolean;
   error?: string;
@@ -60,9 +62,11 @@ export function useAllRecords(module: Module, enabled: boolean): [AllRecords, ()
     setState({ ...idle, status: "loading" });
     void (async () => {
       let again = asked;
+      // How many records of the read in progress are already here: the server only sends the following ones.
+      let have = 0;
       while (!control.signal.aborted) {
         try {
-          const params = new URLSearchParams({ module });
+          const params = new URLSearchParams({ module, since: String(have) });
           if (again) params.set("fresh", "true");
           again = false;
           const answer = await api<Answer>(`/projects/sources/zoho/geoview/all?${params}`, {
@@ -74,10 +78,25 @@ export function useAllRecords(module: Module, enabled: boolean): [AllRecords, ()
             return;
           }
           if (answer.status === "loading") {
-            setState((now) => ({ ...now, status: "loading", loaded: answer.loaded }));
+            const fresher = answer.items ?? [];
+            if (answer.offset === have) {
+              have += fresher.length;
+              // The list fills up while the rest is read.
+              setState((now) => ({
+                ...now,
+                status: "loading",
+                loaded: answer.loaded,
+                items: fresher.length ? [...now.items, ...fresher] : now.items,
+              }));
+            } else {
+              // Another read took over: start again from the first record.
+              have = 0;
+              setState({ ...idle, status: "loading", loaded: answer.loaded });
+            }
             await pause(1500, control.signal);
             continue;
           }
+          have = 0;
           const items = answer.items ?? [];
           setState((now) => ({
             status: "ready",
