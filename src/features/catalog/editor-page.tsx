@@ -33,6 +33,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CatalogImage } from "./catalog-image";
+import { numeric } from "./filters";
+import { inMatrixOrder, SECTIONS, type Spec } from "./specs";
 import type { Attribute, FolderMedia, MediaKind, Product } from "./types";
 import { useCatalog } from "./use-catalog";
 
@@ -345,7 +347,31 @@ export default function EditorPage() {
     () => [...new Set((catalog?.products ?? []).flatMap((p) => p.attributes.map((a) => a.label)))].sort(),
     [catalog],
   );
-  const unusedLabels = labels.filter((l) => !form.attributes.some((a) => a.label.trim().toLowerCase() === l.toLowerCase())).slice(0, 10);
+  // The matrix gives the specifications every product can fill; the others stay free text.
+  const matrix = useMemo(() => inMatrixOrder(catalog?.specs ?? []), [catalog]);
+  const inMatrix = (label: string) => matrix.some((m) => m.name.toLowerCase() === label.trim().toLowerCase());
+  const free = form.attributes.map((a, i) => ({ a, i })).filter(({ a }) => !inMatrix(a.label));
+  const unusedLabels = labels
+    .filter((l) => !inMatrix(l) && !form.attributes.some((a) => a.label.trim().toLowerCase() === l.toLowerCase()))
+    .slice(0, 10);
+  const specValue = (spec: Spec) => form.attributes.find((a) => a.label.toLowerCase() === spec.name.toLowerCase())?.value ?? "";
+  function setSpec(spec: Spec, value: string) {
+    const at = form.attributes.findIndex((a) => a.label.toLowerCase() === spec.name.toLowerCase());
+    if (!value.trim()) {
+      if (at >= 0) set("attributes", form.attributes.filter((_, k) => k !== at));
+      return;
+    }
+    const filled = { label: spec.name, value, unit: spec.kind === "number" ? spec.unit : at >= 0 ? form.attributes[at].unit : "" };
+    set("attributes", at >= 0 ? replace(form.attributes, at, filled) : [...form.attributes, filled]);
+  }
+  /** Move a free specification one place among the free ones (the matrix ones keep their own order). */
+  function shiftFree(p: number, by: number) {
+    const to = free[p + by];
+    if (!to) return;
+    const next = [...form.attributes];
+    [next[free[p].i], next[to.i]] = [next[to.i], next[free[p].i]];
+    set("attributes", next);
+  }
   const others = (catalog?.products ?? []).filter((p) => p.id !== saved?.id);
   const shownOthers = others.filter((p) => !relatedQuery.trim() || p.name.toLowerCase().includes(relatedQuery.trim().toLowerCase()));
   const specCount = form.attributes.filter((a) => a.label.trim() && a.value.trim()).length;
@@ -807,43 +833,98 @@ export default function EditorPage() {
             )}
 
             {tab === "specs" && (
-              <Section title="Specifications" hint="Weight, material, finish… Those shared by several products become filters in the shop; use the same label each time.">
-                <datalist id="catalog-labels">
-                  {labels.map((l) => (
-                    <option key={l} value={l} />
-                  ))}
-                </datalist>
-                {form.attributes.length > 0 && (
-                  <div className="catalog-spec-head" aria-hidden="true">
-                    <span>Label</span>
-                    <span>Value</span>
-                    <span>Unit</span>
-                  </div>
+              <>
+                {SECTIONS.map((section) => {
+                  const mine = matrix.filter((m) => m.section === section.id);
+                  if (!mine.length) return null;
+                  return (
+                    <Section key={section.id} title={section.label} hint={section.hint}>
+                      <div className="catalog-form-grid">
+                        {mine.map((spec) => {
+                          const value = specValue(spec);
+                          return (
+                            <label key={spec.id} className="catalog-field">
+                              <span>
+                                {spec.name}
+                                {spec.kind === "number" && spec.unit ? ` (${spec.unit})` : ""}
+                              </span>
+                              {spec.kind === "choice" ? (
+                                <Select
+                                  aria-label={spec.name}
+                                  value={value || "none"}
+                                  onValueChange={(v) => setSpec(spec, v === "none" ? "" : v)}
+                                  options={[
+                                    { value: "none", label: "Not set" },
+                                    ...[...spec.options, ...(value && !spec.options.some((o) => o.toLowerCase() === value.toLowerCase()) ? [value] : [])].map((o) => ({ value: o, label: o })),
+                                  ]}
+                                />
+                              ) : (
+                                <input
+                                  aria-label={spec.name}
+                                  inputMode={spec.kind === "number" ? "decimal" : undefined}
+                                  maxLength={200}
+                                  placeholder={spec.kind === "number" ? "0" : ""}
+                                  aria-invalid={spec.kind === "number" && !!value && numeric(value) === null}
+                                  value={value}
+                                  onChange={(e) => setSpec(spec, e.target.value)}
+                                />
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </Section>
+                  );
+                })}
+                {!matrix.length && (
+                  <p className="catalog-note">
+                    The specs matrix is empty: the specifications below are free text. Define them once so every product fills the same ones.
+                  </p>
                 )}
-                <Rows>
-                  {form.attributes.map((a, i) => (
-                    <li key={i} className="catalog-spec-row">
-                      <input aria-label={`Label of specification ${i + 1}`} list="catalog-labels" placeholder="Weight" maxLength={60} value={a.label} onChange={(e) => set("attributes", replace(form.attributes, i, { label: e.target.value }))} />
-                      <input aria-label={`Value of specification ${i + 1}`} placeholder="12" maxLength={200} value={a.value} onChange={(e) => set("attributes", replace(form.attributes, i, { value: e.target.value }))} />
-                      <input aria-label={`Unit of specification ${i + 1}`} placeholder="kg" maxLength={20} value={a.unit} onChange={(e) => set("attributes", replace(form.attributes, i, { unit: e.target.value }))} />
-                      <RowTools i={i} count={form.attributes.length} label={`specification ${i + 1}`} onMove={(by) => set("attributes", move(form.attributes, i, by))} onRemove={() => set("attributes", form.attributes.filter((_, k) => k !== i))} />
-                    </li>
-                  ))}
-                </Rows>
-                <Button type="button" variant="outline" size="sm" onClick={() => set("attributes", [...form.attributes, { label: "", value: "", unit: "" }])}>
-                  <Plus size={14} /> Add a specification
-                </Button>
-                {unusedLabels.length > 0 && (
-                  <div className="catalog-suggest">
-                    <span>Already used by other products:</span>
-                    {unusedLabels.map((l) => (
-                      <button type="button" key={l} className="catalog-chip" onClick={() => set("attributes", [...form.attributes, { label: l, value: "", unit: "" }])}>
-                        + {l}
-                      </button>
+                <Section
+                  title={matrix.length ? "Other specifications" : "Specifications"}
+                  hint="Not in the matrix. Those shared by several products still become filters in the shop; use the same label each time."
+                >
+                  <datalist id="catalog-labels">
+                    {labels.map((l) => (
+                      <option key={l} value={l} />
                     ))}
-                  </div>
-                )}
-              </Section>
+                  </datalist>
+                  {free.length > 0 && (
+                    <div className="catalog-spec-head" aria-hidden="true">
+                      <span>Label</span>
+                      <span>Value</span>
+                      <span>Unit</span>
+                    </div>
+                  )}
+                  <Rows>
+                    {free.map(({ a, i }, p) => (
+                      <li key={i} className="catalog-spec-row">
+                        <input aria-label={`Label of specification ${p + 1}`} list="catalog-labels" placeholder="Weight" maxLength={60} value={a.label} onChange={(e) => set("attributes", replace(form.attributes, i, { label: e.target.value }))} />
+                        <input aria-label={`Value of specification ${p + 1}`} placeholder="12" maxLength={200} value={a.value} onChange={(e) => set("attributes", replace(form.attributes, i, { value: e.target.value }))} />
+                        <input aria-label={`Unit of specification ${p + 1}`} placeholder="kg" maxLength={20} value={a.unit} onChange={(e) => set("attributes", replace(form.attributes, i, { unit: e.target.value }))} />
+                        <RowTools i={p} count={free.length} label={`specification ${p + 1}`} onMove={(by) => shiftFree(p, by)} onRemove={() => set("attributes", form.attributes.filter((_, k) => k !== i))} />
+                      </li>
+                    ))}
+                  </Rows>
+                  <Button type="button" variant="outline" size="sm" onClick={() => set("attributes", [...form.attributes, { label: "", value: "", unit: "" }])}>
+                    <Plus size={14} /> Add a specification
+                  </Button>
+                  {unusedLabels.length > 0 && (
+                    <div className="catalog-suggest">
+                      <span>Already used by other products:</span>
+                      {unusedLabels.map((l) => (
+                        <button type="button" key={l} className="catalog-chip" onClick={() => set("attributes", [...form.attributes, { label: l, value: "", unit: "" }])}>
+                          + {l}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Section>
+                <p className="catalog-note">
+                  <Link to="/solution-browser/manage/specs">Open the specs matrix</Link> to define the specifications, or to fill them for several products at once.
+                </p>
+              </>
             )}
 
             {tab === "related" && (

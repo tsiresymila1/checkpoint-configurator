@@ -135,7 +135,7 @@ export default function BrowsePage() {
             Done
           </Button>
         </div>
-        <FilterPanel products={products} categories={categories} state={state} onChange={setState} />
+        <FilterPanel products={products} categories={categories} specs={catalog?.specs ?? []} state={state} onChange={setState} />
       </aside>
       <section className="catalog-results" aria-label="Products">
         <header className="catalog-intro">

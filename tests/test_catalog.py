@@ -258,3 +258,72 @@ def test_the_selection_is_private_and_goes_to_a_project_the_user_can_reach(works
     # Deleting a product takes it out of the selections.
     assert client.delete(f"/api/catalog/products/{plain['id']}").status_code == 204
     assert client.get("/api/catalog/selection").json() == []
+
+
+def test_the_specs_matrix_names_what_a_product_may_say(workspace):
+    _, client = workspace
+    setup(client)
+    # The migration gives the matrix the one specification the plan names: the product type.
+    kind = client.get("/api/catalog").json()["specs"][0]
+    assert kind["name"] == "Product type" and kind["section"] == "product_type" and "Pallet" in kind["options"]
+    assert client.put(f"/api/catalog/specs/{kind['id']}", json={**kind, "options": ["Pallet", "Case", "pallet", " "]}).json()["options"] == ["Pallet", "Case"]
+    kind = client.get("/api/catalog").json()["specs"][0]
+    weight = client.post("/api/catalog/specs", json={"name": "Weight", "section": "size", "kind": "number", "unit": "lb"}).json()
+    assert client.post("/api/catalog/specs", json={"name": "weight", "kind": "text"}).status_code == 409
+    for bad in (
+        {"name": "Fit", "kind": "choice", "options": ["Only one"]},
+        {"name": "Fit", "section": "colour"},
+        {"name": " "},
+    ):
+        assert client.post("/api/catalog/specs", json=bad).status_code == 422
+
+    # A product's values are brought back to the matrix: exact name, the unit of the spec, an option, a number.
+    product = {
+        **PRODUCT,
+        "attributes": [
+            {"label": "product TYPE", "value": "pallet"},
+            {"label": "WEIGHT", "value": "6,000", "unit": "kg"},
+            {"label": "Material", "value": "Steel"},
+        ],
+    }
+    saved = client.post("/api/catalog/products", json=product)
+    assert saved.status_code == 201
+    assert saved.json()["attributes"] == [
+        {"label": "Product type", "value": "Pallet", "unit": ""},
+        {"label": "Weight", "value": "6,000", "unit": "lb"},
+        {"label": "Material", "value": "Steel", "unit": ""},
+    ]
+    for bad, why in (
+        ([{"label": "Product type", "value": "Truck"}], "must be one of"),
+        ([{"label": "Weight", "value": "heavy"}], "must be a number"),
+        ([{"label": "Weight", "value": "1"}, {"label": "weight", "value": "2"}], "listed twice"),
+    ):
+        refused = client.post("/api/catalog/products", json={**PRODUCT, "name": "Other", "attributes": bad})
+        assert refused.status_code == 422 and why in refused.text
+
+    # The matrix saves the specifications of one product on their own.
+    matrix = client.put(
+        f"/api/catalog/products/{saved.json()['id']}/specs",
+        json={"attributes": [{"label": "Product type", "value": "Case"}]},
+    )
+    assert matrix.status_code == 200 and matrix.json()["attributes"] == [{"label": "Product type", "value": "Case", "unit": ""}]
+    assert client.put("/api/catalog/products/missing/specs", json={"attributes": []}).status_code == 404
+
+    # Renaming a spec renames the values of the products; deleting one leaves them as free specifications.
+    renamed = client.put(f"/api/catalog/specs/{kind['id']}", json={**kind, "name": "Load type"})
+    assert renamed.status_code == 200
+    assert client.get("/api/catalog/products/rack-protector").json()["attributes"][0]["label"] == "Load type"
+    assert client.delete(f"/api/catalog/specs/{weight['id']}").status_code == 204
+    assert [s["name"] for s in client.get("/api/catalog").json()["specs"]] == ["Load type"]
+    assert client.delete(f"/api/catalog/specs/{weight['id']}").status_code == 404
+
+    # Only the managers change the matrix.
+    member(client, ["chat"])
+    assert [s["name"] for s in client.get("/api/catalog").json()["specs"]] == ["Load type"]
+    for call in (
+        client.post("/api/catalog/specs", json={"name": "X"}),
+        client.put(f"/api/catalog/specs/{kind['id']}", json={"name": "X"}),
+        client.delete(f"/api/catalog/specs/{kind['id']}"),
+        client.put(f"/api/catalog/products/{saved.json()['id']}/specs", json={"attributes": []}),
+    ):
+        assert call.status_code == 403

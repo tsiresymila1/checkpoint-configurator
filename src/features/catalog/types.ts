@@ -1,3 +1,5 @@
+import type { Spec } from "./specs";
+
 export type Attribute = { label: string; value: string; unit: string };
 export type MediaKind = "image" | "video" | "document";
 export type MediaItem = {
@@ -40,7 +42,7 @@ export type Product = Omit<ProductCard, "models"> & {
   related_cards: ProductCard[];
 };
 export type Category = { id: string; name: string; position: number; count: number };
-export type Catalog = { can_manage: boolean; categories: Category[]; products: ProductCard[] };
+export type Catalog = { can_manage: boolean; categories: Category[]; specs: Spec[]; products: ProductCard[] };
 export type SelectionLine = {
   id: string;
   product: { id: string; slug: string; name: string; cover: string } | null;

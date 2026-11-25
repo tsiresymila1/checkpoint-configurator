@@ -1,3 +1,4 @@
+import { sectionOrder, type Spec, type SpecSection } from "./specs";
 import type { Attribute, ProductCard } from "./types";
 
 /** The filters of the shop. Everything here is computed from the products: a specification that several
@@ -17,6 +18,9 @@ export const emptyFilters: FilterState = { q: "", category: "", kind: "", tags: 
 
 export type Facet = {
   label: string;
+  /** The heading it is shown under (the specs matrix says; a specification it does not know goes to "other"). */
+  section: SpecSection;
+  order: number;
   kind: "choice" | "range";
   unit: string;
   min: number;
@@ -84,9 +88,11 @@ export function applyFilters(products: ProductCard[], state: FilterState): Produ
   );
 }
 
-/** The filters the products offer: a specification becomes a choice list (2 to 40 different values) or a
- *  range (numbers). A specification every product has with the same value filters nothing: it is left out. */
-export function buildFacets(products: ProductCard[]): Facet[] {
+/** The filters the products offer. A specification of the matrix filters the way its kind says (a choice among its
+ *  options, a range for a number) under its own heading, and a manager can keep it out. One the matrix does not
+ *  know becomes a choice list (2 to 40 different values) or a range (numbers) under "Other". A specification
+ *  every product has with the same value filters nothing: it is left out. */
+export function buildFacets(products: ProductCard[], specs: Spec[] = []): Facet[] {
   const byLabel = new Map<string, { label: string; unit: string; values: Map<string, string> }>();
   for (const product of products)
     for (const a of product.attributes) {
@@ -95,27 +101,32 @@ export function buildFacets(products: ProductCard[]): Facet[] {
       if (!entry.values.has(key(a.value))) entry.values.set(key(a.value), a.value);
       byLabel.set(key(a.label), entry);
     }
+  const known = new Map(specs.map((s) => [key(s.name), s]));
   const facets: Facet[] = [];
-  for (const { label, unit, values } of byLabel.values()) {
+  for (const [id, { label, unit, values }] of byLabel) {
+    const spec = known.get(id);
+    if (spec && !spec.filterable) continue;
     if (values.size < 2) continue;
+    const base = { label: spec?.name ?? label, section: spec?.section ?? ("other" as SpecSection), order: spec ? spec.position : 10_000 };
     const numbers = [...values.values()].map(numeric);
-    if (numbers.every((n) => n !== null)) {
+    if (spec ? spec.kind === "number" && numbers.every((n) => n !== null) : numbers.every((n) => n !== null)) {
       const list = numbers as number[];
-      facets.push({ label, kind: "range", unit, min: Math.min(...list), max: Math.max(...list), options: [] });
-    } else if (values.size <= MAX_CHOICES) {
-      facets.push({
-        label,
-        kind: "choice",
-        unit,
-        min: 0,
-        max: 0,
-        options: [...values.values()]
-          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-          .map((value) => ({ value, count: 0 })),
-      });
+      facets.push({ ...base, kind: "range", unit: spec?.unit || unit, min: Math.min(...list), max: Math.max(...list), options: [] });
+    } else if (values.size <= MAX_CHOICES || spec?.kind === "choice") {
+      const present = [...values.values()];
+      // The options of a choice come in the order the matrix gives them; a value it does not list follows.
+      const ordered = spec?.kind === "choice"
+        ? [
+            ...spec.options.filter((o) => present.some((p) => key(p) === key(o))),
+            ...present.filter((p) => !spec.options.some((o) => key(o) === key(p))),
+          ]
+        : present.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      facets.push({ ...base, kind: "choice", unit: spec?.unit || unit, min: 0, max: 0, options: ordered.map((value) => ({ value, count: 0 })) });
     }
   }
-  return facets.sort((a, b) => a.label.localeCompare(b.label));
+  return facets.sort(
+    (a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.order - b.order || a.label.localeCompare(b.label),
+  );
 }
 
 /** The options of a choice filter with what each would give next to the other filters in place. */

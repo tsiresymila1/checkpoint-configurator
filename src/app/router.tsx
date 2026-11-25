@@ -23,6 +23,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionProduct: () => import("@/features/catalog/product-page"),
   solutionManage: () => import("@/features/catalog/manage-page"),
   solutionEditor: () => import("@/features/catalog/editor-page"),
+  solutionSpecs: () => import("@/features/catalog/specs-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
@@ -73,6 +74,7 @@ export const router = createBrowserRouter([
               { path: "p/:slug", lazy: page("solutionProduct") },
               { path: "manage", lazy: page("solutionManage") },
               { path: "manage/new", lazy: page("solutionEditor") },
+              { path: "manage/specs", lazy: page("solutionSpecs") },
               { path: "manage/p/:slug", lazy: page("solutionEditor") },
             ],
           },

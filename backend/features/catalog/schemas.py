@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def tidy(value: str) -> str:
@@ -30,6 +30,55 @@ class Attribute(BaseModel):
     @classmethod
     def trimmed(cls, value):
         return tidy(value)
+
+
+SECTIONS = ("performance", "size", "selectivity", "product_type", "other")
+
+
+class SpecIn(BaseModel):
+    """A column of the specs matrix (see models.CatalogSpec)."""
+
+    name: str = Field(min_length=1, max_length=60)
+    section: Literal["performance", "size", "selectivity", "product_type", "other"] = "other"
+    kind: Literal["choice", "number", "text"] = "text"
+    unit: str = Field(default="", max_length=20)
+    options: list[str] = Field(default_factory=list, max_length=40)
+    filterable: bool = True
+    position: int = Field(default=0, ge=0, le=10_000)
+
+    @field_validator("name")
+    @classmethod
+    def filled(cls, value):
+        return required(value)
+
+    @field_validator("unit")
+    @classmethod
+    def trimmed(cls, value):
+        return tidy(value)
+
+    @field_validator("options")
+    @classmethod
+    def distinct_options(cls, values):
+        kept: dict[str, str] = {}
+        for value in values:
+            text = tidy(value)[:60]
+            if text:
+                kept.setdefault(text.casefold(), text)
+        return list(kept.values())
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if self.kind == "choice" and len(self.options) < 2:
+            raise ValueError("A choice needs at least two options.")
+        if self.kind != "choice":
+            self.options = []
+        if self.kind != "number":
+            self.unit = ""  # only a number has a unit
+        return self
+
+
+class AttributesIn(BaseModel):
+    attributes: list[Attribute] = Field(default_factory=list, max_length=40)
 
 
 class MediaIn(BaseModel):

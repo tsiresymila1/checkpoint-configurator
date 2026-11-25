@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
-import { Eye, EyeOff, FolderTree, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, EyeOff, FolderTree, Grid3x3, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { api, json } from "@/api";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -184,6 +184,9 @@ export default function ManagePage() {
         />
         <Button variant="outline" onClick={() => setCats(true)}>
           <FolderTree size={15} /> Categories
+        </Button>
+        <Button variant="outline" onClick={() => navigate("/solution-browser/manage/specs")}>
+          <Grid3x3 size={15} /> Specs matrix
         </Button>
         <Button onClick={() => navigate("/solution-browser/manage/new")}>
           <Plus size={16} /> New product

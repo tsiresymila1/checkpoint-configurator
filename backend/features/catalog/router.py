@@ -21,17 +21,21 @@ from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import UserDep, catalog_access
 from backend.features.catalog import media as media_links
+from backend.features.catalog import specs as spec_rules
 from backend.features.catalog.models import (
     CatalogCategory,
     CatalogProduct,
     CatalogSelection,
+    CatalogSpec,
 )
 from backend.features.catalog.schemas import (
+    AttributesIn,
     CategoryIn,
     FolderIn,
     ProductIn,
     SelectionIn,
     SelectionUpdate,
+    SpecIn,
 )
 from backend.features.projects import images
 from backend.features.projects.models import Project
@@ -44,6 +48,7 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 Manager = Annotated[UserRead, Depends(catalog_access)]
 MAX_PRODUCTS = 2000
 MAX_CATEGORIES = 100
+MAX_SPECS = 100
 MAX_SELECTION = 200
 WARM_IMAGES = 40
 ALLOWED_SECONDS = 30
@@ -74,6 +79,19 @@ def unique_slug(session: Session, name: str, own_id: str = "") -> str:
 
 def cover_of(product: CatalogProduct) -> str:
     return next((m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")), "")
+
+
+def spec_view(spec: CatalogSpec) -> dict:
+    return {
+        "id": spec.id,
+        "name": spec.name,
+        "section": spec.section,
+        "kind": spec.kind,
+        "unit": spec.unit,
+        "options": spec.options,
+        "filterable": spec.filterable,
+        "position": spec.position,
+    }
 
 
 def card(product: CatalogProduct) -> dict:
@@ -150,6 +168,7 @@ def read_catalog(user: UserDep, session: SessionDep, response: Response, drafts:
     return {
         "can_manage": can_manage(user),
         "categories": [{"id": c.id, "name": c.name, "position": c.position, "count": counts.get(c.id, 0)} for c in categories],
+        "specs": [spec_view(s) for s in session.exec(select(CatalogSpec).order_by(CatalogSpec.position, CatalogSpec.name)).all()],
         "products": [card(p) for p in products],
     }
 
@@ -266,7 +285,7 @@ def build_fields(session: Session, body: ProductIn, own_id: str = "") -> dict:
         "patent": body.patent,
         "warranty": body.warranty,
         "tags": body.tags,
-        "attributes": [a.model_dump() for a in body.attributes],
+        "attributes": spec_rules.normalize(body.attributes, session.exec(select(CatalogSpec)).all()),
         "models": models,
         "media": media,
         "related": related,
@@ -322,6 +341,19 @@ def set_status(product_id: str, body: StatusIn, manager: Manager, session: Sessi
     session.add(product)
     session.commit()
     touch_allowed()
+    return card(product)
+
+
+@router.put("/products/{product_id}/specs")
+def set_specs(product_id: str, body: AttributesIn, manager: Manager, session: SessionDep):
+    """Only the specifications of a product, from the specs matrix."""
+    product = session.get(CatalogProduct, product_id)
+    if not product:
+        raise ServiceError(404, "This product does not exist.")
+    product.attributes = spec_rules.normalize(body.attributes, session.exec(select(CatalogSpec)).all())
+    product.updated_at, product.updated_by = time.time(), manager.name
+    session.add(product)
+    session.commit()
     return card(product)
 
 
@@ -382,6 +414,58 @@ def delete_category(category_id: str, manager: Manager, session: SessionDep):
         product.category_id = None  # the products stay, without a family
         session.add(product)
     session.delete(category)
+    session.commit()
+
+
+# --- Specs matrix (managers) -------------------------------------------------
+
+
+def spec_name_taken(session: Session, name: str, own_id: str = "") -> bool:
+    return any(s.id != own_id and s.name.casefold() == name.casefold() for s in session.exec(select(CatalogSpec)).all())
+
+
+@router.post("/specs", status_code=201)
+def create_spec(body: SpecIn, manager: Manager, session: SessionDep):
+    if len(session.exec(select(CatalogSpec.id)).all()) >= MAX_SPECS:
+        raise ServiceError(409, f"The matrix keeps {MAX_SPECS} specifications at most.")
+    if spec_name_taken(session, body.name):
+        raise ServiceError(409, "A specification has this name already.")
+    spec = CatalogSpec(**body.model_dump())
+    session.add(spec)
+    session.commit()
+    return spec_view(spec)
+
+
+@router.put("/specs/{spec_id}")
+def update_spec(spec_id: str, body: SpecIn, manager: Manager, session: SessionDep):
+    """Change a specification. A new name is given to the values the products already have."""
+    spec = session.get(CatalogSpec, spec_id)
+    if not spec:
+        raise ServiceError(404, "This specification does not exist.")
+    if spec_name_taken(session, body.name, spec.id):
+        raise ServiceError(409, "A specification has this name already.")
+    old = spec.name
+    for key, value in body.model_dump().items():
+        setattr(spec, key, value)
+    session.add(spec)
+    if old != spec.name:
+        for product in session.exec(select(CatalogProduct)).all():
+            if any(a["label"].casefold() == old.casefold() for a in product.attributes):
+                product.attributes = [
+                    {**a, "label": spec.name} if a["label"].casefold() == old.casefold() else a for a in product.attributes
+                ]
+                session.add(product)
+    session.commit()
+    return spec_view(spec)
+
+
+@router.delete("/specs/{spec_id}", status_code=204)
+def delete_spec(spec_id: str, manager: Manager, session: SessionDep):
+    """Take a specification out of the matrix. The products keep their values, as free specifications."""
+    spec = session.get(CatalogSpec, spec_id)
+    if not spec:
+        raise ServiceError(404, "This specification does not exist.")
+    session.delete(spec)
     session.commit()
 
 

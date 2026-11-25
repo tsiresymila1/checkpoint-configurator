@@ -8,6 +8,7 @@ import {
   countTags,
   type FilterState,
 } from "./filters";
+import { sectionLabel, type Spec } from "./specs";
 import type { Category, ProductCard } from "./types";
 
 const TAGS_SHOWN = 10;
@@ -28,15 +29,17 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 export function FilterPanel({
   products,
   categories,
+  specs,
   state,
   onChange,
 }: {
   products: ProductCard[];
   categories: Category[];
+  specs: Spec[];
   state: FilterState;
   onChange: (next: FilterState) => void;
 }) {
-  const facets = useMemo(() => buildFacets(products), [products]);
+  const facets = useMemo(() => buildFacets(products, specs), [products, specs]);
   const kinds = countKinds(products, state);
   const perCategory = countCategories(products, state);
   const tags = countTags(products, state);
@@ -108,9 +111,11 @@ export function FilterPanel({
           )}
         </Group>
       )}
-      {facets.map((facet) =>
-        facet.kind === "range" ? (
-          <Group key={facet.label} title={facet.unit ? `${facet.label} (${facet.unit})` : facet.label}>
+      {facets.map((facet, at) => (
+        <div key={facet.label} className="catalog-facet">
+          {(at === 0 || facets[at - 1].section !== facet.section) && <h3 className="catalog-filter-section">{sectionLabel(facet.section)}</h3>}
+          {facet.kind === "range" ? (
+          <Group title={facet.unit ? `${facet.label} (${facet.unit})` : facet.label}>
             <div className="catalog-range">
               {([0, 1] as const).map((i) => (
                 <input
@@ -132,7 +137,7 @@ export function FilterPanel({
             </div>
           </Group>
         ) : (
-          <Group key={facet.label} title={facet.label}>
+          <Group title={facet.label}>
             {countChoices(products, state, facet).map((o) => {
               const chosen = state.choices[facet.label] ?? [];
               return (
@@ -149,8 +154,9 @@ export function FilterPanel({
               );
             })}
           </Group>
-        ),
-      )}
+          )}
+        </div>
+      ))}
     </div>
   );
 }

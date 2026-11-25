@@ -18,6 +18,24 @@ class CatalogCategory(SQLModel, table=True):
     position: int = 0
 
 
+class CatalogSpec(SQLModel, table=True):
+    """One column of the specs matrix: a specification every product can fill ("Weight", "Selectivity"...).
+
+    `section` is the heading of the filters in the shop (performance, size, selectivity, product_type, other).
+    `kind` says what a value is: a `choice` among `options`, a `number` (with its `unit`) or a free `text`.
+    Products keep their values as attributes named after the spec: renaming a spec renames them too."""
+
+    __tablename__ = "catalog_specs"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    name: str = Field(index=True, unique=True)
+    section: str = "other"
+    kind: str = "text"  # choice | number | text
+    unit: str = ""
+    options: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    filterable: bool = True
+    position: int = 0
+
+
 class CatalogProduct(SQLModel, table=True):
     """A product or a service of the Solution Browser, as the page of the catalog shows it.
 
