@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Pencil, PlayCircle } from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Pencil, PlayCircle } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { CatalogImage } from "./catalog-image";
@@ -283,7 +283,7 @@ export default function ProductPage() {
           <ul>
             {documents.map((d) => (
               <li key={d.id}>
-                <FileText size={22} strokeWidth={1.4} />
+                {/3d|cad|bim/i.test(d.title) ? <Box size={22} strokeWidth={1.4} /> : <FileText size={22} strokeWidth={1.4} />}
                 <span>{d.title || "Document"}</span>
                 <a href={d.link} target="_blank" rel="noreferrer noopener">
                   Open <ExternalLink size={13} />

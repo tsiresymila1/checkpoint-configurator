@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   Check,
   ExternalLink,
   FileText,
@@ -95,6 +96,7 @@ const move = <T,>(list: T[], i: number, by: number) => {
 };
 const replace = <T,>(list: T[], i: number, patch: Partial<T>) => list.map((item, k) => (k === i ? { ...item, ...patch } : item));
 const FILE = /\/files?\/([A-Za-z0-9]{10,80})/;
+const DOC_PRESETS = ["Product sheet", "Installation guide", "Warranty", "Brochure", "Certificate", "CAD / BIM file", "3D view", "Safety data sheet"];
 const MEDIA_KINDS = [
   { value: "image", label: "Image" },
   { value: "video", label: "Video" },
@@ -104,7 +106,7 @@ const MEDIA_KINDS = [
 type Tab = "basics" | "media" | "models" | "specs" | "related";
 const TABS: { id: Tab; label: string; hint: string; icon: LucideIcon }[] = [
   { id: "basics", label: "Basics", hint: "Name, description and highlights", icon: FileText },
-  { id: "media", label: "Photos & files", hint: "Photos, videos and documents", icon: ImageIcon },
+  { id: "media", label: "Photos & documents", hint: "Photos, videos, sheets and guides", icon: ImageIcon },
   { id: "models", label: "Models", hint: "The variants of the product", icon: Layers },
   { id: "specs", label: "Specifications", hint: "Weight, material, finish…", icon: ListChecks },
   { id: "related", label: "Paired with", hint: "Other products shown below", icon: Link2 },
@@ -335,6 +337,10 @@ export default function EditorPage() {
   const preview = useMemo(() => Object.fromEntries((saved?.media ?? []).map((m) => [m.id, { file: m.file_id, link: m.link }])), [saved]);
   const images = form.media.filter((m) => m.kind === "image" && m.id);
   const coverAt = form.media.findIndex((m) => m.kind === "image");
+  // The photos and videos, and the documents, are two lists of the same array (their order is kept inside each).
+  const gallery = form.media.flatMap((m, i) => (m.kind === "document" ? [] : [i]));
+  const docs = form.media.flatMap((m, i) => (m.kind === "document" ? [i] : []));
+  const freePresets = DOC_PRESETS.filter((t) => !docs.some((i) => form.media[i].title.trim().toLowerCase() === t.toLowerCase()));
   const labels = useMemo(
     () => [...new Set((catalog?.products ?? []).flatMap((p) => p.attributes.map((a) => a.label)))].sort(),
     [catalog],
@@ -356,7 +362,7 @@ export default function EditorPage() {
     { label: "A category", ok: !!form.category_id, tab: "basics" },
     { label: "A tagline", ok: !!form.tagline.trim(), tab: "basics" },
     { label: "An overview", ok: !!form.overview.trim(), tab: "basics" },
-    { label: "A cover image", ok: coverAt >= 0, tab: "media" },
+    { label: "A photo or a document", ok: form.media.some((m) => m.link.trim()), tab: "media" },
     { label: "A specification", ok: specCount > 0, tab: "specs" },
   ];
   const done = checks.filter((c) => c.ok).length;
@@ -382,6 +388,14 @@ export default function EditorPage() {
     );
   function addMedia(items: Form["media"]) {
     setForm((f) => ({ ...f, media: [...f.media, ...items] }));
+  }
+  /** Move the item at position `p` of a group of media (their indexes in the list) one place up or down in that group. */
+  function shift(group: number[], p: number, by: number) {
+    const to = group[p + by];
+    if (to === undefined) return;
+    const next = [...form.media];
+    [next[group[p]], next[to]] = [next[to], next[group[p]]];
+    set("media", next);
   }
   function addLink() {
     const link = newLink.trim();
@@ -671,57 +685,96 @@ export default function EditorPage() {
             )}
 
             {tab === "media" && (
-              <Section title="Photos, videos and documents" hint="They stay in WorkDrive: paste the link of a file, or import a whole folder. A YouTube or Vimeo link plays in the page. The first image is the cover.">
-                <div className="catalog-dropbox">
-                  <div className="catalog-media-add">
-                    <input
-                      aria-label="Link of the new media"
-                      placeholder="https://workdrive.zoho.com/file/… or a YouTube link"
-                      value={newLink}
-                      onChange={(e) => setNewLink(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addLink();
-                        }
-                      }}
-                    />
-                    <Select aria-label="Kind of the new media" className="catalog-kind" value={newKind} onValueChange={(v) => setNewKind(v as MediaKind)} options={MEDIA_KINDS} />
-                    <Button type="button" variant="outline" size="sm" disabled={!newLink.trim()} onClick={addLink}>
-                      <Plus size={14} /> Add
-                    </Button>
+              <>
+                <Section title="Photos and videos" hint="They stay in WorkDrive: paste the link of an image, or import a whole folder. A YouTube or Vimeo link plays in the page. The first image is the cover. A product with only documents is fine: the shop then shows a placeholder.">
+                  <div className="catalog-dropbox">
+                    <div className="catalog-media-add">
+                      <input
+                        aria-label="Link of the new media"
+                        placeholder="https://workdrive.zoho.com/file/… or a YouTube link"
+                        value={newLink}
+                        onChange={(e) => setNewLink(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addLink();
+                          }
+                        }}
+                      />
+                      <Select aria-label="Kind of the new media" className="catalog-kind" value={newKind} onValueChange={(v) => setNewKind(v as MediaKind)} options={MEDIA_KINDS.filter((k) => k.value !== "document")} />
+                      <Button type="button" variant="outline" size="sm" disabled={!newLink.trim()} onClick={addLink}>
+                        <Plus size={14} /> Add
+                      </Button>
+                    </div>
+                    <div className="catalog-dropbox-or">
+                      <span>or</span>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
+                        <FolderDown size={14} /> Import a WorkDrive folder
+                      </Button>
+                    </div>
+                    {FILE.test(newLink) && newKind === "image" && <p className="catalog-note">The image is read from WorkDrive when you save: the first time it takes a few seconds.</p>}
                   </div>
-                  <div className="catalog-dropbox-or">
-                    <span>or</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
-                      <FolderDown size={14} /> Import a WorkDrive folder
+                  {gallery.length ? (
+                    <Rows>
+                      {gallery.map((i, p) => {
+                        const m = form.media[i];
+                        const known = m.id ? preview[m.id] : undefined;
+                        const thumb = known && known.file && m.kind === "image" && known.link === m.link ? known.file : "";
+                        return (
+                          <li key={m.id || `new-${i}`} className="catalog-media-row">
+                            <span className="catalog-media-thumb">
+                              {thumb ? <CatalogImage fileId={thumb} alt="" /> : <small>{m.kind === "image" ? (m.id ? "…" : "After saving") : m.kind}</small>}
+                            </span>
+                            <Select aria-label={`Kind of media ${i + 1}`} className="catalog-kind" value={m.kind} onValueChange={(v) => set("media", replace(form.media, i, { kind: v as MediaKind }))} options={MEDIA_KINDS} />
+                            <input aria-label={`Title of media ${i + 1}`} placeholder="Title" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
+                            <input aria-label={`Link of media ${i + 1}`} placeholder="Link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
+                            {i === coverAt && <em className="catalog-cover-badge">Cover</em>}
+                            <RowTools i={p} count={gallery.length} label={`media ${i + 1}`} onMove={(by) => shift(gallery, p, by)} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
+                          </li>
+                        );
+                      })}
+                    </Rows>
+                  ) : (
+                    <p className="catalog-empty-row">No photo or video yet.</p>
+                  )}
+                </Section>
+
+                <Section title="Documents and downloads" hint="Product sheet, installation guide, warranty, brochure, certificate, CAD or 3D view… Each one is a link (WorkDrive or any web page) with the name it shows in the shop.">
+                  <datalist id="catalog-doc-titles">
+                    {DOC_PRESETS.map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                  {docs.length ? (
+                    <Rows>
+                      {docs.map((i, p) => {
+                        const m = form.media[i];
+                        return (
+                          <li key={m.id || `doc-${i}`} className="catalog-doc-row">
+                            <span className="catalog-doc-icon">{/3d|cad|bim/i.test(m.title) ? <Box size={18} /> : <FileText size={18} />}</span>
+                            <input aria-label={`Name of document ${p + 1}`} list="catalog-doc-titles" placeholder="Product sheet" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
+                            <input aria-label={`Link of document ${p + 1}`} placeholder="https://workdrive.zoho.com/file/… or any https link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
+                            <RowTools i={p} count={docs.length} label={`document ${p + 1}`} onMove={(by) => shift(docs, p, by)} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
+                          </li>
+                        );
+                      })}
+                    </Rows>
+                  ) : (
+                    <p className="catalog-empty-row">No document yet.</p>
+                  )}
+                  <div className="catalog-suggest">
+                    <Button type="button" variant="outline" size="sm" onClick={() => addMedia([{ id: "", kind: "document", title: "", link: "" }])}>
+                      <Plus size={14} /> Add a document
                     </Button>
+                    {freePresets.length > 0 && <span>Quick add:</span>}
+                    {freePresets.map((t) => (
+                      <button type="button" key={t} className="catalog-chip" onClick={() => addMedia([{ id: "", kind: "document", title: t, link: "" }])}>
+                        + {t}
+                      </button>
+                    ))}
                   </div>
-                  {FILE.test(newLink) && newKind === "image" && <p className="catalog-note">The image is read from WorkDrive when you save: the first time it takes a few seconds.</p>}
-                </div>
-                {form.media.length ? (
-                  <Rows>
-                    {form.media.map((m, i) => {
-                      const known = m.id ? preview[m.id] : undefined;
-                      const thumb = known && known.file && m.kind === "image" && known.link === m.link ? known.file : "";
-                      return (
-                        <li key={m.id || `new-${i}`} className="catalog-media-row">
-                          <span className="catalog-media-thumb">
-                            {thumb ? <CatalogImage fileId={thumb} alt="" /> : <small>{m.kind === "image" ? (m.id ? "…" : "After saving") : m.kind}</small>}
-                          </span>
-                          <Select aria-label={`Kind of media ${i + 1}`} className="catalog-kind" value={m.kind} onValueChange={(v) => set("media", replace(form.media, i, { kind: v as MediaKind }))} options={MEDIA_KINDS} />
-                          <input aria-label={`Title of media ${i + 1}`} placeholder="Title" maxLength={120} value={m.title} onChange={(e) => set("media", replace(form.media, i, { title: e.target.value }))} />
-                          <input aria-label={`Link of media ${i + 1}`} placeholder="Link" value={m.link} onChange={(e) => set("media", replace(form.media, i, { link: e.target.value }))} />
-                          {i === coverAt && <em className="catalog-cover-badge">Cover</em>}
-                          <RowTools i={i} count={form.media.length} label={`media ${i + 1}`} onMove={(by) => set("media", move(form.media, i, by))} onRemove={() => set("media", form.media.filter((_, k) => k !== i))} />
-                        </li>
-                      );
-                    })}
-                  </Rows>
-                ) : (
-                  <p className="catalog-empty-row">No file yet. Add at least one image: it is the cover of the card in the shop.</p>
-                )}
-              </Section>
+                </Section>
+              </>
             )}
 
             {tab === "models" && (
