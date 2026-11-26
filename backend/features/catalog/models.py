@@ -42,7 +42,8 @@ class CatalogProduct(SQLModel, table=True):
     `attributes` are the specifications ({label, value, unit}): the shop filters are built from them.
     `media` are images, videos, documents and 3D models, which live in WorkDrive (or on a video site): {id, kind,
     title, link, source, file_id, embed}. `models` are the variants ({id, name, summary, image: media id}).
-    `use_cases` are the customers who use it: {id, client, sector, title, text, logo, logo_file_id}."""
+    `use_cases` are the customers who use it: {id, client, sector, title, text, logo, logo_file_id}.
+    `fit` is set when the entry is a template of the guided search: when it suits an operation (see fit.py)."""
 
     __tablename__ = "catalog_products"
     id: str = Field(default_factory=new_id, primary_key=True)
@@ -61,6 +62,7 @@ class CatalogProduct(SQLModel, table=True):
     models: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     media: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     use_cases: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    fit: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     related: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     status: str = Field(default="draft", index=True)  # draft | published
     created_at: float = Field(default_factory=time.time)

@@ -54,6 +54,8 @@ type Form = {
   models: { id: string; name: string; summary: string; image: string }[];
   media: { id: string; kind: MediaKind; title: string; link: string }[];
   use_cases: { id: string; client: string; sector: string; title: string; text: string; logo: string }[];
+  /** The rules of a template. Not edited here yet, but sent back as they are so saving does not erase them. */
+  fit: Record<string, unknown> | null;
   related: string[];
   status: "draft" | "published";
 };
@@ -72,6 +74,7 @@ const blank: Form = {
   models: [],
   media: [],
   use_cases: [],
+  fit: null,
   related: [],
   status: "draft",
 };
@@ -90,6 +93,7 @@ const fromProduct = (p: Product): Form => ({
   models: p.models,
   media: p.media.map((m) => ({ id: m.id, kind: m.kind, title: m.title, link: m.link })),
   use_cases: p.use_cases.map((u) => ({ id: u.id, client: u.client, sector: u.sector, title: u.title, text: u.text, logo: u.logo })),
+  fit: Object.keys(p.fit ?? {}).length ? p.fit : null,
   related: p.related,
   status: p.status,
 });

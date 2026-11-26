@@ -1,0 +1,2185 @@
+[
+ {
+  "key": "sel",
+  "name": "Selective pallet racking",
+  "blurb": "Single-deep, 100% selectivity, reach trucks.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 0,
+  "rate": 20,
+  "resource": "reach trucks",
+  "density": 0.26,
+  "max_height": 11,
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<=",
+     "value": 3
+    },
+    "points": 20,
+    "label": "Pallets/SKU ≤ 3",
+    "why": "every SKU needs its own face — selectivity pays off"
+   },
+   {
+    "when": {
+     "field": "ppSku",
+     "op": ">",
+     "value": 8
+    },
+    "points": -15,
+    "label": "Pallets/SKU > 8",
+    "why": "selectivity wasted; aisles consume floor"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 1
+    },
+    "points": -10,
+    "label": "Floor space limited",
+    "why": "lowest-density option"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -20,
+    "label": "Floor space very tight",
+    "why": "lowest-density option"
+   },
+   {
+    "when": {
+     "any": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": 10,
+    "label": "3PL or short horizon",
+    "why": "easy to re-slot, re-layout or relocate"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 2
+    },
+    "points": 5,
+    "label": "Strict FIFO",
+    "why": "any pallet reachable at any time"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 150
+    },
+    "points": -10,
+    "label": "Peak pallet moves > 150/hr",
+    "why": "large truck fleet, aisle congestion"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Labour scarce",
+    "why": "fully driver-dependent"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": -10,
+    "label": "Frozen",
+    "why": "low density is costly in a freezer"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">",
+     "value": 13
+    },
+    "points": -10,
+    "label": "Clear height > 13 m",
+    "why": "beyond practical reach-truck height — cube unused"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Low CAPEX",
+    "why": "lowest cost per position"
+   }
+  ]
+ },
+ {
+  "key": "dd",
+  "name": "Double-deep racking",
+  "blurb": "Two pallets deep per side, double-deep reach trucks.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 0,
+  "rate": 16,
+  "resource": "double-deep reach trucks",
+  "density": 0.37,
+  "max_height": 11,
+  "gates": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<",
+     "value": 1.5
+    },
+    "label": "Pallets/SKU < 1.5",
+    "why": "rear positions would block a different SKU"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ppSku",
+       "op": ">=",
+       "value": 2
+      },
+      {
+       "field": "ppSku",
+       "op": "<=",
+       "value": 6
+      }
+     ]
+    },
+    "points": 15,
+    "label": "Pallets/SKU 2–6",
+    "why": "pairs of pallets per SKU fill both depths"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Strict FIFO",
+    "why": "rear pallet is last out"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "≈40% denser than selective"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">",
+     "value": 12
+    },
+    "points": -5,
+    "label": "Clear height > 12 m",
+    "why": "double-deep truck reach limits"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 150
+    },
+    "points": -10,
+    "label": "Peak pallet moves > 150/hr",
+    "why": "slower double-deep cycles"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Labour scarce",
+    "why": "fully driver-dependent"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "<=",
+     "value": 1
+    },
+    "points": 5,
+    "label": "Low / medium CAPEX",
+    "why": "cheap densification"
+   }
+  ]
+ },
+ {
+  "key": "vna",
+  "name": "VNA racking (very narrow aisle)",
+  "blurb": "Guided turret trucks in ~1.8 m aisles, tall single-deep.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 1,
+  "rate": 25,
+  "resource": "VNA turret trucks",
+  "density": 0.37,
+  "max_height": 15,
+  "gates": [
+   {
+    "when": {
+     "field": "H",
+     "op": "<",
+     "value": 8
+    },
+    "label": "Clear height < 8 m",
+    "why": "not enough height to justify VNA trucks"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 10
+    },
+    "points": 15,
+    "label": "Clear height ≥ 10 m",
+    "why": "tall single-deep storage, narrow aisles"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 15,
+    "label": "Floor limited / tight",
+    "why": "1.8 m aisles instead of 3 m+"
+   },
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<=",
+     "value": 4
+    },
+    "points": 10,
+    "label": "Pallets/SKU ≤ 4",
+    "why": "keeps full selectivity"
+   },
+   {
+    "when": {
+     "not": {
+      "field": "newBuild"
+     }
+    },
+    "points": -10,
+    "label": "Existing building",
+    "why": "slab flatness / wire-guidance upgrade usually needed"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": -10,
+    "label": "Low CAPEX",
+    "why": "specialised trucks + guidance"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 200
+    },
+    "points": -10,
+    "label": "Peak pallet moves > 200/hr",
+    "why": "P&D congestion at aisle ends"
+   }
+  ]
+ },
+ {
+  "key": "drivein",
+  "name": "Drive-in / drive-through racking",
+  "blurb": "Trucks drive into deep lanes; block-stack density.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 0,
+  "rate": 14,
+  "resource": "trucks",
+  "density": 0.55,
+  "max_height": 10,
+  "gates": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<",
+     "value": 5
+    },
+    "label": "Pallets/SKU < 5",
+    "why": "lanes would be part-empty (honeycombing)"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": ">=",
+     "value": 10
+    },
+    "points": 20,
+    "label": "Pallets/SKU ≥ 10",
+    "why": "deep single-SKU lanes"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Strict FIFO",
+    "why": "drive-in is LIFO (drive-through needed)"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 15,
+    "label": "Frozen",
+    "why": "max density per m³ of cold space"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "chilled"
+    },
+    "points": 5,
+    "label": "Chilled",
+    "why": "density helps"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "very dense"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 100
+    },
+    "points": -15,
+    "label": "Peak pallet moves > 100/hr",
+    "why": "slow travel inside lanes, rack damage"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Low CAPEX",
+    "why": "cheapest dense system"
+   }
+  ]
+ },
+ {
+  "key": "pushback",
+  "name": "Push-back racking",
+  "blurb": "2–6 deep lanes on carts/rollers, LIFO.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 0,
+  "rate": 18,
+  "resource": "reach trucks",
+  "density": 0.46,
+  "max_height": 10,
+  "gates": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<",
+     "value": 2
+    },
+    "label": "Pallets/SKU < 2",
+    "why": "lanes would hold mixed SKUs"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 2
+    },
+    "label": "Strict FIFO",
+    "why": "push-back is LIFO by design"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ppSku",
+       "op": ">=",
+       "value": 3
+      },
+      {
+       "field": "ppSku",
+       "op": "<=",
+       "value": 8
+      }
+     ]
+    },
+    "points": 20,
+    "label": "Pallets/SKU 3–8",
+    "why": "matches 2–6 deep lanes"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 1
+    },
+    "points": -10,
+    "label": "FIFO preferred",
+    "why": "LIFO only"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "dense with good access"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 5,
+    "label": "Frozen",
+    "why": "density helps"
+   },
+   {
+    "when": {
+     "field": "pWeight",
+     "op": ">",
+     "value": 1200
+    },
+    "points": -10,
+    "label": "Pallet > 1,200 kg",
+    "why": "cart / roller limits"
+   },
+   {
+    "when": {
+     "field": "ppSku",
+     "op": ">",
+     "value": 12
+    },
+    "points": -10,
+    "label": "Pallets/SKU > 12",
+    "why": "lanes max ≈6 deep — shuttle or drive-in fits better"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "<=",
+     "value": 1
+    },
+    "points": 5,
+    "label": "Low / medium CAPEX",
+    "why": "moderate cost"
+   }
+  ]
+ },
+ {
+  "key": "flow",
+  "name": "Pallet flow (gravity) racking",
+  "blurb": "Load one end, pick the other; FIFO by gravity.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 1,
+  "rate": 22,
+  "resource": "trucks (load + pick side)",
+  "density": 0.5,
+  "max_height": 10,
+  "gates": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<",
+     "value": 3
+    },
+    "label": "Pallets/SKU < 3",
+    "why": "lanes would sit part-empty"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 2
+    },
+    "points": 25,
+    "label": "Strict FIFO",
+    "why": "guaranteed FIFO by gravity"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": "==",
+     "value": 1
+    },
+    "points": 10,
+    "label": "FIFO preferred",
+    "why": "built-in FIFO"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 80
+    },
+    "points": 10,
+    "label": "Peak pallet moves > 80/hr",
+    "why": "separate load & pick aisles split traffic"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 10,
+    "label": "Frozen",
+    "why": "dense + FIFO"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "chilled"
+    },
+    "points": 5,
+    "label": "Chilled",
+    "why": "dense + FIFO"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": -10,
+    "label": "Low CAPEX",
+    "why": "rollers & brakes per position"
+   },
+   {
+    "when": {
+     "field": "pWeight",
+     "op": ">",
+     "value": 1200
+    },
+    "points": -10,
+    "label": "Pallet > 1,200 kg",
+    "why": "roller / brake limits"
+   }
+  ]
+ },
+ {
+  "key": "mobile",
+  "name": "Mobile pallet racking",
+  "blurb": "Racks on motorised bases; one aisle opens at a time.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 1,
+  "rate": 10,
+  "resource": "trucks (shared aisle access)",
+  "density": 0.55,
+  "max_height": 11,
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 20,
+    "label": "Frozen",
+    "why": "dense with 100% selectivity"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "chilled"
+    },
+    "points": 10,
+    "label": "Chilled",
+    "why": "dense with 100% selectivity"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 20,
+    "label": "Floor very tight",
+    "why": "near drive-in density, full selectivity"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited",
+    "why": "dense"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 60
+    },
+    "points": -25,
+    "label": "Peak pallet moves > 60/hr",
+    "why": "only one aisle open at a time"
+   },
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<=",
+     "value": 3
+    },
+    "points": 10,
+    "label": "Pallets/SKU ≤ 3",
+    "why": "density without losing selectivity"
+   },
+   {
+    "when": {
+     "not": {
+      "field": "newBuild"
+     }
+    },
+    "points": -5,
+    "label": "Existing building",
+    "why": "rails cut into the slab"
+   }
+  ]
+ },
+ {
+  "key": "radio",
+  "name": "Semi-automated pallet shuttle (radio shuttle)",
+  "blurb": "Battery shuttle runs deep lanes; forklift feeds the face.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 1,
+  "rate": 25,
+  "resource": "truck + shuttle pairs",
+  "density": 0.6,
+  "max_height": 11,
+  "gates": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": "<",
+     "value": 6
+    },
+    "label": "Pallets/SKU < 6",
+    "why": "deep lanes would be part-empty"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": ">=",
+     "value": 10
+    },
+    "points": 20,
+    "label": "Pallets/SKU ≥ 10",
+    "why": "very deep lanes"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 20,
+    "label": "Frozen",
+    "why": "no driving into frozen lanes"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "chilled"
+    },
+    "points": 10,
+    "label": "Chilled",
+    "why": "density helps"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "very dense"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 5,
+    "label": "FIFO required",
+    "why": "lanes can run FIFO (two-sided) or LIFO"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 5,
+    "label": "Labour tight / scarce",
+    "why": "drivers stay out of lanes"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">",
+     "value": 200
+    },
+    "points": -10,
+    "label": "Peak pallet moves > 200/hr",
+    "why": "still truck-dependent at the face"
+   }
+  ]
+ },
+ {
+  "key": "crane",
+  "name": "Unit-load AS/RS (stacker crane)",
+  "blurb": "Aisle-bound cranes, tall racks / rack-supported building.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 2,
+  "rate": 40,
+  "resource": "stacker cranes (1 per aisle)",
+  "density": 0.39,
+  "max_height": 40,
+  "gates": [
+   {
+    "when": {
+     "field": "H",
+     "op": "<",
+     "value": 12
+    },
+    "label": "Clear height < 12 m",
+    "why": "cranes pay back with height (ideal 20 m+ or silo)"
+   },
+   {
+    "when": {
+     "field": "pPosD",
+     "op": "<",
+     "value": 2000
+    },
+    "label": "Design positions < 2,000",
+    "why": "below economic scale"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 20
+    },
+    "points": 20,
+    "label": "Clear height ≥ 20 m",
+    "why": "full use of building cube"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "H",
+       "op": ">=",
+       "value": 15
+      },
+      {
+       "field": "H",
+       "op": "<",
+       "value": 20
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Clear height 15–20 m",
+    "why": "good use of height"
+   },
+   {
+    "when": {
+     "field": "shifts",
+     "op": "==",
+     "value": 3
+    },
+    "points": 10,
+    "label": "24/7 operation",
+    "why": "unattended hours pay back"
+   },
+   {
+    "when": {
+     "field": "shifts",
+     "op": "==",
+     "value": 2
+    },
+    "points": 5,
+    "label": "2 shifts",
+    "why": "good utilisation"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 15,
+    "label": "Labour scarce",
+    "why": "lights-out storage"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 1
+    },
+    "points": 8,
+    "label": "Labour tight",
+    "why": "reduces drivers"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 15,
+    "label": "Frozen",
+    "why": "no people in the freezer"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">=",
+     "value": 80
+    },
+    "points": 10,
+    "label": "Peak pallet moves ≥ 80/hr",
+    "why": "predictable throughput"
+   },
+   {
+    "when": {
+     "any": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -15,
+    "label": "3PL or short horizon",
+    "why": "fixed asset, long payback"
+   },
+   {
+    "when": {
+     "field": "horizon",
+     "op": "==",
+     "value": 2
+    },
+    "points": 10,
+    "label": "Long horizon",
+    "why": "payback window fits"
+   }
+  ]
+ },
+ {
+  "key": "fourway",
+  "name": "Four-way pallet shuttle AS/RS",
+  "blurb": "Vehicles travel X/Y on each level, lifts between levels.",
+  "layer": "pallet",
+  "layer_name": "Pallet storage",
+  "level": 2,
+  "rate": 18,
+  "resource": "shuttle vehicles",
+  "density": 0.6,
+  "max_height": 30,
+  "gates": [
+   {
+    "when": {
+     "field": "pPosD",
+     "op": "<",
+     "value": 1500
+    },
+    "label": "Design positions < 1,500",
+    "why": "below economic scale"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "ppSku",
+     "op": ">=",
+     "value": 3
+    },
+    "points": 10,
+    "label": "Pallets/SKU ≥ 3",
+    "why": "multi-deep channels"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "H",
+       "op": ">=",
+       "value": 8
+      },
+      {
+       "field": "H",
+       "op": "<",
+       "value": 15
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Clear height 8–15 m",
+    "why": "fits low / irregular buildings better than cranes"
+   },
+   {
+    "when": {
+     "field": "pMoves",
+     "op": ">=",
+     "value": 100
+    },
+    "points": 10,
+    "label": "Peak pallet moves ≥ 100/hr",
+    "why": "throughput scales by adding vehicles"
+   },
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "points": 15,
+    "label": "Frozen",
+    "why": "no people in the freezer"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 15,
+    "label": "Labour scarce",
+    "why": "lights-out storage"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 1
+    },
+    "points": 8,
+    "label": "Labour tight",
+    "why": "reduces drivers"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "very dense"
+   },
+   {
+    "when": {
+     "field": "shifts",
+     "op": ">=",
+     "value": 2
+    },
+    "points": 5,
+    "label": "2+ shifts",
+    "why": "good utilisation"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -10,
+    "label": "3PL with short horizon",
+    "why": "automation commitment"
+   }
+  ]
+ },
+ {
+  "key": "pface",
+  "name": "Case pick from pallet locations",
+  "blurb": "Pick from ground-level pallet faces (selective or flow).",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 0,
+  "rate": 110,
+  "resource": "pickers (pallet jacks)",
+  "gates": [
+   {
+    "when": {
+     "not": {
+      "field": "hPallet"
+     }
+    },
+    "label": "No pallet layer",
+    "why": "needs pallet pick faces"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "cSkus",
+     "op": "<=",
+     "other": "pSkus",
+     "times": 1.2
+    },
+    "points": 15,
+    "label": "Case SKUs ≈ pallet SKUs",
+    "why": "pick straight from ground-level pallets"
+   },
+   {
+    "when": {
+     "field": "cLines",
+     "op": "<=",
+     "value": 400
+    },
+    "points": 10,
+    "label": "Case lines ≤ 400/hr",
+    "why": "walk paths stay reasonable"
+   },
+   {
+    "when": {
+     "field": "cSkus",
+     "op": ">",
+     "value": 2000
+    },
+    "points": -15,
+    "label": "Case SKUs > 2,000",
+    "why": "too many pallet faces, long walks"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Labour scarce",
+    "why": "labour-intensive"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Low CAPEX",
+    "why": "no extra equipment"
+   }
+  ]
+ },
+ {
+  "key": "shelf",
+  "name": "Static shelving / long-span",
+  "blurb": "Manual pick-to-cart from shelving.",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 0,
+  "rate": 80,
+  "resource": "pickers",
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "cLines",
+     "op": "<",
+     "value": 200
+    },
+    "points": 15,
+    "label": "Case lines < 200/hr",
+    "why": "manual is enough"
+   },
+   {
+    "when": {
+     "field": "cLines",
+     "op": ">",
+     "value": 500
+    },
+    "points": -20,
+    "label": "Case lines > 500/hr",
+    "why": "too much walking"
+   },
+   {
+    "when": {
+     "field": "velo",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Flat velocity",
+    "why": "many similar slow movers"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Labour scarce",
+    "why": "labour-intensive"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Low CAPEX",
+    "why": "cheapest option"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Floor very tight",
+    "why": "low density"
+   }
+  ]
+ },
+ {
+  "key": "cflow",
+  "name": "Carton flow rack",
+  "blurb": "Gravity lanes, compact fast-mover pick faces.",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 0,
+  "rate": 150,
+  "resource": "pickers",
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "velo",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 15,
+    "label": "Pareto / skewed velocity",
+    "why": "fast movers in compact faces"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "cLines",
+       "op": ">=",
+       "value": 150
+      },
+      {
+       "field": "cLines",
+       "op": "<=",
+       "value": 1000
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Case lines 150–1,000/hr",
+    "why": "sweet spot"
+   },
+   {
+    "when": {
+     "field": "fifo",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "FIFO required",
+    "why": "gravity FIFO"
+   },
+   {
+    "when": {
+     "field": "cSkus",
+     "op": ">",
+     "value": 3000
+    },
+    "points": -15,
+    "label": "Case SKUs > 3,000",
+    "why": "pick faces run too long"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Labour scarce",
+    "why": "still manual picking"
+   }
+  ]
+ },
+ {
+  "key": "module",
+  "name": "Multi-level pick module (mezzanine + conveyor)",
+  "blurb": "2–3 levels of flow/shelving, zone pick to conveyor.",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 1,
+  "rate": 180,
+  "resource": "pickers on module",
+  "gates": [
+   {
+    "when": {
+     "field": "cLines",
+     "op": "<",
+     "value": 250
+    },
+    "label": "Case lines < 250/hr",
+    "why": "conveyor not justified"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "cLines",
+     "op": ">=",
+     "value": 500
+    },
+    "points": 20,
+    "label": "Case lines ≥ 500/hr",
+    "why": "zone picking to conveyor"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 8
+    },
+    "points": 10,
+    "label": "Clear height ≥ 8 m",
+    "why": "2–3 pick levels"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Floor limited / tight",
+    "why": "stacks pick faces vertically"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": -10,
+    "label": "Low CAPEX",
+    "why": "conveyor + structure"
+   },
+   {
+    "when": {
+     "field": "horizon",
+     "op": "==",
+     "value": 0
+    },
+    "points": -5,
+    "label": "Short horizon",
+    "why": "semi-fixed structure"
+   }
+  ]
+ },
+ {
+  "key": "miniload",
+  "name": "Mini-load crane AS/RS",
+  "blurb": "Crane stores cases/totes, delivers to pick stations.",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 2,
+  "rate": 250,
+  "resource": "pick stations",
+  "gates": [
+   {
+    "when": {
+     "field": "H",
+     "op": "<",
+     "value": 8
+    },
+    "label": "Clear height < 8 m",
+    "why": "cranes need height"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "all": [
+      {
+       "field": "cLines",
+       "op": ">=",
+       "value": 200
+      },
+      {
+       "field": "cLines",
+       "op": "<=",
+       "value": 1200
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Case lines 200–1,200/hr",
+    "why": "crane sweet spot"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 12
+    },
+    "points": 10,
+    "label": "Clear height ≥ 12 m",
+    "why": "uses height well"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 10,
+    "label": "Labour tight / scarce",
+    "why": "goods-to-person"
+   },
+   {
+    "when": {
+     "field": "hTote"
+    },
+    "points": 10,
+    "label": "Totes in use",
+    "why": "standard load unit"
+   },
+   {
+    "when": {
+     "any": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -10,
+    "label": "3PL or short horizon",
+    "why": "fixed asset"
+   }
+  ]
+ },
+ {
+  "key": "cshuttle",
+  "name": "Case / tote shuttle AS/RS",
+  "blurb": "Multi-level shuttles + lifts, high-rate GTP stations.",
+  "layer": "case",
+  "layer_name": "Case / tote picking",
+  "level": 2,
+  "rate": 450,
+  "resource": "GTP stations",
+  "gates": [
+   {
+    "when": {
+     "field": "cLines",
+     "op": "<",
+     "value": 300
+    },
+    "label": "Case lines < 300/hr",
+    "why": "throughput not needed"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "cLines",
+     "op": ">=",
+     "value": 800
+    },
+    "points": 20,
+    "label": "Case lines ≥ 800/hr",
+    "why": "high-rate goods-to-person"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 15,
+    "label": "Labour scarce",
+    "why": "goods-to-person"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 1
+    },
+    "points": 8,
+    "label": "Labour tight",
+    "why": "goods-to-person"
+   },
+   {
+    "when": {
+     "field": "hTote"
+    },
+    "points": 10,
+    "label": "Totes in use",
+    "why": "standard load unit"
+   },
+   {
+    "when": {
+     "field": "shifts",
+     "op": ">=",
+     "value": 2
+    },
+    "points": 5,
+    "label": "2+ shifts",
+    "why": "good utilisation"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -10,
+    "label": "3PL with short horizon",
+    "why": "automation commitment"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 1
+    },
+    "points": -5,
+    "label": "Medium CAPEX",
+    "why": "high cost per station"
+   }
+  ]
+ },
+ {
+  "key": "bins",
+  "name": "Bin shelving",
+  "blurb": "Static shelving with bins, pick-to-cart.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 0,
+  "rate": 80,
+  "resource": "pickers",
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "eLines",
+     "op": "<",
+     "value": 150
+    },
+    "points": 15,
+    "label": "Each lines < 150/hr",
+    "why": "manual is enough"
+   },
+   {
+    "when": {
+     "field": "eLines",
+     "op": ">",
+     "value": 400
+    },
+    "points": -20,
+    "label": "Each lines > 400/hr",
+    "why": "too much walking"
+   },
+   {
+    "when": {
+     "field": "budget",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Low CAPEX",
+    "why": "cheapest option"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Labour scarce",
+    "why": "labour-intensive"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Floor very tight",
+    "why": "low density"
+   },
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "<=",
+     "value": 1
+    },
+    "points": 5,
+    "label": "Small / medium items",
+    "why": "fits bins"
+   }
+  ]
+ },
+ {
+  "key": "eflow",
+  "name": "Carton flow (piece pick)",
+  "blurb": "Flow lanes for fast-moving pieces.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 0,
+  "rate": 130,
+  "resource": "pickers",
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "field": "velo",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 15,
+    "label": "Pareto / skewed velocity",
+    "why": "fast movers in compact faces"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "eLines",
+       "op": ">=",
+       "value": 100
+      },
+      {
+       "field": "eLines",
+       "op": "<=",
+       "value": 600
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Each lines 100–600/hr",
+    "why": "sweet spot"
+   },
+   {
+    "when": {
+     "field": "eSkus",
+     "op": ">",
+     "value": 3000
+    },
+    "points": -15,
+    "label": "Each SKUs > 3,000",
+    "why": "pick faces run too long"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Labour scarce",
+    "why": "still manual picking"
+   }
+  ]
+ },
+ {
+  "key": "carousel",
+  "name": "Horizontal carousel",
+  "blurb": "Rotating bins bring SKUs to the operator.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 1,
+  "rate": 220,
+  "resource": "operators (pod of 2–3 carousels)",
+  "gates": [],
+  "rules": [
+   {
+    "when": {
+     "all": [
+      {
+       "field": "eLines",
+       "op": ">=",
+       "value": 100
+      },
+      {
+       "field": "eLines",
+       "op": "<=",
+       "value": 400
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Each lines 100–400/hr",
+    "why": "carousel pod range"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "eSkus",
+       "op": ">=",
+       "value": 500
+      },
+      {
+       "field": "eSkus",
+       "op": "<=",
+       "value": 5000
+      }
+     ]
+    },
+    "points": 10,
+    "label": "Each SKUs 500–5,000",
+    "why": "fits a few pods"
+   },
+   {
+    "when": {
+     "field": "eLines",
+     "op": ">",
+     "value": 800
+    },
+    "points": -15,
+    "label": "Each lines > 800/hr",
+    "why": "too many pods"
+   },
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "==",
+     "value": 2
+    },
+    "points": -10,
+    "label": "Large items",
+    "why": "bin size limits"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 8
+    },
+    "points": -5,
+    "label": "Clear height ≥ 8 m",
+    "why": "does not use height"
+   }
+  ]
+ },
+ {
+  "key": "vlm",
+  "name": "Vertical lift module (VLM)",
+  "blurb": "Tray-based tower, goods-to-person, full height.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 1,
+  "rate": 100,
+  "resource": "VLM units",
+  "gates": [
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "==",
+     "value": 2
+    },
+    "label": "Large / bulky items",
+    "why": "tray height & weight limits"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "eLines",
+     "op": "<",
+     "value": 200
+    },
+    "points": 15,
+    "label": "Each lines < 200/hr",
+    "why": "in VLM throughput range"
+   },
+   {
+    "when": {
+     "field": "eLines",
+     "op": ">",
+     "value": 400
+    },
+    "points": -25,
+    "label": "Each lines > 400/hr",
+    "why": "too many units needed"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 7
+    },
+    "points": 10,
+    "label": "Clear height ≥ 7 m",
+    "why": "uses full height"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 15,
+    "label": "Floor limited / tight",
+    "why": "large floor saving"
+   },
+   {
+    "when": {
+     "field": "ind",
+     "op": "==",
+     "value": "pharma"
+    },
+    "points": 10,
+    "label": "Pharma / healthcare",
+    "why": "secure, controlled access"
+   },
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Small items",
+    "why": "dense tray storage"
+   },
+   {
+    "when": {
+     "field": "velo",
+     "op": "==",
+     "value": 0
+    },
+    "points": 5,
+    "label": "Flat velocity",
+    "why": "many slow movers"
+   }
+  ]
+ },
+ {
+  "key": "amr",
+  "name": "AMR goods-to-person (rack-to-person)",
+  "blurb": "Robots bring mobile shelves to stations.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 2,
+  "rate": 350,
+  "resource": "GTP stations",
+  "gates": [
+   {
+    "when": {
+     "field": "temp",
+     "op": "==",
+     "value": "frozen"
+    },
+    "label": "Frozen",
+    "why": "most fleets not rated for freezer"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "any": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "ecom"
+      }
+     ]
+    },
+    "points": 10,
+    "label": "3PL / e-commerce",
+    "why": "fleet scales and relocates"
+   },
+   {
+    "when": {
+     "field": "horizon",
+     "op": "==",
+     "value": 0
+    },
+    "points": 10,
+    "label": "Short horizon",
+    "why": "lowest fixed infrastructure"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "eLines",
+       "op": ">=",
+       "value": 300
+      },
+      {
+       "field": "eLines",
+       "op": "<=",
+       "value": 2000
+      }
+     ]
+    },
+    "points": 15,
+    "label": "Each lines 300–2,000/hr",
+    "why": "sweet spot"
+   },
+   {
+    "when": {
+     "field": "floor",
+     "op": "==",
+     "value": 2
+    },
+    "points": -15,
+    "label": "Floor very tight",
+    "why": "single level, low density"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 10
+    },
+    "points": -5,
+    "label": "Clear height ≥ 10 m",
+    "why": "height unused"
+   },
+   {
+    "when": {
+     "not": {
+      "field": "newBuild"
+     }
+    },
+    "points": 5,
+    "label": "Existing building",
+    "why": "minimal building works"
+   }
+  ]
+ },
+ {
+  "key": "cube",
+  "name": "Cube / grid AS/RS",
+  "blurb": "Stacked bins in a grid, robots on top, ports.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 2,
+  "rate": 300,
+  "resource": "ports",
+  "gates": [
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "==",
+     "value": 2
+    },
+    "label": "Large / bulky items",
+    "why": "items must fit a bin"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "floor",
+     "op": ">=",
+     "value": 1
+    },
+    "points": 20,
+    "label": "Floor limited / tight",
+    "why": "densest small-parts storage"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "eLines",
+       "op": ">=",
+       "value": 300
+      },
+      {
+       "field": "eLines",
+       "op": "<=",
+       "value": 3000
+      }
+     ]
+    },
+    "points": 15,
+    "label": "Each lines 300–3,000/hr",
+    "why": "sweet spot"
+   },
+   {
+    "when": {
+     "field": "eSkus",
+     "op": ">",
+     "value": 5000
+    },
+    "points": 10,
+    "label": "Each SKUs > 5,000",
+    "why": "many SKUs in small footprint"
+   },
+   {
+    "when": {
+     "any": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "ecom"
+      },
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "retail"
+      }
+     ]
+    },
+    "points": 5,
+    "label": "E-com / retail",
+    "why": "typical application"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 10,
+    "label": "Labour scarce",
+    "why": "goods-to-person"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -5,
+    "label": "3PL with short horizon",
+    "why": "automation commitment"
+   }
+  ]
+ },
+ {
+  "key": "eshuttle",
+  "name": "Tote shuttle AS/RS (piece pick)",
+  "blurb": "Multi-level tote shuttle feeding high-rate stations.",
+  "layer": "each",
+  "layer_name": "Each picking",
+  "level": 2,
+  "rate": 500,
+  "resource": "GTP stations",
+  "gates": [
+   {
+    "when": {
+     "field": "eLines",
+     "op": "<",
+     "value": 500
+    },
+    "label": "Each lines < 500/hr",
+    "why": "throughput not needed"
+   },
+   {
+    "when": {
+     "field": "itemSize",
+     "op": "==",
+     "value": 2
+    },
+    "label": "Large / bulky items",
+    "why": "items must fit a tote"
+   }
+  ],
+  "rules": [
+   {
+    "when": {
+     "field": "eLines",
+     "op": ">=",
+     "value": 1500
+    },
+    "points": 20,
+    "label": "Each lines ≥ 1,500/hr",
+    "why": "high-rate goods-to-person"
+   },
+   {
+    "when": {
+     "field": "H",
+     "op": ">=",
+     "value": 10
+    },
+    "points": 10,
+    "label": "Clear height ≥ 10 m",
+    "why": "uses height"
+   },
+   {
+    "when": {
+     "field": "labor",
+     "op": "==",
+     "value": 2
+    },
+    "points": 15,
+    "label": "Labour scarce",
+    "why": "goods-to-person"
+   },
+   {
+    "when": {
+     "all": [
+      {
+       "field": "ind",
+       "op": "==",
+       "value": "3pl"
+      },
+      {
+       "field": "horizon",
+       "op": "==",
+       "value": 0
+      }
+     ]
+    },
+    "points": -10,
+    "label": "3PL with short horizon",
+    "why": "automation commitment"
+   },
+   {
+    "when": {
+     "field": "shifts",
+     "op": ">=",
+     "value": 2
+    },
+    "points": 5,
+    "label": "2+ shifts",
+    "why": "good utilisation"
+   }
+  ]
+ }
+]

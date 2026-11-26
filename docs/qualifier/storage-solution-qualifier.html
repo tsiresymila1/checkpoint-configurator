@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage Solution Qualifier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#141a22; --ink2:#4a5563; --ink3:#7b8594; --line:#dde2e8; --bg:#f4f5f7; --card:#fff;
+  --navy:#16212e; --accent:#e8742a; --accent-soft:#fdf0e6;
+  --good:#1f8a5b; --good-soft:#e6f4ed; --mid:#b98a12; --mid-soft:#fbf3dc; --bad:#c2412d; --bad-soft:#fbe9e5;
+  --l0:#5b6b7f; --l1:#2f6fb3; --l2:#7a3fb0;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+header{background:var(--navy);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.2px}
+header .tag{font-size:12px;color:#aab6c4}
+header .presets{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+header .presets span{font-size:12px;color:#aab6c4;margin-right:2px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+header .btn{background:transparent;color:#fff;border-color:#3a4a5d}
+header .btn:hover{border-color:var(--accent);color:#fff}
+.wrap{display:grid;grid-template-columns:370px 1fr;min-height:calc(100vh - 56px)}
+aside{background:var(--card);border-right:1px solid var(--line);padding:6px 18px 40px;overflow-y:auto;max-height:calc(100vh - 56px);position:sticky;top:0}
+main{padding:18px 24px 60px;min-width:0}
+.grp{border-bottom:1px solid var(--line);padding:14px 0 10px}
+.grp h3{margin:0 0 10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--ink3);font-weight:600;display:flex;gap:8px;align-items:center}
+.grp h3 b{background:var(--navy);color:#fff;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px}
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:12.5px;font-weight:500;margin-bottom:3px}
+.fld .u{color:var(--ink3);font-weight:400}
+.fld input[type=number],.fld select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;background:#fff}
+.fld input:focus,.fld select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.tg{display:flex;align-items:center;gap:9px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;cursor:pointer;font-size:13px;user-select:none}
+.tg.on{border-color:var(--accent);background:var(--accent-soft)}
+.tg input{accent-color:var(--accent)}
+.hint{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi .k{font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
+.kpi .v{font-size:20px;font-weight:600;margin-top:2px}
+.kpi .s{font-size:11.5px;color:var(--ink2)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.tab{padding:9px 14px;cursor:pointer;border:none;background:none;font:inherit;font-weight:500;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.pane{display:none}.pane.on{display:block}
+.concepts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.concept{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.concept.best{border:2px solid var(--accent);box-shadow:0 4px 14px rgba(232,116,42,.12)}
+.concept .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.concept h4{margin:0;font-size:15px}
+.concept .sub{font-size:12px;color:var(--ink3)}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap}
+.p-best{background:var(--accent);color:#fff}
+.lvl{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;color:#fff;font-weight:600;letter-spacing:.3px}
+.lvl0{background:var(--l0)}.lvl1{background:var(--l1)}.lvl2{background:var(--l2)}
+.layer{border-top:1px dashed var(--line);padding-top:9px}
+.layer .ln{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink3)}
+.layer .tn{font-weight:600;font-size:14px;margin:2px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.layer .sz{font-size:12px;color:var(--ink2)}
+.score{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13px;padding:2px 7px;border-radius:5px}
+.sc-hi{background:var(--good-soft);color:var(--good)}.sc-md{background:var(--mid-soft);color:var(--mid)}.sc-lo{background:var(--bad-soft);color:var(--bad)}
+.warn{font-size:12px;background:var(--bad-soft);color:#7d2a1d;border-radius:6px;padding:7px 9px}
+.warn div{margin:1px 0}
+.ok{font-size:12px;background:var(--good-soft);color:#155e3e;border-radius:6px;padding:7px 9px}
+.section-t{font-size:13px;font-weight:600;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink2)}
+.rank{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden}
+.rank .rh{padding:10px 14px;background:#fafbfc;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:minmax(200px,1.2fr) 130px 1.8fr;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:start}
+.row:last-child{border-bottom:none}
+.row.ex{opacity:.55;background:#fafafa}
+.bar{height:8px;background:#eef0f3;border-radius:4px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%}
+.why{font-size:12px;color:var(--ink2)}
+.why div{margin:1px 0}
+.plus{color:var(--good);font-family:'IBM Plex Mono',monospace;font-weight:600}
+.minus{color:var(--bad);font-family:'IBM Plex Mono',monospace;font-weight:600}
+.gate{color:var(--bad);font-weight:600}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#fafbfc;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--ink3);font-weight:600}
+.tblwrap{border:1px solid var(--line);border-radius:10px;overflow:auto;margin-bottom:16px}
+td input{width:80px;padding:4px 6px;border:1px solid var(--line);border-radius:4px;font:inherit;font-family:'IBM Plex Mono',monospace;font-size:12px}
+.note{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--ink2);margin-bottom:14px}
+.note b{color:var(--ink)}
+textarea{width:100%;min-height:380px;font-family:'IBM Plex Mono',monospace;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:10px}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-bottom:16px}
+.flow .st{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12.5px}
+.flow .st b{display:block;font-size:12px;color:var(--accent);margin-bottom:3px}
+.empty{padding:30px;text-align:center;color:var(--ink3);background:var(--card);border:1px dashed var(--line);border-radius:10px}
+
+/* ---------- dark filter panel ---------- */
+aside{background:#1b2127;color:#e6eaee;border-right:none;padding:4px 22px 40px}
+aside .grp{border-bottom:1px solid #2f3740;padding:18px 0 14px}
+aside .grp h3{color:#eef1f4;text-transform:none;letter-spacing:0;font-size:16px;font-weight:600;margin:0 0 14px}
+aside .fld{margin-bottom:16px}
+aside .fld label{color:#cfd6dd;font-size:13.5px;font-weight:500;margin:0}
+.numrow{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.box{display:flex;align-items:center;border:1px solid #4b545e;border-radius:6px;padding:0 10px;height:40px;width:160px;flex:none}
+.box:focus-within{border-color:#4fa396}
+.numin{background:transparent;border:none;color:#fff;font:inherit;font-size:16px;font-weight:600;width:100%;text-align:right;outline:none;-moz-appearance:textfield}
+.numin::-webkit-outer-spin-button,.numin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.box .u{color:#8c97a2;font-size:12.5px;margin-left:8px;white-space:nowrap}
+.herohd{display:flex;justify-content:space-between;align-items:baseline;font-size:16px;font-weight:600;color:#eef1f4}
+.tagr{font-size:12px;color:#7f8b97;font-weight:400}
+.heroval{display:flex;align-items:baseline;gap:10px;margin-top:6px}
+.heroval .numin{font-size:38px;font-weight:700;text-align:left;width:auto;max-width:190px}
+.heroval .u{color:#8c97a2;font-size:14px}
+.rng{-webkit-appearance:none;appearance:none;width:100%;height:7px;border-radius:5px;margin:16px 0 4px;outline:none;cursor:pointer;
+  background:linear-gradient(to right,#3d8b80 0,#3d8b80 var(--pct,0%),#e7ebee var(--pct,0%),#e7ebee 100%)}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#3d8b80;border:2px solid #1b2127;box-shadow:0 0 0 1px #3d8b80}
+.rng::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#3d8b80;border:2px solid #1b2127}
+.rng::-moz-range-track{background:transparent}
+.dnote{font-size:12.5px;color:#a9b3bd;margin-top:8px;line-height:1.5}
+.dnote b{color:#fff}
+.seg{display:flex;border:1px solid #4b545e;border-radius:6px;overflow:hidden;margin-top:6px}
+.seg button{flex:1;background:transparent;border:none;color:#cfd6dd;font:inherit;font-size:12.5px;padding:8px 4px;cursor:pointer;border-right:1px solid #4b545e}
+.seg button:last-child{border-right:none}
+.seg button.on{background:#3d8b80;color:#fff;font-weight:600}
+.seg button:hover:not(.on){background:#252d35}
+aside .fld select{background:#222a31;color:#fff;border:1px solid #4b545e;margin-top:6px}
+aside .fld input.numin,aside .heroval input.numin{background:transparent;border:none;padding:0;color:#fff;outline:none}
+aside .fld .box input.numin{width:100%}
+aside .heroval input.numin{width:7ch}
+aside .tg{border-color:#3a434d;color:#dfe5ea}
+aside .tg.on{border-color:#3d8b80;background:rgba(61,139,128,.18)}
+aside .tg input{accent-color:#3d8b80}
+aside .hint{color:#7f8b97}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;border-right:none}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Storage Solution Qualifier</h1>
+    <div class="tag">Checkpoint · first-pass technology screening: filter → score → concept</div>
+  </div>
+  <div class="presets"><span>Load example:</span>
+    <button class="btn" data-preset="p3pl">3PL pallet + case</button>
+    <button class="btn" data-preset="ecom">E-com piece pick</button>
+    <button class="btn" data-preset="frozen">Frozen food DC</button>
+    <button class="btn" data-preset="pharma">Pharma small parts</button>
+  </div>
+</header>
+<div class="wrap">
+  <aside id="inputs"></aside>
+  <main>
+    <div class="kpis" id="kpis"></div>
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-t="concepts">Concepts</button>
+      <button class="tab" data-t="ranking">Technology ranking</button>
+      <button class="tab" data-t="params">Parameters</button>
+      <button class="tab" data-t="logic">Filter &amp; scoring logic</button>
+      <button class="tab" data-t="assump">Rates &amp; assumptions</button>
+      <button class="tab" data-t="export">Export</button>
+    </div>
+    <div class="pane on" id="p-concepts"></div>
+    <div class="pane" id="p-ranking"></div>
+    <div class="pane" id="p-params"></div>
+    <div class="pane" id="p-logic"></div>
+    <div class="pane" id="p-assump"></div>
+    <div class="pane" id="p-export"></div>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   1. PARAMETERS (inputs) — single source of truth
+   Each parameter: id, group, label, type, options/default, unit, drives (what it influences)
+   ========================================================= */
+const PARAMS = [
+  {g:'Business profile', id:'ind', label:'Industry / operation', type:'select', def:'3pl',
+   opts:[['3pl','3PL / contract logistics'],['retail','Retail / wholesale distribution'],['ecom','E-commerce / D2C'],['food','Food & beverage'],['mfg','Manufacturing / spare parts'],['pharma','Pharma / healthcare']],
+   drives:'3PL & e-com favour flexible, scalable, relocatable systems. Pharma favours secure, controlled-access storage.'},
+  {g:'Business profile', id:'horizon', label:'Commitment horizon (client contract / lease)', type:'select', def:1,
+   opts:[[0,'Short (< 3 yrs)'],[1,'Medium (3–7 yrs)'],[2,'Long (> 7 yrs)']],
+   drives:'Short horizons penalise fixed, long-payback automation (cranes, fixed shuttles); long horizons reward it.'},
+  {g:'Business profile', id:'shifts', label:'Operating shifts per day', type:'select', def:2,
+   opts:[[1,'1 shift'],[2,'2 shifts'],[3,'3 shifts / 24-7']],
+   drives:'More operating hours = faster payback on automation.'},
+
+  {g:'Unit loads handled', id:'hPallet', label:'Pallets (reserve storage, full-pallet in/out)', type:'toggle', def:true, drives:'Activates the PALLET STORAGE layer.'},
+  {g:'Unit loads handled', id:'hCase', label:'Cases / cartons (case picking)', type:'toggle', def:true, drives:'Activates the CASE / TOTE PICKING layer.'},
+  {g:'Unit loads handled', id:'hTote', label:'Totes / bins already in use', type:'toggle', def:false, drives:'Activates the CASE / TOTE layer and boosts tote-based AS/RS.'},
+  {g:'Unit loads handled', id:'hEach', label:'Eaches / pieces (piece picking)', type:'toggle', def:false, drives:'Activates the EACH PICKING layer.'},
+
+  {g:'Pallet storage', show:i=>i.hPallet, id:'pPos', label:'Pallet capacity (today)', unit:'positions', type:'num', def:4000, hero:true, range:[100,60000,'pow'], step:10,
+   note:d=>`Design capacity with growth: <b>${nf(d.pPosD)}</b> positions.`,
+   drives:'Storage footprint; minimum scale for AS/RS (≈1,500–2,000 positions).'},
+  {g:'Pallet storage', show:i=>i.hPallet, id:'pSkus', label:'Active pallet SKUs', unit:'SKUs', type:'num', def:800, range:[1,20000,'pow'],
+   note:d=>`Pallets per SKU: <b>${d.ppSku.toFixed(1)}</b> — ${d.ppSku<=3?'selectivity-driven (selective / VNA)':d.ppSku<6?'medium-depth lanes (double-deep, push-back)':'deep lanes (drive-in, shuttle, flow)'}.`,
+   drives:'Positions ÷ SKUs = PALLETS PER SKU — the main density-vs-selectivity driver.'},
+  {g:'Throughput targets', show:i=>i.hPallet, id:'pIn', label:'Pallets in', unit:'/ hour', type:'num', def:40, range:[0,500,'lin'],
+   drives:'Inbound + outbound = peak pallet moves → truck / crane / vehicle count.'},
+  {g:'Throughput targets', show:i=>i.hPallet, id:'pOut', label:'Pallets out (incl. replen.)', unit:'/ hour', type:'num', def:45, range:[0,500,'lin'],
+   note:d=>`Peak pallet moves with growth: <b>${nf(d.pMoves)} / hour</b>. Indicative fleet: ~${need(d.pMoves,'sel')} reach trucks · ~${need(d.pMoves,'crane')} AS/RS cranes · ~${need(d.pMoves,'fourway')} four-way vehicles (allowances in <i>Rates &amp; assumptions</i>). Equipment sizing requires validation.`,
+   drives:'Inbound + outbound = peak pallet moves → truck / crane / vehicle count.'},
+  {g:'Pallet storage', show:i=>i.hPallet, id:'pWeight', label:'Max pallet weight', unit:'kg', type:'num', def:1000, range:[200,2000,'lin'], step:50,
+   drives:'Above 1,200 kg penalises push-back and pallet flow.'},
+  {g:'Pallet storage', show:i=>i.hPallet, id:'pHeight', label:'Pallet load height', unit:'m', type:'num', def:1.5, step:0.1, range:[0.8,2.5,'lin'],
+   drives:'Storage levels per metre of clear height → footprint.'},
+  {g:'Pallet storage', show:i=>i.hPallet, id:'fifo', label:'Stock rotation requirement', type:'select', def:0,
+   opts:[[0,'None / not critical'],[1,'FIFO preferred'],[2,'Strict FIFO (lot / expiry)']],
+   drives:'Strict FIFO excludes push-back, penalises drive-in & double-deep, boosts pallet flow & shuttles.'},
+
+  {g:'Case / tote picking', show:i=>i.hCase||i.hTote, id:'cSkus', label:'Case / tote pick SKUs', unit:'SKUs', type:'num', def:1500, range:[10,20000,'pow'],
+   drives:'Number of pick faces → walk distance, rack length, pick-from-pallet viability.'},
+  {g:'Case / tote picking', show:i=>i.hCase||i.hTote, id:'cLines', label:'Case / tote lines (peak)', unit:'lines/h', type:'num', def:300, range:[0,5000,'pow'],
+   note:d=>`Design peak ${nf(d.cLines)} lines/h → ~${need(d.cLines,'shelf')} manual pickers · ~${need(d.cLines,'cflow')} on flow rack · ~${need(d.cLines,'cshuttle')} shuttle GTP stations.`,
+   drives:'Main driver from manual picking → pick module → shuttle / mini-load.'},
+
+  {g:'Each picking', show:i=>i.hEach, id:'eSkus', label:'Each-pick SKUs', unit:'SKUs', type:'num', def:5000, range:[10,100000,'pow'],
+   drives:'High SKU counts favour dense small-parts storage (cube, VLM, shuttle).'},
+  {g:'Each picking', show:i=>i.hEach, id:'eLines', label:'Each lines (peak)', unit:'lines/h', type:'num', def:400, range:[0,10000,'pow'],
+   note:d=>`Design peak ${nf(d.eLines)} lines/h → ~${need(d.eLines,'bins')} manual pickers · ~${need(d.eLines,'vlm')} VLMs · ~${need(d.eLines,'cube')} cube ports · ~${need(d.eLines,'amr')} AMR stations.`,
+   drives:'Main driver from shelving → VLM / carousel → goods-to-person.'},
+  {g:'Each picking', show:i=>i.hEach, id:'itemSize', label:'Typical item size', type:'select', def:1,
+   opts:[[0,'Small (fits a bin)'],[1,'Medium (fits a tote)'],[2,'Large / bulky (no tote)']],
+   drives:'Large items exclude VLM, cube storage and tote shuttles.'},
+
+  {g:'Building & environment', id:'H', label:'Clear height', unit:'m', type:'num', def:10.5, step:0.5, range:[4,45,'lin'],
+   note:d=>`Usable ≈ ${Math.max(0,d.H-0.5).toFixed(1)} m under sprinklers → <b>${lv(d,11)}</b> levels manual · <b>${lv(d,15)}</b> VNA · <b>${lv(d,40)}</b> crane AS/RS.`,
+   drives:'Gates VNA (≥ 8 m) and crane AS/RS (≥ 12 m); sets storage levels and footprint.'},
+  {g:'Building & environment', id:'floor', label:'Floor space availability', type:'select', def:1,
+   opts:[[0,'Ample'],[1,'Limited'],[2,'Very tight — must densify']],
+   drives:'Tighter floor rewards dense systems (drive-in, shuttle, mobile, VLM, cube).'},
+  {g:'Building & environment', id:'temp', label:'Temperature', type:'select', def:'ambient',
+   opts:[['ambient','Ambient'],['chilled','Chilled (0–8 °C)'],['frozen','Frozen (below −18 °C)']],
+   drives:'Cold space is expensive per m³ and hard on people → density & automation gain points.'},
+  {g:'Building & environment', id:'newBuild', label:'Building', type:'select', def:0,
+   opts:[[0,'Existing building'],[1,'New build / greenfield']],
+   drives:'Existing slabs penalise VNA (flatness) and mobile racking (rails).'},
+
+  {g:'Demand & strategy', id:'velo', label:'SKU velocity profile', type:'select', def:1,
+   opts:[[0,'Flat — SKUs move similarly'],[1,'Pareto — ~20% SKUs = 80% lines'],[2,'Strong skew — few SKUs dominate']],
+   drives:'Skewed profiles favour flow-rack forward picking backed by dense reserve.'},
+  {g:'Demand & strategy', id:'growth', label:'Growth to design for', unit:'% / 5 yrs', type:'num', def:20, range:[0,200,'lin'], step:5,
+   note:d=>`All positions and peak rates × <b>${d.g.toFixed(2)}</b>.`,
+   drives:'Applied to positions and all peak rates before scoring & sizing.'},
+  {g:'Demand & strategy', id:'labor', label:'Labour market', type:'select', def:1,
+   opts:[[0,'Available / affordable'],[1,'Tight'],[2,'Scarce / very expensive']],
+   drives:'Scarce labour penalises manual systems and rewards automation.'},
+  {g:'Demand & strategy', id:'appetite', label:'Automation ceiling', type:'select', def:2,
+   opts:[[0,'Manual only (forklifts, static rack)'],[1,'Mechanized (semi-auto, conveyor, VLM)'],[2,'Fully automated (AS/RS, robots)']],
+   drives:'HARD FILTER — technologies above this level are excluded.'},
+  {g:'Demand & strategy', id:'budget', label:'CAPEX tier', type:'select', def:1,
+   opts:[[0,'Low'],[1,'Medium'],[2,'High']],
+   drives:'HARD FILTER — Low CAPEX excludes fully automated systems. Also shifts points.'},
+];
+
+const PRESETS = {
+  p3pl:{ind:'3pl',horizon:0,shifts:2,hPallet:true,hCase:true,hTote:false,hEach:false,pPos:6000,pSkus:1500,pIn:50,pOut:60,pWeight:1000,pHeight:1.5,fifo:1,cSkus:1200,cLines:350,H:10,floor:1,temp:'ambient',newBuild:0,velo:1,growth:25,labor:1,appetite:2,budget:1},
+  ecom:{ind:'ecom',horizon:1,shifts:2,hPallet:true,hCase:false,hTote:true,hEach:true,pPos:2500,pSkus:1200,pIn:30,pOut:25,pWeight:600,pHeight:1.6,fifo:0,cSkus:800,cLines:250,eSkus:25000,eLines:1500,itemSize:1,H:12,floor:1,temp:'ambient',newBuild:0,velo:2,growth:40,labor:2,appetite:2,budget:2},
+  frozen:{ind:'food',horizon:2,shifts:3,hPallet:true,hCase:true,hTote:false,hEach:false,pPos:12000,pSkus:600,pIn:70,pOut:90,pWeight:1100,pHeight:1.6,fifo:2,cSkus:500,cLines:600,H:24,floor:2,temp:'frozen',newBuild:1,velo:2,growth:20,labor:2,appetite:2,budget:2},
+  pharma:{ind:'pharma',horizon:2,shifts:1,hPallet:true,hCase:true,hTote:true,hEach:true,pPos:1200,pSkus:900,pIn:12,pOut:10,pWeight:700,pHeight:1.4,fifo:2,cSkus:900,cLines:120,eSkus:6000,eLines:150,itemSize:0,H:8.5,floor:2,temp:'ambient',newBuild:0,velo:0,growth:15,labor:1,appetite:1,budget:1},
+};
+
+/* =========================================================
+   2. TECHNOLOGY LIBRARY
+   lvl: 0 = manual / static, 1 = mechanized / semi-automated, 2 = fully automated
+   gates: hard filters (if true → excluded)
+   rules: soft scoring (+/- points from base 50)
+   rate: throughput per resource (pallet moves/hr or order lines/hr)
+   dens: pallet positions per m² per storage level (pallet layer only)
+   maxH: max practical storage height in m (pallet layer only)
+   ========================================================= */
+const R=(t,p,c,w)=>({t,p,c,w});   // rule: test, points, condition text, why
+const G=(t,c,w)=>({t,c,w});       // gate: test, condition text, why
+const is3plShort = d=> d.ind==='3pl' && d.horizon===0;
+
+const LAYERS = {
+  pallet:{name:'Pallet storage', unit:'pallet moves/hr', active:i=>i.hPallet},
+  case:{name:'Case / tote picking', unit:'lines/hr', active:i=>i.hCase||i.hTote},
+  each:{name:'Each picking', unit:'lines/hr', active:i=>i.hEach},
+};
+
+const TECH = [
+ // ---------------- PALLET STORAGE ----------------
+ {id:'sel', layer:'pallet', lvl:0, name:'Selective pallet racking', blurb:'Single-deep, 100% selectivity, reach trucks.', rate:20, res:'reach trucks', dens:0.26, maxH:11,
+  gates:[], rules:[
+  R(d=>d.ppSku<=3,20,'Pallets/SKU ≤ 3','every SKU needs its own face — selectivity pays off'),
+  R(d=>d.ppSku>8,-15,'Pallets/SKU > 8','selectivity wasted; aisles consume floor'),
+  R(d=>d.floor===1,-10,'Floor space limited','lowest-density option'),
+  R(d=>d.floor===2,-20,'Floor space very tight','lowest-density option'),
+  R(d=>d.ind==='3pl'||d.horizon===0,10,'3PL or short horizon','easy to re-slot, re-layout or relocate'),
+  R(d=>d.fifo===2,5,'Strict FIFO','any pallet reachable at any time'),
+  R(d=>d.pMoves>150,-10,'Peak pallet moves > 150/hr','large truck fleet, aisle congestion'),
+  R(d=>d.labor===2,-10,'Labour scarce','fully driver-dependent'),
+  R(d=>d.temp==='frozen',-10,'Frozen','low density is costly in a freezer'),
+  R(d=>d.H>13,-10,'Clear height > 13 m','beyond practical reach-truck height — cube unused'),
+  R(d=>d.budget===0,10,'Low CAPEX','lowest cost per position')]},
+ {id:'dd', layer:'pallet', lvl:0, name:'Double-deep racking', blurb:'Two pallets deep per side, double-deep reach trucks.', rate:16, res:'double-deep reach trucks', dens:0.37, maxH:11,
+  gates:[G(d=>d.ppSku<1.5,'Pallets/SKU < 1.5','rear positions would block a different SKU')], rules:[
+  R(d=>d.ppSku>=2&&d.ppSku<=6,15,'Pallets/SKU 2–6','pairs of pallets per SKU fill both depths'),
+  R(d=>d.fifo===2,-15,'Strict FIFO','rear pallet is last out'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','≈40% denser than selective'),
+  R(d=>d.H>12,-5,'Clear height > 12 m','double-deep truck reach limits'),
+  R(d=>d.pMoves>150,-10,'Peak pallet moves > 150/hr','slower double-deep cycles'),
+  R(d=>d.labor===2,-10,'Labour scarce','fully driver-dependent'),
+  R(d=>d.budget<=1,5,'Low / medium CAPEX','cheap densification')]},
+ {id:'vna', layer:'pallet', lvl:1, name:'VNA racking (very narrow aisle)', blurb:'Guided turret trucks in ~1.8 m aisles, tall single-deep.', rate:25, res:'VNA turret trucks', dens:0.37, maxH:15,
+  gates:[G(d=>d.H<8,'Clear height < 8 m','not enough height to justify VNA trucks')], rules:[
+  R(d=>d.H>=10,15,'Clear height ≥ 10 m','tall single-deep storage, narrow aisles'),
+  R(d=>d.floor>=1,15,'Floor limited / tight','1.8 m aisles instead of 3 m+'),
+  R(d=>d.ppSku<=4,10,'Pallets/SKU ≤ 4','keeps full selectivity'),
+  R(d=>!d.newBuild,-10,'Existing building','slab flatness / wire-guidance upgrade usually needed'),
+  R(d=>d.budget===0,-10,'Low CAPEX','specialised trucks + guidance'),
+  R(d=>d.pMoves>200,-10,'Peak pallet moves > 200/hr','P&D congestion at aisle ends')]},
+ {id:'drivein', layer:'pallet', lvl:0, name:'Drive-in / drive-through racking', blurb:'Trucks drive into deep lanes; block-stack density.', rate:14, res:'trucks', dens:0.55, maxH:10,
+  gates:[G(d=>d.ppSku<5,'Pallets/SKU < 5','lanes would be part-empty (honeycombing)')], rules:[
+  R(d=>d.ppSku>=10,20,'Pallets/SKU ≥ 10','deep single-SKU lanes'),
+  R(d=>d.fifo===2,-15,'Strict FIFO','drive-in is LIFO (drive-through needed)'),
+  R(d=>d.temp==='frozen',15,'Frozen','max density per m³ of cold space'),
+  R(d=>d.temp==='chilled',5,'Chilled','density helps'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','very dense'),
+  R(d=>d.pMoves>100,-15,'Peak pallet moves > 100/hr','slow travel inside lanes, rack damage'),
+  R(d=>d.budget===0,10,'Low CAPEX','cheapest dense system')]},
+ {id:'pushback', layer:'pallet', lvl:0, name:'Push-back racking', blurb:'2–6 deep lanes on carts/rollers, LIFO.', rate:18, res:'reach trucks', dens:0.46, maxH:10,
+  gates:[G(d=>d.ppSku<2,'Pallets/SKU < 2','lanes would hold mixed SKUs'),G(d=>d.fifo===2,'Strict FIFO','push-back is LIFO by design')], rules:[
+  R(d=>d.ppSku>=3&&d.ppSku<=8,20,'Pallets/SKU 3–8','matches 2–6 deep lanes'),
+  R(d=>d.fifo===1,-10,'FIFO preferred','LIFO only'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','dense with good access'),
+  R(d=>d.temp==='frozen',5,'Frozen','density helps'),
+  R(d=>d.pWeight>1200,-10,'Pallet > 1,200 kg','cart / roller limits'),
+  R(d=>d.ppSku>12,-10,'Pallets/SKU > 12','lanes max ≈6 deep — shuttle or drive-in fits better'),
+  R(d=>d.budget<=1,5,'Low / medium CAPEX','moderate cost')]},
+ {id:'flow', layer:'pallet', lvl:1, name:'Pallet flow (gravity) racking', blurb:'Load one end, pick the other; FIFO by gravity.', rate:22, res:'trucks (load + pick side)', dens:0.50, maxH:10,
+  gates:[G(d=>d.ppSku<3,'Pallets/SKU < 3','lanes would sit part-empty')], rules:[
+  R(d=>d.fifo===2,25,'Strict FIFO','guaranteed FIFO by gravity'),
+  R(d=>d.fifo===1,10,'FIFO preferred','built-in FIFO'),
+  R(d=>d.pMoves>80,10,'Peak pallet moves > 80/hr','separate load & pick aisles split traffic'),
+  R(d=>d.temp==='frozen',10,'Frozen','dense + FIFO'),
+  R(d=>d.temp==='chilled',5,'Chilled','dense + FIFO'),
+  R(d=>d.budget===0,-10,'Low CAPEX','rollers & brakes per position'),
+  R(d=>d.pWeight>1200,-10,'Pallet > 1,200 kg','roller / brake limits')]},
+ {id:'mobile', layer:'pallet', lvl:1, name:'Mobile pallet racking', blurb:'Racks on motorised bases; one aisle opens at a time.', rate:10, res:'trucks (shared aisle access)', dens:0.55, maxH:11,
+  gates:[], rules:[
+  R(d=>d.temp==='frozen',20,'Frozen','dense with 100% selectivity'),
+  R(d=>d.temp==='chilled',10,'Chilled','dense with 100% selectivity'),
+  R(d=>d.floor===2,20,'Floor very tight','near drive-in density, full selectivity'),
+  R(d=>d.floor===1,10,'Floor limited','dense'),
+  R(d=>d.pMoves>60,-25,'Peak pallet moves > 60/hr','only one aisle open at a time'),
+  R(d=>d.ppSku<=3,10,'Pallets/SKU ≤ 3','density without losing selectivity'),
+  R(d=>!d.newBuild,-5,'Existing building','rails cut into the slab')]},
+ {id:'radio', layer:'pallet', lvl:1, name:'Semi-automated pallet shuttle (radio shuttle)', blurb:'Battery shuttle runs deep lanes; forklift feeds the face.', rate:25, res:'truck + shuttle pairs', dens:0.60, maxH:11,
+  gates:[G(d=>d.ppSku<6,'Pallets/SKU < 6','deep lanes would be part-empty')], rules:[
+  R(d=>d.ppSku>=10,20,'Pallets/SKU ≥ 10','very deep lanes'),
+  R(d=>d.temp==='frozen',20,'Frozen','no driving into frozen lanes'),
+  R(d=>d.temp==='chilled',10,'Chilled','density helps'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','very dense'),
+  R(d=>d.fifo>=1,5,'FIFO required','lanes can run FIFO (two-sided) or LIFO'),
+  R(d=>d.labor>=1,5,'Labour tight / scarce','drivers stay out of lanes'),
+  R(d=>d.pMoves>200,-10,'Peak pallet moves > 200/hr','still truck-dependent at the face')]},
+ {id:'crane', layer:'pallet', lvl:2, name:'Unit-load AS/RS (stacker crane)', blurb:'Aisle-bound cranes, tall racks / rack-supported building.', rate:40, res:'stacker cranes (1 per aisle)', dens:0.39, maxH:40,
+  gates:[G(d=>d.H<12,'Clear height < 12 m','cranes pay back with height (ideal 20 m+ or silo)'),G(d=>d.pPosD<2000,'Design positions < 2,000','below economic scale')], rules:[
+  R(d=>d.H>=20,20,'Clear height ≥ 20 m','full use of building cube'),
+  R(d=>d.H>=15&&d.H<20,10,'Clear height 15–20 m','good use of height'),
+  R(d=>d.shifts===3,10,'24/7 operation','unattended hours pay back'),
+  R(d=>d.shifts===2,5,'2 shifts','good utilisation'),
+  R(d=>d.labor===2,15,'Labour scarce','lights-out storage'),
+  R(d=>d.labor===1,8,'Labour tight','reduces drivers'),
+  R(d=>d.temp==='frozen',15,'Frozen','no people in the freezer'),
+  R(d=>d.pMoves>=80,10,'Peak pallet moves ≥ 80/hr','predictable throughput'),
+  R(d=>d.ind==='3pl'||d.horizon===0,-15,'3PL or short horizon','fixed asset, long payback'),
+  R(d=>d.horizon===2,10,'Long horizon','payback window fits')]},
+ {id:'fourway', layer:'pallet', lvl:2, name:'Four-way pallet shuttle AS/RS', blurb:'Vehicles travel X/Y on each level, lifts between levels.', rate:18, res:'shuttle vehicles', dens:0.60, maxH:30,
+  gates:[G(d=>d.pPosD<1500,'Design positions < 1,500','below economic scale')], rules:[
+  R(d=>d.ppSku>=3,10,'Pallets/SKU ≥ 3','multi-deep channels'),
+  R(d=>d.H>=8&&d.H<15,10,'Clear height 8–15 m','fits low / irregular buildings better than cranes'),
+  R(d=>d.pMoves>=100,10,'Peak pallet moves ≥ 100/hr','throughput scales by adding vehicles'),
+  R(d=>d.temp==='frozen',15,'Frozen','no people in the freezer'),
+  R(d=>d.labor===2,15,'Labour scarce','lights-out storage'),
+  R(d=>d.labor===1,8,'Labour tight','reduces drivers'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','very dense'),
+  R(d=>d.shifts>=2,5,'2+ shifts','good utilisation'),
+  R(d=>is3plShort(d),-10,'3PL with short horizon','automation commitment')]},
+
+ // ---------------- CASE / TOTE PICKING ----------------
+ {id:'pface', layer:'case', lvl:0, name:'Case pick from pallet locations', blurb:'Pick from ground-level pallet faces (selective or flow).', rate:110, res:'pickers (pallet jacks)',
+  gates:[G(d=>!d.hPallet,'No pallet layer','needs pallet pick faces')], rules:[
+  R(d=>d.cSkus<=d.pSkus*1.2,15,'Case SKUs ≈ pallet SKUs','pick straight from ground-level pallets'),
+  R(d=>d.cLines<=400,10,'Case lines ≤ 400/hr','walk paths stay reasonable'),
+  R(d=>d.cSkus>2000,-15,'Case SKUs > 2,000','too many pallet faces, long walks'),
+  R(d=>d.labor===2,-15,'Labour scarce','labour-intensive'),
+  R(d=>d.budget===0,10,'Low CAPEX','no extra equipment')]},
+ {id:'shelf', layer:'case', lvl:0, name:'Static shelving / long-span', blurb:'Manual pick-to-cart from shelving.', rate:80, res:'pickers',
+  gates:[], rules:[
+  R(d=>d.cLines<200,15,'Case lines < 200/hr','manual is enough'),
+  R(d=>d.cLines>500,-20,'Case lines > 500/hr','too much walking'),
+  R(d=>d.velo===0,10,'Flat velocity','many similar slow movers'),
+  R(d=>d.labor===2,-15,'Labour scarce','labour-intensive'),
+  R(d=>d.budget===0,10,'Low CAPEX','cheapest option'),
+  R(d=>d.floor===2,-10,'Floor very tight','low density')]},
+ {id:'cflow', layer:'case', lvl:0, name:'Carton flow rack', blurb:'Gravity lanes, compact fast-mover pick faces.', rate:150, res:'pickers',
+  gates:[], rules:[
+  R(d=>d.velo>=1,15,'Pareto / skewed velocity','fast movers in compact faces'),
+  R(d=>d.cLines>=150&&d.cLines<=1000,10,'Case lines 150–1,000/hr','sweet spot'),
+  R(d=>d.fifo>=1,10,'FIFO required','gravity FIFO'),
+  R(d=>d.cSkus>3000,-15,'Case SKUs > 3,000','pick faces run too long'),
+  R(d=>d.labor===2,-10,'Labour scarce','still manual picking')]},
+ {id:'module', layer:'case', lvl:1, name:'Multi-level pick module (mezzanine + conveyor)', blurb:'2–3 levels of flow/shelving, zone pick to conveyor.', rate:180, res:'pickers on module',
+  gates:[G(d=>d.cLines<250,'Case lines < 250/hr','conveyor not justified')], rules:[
+  R(d=>d.cLines>=500,20,'Case lines ≥ 500/hr','zone picking to conveyor'),
+  R(d=>d.H>=8,10,'Clear height ≥ 8 m','2–3 pick levels'),
+  R(d=>d.floor>=1,10,'Floor limited / tight','stacks pick faces vertically'),
+  R(d=>d.budget===0,-10,'Low CAPEX','conveyor + structure'),
+  R(d=>d.horizon===0,-5,'Short horizon','semi-fixed structure')]},
+ {id:'miniload', layer:'case', lvl:2, name:'Mini-load crane AS/RS', blurb:'Crane stores cases/totes, delivers to pick stations.', rate:250, res:'pick stations',
+  gates:[G(d=>d.H<8,'Clear height < 8 m','cranes need height')], rules:[
+  R(d=>d.cLines>=200&&d.cLines<=1200,10,'Case lines 200–1,200/hr','crane sweet spot'),
+  R(d=>d.H>=12,10,'Clear height ≥ 12 m','uses height well'),
+  R(d=>d.labor>=1,10,'Labour tight / scarce','goods-to-person'),
+  R(d=>d.hTote,10,'Totes in use','standard load unit'),
+  R(d=>d.ind==='3pl'||d.horizon===0,-10,'3PL or short horizon','fixed asset')]},
+ {id:'cshuttle', layer:'case', lvl:2, name:'Case / tote shuttle AS/RS', blurb:'Multi-level shuttles + lifts, high-rate GTP stations.', rate:450, res:'GTP stations',
+  gates:[G(d=>d.cLines<300,'Case lines < 300/hr','throughput not needed')], rules:[
+  R(d=>d.cLines>=800,20,'Case lines ≥ 800/hr','high-rate goods-to-person'),
+  R(d=>d.labor===2,15,'Labour scarce','goods-to-person'),
+  R(d=>d.labor===1,8,'Labour tight','goods-to-person'),
+  R(d=>d.hTote,10,'Totes in use','standard load unit'),
+  R(d=>d.shifts>=2,5,'2+ shifts','good utilisation'),
+  R(d=>is3plShort(d),-10,'3PL with short horizon','automation commitment'),
+  R(d=>d.budget===1,-5,'Medium CAPEX','high cost per station')]},
+
+ // ---------------- EACH PICKING ----------------
+ {id:'bins', layer:'each', lvl:0, name:'Bin shelving', blurb:'Static shelving with bins, pick-to-cart.', rate:80, res:'pickers',
+  gates:[], rules:[
+  R(d=>d.eLines<150,15,'Each lines < 150/hr','manual is enough'),
+  R(d=>d.eLines>400,-20,'Each lines > 400/hr','too much walking'),
+  R(d=>d.budget===0,10,'Low CAPEX','cheapest option'),
+  R(d=>d.labor===2,-15,'Labour scarce','labour-intensive'),
+  R(d=>d.floor===2,-10,'Floor very tight','low density'),
+  R(d=>d.itemSize<=1,5,'Small / medium items','fits bins')]},
+ {id:'eflow', layer:'each', lvl:0, name:'Carton flow (piece pick)', blurb:'Flow lanes for fast-moving pieces.', rate:130, res:'pickers',
+  gates:[], rules:[
+  R(d=>d.velo>=1,15,'Pareto / skewed velocity','fast movers in compact faces'),
+  R(d=>d.eLines>=100&&d.eLines<=600,10,'Each lines 100–600/hr','sweet spot'),
+  R(d=>d.eSkus>3000,-15,'Each SKUs > 3,000','pick faces run too long'),
+  R(d=>d.labor===2,-10,'Labour scarce','still manual picking')]},
+ {id:'carousel', layer:'each', lvl:1, name:'Horizontal carousel', blurb:'Rotating bins bring SKUs to the operator.', rate:220, res:'operators (pod of 2–3 carousels)',
+  gates:[], rules:[
+  R(d=>d.eLines>=100&&d.eLines<=400,10,'Each lines 100–400/hr','carousel pod range'),
+  R(d=>d.eSkus>=500&&d.eSkus<=5000,10,'Each SKUs 500–5,000','fits a few pods'),
+  R(d=>d.eLines>800,-15,'Each lines > 800/hr','too many pods'),
+  R(d=>d.itemSize===2,-10,'Large items','bin size limits'),
+  R(d=>d.H>=8,-5,'Clear height ≥ 8 m','does not use height')]},
+ {id:'vlm', layer:'each', lvl:1, name:'Vertical lift module (VLM)', blurb:'Tray-based tower, goods-to-person, full height.', rate:100, res:'VLM units',
+  gates:[G(d=>d.itemSize===2,'Large / bulky items','tray height & weight limits')], rules:[
+  R(d=>d.eLines<200,15,'Each lines < 200/hr','in VLM throughput range'),
+  R(d=>d.eLines>400,-25,'Each lines > 400/hr','too many units needed'),
+  R(d=>d.H>=7,10,'Clear height ≥ 7 m','uses full height'),
+  R(d=>d.floor>=1,15,'Floor limited / tight','large floor saving'),
+  R(d=>d.ind==='pharma',10,'Pharma / healthcare','secure, controlled access'),
+  R(d=>d.itemSize===0,10,'Small items','dense tray storage'),
+  R(d=>d.velo===0,5,'Flat velocity','many slow movers')]},
+ {id:'amr', layer:'each', lvl:2, name:'AMR goods-to-person (rack-to-person)', blurb:'Robots bring mobile shelves to stations.', rate:350, res:'GTP stations',
+  gates:[G(d=>d.temp==='frozen','Frozen','most fleets not rated for freezer')], rules:[
+  R(d=>d.ind==='3pl'||d.ind==='ecom',10,'3PL / e-commerce','fleet scales and relocates'),
+  R(d=>d.horizon===0,10,'Short horizon','lowest fixed infrastructure'),
+  R(d=>d.eLines>=300&&d.eLines<=2000,15,'Each lines 300–2,000/hr','sweet spot'),
+  R(d=>d.floor===2,-15,'Floor very tight','single level, low density'),
+  R(d=>d.H>=10,-5,'Clear height ≥ 10 m','height unused'),
+  R(d=>!d.newBuild,5,'Existing building','minimal building works')]},
+ {id:'cube', layer:'each', lvl:2, name:'Cube / grid AS/RS', blurb:'Stacked bins in a grid, robots on top, ports.', rate:300, res:'ports',
+  gates:[G(d=>d.itemSize===2,'Large / bulky items','items must fit a bin')], rules:[
+  R(d=>d.floor>=1,20,'Floor limited / tight','densest small-parts storage'),
+  R(d=>d.eLines>=300&&d.eLines<=3000,15,'Each lines 300–3,000/hr','sweet spot'),
+  R(d=>d.eSkus>5000,10,'Each SKUs > 5,000','many SKUs in small footprint'),
+  R(d=>d.ind==='ecom'||d.ind==='retail',5,'E-com / retail','typical application'),
+  R(d=>d.labor===2,10,'Labour scarce','goods-to-person'),
+  R(d=>is3plShort(d),-5,'3PL with short horizon','automation commitment')]},
+ {id:'eshuttle', layer:'each', lvl:2, name:'Tote shuttle AS/RS (piece pick)', blurb:'Multi-level tote shuttle feeding high-rate stations.', rate:500, res:'GTP stations',
+  gates:[G(d=>d.eLines<500,'Each lines < 500/hr','throughput not needed'),G(d=>d.itemSize===2,'Large / bulky items','items must fit a tote')], rules:[
+  R(d=>d.eLines>=1500,20,'Each lines ≥ 1,500/hr','high-rate goods-to-person'),
+  R(d=>d.H>=10,10,'Clear height ≥ 10 m','uses height'),
+  R(d=>d.labor===2,15,'Labour scarce','goods-to-person'),
+  R(d=>is3plShort(d),-10,'3PL with short horizon','automation commitment'),
+  R(d=>d.shifts>=2,5,'2+ shifts','good utilisation')]},
+];
+const DEFAULT_TECH = JSON.parse(JSON.stringify(TECH.map(t=>({id:t.id,rate:t.rate,dens:t.dens,maxH:t.maxH}))));
+
+const GLOBAL_GATES = [
+  {c:'Technology level above the selected Automation ceiling', t:(tech,d)=>tech.lvl>d.appetite},
+  {c:'Low CAPEX tier and technology is fully automated (level 2)', t:(tech,d)=>tech.lvl===2&&d.budget===0},
+];
+const BASE = 40;
+const GLOBAL_RULES = [
+  {c:'Pallet layer: ≥ 4 m of clear height above the system’s max storage height', p:-10, w:'building cube left unused', t:(tech,d)=>tech.layer==='pallet' && (d.H-0.5)-tech.maxH>=4 && (d.H-0.5)-tech.maxH<10},
+  {c:'Pallet layer: ≥ 10 m of clear height above the system’s max storage height', p:-20, w:'most of the building cube unused', t:(tech,d)=>tech.layer==='pallet' && (d.H-0.5)-tech.maxH>=10},
+];
+const LVL = ['Manual','Mechanized','Automated'];
+const nf = n=>Number(n).toLocaleString('en-CA');
+const need = (demand,id)=>{ const t=TECH.find(x=>x.id===id); return t&&t.rate>0? Math.max(1,Math.ceil(demand/t.rate)) : '–'; };
+const lv = (d,maxH)=>Math.max(1,Math.floor(Math.max(0,Math.min(d.H-0.5,maxH))/((+d.pHeight||1.5)+0.25)));
+
+/* =========================================================
+   3. ENGINE — derive → filter → score → size → compose concepts
+   ========================================================= */
+function derive(inp){
+  const g = 1 + (+inp.growth||0)/100;
+  const d = Object.assign({}, inp);
+  d.g = g;
+  d.pPosD = Math.round((+inp.pPos||0)*g);
+  d.ppSku = inp.pSkus>0 ? inp.pPos/inp.pSkus : 0;
+  d.pMoves = Math.round(((+inp.pIn||0)+(+inp.pOut||0))*g);
+  d.cLines = Math.round((+inp.cLines||0)*g);
+  d.eLines = Math.round((+inp.eLines||0)*g);
+  return d;
+}
+function size(t,d){
+  const L = t.layer;
+  if(L==='pallet'){
+    const storeH = Math.max(0, Math.min(d.H-0.5, t.maxH));
+    const levels = Math.max(1, Math.floor(storeH/((+d.pHeight||1.5)+0.25)));
+    const footprint = t.dens>0 ? d.pPosD/(t.dens*levels) : 0;
+    const resN = t.rate>0 ? Math.max(1,Math.ceil(d.pMoves/t.rate)) : 0;
+    return {levels, footprint:Math.round(footprint), resN, demand:d.pMoves};
+  }
+  const demand = L==='case'? d.cLines : d.eLines;
+  return {resN: t.rate>0 ? Math.max(1,Math.ceil(demand/t.rate)) : 0, demand};
+}
+function evaluate(inp){
+  const d = derive(inp);
+  const out = {d, layers:{}};
+  for(const L in LAYERS){
+    if(!LAYERS[L].active(inp)) continue;
+    const list = TECH.filter(t=>t.layer===L).map(t=>{
+      const excl = [];
+      GLOBAL_GATES.forEach(g=>{ if(g.t(t,d)) excl.push({c:g.c,w:''}); });
+      t.gates.forEach(g=>{ if(g.t(d)) excl.push({c:g.c,w:g.w}); });
+      const hits = t.rules.filter(r=>r.t(d)).slice();
+      GLOBAL_RULES.forEach(g=>{ if(g.t(t,d)) hits.push({p:g.p,c:g.c,w:g.w}); });
+      const raw = BASE + hits.reduce((s,r)=>s+r.p,0);
+      const score = Math.max(0,Math.min(100,raw));
+      return {t, excl, hits, score, sz:size(t,d)};
+    }).sort((a,b)=>(a.excl.length-b.excl.length)||(b.score-a.score));
+    out.layers[L]=list;
+  }
+  out.concepts = compose(out, d);
+  return out;
+}
+function compose(res,d){
+  const tiers = [
+    {key:'best', name:'Best-fit concept', sub:'Highest-scoring option per layer within your filters', max:d.appetite},
+    {key:'t0', name:'Conventional concept', sub:'Manual / static storage only', max:0},
+    {key:'t1', name:'Mechanized concept', sub:'Up to semi-automated systems', max:1},
+    {key:'t2', name:'Automated concept', sub:'Up to full AS/RS & robotics', max:2},
+  ];
+  const seen = new Set(); const out=[];
+  for(const tier of tiers){
+    if(tier.max>d.appetite) continue;
+    const picks = {}; let ok=true;
+    for(const L in res.layers){
+      const cand = res.layers[L].filter(x=>!x.excl.length && x.t.lvl<=tier.max);
+      if(tier.key==='t2'||tier.key==='t1'){ // prefer a system that actually reaches the tier if it scores ≥ 45
+        const top = cand.find(x=>x.t.lvl===tier.max && x.score>=50);
+        if(top){ picks[L]=top; continue; }
+      }
+      if(!cand.length){ ok=false; picks[L]=null; continue; }
+      picks[L]=cand[0];
+    }
+    const sig = Object.values(picks).map(p=>p?p.t.id:'-').join('|');
+    if(!Object.keys(picks).length) continue;
+    if(seen.has(sig)) continue; seen.add(sig);
+    const vals = Object.values(picks).filter(Boolean);
+    const avg = vals.length? Math.round(vals.reduce((s,p)=>s+p.score,0)/vals.length):0;
+    const watch = [];
+    vals.forEach(p=>p.hits.filter(h=>h.p<=-10).forEach(h=>watch.push(`${p.t.name}: ${h.c} — ${h.w}`)));
+    out.push({...tier, picks, avg, ok, watch});
+  }
+  // mark the best: the "best" tier by construction
+  return out;
+}
+
+/* =========================================================
+   4. UI
+   ========================================================= */
+if (typeof document !== 'undefined') {
+const state = {}; PARAMS.forEach(p=>state[p.id]=p.def);
+const $ = s=>document.querySelector(s);
+const fmt = n=>Number(n).toLocaleString('en-CA');
+const scCls = s=> s>=70?'sc-hi':(s>=50?'sc-md':'sc-lo');
+const barCol = s=> s>=70?'var(--good)':(s>=50?'var(--mid)':'var(--bad)');
+const fitWord = s=> s>=75?'Strong fit':s>=60?'Good fit':s>=45?'Possible':'Weak';
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function sPos(p,v){ const r=p.range; let t=Math.min(1,Math.max(0,(v-r[0])/(r[1]-r[0]))); if(r[2]==='pow') t=Math.sqrt(t); return Math.round(t*1000); }
+function sVal(p,pos){ const r=p.range; let t=pos/1000; if(r[2]==='pow') t=t*t; let v=r[0]+(r[1]-r[0])*t; const st=p.step||1; v=Math.round(v/st)*st;
+  if(r[2]==='pow' && v>=100){ const m=Math.pow(10,Math.floor(Math.log10(v))-1); v=Math.round(v/m)*m; } return +v.toFixed(2); }
+function paint(el){ el.style.setProperty('--pct',(el.value/10)+'%'); }
+
+function renderInputs(){
+  const groups = [...new Set(PARAMS.map(p=>p.g))];
+  let h='';
+  groups.forEach(g=>{
+    const ps = PARAMS.filter(p=>p.g===g && (!p.show || p.show(state)));
+    if(!ps.length) return;
+    const hero = ps.find(p=>p.hero);
+    h+=`<div class="grp">`;
+    if(hero){
+      h+=`<div class="herohd"><span>${esc(hero.label)}</span><span class="tagr">Concept estimate</span></div>
+      <div class="heroval"><input type="number" class="numin" data-id="${hero.id}" value="${state[hero.id]}" step="${hero.step||1}" min="0"><span class="u">${esc(hero.unit)}</span></div>
+      <input type="range" class="rng" min="0" max="1000" data-r="${hero.id}" value="${sPos(hero,state[hero.id])}">
+      ${hero.note?`<div class="dnote" id="note-${hero.id}"></div>`:''}</div><div class="grp">`;
+    }
+    h+=`<h3>${esc(g)}</h3>`;
+    ps.filter(p=>!p.hero).forEach(p=>{
+      if(p.type==='toggle'){
+        h+=`<label class="tg ${state[p.id]?'on':''}"><input type="checkbox" data-id="${p.id}" ${state[p.id]?'checked':''}>${esc(p.label)}</label>`;
+      } else if(p.type==='select' && p.opts.length<=3){
+        h+=`<div class="fld"><label>${esc(p.label)}</label><div class="seg" data-seg="${p.id}">${p.opts.map(o=>`<button type="button" data-v="${o[0]}" class="${String(state[p.id])===String(o[0])?'on':''}" title="${esc(o[1])}">${esc(o[1].split(' (')[0].split(' — ')[0])}</button>`).join('')}</div></div>`;
+      } else if(p.type==='select'){
+        h+=`<div class="fld"><label>${esc(p.label)}</label><select data-id="${p.id}">${p.opts.map(o=>`<option value="${o[0]}" ${String(state[p.id])===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div>`;
+      } else {
+        h+=`<div class="fld"><div class="numrow"><label>${esc(p.label)}</label><div class="box"><input type="number" class="numin" min="0" step="${p.step||1}" data-id="${p.id}" value="${state[p.id]}"><span class="u">${esc(p.unit||'')}</span></div></div>
+        ${p.range?`<input type="range" class="rng" min="0" max="1000" data-r="${p.id}" value="${sPos(p,state[p.id])}">`:''}
+        ${p.note?`<div class="dnote" id="note-${p.id}"></div>`:''}</div>`;
+      }
+    });
+    h+='</div>';
+  });
+  h+=`<div class="hint" style="margin:14px 0">Peak rates = design-hour volumes. Growth is applied on top before scoring.</div>`;
+  const box=$('#inputs'); const sc=box.scrollTop;
+  box.innerHTML=h; box.scrollTop=sc;
+  box.querySelectorAll('.rng').forEach(paint);
+  box.querySelectorAll('.heroval .numin').forEach(n=>n.style.width=(String(n.value).length+1)+'ch');
+
+  const setVal=(id,v,rerender)=>{
+    const prev = PARAMS.map(q=>!q.show||q.show(state)).join();
+    state[id]=v;
+    if(rerender || prev!==PARAMS.map(q=>!q.show||q.show(state)).join()) renderInputs();
+    run();
+  };
+  box.querySelectorAll('.rng').forEach(el=>el.addEventListener('input',()=>{
+    const p=PARAMS.find(x=>x.id===el.dataset.r); const v=sVal(p,+el.value);
+    const num=box.querySelector(`.numin[data-id="${p.id}"]`); if(num){ num.value=v; if(num.closest('.heroval')) num.style.width=(String(v).length+1)+'ch'; }
+    paint(el); setVal(p.id,v,false);
+  }));
+  box.querySelectorAll('.numin').forEach(el=>el.addEventListener('input',()=>{
+    const p=PARAMS.find(x=>x.id===el.dataset.id); const v=parseFloat(el.value)||0;
+    const r=box.querySelector(`.rng[data-r="${p.id}"]`); if(r){ r.value=sPos(p,v); paint(r); }
+    if(el.closest('.heroval')) el.style.width=(String(el.value).length+1)+'ch';
+    setVal(p.id,v,false);
+  }));
+  box.querySelectorAll('.seg').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    const p=PARAMS.find(x=>x.id===sg.dataset.seg); const v= typeof p.opts[0][0]==='number'? Number(b.dataset.v) : b.dataset.v;
+    setVal(p.id,v,true);
+  })));
+  box.querySelectorAll('input[type=checkbox][data-id]').forEach(el=>el.addEventListener('change',()=>setVal(el.dataset.id,el.checked,true)));
+  box.querySelectorAll('select[data-id]').forEach(el=>el.addEventListener('change',()=>{
+    const p=PARAMS.find(x=>x.id===el.dataset.id); setVal(p.id, typeof p.opts[0][0]==='number'?Number(el.value):el.value, true);
+  }));
+  updateNotes();
+}
+function updateNotes(){
+  const d=derive(state);
+  PARAMS.filter(p=>p.note).forEach(p=>{ const el=document.getElementById('note-'+p.id); if(el) el.innerHTML=p.note(d); });
+}
+
+function layerSizeText(p,L,d){
+  const s=p.sz;
+  if(L==='pallet') return `${s.levels} levels · ≈${fmt(s.footprint)} m² storage area · ${s.resN} ${p.t.res}`;
+  return `${s.resN} ${p.t.res} @ ${fmt(s.demand)} ${LAYERS[L].unit}`;
+}
+
+function renderKPIs(res){
+  const d=res.d; const k=[];
+  if(state.hPallet){
+    k.push(['Pallets per SKU', d.ppSku.toFixed(1), d.ppSku<=3?'selectivity-driven':d.ppSku<8?'medium-depth lanes':'deep-lane / dense']);
+    k.push(['Design positions', fmt(d.pPosD), `+${state.growth}% growth`]);
+    k.push(['Peak pallet moves', fmt(d.pMoves)+'/hr', 'in + out, with growth']);
+  }
+  if(state.hCase||state.hTote) k.push(['Case / tote lines', fmt(d.cLines)+'/hr', 'design peak']);
+  if(state.hEach) k.push(['Each lines', fmt(d.eLines)+'/hr', 'design peak']);
+  k.push(['Clear height', d.H+' m', d.H>=20?'tall: AS/RS territory':d.H>=12?'medium-high':d.H>=8?'standard':'low']);
+  k.push(['Automation ceiling', LVL[d.appetite], `CAPEX ${['Low','Medium','High'][d.budget]}`]);
+  $('#kpis').innerHTML = k.map(x=>`<div class="kpi"><div class="k">${x[0]}</div><div class="v mono">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+}
+
+function renderConcepts(res){
+  if(!Object.keys(res.layers).length){ $('#p-concepts').innerHTML='<div class="empty">Select at least one unit load (pallets, cases, totes or eaches) to start.</div>'; return; }
+  const d=res.d;
+  let h=`<div class="note"><b>How to read this:</b> each concept combines one technology per active layer. The <b>best-fit</b> concept takes the top scorer in each layer; the other concepts show the best option at each automation level so you can compare conventional vs mechanized vs automated. Sizing is indicative (see <i>Rates &amp; assumptions</i>).</div><div class="concepts">`;
+  res.concepts.forEach((c,i)=>{
+    h+=`<div class="concept ${i===0?'best':''}"><div class="hd"><div><h4>${esc(c.name)}</h4><div class="sub">${esc(c.sub)}</div></div>${i===0?'<span class="pill p-best">Recommended</span>':''}</div>
+      <div><span class="score ${scCls(c.avg)}">${c.avg}</span> <span class="sub">avg. fit score · ${fitWord(c.avg)}</span></div>`;
+    for(const L in c.picks){
+      const p=c.picks[L];
+      h+=`<div class="layer"><div class="ln">${LAYERS[L].name}</div>`;
+      if(!p){ h+=`<div class="tn" style="color:var(--bad)">No technology passes the filters</div><div class="sz">Relax the automation ceiling, CAPEX tier or check the inputs.</div></div>`; continue; }
+      h+=`<div class="tn">${esc(p.t.name)} <span class="lvl lvl${p.t.lvl}">${LVL[p.t.lvl]}</span> <span class="score ${scCls(p.score)}">${p.score}</span></div><div class="sz">${esc(layerSizeText(p,L,d))}</div></div>`;
+    }
+    if(c.watch.length) h+=`<div class="warn"><b>Watch-outs</b>${c.watch.slice(0,4).map(w=>`<div>• ${esc(w)}</div>`).join('')}</div>`;
+    else h+=`<div class="ok">No major penalties triggered.</div>`;
+    h+='</div>';
+  });
+  h+='</div>';
+  // runner-ups per layer
+  h+=`<div class="section-t">Alternatives worth discussing</div><div class="flow">`;
+  for(const L in res.layers){
+    const alts = res.layers[L].filter(x=>!x.excl.length).slice(0,3);
+    h+=`<div class="st"><b>${LAYERS[L].name}</b>${alts.map(a=>`${esc(a.t.name)} <span class="mono" style="color:var(--ink3)">(${a.score})</span>`).join('<br>')||'—'}</div>`;
+  }
+  h+='</div>';
+  $('#p-concepts').innerHTML=h;
+}
+
+function renderRanking(res){
+  if(!Object.keys(res.layers).length){ $('#p-ranking').innerHTML='<div class="empty">No active layers.</div>'; return; }
+  let h='';
+  for(const L in res.layers){
+    const list=res.layers[L];
+    const passN=list.filter(x=>!x.excl.length).length;
+    h+=`<div class="rank"><div class="rh"><span>${LAYERS[L].name}</span><span class="sub" style="font-weight:400">${passN} of ${list.length} pass the filters</span></div>`;
+    list.forEach(x=>{
+      const ex=x.excl.length>0;
+      h+=`<div class="row ${ex?'ex':''}"><div><div style="font-weight:600">${esc(x.t.name)}</div><div class="sub" style="font-size:12px;color:var(--ink3)">${esc(x.t.blurb)}</div><span class="lvl lvl${x.t.lvl}">${LVL[x.t.lvl]}</span></div>
+      <div>${ex?'<span class="gate">EXCLUDED</span>':`<span class="score ${scCls(x.score)}">${x.score}</span> <span style="font-size:12px">${fitWord(x.score)}</span><div class="bar"><i style="width:${x.score}%;background:${barCol(x.score)}"></i></div>`}</div>
+      <div class="why">${ex? x.excl.map(e=>`<div><span class="gate">✕</span> ${esc(e.c)}${e.w?` — ${esc(e.w)}`:''}</div>`).join('')
+        : (x.hits.length? x.hits.slice().sort((a,b)=>b.p-a.p).map(r=>`<div><span class="${r.p>0?'plus':'minus'}">${r.p>0?'+':''}${r.p}</span> ${esc(r.c)} — ${esc(r.w)}</div>`).join('') : '<div>No rules triggered — base score 40.</div>')
+          + `<div style="margin-top:4px;color:var(--ink3)">Sizing: ${esc(layerSizeText(x,L,res.d))}</div>`}</div></div>`;
+    });
+    h+='</div>';
+  }
+  $('#p-ranking').innerHTML=h;
+}
+
+function renderParams(){
+  let h=`<div class="note"><b>Parameter basis.</b> These are the inputs the tool qualifies on, grouped as your user would answer them. The right-hand column says what each one drives in the logic, so it is clear why a parameter is asked.</div>
+  <div class="tblwrap"><table><tr><th>#</th><th>Group</th><th>Parameter</th><th>Type / unit</th><th>Options</th><th>What it drives</th></tr>`;
+  PARAMS.forEach((p,i)=>{
+    const type = p.type==='num'?`Number${p.unit?` (${p.unit})`:''}`:p.type==='toggle'?'Yes / No':'Single choice';
+    const opts = p.opts? p.opts.map(o=>o[1]).join(' · ') : (p.type==='toggle'?'—':`default ${p.def}`);
+    h+=`<tr><td class="mono">${i+1}</td><td>${esc(p.g)}</td><td><b>${esc(p.label)}</b><div class="mono" style="color:var(--ink3);font-size:11px">${p.id}</div></td><td>${esc(type)}</td><td>${esc(opts)}</td><td>${esc(p.drives)}</td></tr>`;
+  });
+  h+=`</table></div>
+  <div class="section-t">Derived metrics (computed, not asked)</div>
+  <div class="tblwrap"><table><tr><th>Metric</th><th>Formula</th><th>Used for</th></tr>
+  <tr><td><b>Pallets per SKU</b></td><td class="mono">pPos ÷ pSkus</td><td>Density vs selectivity: ≤3 selective/VNA, 2–6 double-deep, 3–8 push-back, ≥5 drive-in, ≥6 shuttle lanes</td></tr>
+  <tr><td><b>Design positions</b></td><td class="mono">pPos × (1 + growth)</td><td>Footprint, AS/RS minimum scale</td></tr>
+  <tr><td><b>Peak pallet moves</b></td><td class="mono">(pIn + pOut) × (1 + growth)</td><td>Throughput gates & fleet / crane / vehicle sizing</td></tr>
+  <tr><td><b>Design case / each lines</b></td><td class="mono">lines × (1 + growth)</td><td>Manual → mechanized → GTP thresholds; station count</td></tr>
+  <tr><td><b>Storage levels</b></td><td class="mono">⌊min(H − 0.5, maxH) ÷ (pallet height + 0.25)⌋</td><td>Footprint per technology</td></tr>
+  <tr><td><b>Storage area</b></td><td class="mono">design positions ÷ (density × levels)</td><td>Floor need comparison between technologies</td></tr>
+  <tr><td><b>Resource count</b></td><td class="mono">⌈demand ÷ rate per resource⌉</td><td>Trucks, cranes, vehicles, pickers, stations</td></tr></table></div>`;
+  $('#p-params').innerHTML=h;
+}
+
+function renderLogic(){
+  let h=`<div class="note"><b>Three-step logic.</b> ① <b>Activate layers</b> from the unit loads ticked (pallet storage / case-tote picking / each picking). ② <b>Filter</b>: a technology is excluded if any hard gate is true. ③ <b>Score</b>: start at 40, add/subtract the points of every rule that is true, clamp 0–100. Concepts then take the best passing technology per layer at each automation level.</div>
+  <div class="flow"><div class="st"><b>≥ 75</b>Strong fit</div><div class="st"><b>60 – 74</b>Good fit</div><div class="st"><b>45 – 59</b>Possible — needs study</div><div class="st"><b>&lt; 45</b>Weak</div></div>
+  <div class="section-t">Global hard filters (apply to every technology)</div><div class="tblwrap"><table><tr><th>Exclude when</th></tr>${GLOBAL_GATES.map(g=>`<tr><td>${esc(g.c)}</td></tr>`).join('')}</table></div>
+  <div class="section-t">Global scoring rules</div><div class="tblwrap"><table><tr><th>Condition</th><th>Effect</th><th>Reason</th></tr>${GLOBAL_RULES.map(g=>`<tr><td>${esc(g.c)}</td><td class="mono minus">${g.p}</td><td>${esc(g.w)}</td></tr>`).join('')}</table></div>`;
+  for(const L in LAYERS){
+    h+=`<div class="section-t">${LAYERS[L].name}</div><div class="tblwrap"><table><tr><th style="width:26%">Technology</th><th>Type</th><th>Condition</th><th>Effect</th><th>Reason</th></tr>`;
+    TECH.filter(t=>t.layer===L).forEach(t=>{
+      const rows=[...t.gates.map(g=>({k:'Gate',c:g.c,e:'EXCLUDE',w:g.w})), ...t.rules.map(r=>({k:'Rule',c:r.c,e:(r.p>0?'+':'')+r.p,w:r.w}))];
+      rows.forEach((r,i)=>{
+        h+=`<tr>${i===0?`<td rowspan="${rows.length}"><b>${esc(t.name)}</b><br><span class="lvl lvl${t.lvl}">${LVL[t.lvl]}</span></td>`:''}<td>${r.k}</td><td>${esc(r.c)}</td><td class="mono ${r.e==='EXCLUDE'?'gate':(r.e.startsWith('+')?'plus':'minus')}">${r.e}</td><td>${esc(r.w)}</td></tr>`;
+      });
+    });
+    h+='</table></div>';
+  }
+  $('#p-logic').innerHTML=h;
+}
+
+function renderAssump(){
+  let h=`<div class="note"><b>Editable assumptions.</b> Rates are throughput per resource at peak (pallet moves/hr for storage, order lines/hr for picking). Density is pallet positions per m² per storage level, aisles included. Edit these to match Checkpoint's own supplier data; results update live. These are placeholder planning figures, not supplier commitments.</div>
+  <div style="margin-bottom:10px"><button class="btn" id="resetA">Reset to defaults</button></div>`;
+  for(const L in LAYERS){
+    h+=`<div class="section-t">${LAYERS[L].name}</div><div class="tblwrap"><table><tr><th>Technology</th><th>Resource</th><th>Rate (${LAYERS[L].unit} per resource)</th>${L==='pallet'?'<th>Density (pos/m²/level)</th><th>Max storage height (m)</th>':''}</tr>`;
+    TECH.filter(t=>t.layer===L).forEach(t=>{
+      h+=`<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.res)}</td><td><input type="number" step="1" data-a="rate" data-t="${t.id}" value="${t.rate}"></td>${L==='pallet'?`<td><input type="number" step="0.01" data-a="dens" data-t="${t.id}" value="${t.dens}"></td><td><input type="number" step="0.5" data-a="maxH" data-t="${t.id}" value="${t.maxH}"></td>`:''}</tr>`;
+    });
+    h+='</table></div>';
+  }
+  $('#p-assump').innerHTML=h;
+  $('#p-assump').querySelectorAll('input[data-a]').forEach(el=>el.addEventListener('input',()=>{
+    const t=TECH.find(x=>x.id===el.dataset.t); t[el.dataset.a]=parseFloat(el.value)||0; run(false);
+  }));
+  $('#resetA').onclick=()=>{ DEFAULT_TECH.forEach(o=>{const t=TECH.find(x=>x.id===o.id); t.rate=o.rate; t.dens=o.dens; t.maxH=o.maxH;}); renderAssump(); run(false); };
+}
+
+function renderExport(res){
+  const payload = {
+    inputs: state,
+    derived: {pallets_per_sku:+res.d.ppSku.toFixed(2), design_positions:res.d.pPosD, peak_pallet_moves_hr:res.d.pMoves, design_case_lines_hr:res.d.cLines, design_each_lines_hr:res.d.eLines},
+    concepts: res.concepts.map(c=>({name:c.name, avg_score:c.avg, layers:Object.fromEntries(Object.entries(c.picks).map(([L,p])=>[L,p?{tech:p.t.name, level:LVL[p.t.lvl], score:p.score, sizing:p.sz}:null])), watch_outs:c.watch})),
+    ranking: Object.fromEntries(Object.entries(res.layers).map(([L,l])=>[L,l.map(x=>({tech:x.t.name, score:x.excl.length?null:x.score, excluded_by:x.excl.map(e=>e.c), rules_hit:x.hits.map(r=>`${r.p>0?'+':''}${r.p} ${r.c}`)}))]))
+  };
+  $('#p-export').innerHTML=`<div class="note"><b>For the software build.</b> This JSON is the full input → output contract of one qualification run. Copy it into a ticket, or use it as test data for the in-house version.</div>
+  <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center"><button class="btn" id="copyJ">Copy JSON</button><span id="copyMsg" class="hint"></span></div>
+  <textarea id="jsonOut" readonly>${esc(JSON.stringify(payload,null,2))}</textarea>`;
+  $('#copyJ').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#jsonOut').value); $('#copyMsg').textContent='Copied.'; }catch(e){ $('#jsonOut').select(); $('#copyMsg').textContent='Select-all done — press Ctrl/Cmd+C.'; } };
+}
+
+function run(){
+  const res = evaluate(state);
+  updateNotes(); renderKPIs(res); renderConcepts(res); renderRanking(res); renderExport(res);
+}
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.t));
+}));
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
+  PARAMS.forEach(p=>state[p.id]=p.def); Object.assign(state, PRESETS[b.dataset.preset]); renderInputs(); run();
+}));
+
+renderInputs(); renderParams(); renderLogic(); renderAssump(); run();
+}
+if (typeof module !== 'undefined') module.exports = {evaluate, PARAMS, PRESETS, TECH};
+</script>
+</body>
+</html>

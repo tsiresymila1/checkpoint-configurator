@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from backend.features.catalog.fit import FitIn
+
 
 def tidy(value: str) -> str:
     return " ".join((value or "").split())
@@ -151,6 +153,7 @@ class ProductIn(BaseModel):
     models: list[ModelIn] = Field(default_factory=list, max_length=20)
     media: list[MediaIn] = Field(default_factory=list, max_length=60)
     use_cases: list[UseCaseIn] = Field(default_factory=list, max_length=12)
+    fit: FitIn | None = None
     related: list[str] = Field(default_factory=list, max_length=12)
     status: Literal["draft", "published"] = "draft"
 

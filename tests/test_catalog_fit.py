@@ -1,0 +1,153 @@
+"""The rules that say when a template of the catalog suits an operation (the guided search of the Solution Browser)."""
+
+import re
+from pathlib import Path
+
+import pytest
+from test_auth import setup
+from test_auth import workspace as workspace  # noqa: PLC0414
+from test_catalog import PRODUCT, member
+
+from backend.features.catalog import fit
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def rule_fields(cond):
+    if "all" in cond or "any" in cond:
+        for part in cond.get("all") or cond["any"]:
+            yield from rule_fields(part)
+    elif "not" in cond:
+        yield from rule_fields(cond["not"])
+    else:
+        yield cond["field"]
+        if "other" in cond:
+            yield cond["other"]
+
+
+def test_the_names_a_rule_may_use_are_those_of_the_questions_of_the_guided_search():
+    text = (ROOT / "src/features/catalog/fit/criteria.ts").read_text(encoding="utf-8")
+    questions = re.findall(r'\bid: "(\w+)"', text)
+    derived = re.findall(r'"(\w+)"', re.search(r"DERIVED = \[(.*?)\]", text, re.S).group(1))
+    assert sorted(fit.FIELDS) == sorted(questions + derived)
+
+
+def test_the_technologies_of_the_client_file_are_valid_templates():
+    items = fit.starter()
+    assert len(items) == 23
+    assert {i["layer"] for i in items} == {"pallet", "case", "each"}
+    for item in items:
+        stored = fit.starter_fit(item)
+        assert stored["layer"] == item["layer"] and stored["rules"] and stored["rate"] > 0
+        assert ("density" in stored) == (item["layer"] == "pallet")
+        for rule in stored["gates"] + stored["rules"]:
+            assert set(rule_fields(rule["when"])) <= set(fit.FIELDS)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"field": "nothing", "op": ">", "value": 1},  # not a question
+        {"field": "H", "op": "~", "value": 1},  # not an operator
+        {"field": "H", "op": ">"},  # nothing to compare with
+        {"field": "H", "op": ">", "value": [1]},
+        {"field": "H", "op": ">", "other": "zzz"},
+        {"field": "H", "op": ">", "other": "floor", "times": 0},
+        {"all": []},
+        {"not": {"any": "x"}},
+        {"all": [{"field": "H"}], "any": [{"field": "H"}]},
+        "H > 3",
+        {"field": "H", "extra": 1},
+    ],
+)
+def test_a_bad_condition_is_refused_with_a_reason(bad):
+    with pytest.raises(ValueError):
+        fit.check_condition(bad, [0])
+
+
+def test_a_condition_that_is_too_deep_or_too_long_is_refused():
+    deep = {"field": "H"}
+    for _ in range(fit.MAX_DEPTH + 2):
+        deep = {"not": deep}
+    with pytest.raises(ValueError):
+        fit.check_condition(deep, [0])
+    with pytest.raises(ValueError):
+        fit.check_condition({"all": [{"field": "H"}] * 12 + [{"any": [{"field": "H"}] * 12}]}, [0])
+    ok = {"any": [{"field": "ind", "op": "==", "value": "3pl"}, {"all": [{"field": "H", "op": ">=", "value": 8}]}]}
+    assert fit.check_condition(ok, [0]) == ok
+
+
+def template(**over):
+    return {
+        "layer": "pallet",
+        "level": 1,
+        "rate": 25,
+        "resource": "turret trucks",
+        "density": 0.37,
+        "max_height": 15,
+        "gates": [{"when": {"field": "H", "op": "<", "value": 8}, "label": "Clear height < 8 m", "why": "too low"}],
+        "rules": [{"when": {"field": "floor"}, "points": 15, "label": "Floor limited", "why": "narrow aisles"}],
+        **over,
+    }
+
+
+def test_a_template_keeps_its_rules_and_only_templates_are_read_by_the_guided_search(workspace):
+    _, client = workspace
+    setup(client)
+    saved = client.post("/api/catalog/products", json={**PRODUCT, "name": "VNA racking", "status": "published", "fit": template()})
+    assert saved.status_code == 201
+    saved = saved.json()
+    assert saved["fit"]["layer"] == "pallet" and saved["fit"]["rules"][0]["points"] == 15
+    assert saved["is_template"] is True
+    plain = client.post("/api/catalog/products", json={**PRODUCT, "name": "Bollard", "status": "published"}).json()
+    assert plain["fit"] == {} and plain["is_template"] is False
+    # A layer other than pallet has no density or storage height.
+    other = client.post(
+        "/api/catalog/products",
+        json={**PRODUCT, "name": "Carton flow", "status": "draft", "fit": template(layer="case", density=0.5, max_height=9)},
+    ).json()
+    assert "density" not in other["fit"] and "max_height" not in other["fit"]
+
+    listed = client.get("/api/catalog/fit/templates?drafts=true").json()
+    assert sorted(t["name"] for t in listed) == ["Carton flow", "VNA racking"]
+    assert [t["name"] for t in client.get("/api/catalog/fit/templates").json()] == ["VNA racking"]
+    # A reader sees the published templates only, even when asking for drafts.
+    member(client, ["chat"])
+    assert [t["name"] for t in client.get("/api/catalog/fit/templates?drafts=true").json()] == ["VNA racking"]
+    assert client.get("/api/catalog/products/vna-racking").json()["fit"]["rules"][0]["label"] == "Floor limited"
+
+
+def test_a_template_with_a_bad_rule_is_refused(workspace):
+    _, client = workspace
+    setup(client)
+    for bad in (
+        template(rules=[{"when": {"field": "wrong", "op": ">", "value": 1}, "points": 5, "label": "x"}]),
+        template(rules=[{"when": {"field": "H"}, "points": 500, "label": "x"}]),
+        template(rules=[{"when": {"field": "H"}, "points": 5, "label": " "}]),
+        template(level=3),
+        template(layer="roof"),
+        template(rate=-1),
+        template(gates=[{"when": {"field": "H"}, "label": str(i)} for i in range(21)]),
+    ):
+        assert client.post("/api/catalog/products", json={**PRODUCT, "name": "Bad", "fit": bad}).status_code == 422
+    assert client.get("/api/catalog/fit/templates?drafts=true").json() == []
+
+
+def test_the_starter_templates_are_loaded_once_as_drafts_in_one_category_per_layer(workspace):
+    _, client = workspace
+    setup(client)
+    first = client.post("/api/catalog/fit/starter")
+    assert first.status_code == 201 and len(first.json()["created"]) == 23 and first.json()["skipped"] == []
+    again = client.post("/api/catalog/fit/starter").json()
+    assert again["created"] == [] and len(again["skipped"]) == 23
+    catalog = client.get("/api/catalog?drafts=true").json()
+    assert sorted(c["name"] for c in catalog["categories"]) == ["Case / tote picking", "Each picking", "Pallet storage"]
+    assert len(catalog["products"]) == 23 and all(p["status"] == "draft" and p["is_template"] for p in catalog["products"])
+    templates = client.get("/api/catalog/fit/templates?drafts=true").json()
+    assert len(templates) == 23
+    selective = next(t for t in templates if t["name"] == "Selective pallet racking")
+    assert selective["fit"]["layer"] == "pallet" and selective["fit"]["density"] == 0.26 and selective["eyebrow"] == "Pallet storage"
+    # They are drafts: a reader sees nothing of them, and only a manager loads them.
+    member(client, ["chat"])
+    assert client.get("/api/catalog/fit/templates").json() == []
+    assert client.post("/api/catalog/fit/starter").status_code == 403

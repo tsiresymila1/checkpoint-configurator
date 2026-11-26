@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import UserDep, catalog_access
+from backend.features.catalog import fit as fit_rules
 from backend.features.catalog import media as media_links
 from backend.features.catalog import specs as spec_rules
 from backend.features.catalog.models import (
@@ -115,6 +116,7 @@ def card(product: CatalogProduct) -> dict:
         "attributes": product.attributes,
         "models": [m["name"] for m in product.models],
         "status": product.status,
+        "is_template": bool(product.fit),
         "updated_at": product.updated_at,
     }
 
@@ -129,6 +131,7 @@ def detail(product: CatalogProduct, related: list[CatalogProduct]) -> dict:
         "models": product.models,
         "media": product.media,
         "use_cases": product.use_cases,
+        "fit": product.fit,
         "related": product.related,
         "related_cards": [card(p) for p in related],
     }
@@ -190,6 +193,34 @@ def read_product(slug: str, user: UserDep, session: SessionDep, response: Respon
         by_id = {p.id: p for p in found if p.status == "published" or can_manage(user)}
         related = [by_id[i] for i in product.related if i in by_id]
     return detail(product, related)
+
+
+# --- Templates: what the guided search reads --------------------------------
+
+
+def template_view(product: CatalogProduct) -> dict:
+    return {
+        "id": product.id,
+        "slug": product.slug,
+        "name": product.name,
+        "blurb": product.tagline,
+        "eyebrow": product.eyebrow,
+        "category_id": product.category_id,
+        "cover": cover_of(product),
+        "status": product.status,
+        "fit": product.fit,
+    }
+
+
+@router.get("/fit/templates")
+def read_templates(user: UserDep, session: SessionDep, response: Response, drafts: bool = False):
+    """The entries of the catalog that carry rules (the templates the guided search chooses from), with those rules.
+    `drafts` (managers only) adds the ones not published yet."""
+    response.headers["Cache-Control"] = "no-store"
+    query = select(CatalogProduct).order_by(CatalogProduct.name)
+    if not (drafts and can_manage(user)):
+        query = query.where(CatalogProduct.status == "published")
+    return [template_view(p) for p in session.exec(query).all() if p.fit]
 
 
 # --- Media -------------------------------------------------------------------
@@ -312,6 +343,7 @@ def build_fields(session: Session, body: ProductIn, own_id: str = "") -> dict:
         "models": models,
         "media": media,
         "use_cases": use_cases,
+        "fit": body.fit.stored() if body.fit else {},
         "related": related,
         "status": body.status,
     }
@@ -366,6 +398,45 @@ def set_status(product_id: str, body: StatusIn, manager: Manager, session: Sessi
     session.commit()
     touch_allowed()
     return card(product)
+
+
+@router.post("/fit/starter", status_code=201)
+def load_starter_templates(manager: Manager, session: SessionDep):
+    """Add the 23 technologies of the client's Storage Solution Qualifier as draft templates, with their rules, in
+    one category per layer. One that exists already (same name) is left alone: it is safe to run again."""
+    names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
+    created, skipped = [], []
+    for item in fit_rules.starter():
+        if item["name"].casefold() in names:
+            skipped.append(item["name"])
+            continue
+        if len(names) + len(created) >= MAX_PRODUCTS:
+            raise ServiceError(409, f"The catalog keeps {MAX_PRODUCTS} products at most.")
+        category = session.exec(select(CatalogCategory).where(CatalogCategory.name == item["layer_name"])).first()
+        if not category:
+            category = CatalogCategory(
+                name=item["layer_name"], position=len(session.exec(select(CatalogCategory.id)).all())
+            )
+            session.add(category)
+            session.flush()
+        session.add(
+            CatalogProduct(
+                slug=unique_slug(session, item["name"]),
+                name=item["name"],
+                kind="product",
+                category_id=category.id,
+                eyebrow=item["layer_name"],
+                tagline=item["blurb"],
+                tags=["template"],
+                fit=fit_rules.starter_fit(item),
+                status="draft",
+                updated_by=manager.name,
+            )
+        )
+        session.flush()
+        created.append(item["name"])
+    session.commit()
+    return {"created": created, "skipped": skipped}
 
 
 @router.put("/products/{product_id}/specs")

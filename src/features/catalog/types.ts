@@ -31,6 +31,8 @@ export type ProductCard = {
   attributes: Attribute[];
   models: string[];
   status: "draft" | "published";
+  /** True when it carries rules for the guided search (a template of a solution, not a product). */
+  is_template: boolean;
   updated_at: number;
 };
 export type Product = Omit<ProductCard, "models"> & {
@@ -41,6 +43,8 @@ export type Product = Omit<ProductCard, "models"> & {
   models: ProductModel[];
   media: MediaItem[];
   use_cases: UseCase[];
+  /** The rules of a template (see fit/engine.ts); empty for a plain product. */
+  fit: Record<string, unknown>;
   related: string[];
   related_cards: ProductCard[];
 };

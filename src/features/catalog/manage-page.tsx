@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
-import { Eye, EyeOff, FolderTree, Grid3x3, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, EyeOff, FolderTree, Grid3x3, Layers, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { api, json } from "@/api";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -122,6 +122,7 @@ export default function ManagePage() {
   const [cats, setCats] = useState(false);
   const [removing, setRemoving] = useState<ProductCard | null>(null);
   const [failure, setFailure] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const products = catalog?.products ?? [];
   const categories = catalog?.categories ?? [];
@@ -148,6 +149,25 @@ export default function ManagePage() {
       await reload();
     } catch (e) {
       setFailure((e as Error).message);
+    }
+  }
+  /** The 23 technologies of the client's Storage Solution Qualifier, as draft templates with their rules. */
+  async function loadStarter() {
+    setBusy(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const done = await api<{ created: string[]; skipped: string[] }>("/catalog/fit/starter", { method: "POST" });
+      setNotice(
+        done.created.length
+          ? `${done.created.length} templates added as drafts. Review them, then publish.`
+          : "The starter templates are already in the catalog.",
+      );
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
   async function remove() {
@@ -188,10 +208,18 @@ export default function ManagePage() {
         <Button variant="outline" onClick={() => navigate("/solution-browser/manage/specs")}>
           <Grid3x3 size={15} /> Specs matrix
         </Button>
+        <Button variant="outline" disabled={busy} onClick={() => void loadStarter()} title="Adds the 23 technologies of the Storage Solution Qualifier as draft templates">
+          <Layers size={15} /> Starter templates
+        </Button>
         <Button onClick={() => navigate("/solution-browser/manage/new")}>
           <Plus size={16} /> New product
         </Button>
       </div>
+      {notice && (
+        <p className="catalog-saved" role="status">
+          {notice}
+        </p>
+      )}
       {(error || failure) && (
         <p className="form-error" role="alert">
           {error || failure}
@@ -227,7 +255,10 @@ export default function ManagePage() {
                     <Link to={`/solution-browser/manage/p/${p.slug}`} className="catalog-table-name">
                       <span className="catalog-table-thumb">{p.cover && <CatalogImage fileId={p.cover} alt="" />}</span>
                       <span>
-                        <strong>{p.name}</strong>
+                        <strong>
+                          {p.name}
+                          {p.is_template && <em className="catalog-template-badge">Template</em>}
+                        </strong>
                         {p.eyebrow && <small>{p.eyebrow}</small>}
                       </span>
                     </Link>
