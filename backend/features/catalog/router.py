@@ -221,7 +221,7 @@ def load_example_equipment(manager: Manager, session: SessionDep):
                 tags=["example"],
                 attributes=[{"label": label, "value": value, "unit": unit} for label, value, unit in attributes],
                 media=[
-                    {"id": uuid4().hex[:12], "kind": "model3d", "title": "3D model (STL)", **media_links.parse("model3d", link)}
+                    {"id": uuid4().hex[:12], "kind": "model3d", "title": "3D model", **media_links.parse("model3d", link)}
                     for link in model
                 ],
                 status="draft",

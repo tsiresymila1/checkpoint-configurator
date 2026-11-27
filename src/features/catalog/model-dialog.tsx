@@ -5,14 +5,14 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import type { MediaItem } from "./types";
 
 // three.js is large: it is read only when somebody opens a model.
-const StlViewer = lazy(() => import("./stl-viewer"));
+const ModelViewer = lazy(() => import("./model-viewer"));
 
-/** Where the viewer reads the model: the catalog's WorkDrive route, or the link itself when it is a direct .stl file. */
+/** Where the viewer reads the model: the catalog's WorkDrive route, or the link itself when it is a direct .stl or .glb file. */
 export function modelSource(model: MediaItem): string {
   if (model.source === "workdrive" && model.file_id) return `/api/catalog/models/${encodeURIComponent(model.file_id)}`;
   // The models that ship with the application (the examples) are read from the application itself.
-  if (/^\/examples\/[a-z0-9-]+\.stl$/.test(model.link)) return model.link;
-  return /^https:\/\/[^?#]+\.stl(?:[?#].*)?$/i.test(model.link) ? model.link : "";
+  if (/^\/examples\/[a-z0-9-]+\.(?:stl|glb)$/.test(model.link)) return model.link;
+  return /^https:\/\/[^?#]+\.(?:stl|glb)(?:[?#].*)?$/i.test(model.link) ? model.link : "";
 }
 
 /** The 3D model in a window, turnable with the mouse or a finger; the original stays one click away. */
@@ -28,7 +28,7 @@ export function ModelDialog({ model, open, onOpenChange }: { model: MediaItem | 
         <DialogBody>
           {open && src && (
             <Suspense fallback={<p className="catalog-stl-message" role="status">Opening the viewer…</p>}>
-              <StlViewer src={src} />
+              <ModelViewer src={src} />
             </Suspense>
           )}
           {model && (

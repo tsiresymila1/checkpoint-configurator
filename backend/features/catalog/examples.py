@@ -51,7 +51,8 @@ EQUIPMENT = [
 
 # What the racking templates give: the aisle a truck has to work in, and the load of a pallet position.
 # A storage system with its figures and a 3D model, to show what the page of a system looks like (specs, the machines
-# that fit it, the model that turns). The model is shipped with the application (public/examples).
+# that fit it, the model that turns and comes apart). The model is a glTF with named parts, shipped with the application
+# (public/examples, made by scripts/make_rack_glb.mjs).
 STORAGE = (
     "Selective pallet rack (example)",
     "Storage Systems",
@@ -63,7 +64,7 @@ STORAGE = (
         ("Automation level", "Manual", ""),
         ("Product type", "Pallet", ""),
     ],
-    "/examples/pallet-rack.stl",
+    "/examples/pallet-rack.glb",
 )
 
 RACKING = {

@@ -16,7 +16,7 @@ FOLDER = re.compile(r"/(?:folders?|ws)/([A-Za-z0-9]{10,80})(?:[/?#]|$)")
 YOUTUBE = re.compile(r"^(?:www\.|m\.)?(?:youtube\.com|youtube-nocookie\.com)$", re.IGNORECASE)
 VIMEO = re.compile(r"^(?:www\.)?vimeo\.com$", re.IGNORECASE)
 KINDS = ("image", "video", "document", "model3d")
-EXAMPLE_MODEL = re.compile(r"/examples/[a-z0-9-]{1,60}\.stl")
+EXAMPLE_MODEL = re.compile(r"/examples/[a-z0-9-]{1,60}\.(?:stl|glb)")
 
 
 def _split(link: str):

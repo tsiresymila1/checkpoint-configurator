@@ -177,7 +177,7 @@ def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_rac
     assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("2.8", "m")
     # The example storage system has its figures and a 3D model that ships with the application.
     rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
-    assert rack["media"][0]["kind"] == "model3d" and rack["media"][0]["link"] == "/examples/pallet-rack.stl"
+    assert rack["media"][0]["kind"] == "model3d" and rack["media"][0]["link"] == "/examples/pallet-rack.glb"
     assert {a["label"]: a["value"] for a in rack["attributes"]}["Max storage height"] == "6"
     # The editor can save it again (the example model is a valid link).
     body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related")}
@@ -240,3 +240,24 @@ def test_the_example_catalog_is_added_and_published_once_per_installation(worksp
     assert len(shop["products"]) == 30 and all(p["status"] == "published" for p in shop["products"])
     assert len(client.get("/api/catalog/fit/templates").json()) == 23
     assert client.get("/api/catalog/products/selective-pallet-rack-example").status_code == 200
+
+
+def test_an_installation_seeded_before_only_gets_the_new_rack_model(workspace):
+    from backend.features.catalog.seed import FIRST, MARKER, seed_examples
+
+    app, client = workspace
+    setup(client)
+    data = app.state.settings.data_dir
+    # Seeded by the first version: the marker of version 1, the rack with the STL, a manager deleted one example.
+    seed_examples(app.state.engine, app.state.settings)
+    (data / MARKER).unlink()
+    rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
+    body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "use_cases", "related")}
+    old = [{"kind": "model3d", "title": "3D model (STL)", "link": "/examples/pallet-rack.stl"}]
+    assert client.put(f"/api/catalog/products/{rack['id']}", json={**body, "media": old}).status_code == 200
+    gone = client.get("/api/catalog/products/reach-truck").json()
+    assert client.delete(f"/api/catalog/products/{gone['id']}").status_code == 204
+    assert (data / FIRST).exists()
+    assert seed_examples(app.state.engine, app.state.settings) == []  # nothing added again
+    assert client.get("/api/catalog/products/selective-pallet-rack-example").json()["media"][0]["link"] == "/examples/pallet-rack.glb"
+    assert client.get("/api/catalog/products/reach-truck").status_code == 404
