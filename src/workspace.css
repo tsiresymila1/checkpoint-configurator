@@ -1526,7 +1526,8 @@ button.tool-nav-item { background: transparent; border: 0; text-align: left; cur
 .coming-soon { display: grid; place-items: center; }
 .coming-soon-card { display: grid; justify-items: center; gap: 10px; max-width: 460px; padding: 48px 12px; text-align: center; }
 .coming-soon-icon { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 18px; background: color-mix(in srgb, var(--teal, #2bb5a0) 14%, transparent); color: var(--teal, #2bb5a0); }
-.coming-soon-badge { padding: 3px 11px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; background: color-mix(in srgb, var(--teal, #2bb5a0) 16%, transparent); color: var(--teal, #2bb5a0); }
+.coming-soon-badge { padding: 3px 11px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; background: color-mix(in srgb, var(--teal, #2bb5a0) 16%, transparent); color: var(--teal-ink, #176b67); }
+:root[data-theme="dark"] .coming-soon-badge { color: var(--teal, #34bab0); }
 .coming-soon-card h1 { margin: 2px 0 0; }
 .coming-soon-card p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted-foreground, #536976); }
 .coming-soon-note { font-size: 12px !important; }
