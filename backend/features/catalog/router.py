@@ -49,6 +49,8 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 Manager = Annotated[UserRead, Depends(catalog_access)]
 MAX_PRODUCTS = 2000
 MAX_CATEGORIES = 100
+# Where the starter templates go: by whether the technology is fully automated (level 2) or not.
+STARTER_FAMILIES = {False: "Storage Systems", True: "Automated Solutions"}
 MAX_SPECS = 100
 MAX_SELECTION = 200
 WARM_IMAGES = 40
@@ -402,8 +404,10 @@ def set_status(product_id: str, body: StatusIn, manager: Manager, session: Sessi
 
 @router.post("/fit/starter", status_code=201)
 def load_starter_templates(manager: Manager, session: SessionDep):
-    """Add the 23 technologies of the client's Storage Solution Qualifier as draft templates, with their rules, in
-    one category per layer. One that exists already (same name) is left alone: it is safe to run again."""
+    """Add the 23 technologies of the client's Storage Solution Qualifier as draft templates, with their rules. The
+    manual and mechanised ones go to "Storage Systems", the fully automated ones to "Automated Solutions"; the layer
+    (pallet storage, case / tote picking, each picking) is the label on the card. One that exists already (same
+    name) is left alone: it is safe to run again."""
     names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
     created, skipped = [], []
     for item in fit_rules.starter():
@@ -412,11 +416,10 @@ def load_starter_templates(manager: Manager, session: SessionDep):
             continue
         if len(names) + len(created) >= MAX_PRODUCTS:
             raise ServiceError(409, f"The catalog keeps {MAX_PRODUCTS} products at most.")
-        category = session.exec(select(CatalogCategory).where(CatalogCategory.name == item["layer_name"])).first()
+        family = STARTER_FAMILIES[item["level"] >= 2]
+        category = session.exec(select(CatalogCategory).where(CatalogCategory.name == family)).first()
         if not category:
-            category = CatalogCategory(
-                name=item["layer_name"], position=len(session.exec(select(CatalogCategory.id)).all())
-            )
+            category = CatalogCategory(name=family, position=len(session.exec(select(CatalogCategory.id)).all()))
             session.add(category)
             session.flush()
         session.add(

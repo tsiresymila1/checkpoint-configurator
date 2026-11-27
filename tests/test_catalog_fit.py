@@ -133,7 +133,7 @@ def test_a_template_with_a_bad_rule_is_refused(workspace):
     assert client.get("/api/catalog/fit/templates?drafts=true").json() == []
 
 
-def test_the_starter_templates_are_loaded_once_as_drafts_in_one_category_per_layer(workspace):
+def test_the_starter_templates_are_loaded_once_as_drafts_in_the_storage_and_automated_families(workspace):
     _, client = workspace
     setup(client)
     first = client.post("/api/catalog/fit/starter")
@@ -141,7 +141,10 @@ def test_the_starter_templates_are_loaded_once_as_drafts_in_one_category_per_lay
     again = client.post("/api/catalog/fit/starter").json()
     assert again["created"] == [] and len(again["skipped"]) == 23
     catalog = client.get("/api/catalog?drafts=true").json()
-    assert sorted(c["name"] for c in catalog["categories"]) == ["Case / tote picking", "Each picking", "Pallet storage"]
+    counts = {c["name"]: c["count"] for c in catalog["categories"]}
+    # The manual and mechanised technologies are "Storage Systems", the fully automated ones "Automated Solutions".
+    assert counts["Storage Systems"] == 16 and counts["Automated Solutions"] == 7
+    assert sum(1 for p in catalog["products"] if p["eyebrow"] == "Pallet storage") == 10
     assert len(catalog["products"]) == 23 and all(p["status"] == "draft" and p["is_template"] for p in catalog["products"])
     templates = client.get("/api/catalog/fit/templates?drafts=true").json()
     assert len(templates) == 23

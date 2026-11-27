@@ -5,7 +5,8 @@ import type { Attribute, ProductCard } from "./types";
  *  products share (a material, a weight) becomes a filter by itself, like on an e-commerce site. */
 export type FilterState = {
   q: string;
-  category: string;
+  /** The categories ticked (any of them); none = every category. */
+  categories: string[];
   kind: "" | "product" | "service";
   tags: string[];
   /** Chosen values of a specification (any of them), by label. */
@@ -14,7 +15,7 @@ export type FilterState = {
   ranges: Record<string, [number | null, number | null]>;
   sort: "name" | "recent";
 };
-export const emptyFilters: FilterState = { q: "", category: "", kind: "", tags: [], choices: {}, ranges: {}, sort: "name" };
+export const emptyFilters: FilterState = { q: "", categories: [], kind: "", tags: [], choices: {}, ranges: {}, sort: "name" };
 
 export type Facet = {
   label: string;
@@ -62,7 +63,7 @@ export function matches(product: ProductCard, state: FilterState, skip: Skip = {
     const text = haystack(product);
     if (!words.every((w) => text.includes(w))) return false;
   }
-  if (!skip.category && state.category && product.category_id !== state.category) return false;
+  if (!skip.category && state.categories.length && !state.categories.includes(product.category_id ?? "")) return false;
   if (!skip.kind && state.kind && product.kind !== state.kind) return false;
   if (!skip.tags && state.tags.length && !state.tags.every((t) => product.tags.some((p) => key(p) === key(t)))) return false;
   for (const [label, chosen] of Object.entries(state.choices)) {
@@ -165,7 +166,7 @@ export function countKinds(products: ProductCard[], state: FilterState) {
 /** How many filters are in place (the search text not counted). */
 export function activeCount(state: FilterState) {
   return (
-    (state.category ? 1 : 0) +
+    state.categories.length +
     (state.kind ? 1 : 0) +
     state.tags.length +
     Object.values(state.choices).reduce((n, v) => n + v.length, 0) +

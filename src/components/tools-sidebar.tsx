@@ -141,7 +141,7 @@ export default function ToolsSidebar(p: Props) {
         <nav aria-label="Navigation">
           {item("Projects", "/workspaces", <FolderOpen size={18} />)}
         </nav>
-        {/* The tools are all at the same level: the ones of a project open it, GeoView needs none. */}
+        {/* The tools are all at the same level: the ones of a project open it. */}
         <nav className="tool-nav-group" aria-label="Tools">
           <p className="tool-nav-section tool-nav-label">Tools</p>
           {allowed("pallet") &&
@@ -151,8 +151,6 @@ export default function ToolsSidebar(p: Props) {
           {(insideProject ? project?.zoho_link : true) &&
             allowed("analysis") &&
             item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
-          {allowed("chat") &&
-            item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />, undefined, false, {
             active: false,
             className: inSolutions ? "is-parent" : "",
@@ -180,6 +178,9 @@ export default function ToolsSidebar(p: Props) {
           ))}
         </nav>
         <nav className="tool-utilities" aria-label="General">
+          {/* GeoView is not a sales or presentation tool: it sits with the general ones, next to Chat. */}
+          {allowed("chat") &&
+            item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {allowed("chat") &&
             item("Chat", "/chat", <Sparkles size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}

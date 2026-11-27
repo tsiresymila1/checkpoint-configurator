@@ -13,11 +13,14 @@ export function Questions({
   answers,
   onChange,
   tagged = [],
+  only,
 }: {
   answers: Answers;
   onChange: (patch: Answers) => void;
   /** Questions whose answer came from the project (marked, so the visitor knows it was not typed). */
   tagged?: string[];
+  /** Ask only the questions of this group (a step of the entry questions). */
+  only?: string;
 }) {
   const d = useMemo(() => derive(answers), [answers]);
   const asked = (c: Criterion) => !c.show || holds(c.show, answers);
@@ -105,7 +108,7 @@ export function Questions({
 
   return (
     <div className="catalog-find-questions">
-      {GROUPS.map((group) => {
+      {GROUPS.filter((g) => !only || g === only).map((group) => {
         const shown = CRITERIA.filter((c) => c.group === group && asked(c));
         if (!shown.length) return null;
         return (
@@ -115,7 +118,7 @@ export function Questions({
           </section>
         );
       })}
-      <p className="catalog-find-hint">Peak rates are design-hour volumes. Growth is applied on top before scoring.</p>
+      {!only && <p className="catalog-find-hint">Peak rates are design-hour volumes. Growth is applied on top before scoring.</p>}
     </div>
   );
 }

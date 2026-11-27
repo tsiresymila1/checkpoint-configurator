@@ -29,11 +29,13 @@ test('the search looks in names, taglines, tags, models and specifications, ever
 
 test('filters combine: any value inside a filter, all the filters together',()=>{
   const names=s=>applyFilters(products,s).map(p=>p.name)
-  assert.deepEqual(names(state({category:'prot'})),['Bollard','Rack Protector'])
+  assert.deepEqual(names(state({categories:['prot']})),['Bollard','Rack Protector'])
+  // several categories: a product in any of them
+  assert.deepEqual(names(state({categories:['prot','bar']})),['Bollard','Pedestrian Barrier','Rack Protector'])
   assert.deepEqual(names(state({kind:'service'})),['Audit'])
   assert.deepEqual(names(state({tags:['forklift','steel']})),['Bollard'])
   assert.deepEqual(names(state({choices:{Material:['Steel','NR rubber']}})),['Pedestrian Barrier','Rack Protector'])
-  assert.deepEqual(names(state({category:'prot',choices:{Material:['Steel']}})),[])
+  assert.deepEqual(names(state({categories:['prot'],choices:{Material:['Steel']}})),[])
   // a range keeps what has a number inside it; a product without the specification is out
   assert.deepEqual(names(state({ranges:{Weight:[10,null]}})),['Bollard','Pedestrian Barrier'])
   assert.deepEqual(names(state({ranges:{Weight:[null,10]}})),['Rack Protector'])
@@ -62,19 +64,19 @@ test('each option shows what it would give next to the other filters',()=>{
   const all=countChoices(products,state(),material)
   assert.deepEqual(Object.fromEntries(all.map(o=>[o.value,o.count])),{'NR rubber':1,'Steel':1,'Steel + NR rubber':1})
   // with a category chosen, the options count inside that category
-  const inCategory=countChoices(products,state({category:'bar'}),material)
+  const inCategory=countChoices(products,state({categories:['bar']}),material)
   assert.deepEqual(Object.fromEntries(inCategory.map(o=>[o.value,o.count])),{'NR rubber':0,'Steel':1,'Steel + NR rubber':0})
   // choosing a value of this filter does not hide its other options
   const chosen=countChoices(products,state({choices:{Material:['Steel']}}),material)
   assert.equal(chosen.find(o=>o.value==='NR rubber').count,1)
   assert.deepEqual([...countCategories(products,state({tags:['steel']}))].sort(),[['bar',1],['prot',1]])
-  assert.deepEqual(countTags(products,state({category:'prot'})).map(t=>[t.value,t.count]),[['forklift',2],['rubber',1],['steel',1]])
-  assert.deepEqual(countKinds(products,state({category:'prot'})),{product:2,service:0})
+  assert.deepEqual(countTags(products,state({categories:['prot']})).map(t=>[t.value,t.count]),[['forklift',2],['rubber',1],['steel',1]])
+  assert.deepEqual(countKinds(products,state({categories:['prot']})),{product:2,service:0})
 })
 
 test('the number of filters in place does not count the search',()=>{
   assert.equal(activeCount(state({q:'rack'})),0)
-  assert.equal(activeCount(state({category:'x',tags:['a','b'],choices:{Material:['Steel']},ranges:{Weight:[1,null],Other:[null,null]}})),5)
+  assert.equal(activeCount(state({categories:['x','y'],tags:['a','b'],choices:{Material:['Steel']},ranges:{Weight:[1,null],Other:[null,null]}})),6)
   assert.equal(matches(products[0],state({q:'  '})),true)
 })
 

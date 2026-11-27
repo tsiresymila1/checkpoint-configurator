@@ -70,7 +70,7 @@ export function FilterPanel({
       {categories.some((c) => c.count > 0) && (
         <Group title="Category">
           <label className="catalog-check">
-            <input type="radio" name="catalog-category" checked={!state.category} onChange={() => onChange({ ...state, category: "" })} />
+            <input type="checkbox" checked={!state.categories.length} onChange={() => onChange({ ...state, categories: [] })} />
             <span>All categories</span>
           </label>
           {categories
@@ -78,11 +78,10 @@ export function FilterPanel({
             .map((c) => (
               <label key={c.id} className="catalog-check">
                 <input
-                  type="radio"
-                  name="catalog-category"
-                  checked={state.category === c.id}
-                  disabled={!perCategory.get(c.id) && state.category !== c.id}
-                  onChange={() => onChange({ ...state, category: c.id })}
+                  type="checkbox"
+                  checked={state.categories.includes(c.id)}
+                  disabled={!perCategory.get(c.id) && !state.categories.includes(c.id)}
+                  onChange={() => onChange({ ...state, categories: toggle(state.categories, c.id) })}
                 />
                 <span>{c.name}</span>
                 <small>{perCategory.get(c.id) ?? 0}</small>

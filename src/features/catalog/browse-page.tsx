@@ -1,9 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, PackageSearch, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import CreateProjectDialog from "@/features/projects/create-project-dialog";
+import { useProject } from "@/features/projects/project-provider";
+import { EntryDialog, OperationBar } from "./browse-entry";
 import { CatalogImage } from "./catalog-image";
+import type { Answers } from "./fit/engine";
+import { loadAnswers, loadEntry, saveEntry, type Entry } from "./find-store";
 import { FilterPanel } from "./filter-panel";
 import { activeCount, applyFilters, emptyFilters, type FilterState } from "./filters";
 import type { Category, ProductCard } from "./types";
@@ -55,11 +60,11 @@ export function ProductTile({ product, category }: { product: ProductCard; categ
 function Chips({ state, categories, onChange }: { state: FilterState; categories: Category[]; onChange: (s: FilterState) => void }) {
   const chips: { key: string; label: string; clear: () => void }[] = [];
   if (state.kind) chips.push({ key: "kind", label: state.kind === "service" ? "Services" : "Products", clear: () => onChange({ ...state, kind: "" }) });
-  if (state.category)
+  for (const id of state.categories)
     chips.push({
-      key: "category",
-      label: categories.find((c) => c.id === state.category)?.name ?? "Category",
-      clear: () => onChange({ ...state, category: "" }),
+      key: `category-${id}`,
+      label: categories.find((c) => c.id === id)?.name ?? "Category",
+      clear: () => onChange({ ...state, categories: state.categories.filter((c) => c !== id) }),
     });
   for (const tag of state.tags) chips.push({ key: `tag-${tag}`, label: tag, clear: () => onChange({ ...state, tags: state.tags.filter((t) => t !== tag) }) });
   for (const [label, values] of Object.entries(state.choices))
@@ -96,6 +101,17 @@ export default function BrowsePage() {
   const { catalog, error, loading, reload } = useCatalog();
   const [state, setState] = useState<FilterState>(emptyFilters);
   const [open, setOpen] = useState(false);
+  // How the visitor came in: asked once, then remembered (the bar above the products changes it).
+  const { create, busy } = useProject();
+  const [entry, setEntry] = useState<Entry | null>(loadEntry);
+  const [operation, setOperation] = useState<Answers | null>(() => (loadEntry()?.mode === "skip" ? null : loadAnswers()));
+  const [asking, setAsking] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [resume, setResume] = useState<string | null>(null);
+  const ready = !loading && !error && !!catalog?.products.length;
+  useEffect(() => {
+    if (ready && entry === null) setAsking(true);
+  }, [ready, entry]);
   const products = catalog?.products ?? [];
   const categories = catalog?.categories ?? [];
   const shown = useMemo(() => applyFilters(products, state), [products, state]);
@@ -129,6 +145,38 @@ export default function BrowsePage() {
     );
   return (
     <div className="catalog-browse">
+      <EntryDialog
+        open={asking}
+        onOpenChange={(next) => {
+          setAsking(next);
+          // Closed without an answer: asked no more, the bar offers the questions.
+          if (!next && !loadEntry()) {
+            saveEntry({ mode: "skip" });
+            setEntry({ mode: "skip" });
+          }
+        }}
+        onDone={(done, answers) => {
+          setEntry(done);
+          setOperation(answers);
+          setResume(null);
+        }}
+        onNewProject={() => {
+          setAsking(false);
+          setMaking(true);
+        }}
+        resume={resume}
+      />
+      <CreateProjectDialog
+        open={making}
+        onOpenChange={setMaking}
+        busy={busy}
+        create={create}
+        onCreated={(p) => {
+          setMaking(false);
+          setResume(p.id);
+          setAsking(true);
+        }}
+      />
       <aside className={`catalog-sidebar ${open ? "is-open" : ""}`} aria-label="Filters">
         <div className="catalog-sidebar-head">
           <strong>Filters</strong>
@@ -176,6 +224,7 @@ export default function BrowsePage() {
         <p className="catalog-count-line" role="status">
           {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
         </p>
+        {entry && <OperationBar entry={entry} answers={operation} onEdit={() => setAsking(true)} />}
         <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />
         {shown.length && groups.length > 1 ? (

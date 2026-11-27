@@ -96,7 +96,12 @@ def test_the_catalog_is_read_by_everybody_and_managed_by_those_who_may(workspace
     shop = client.get("/api/catalog").json()
     assert shop["can_manage"] is False
     assert sorted(p["slug"] for p in shop["products"]) == ["rack-protector", "rack-protector-2"]
-    assert shop["categories"] == [{"id": category["id"], "name": "Protectors", "position": 0, "count": 1}]
+    # The families of the client's plan are there from the start (the migration adds them), the new one with them.
+    families = [c["name"] for c in shop["categories"]]
+    assert {"Storage Systems", "Safety Solutions", "Shelving and Mezzanine", "Automated Solutions", "Protectors",
+            "Conveyor and Sortation Solutions", "Packaging and Palletizing Systems", "Material Handling Equipment",
+            "Automation – Vehicles and Robots"} == set(families)
+    assert [c["count"] for c in shop["categories"] if c["id"] == category["id"]] == [1]
     assert client.get("/api/catalog?drafts=true").json()["products"] == shop["products"]
     assert client.get("/api/catalog/products/secret").status_code == 404
     assert client.get("/api/catalog/products/rack-protector").json()["media"][0]["file_id"] == FILE_A

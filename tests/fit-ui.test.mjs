@@ -48,3 +48,12 @@ test('the examples answer every question the way the original file does',()=>{
     for(const c of CRITERIA) assert.equal(typeof all[c.id],typeof c.def,`${p.id}.${c.id}`)
   }
 })
+
+test('the summary of the answers says the loads, the size, the height and the ceilings in a few phrases', async () => {
+  const {summarize} = await import('../src/features/catalog/fit/summary.ts')
+  const {PRESETS, presetAnswers} = await import('../src/features/catalog/fit/presets.ts')
+  const p3pl = presetAnswers(PRESETS.find(p => p.id === 'p3pl').answers)
+  assert.deepEqual(summarize(p3pl), ['pallets, cases', '6,000 pallet positions', 'clear height 10 m', 'automation: fully automated', 'CAPEX: medium'])
+  const eaches = presetAnswers({hPallet: false, hCase: false, hEach: true, H: 12})
+  assert.equal(summarize(eaches)[0], 'eaches'); assert.ok(!summarize(eaches).some(l => l.includes('pallet positions')))
+})

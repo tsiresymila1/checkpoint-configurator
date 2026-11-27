@@ -4,29 +4,14 @@ import { PackageCheck, RotateCcw } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { useProject } from "@/features/projects/project-provider";
-import { CRITERIA } from "./fit/criteria";
 import { evaluate, LAYERS, startAnswers, type Answers, type Fit, type Template } from "./fit/engine";
-import { ANSWERS_STORE, PRESETS, presetAnswers } from "./fit/presets";
+import { PRESETS, presetAnswers } from "./fit/presets";
 import { answersFromProject } from "./find-project";
+import { loadAnswers, saveAnswers } from "./find-store";
 import { Questions } from "./find-questions";
 import { Kpis, Ranking, Recommended, type TemplateMeta } from "./find-results";
 
 type Row = { id: string; slug: string; name: string; blurb: string; eyebrow: string; cover: string; status: "draft" | "published"; fit: Fit };
-const STORE = ANSWERS_STORE;
-
-/** The answers of the last visit, when they are still valid (every question known, nothing else). */
-function remembered(): Answers {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE) ?? "null");
-    if (saved && typeof saved === "object") {
-      const known = Object.fromEntries(CRITERIA.filter((c) => c.id in saved && typeof saved[c.id] === typeof c.def).map((c) => [c.id, saved[c.id]]));
-      return { ...startAnswers(), ...known };
-    }
-  } catch {
-    /* no storage: start from the defaults */
-  }
-  return startAnswers();
-}
 
 const usable = (r: Row) =>
   !!r.fit && r.fit.layer in LAYERS && Array.isArray(r.fit.gates) && Array.isArray(r.fit.rules) && typeof r.fit.rate === "number";
@@ -37,7 +22,7 @@ export default function FindPage() {
   const { project } = useProject();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
-  const [answers, setAnswers] = useState<Answers>(remembered);
+  const [answers, setAnswers] = useState<Answers>(loadAnswers);
   const [tab, setTab] = useState<"recommended" | "ranking" | "logic">("recommended");
   const [withDrafts, setWithDrafts] = useState(false);
   const [tagged, setTagged] = useState<string[]>([]);
@@ -50,13 +35,7 @@ export default function FindPage() {
       live = false;
     };
   }, []);
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(answers));
-    } catch {
-      /* the answers are just not remembered */
-    }
-  }, [answers]);
+  useEffect(() => saveAnswers(answers), [answers]);
 
   const published = useMemo(() => (rows ?? []).filter((r) => r.status === "published"), [rows]);
   const drafts = useMemo(() => (rows ?? []).filter((r) => r.status === "draft"), [rows]);
