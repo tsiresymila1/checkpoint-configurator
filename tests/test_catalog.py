@@ -319,12 +319,15 @@ def test_the_specs_matrix_names_what_a_product_may_say(workspace):
     assert renamed.status_code == 200
     assert client.get("/api/catalog/products/rack-protector").json()["attributes"][0]["label"] == "Load type"
     assert client.delete(f"/api/catalog/specs/{weight['id']}").status_code == 204
-    assert [s["name"] for s in client.get("/api/catalog").json()["specs"]] == ["Load type"]
+    names = [s["name"] for s in client.get("/api/catalog").json()["specs"]]
+    # The matrix starts with the specifications of the client's plan (the migration adds them); "Weight" is gone.
+    assert names[0] == "Load type" and "Weight" not in names
+    assert {"Load capacity", "Throughput", "Max storage height", "Aisle width", "Lift height", "Min aisle width", "Price"} <= set(names)
     assert client.delete(f"/api/catalog/specs/{weight['id']}").status_code == 404
 
     # Only the managers change the matrix.
     member(client, ["chat"])
-    assert [s["name"] for s in client.get("/api/catalog").json()["specs"]] == ["Load type"]
+    assert [s["name"] for s in client.get("/api/catalog").json()["specs"]] == names
     for call in (
         client.post("/api/catalog/specs", json={"name": "X"}),
         client.put(f"/api/catalog/specs/{kind['id']}", json={"name": "X"}),

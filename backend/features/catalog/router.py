@@ -402,6 +402,22 @@ def set_status(product_id: str, body: StatusIn, manager: Manager, session: Sessi
     return card(product)
 
 
+STARTER_PRODUCT_TYPE = {"pallet": "Pallet", "case": "Case / carton", "each": "Each / piece"}
+STARTER_AUTOMATION = ["Manual", "Mechanized", "Automated"]
+
+
+def starter_attributes(item: dict) -> list[dict]:
+    """What the qualifier already says of a technology, as specifications the shop can filter on: the kind of load
+    (the layer), the level of automation and, when it has one, the height it stores up to."""
+    found = [
+        {"label": "Product type", "value": STARTER_PRODUCT_TYPE.get(item.get("layer"), ""), "unit": ""},
+        {"label": "Automation level", "value": STARTER_AUTOMATION[min(int(item.get("level", 0)), 2)], "unit": ""},
+    ]
+    if item.get("max_height"):
+        found.append({"label": "Max storage height", "value": f"{item['max_height']:g}", "unit": "m"})
+    return [a for a in found if a["value"]]
+
+
 @router.post("/fit/starter", status_code=201)
 def load_starter_templates(manager: Manager, session: SessionDep):
     """Add the 23 technologies of the client's Storage Solution Qualifier as draft templates, with their rules. The
@@ -431,6 +447,7 @@ def load_starter_templates(manager: Manager, session: SessionDep):
                 eyebrow=item["layer_name"],
                 tagline=item["blurb"],
                 tags=["template"],
+                attributes=starter_attributes(item),
                 fit=fit_rules.starter_fit(item),
                 status="draft",
                 updated_by=manager.name,

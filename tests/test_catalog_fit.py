@@ -150,6 +150,11 @@ def test_the_starter_templates_are_loaded_once_as_drafts_in_the_storage_and_auto
     assert len(templates) == 23
     selective = next(t for t in templates if t["name"] == "Selective pallet racking")
     assert selective["fit"]["layer"] == "pallet" and selective["fit"]["density"] == 0.26 and selective["eyebrow"] == "Pallet storage"
+    # What the qualifier says becomes specifications the shop filters on.
+    attributes = lambda name: {a["label"]: (a["value"], a["unit"]) for a in client.get(f"/api/catalog/products/{name}").json()["attributes"]}
+    assert attributes("selective-pallet-racking") == {"Product type": ("Pallet", ""), "Automation level": ("Manual", ""), "Max storage height": ("11", "m")}
+    assert attributes("four-way-pallet-shuttle-as-rs") == {"Product type": ("Pallet", ""), "Automation level": ("Automated", ""), "Max storage height": ("30", "m")}
+    assert attributes("static-shelving-long-span") == {"Product type": ("Case / carton", ""), "Automation level": ("Manual", "")}
     # They are drafts: a reader sees nothing of them, and only a manager loads them.
     member(client, ["chat"])
     assert client.get("/api/catalog/fit/templates").json() == []

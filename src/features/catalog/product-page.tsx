@@ -4,9 +4,10 @@ import { Box, Building2, ChevronLeft, ChevronRight, ExternalLink, FileText, List
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { CatalogImage } from "./catalog-image";
+import { CompatibleEquipment } from "./compatible-equipment";
 import { ProductTile } from "./browse-page";
 import { AddToProjectDialog } from "./selection";
-import type { MediaItem, Product } from "./types";
+import type { Catalog, MediaItem, Product } from "./types";
 
 /** The big picture of the gallery: an image, a video player, or a link to a video kept elsewhere. */
 function Stage({ item, name }: { item?: MediaItem; name: string }) {
@@ -115,6 +116,7 @@ export default function ProductPage() {
   const [model, setModel] = useState("");
   const [adding, setAdding] = useState(false);
   const [categories, setCategories] = useState<Record<string, string>>({});
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
     let live = true;
     setProduct(null);
@@ -132,8 +134,11 @@ export default function ProductPage() {
     };
   }, [slug]);
   useEffect(() => {
-    void api<{ categories: { id: string; name: string }[] }>("/catalog")
-      .then((c) => setCategories(Object.fromEntries(c.categories.map((x) => [x.id, x.name]))))
+    void api<Catalog>("/catalog")
+      .then((c) => {
+        setCategories(Object.fromEntries(c.categories.map((x) => [x.id, x.name])));
+        setCatalog(c);
+      })
       .catch(() => undefined);
   }, []);
   const gallery = useMemo(() => (product?.media ?? []).filter((m) => m.kind === "image" || m.kind === "video"), [product]);
@@ -324,6 +329,7 @@ export default function ProductPage() {
           </ul>
         </section>
       )}
+      {catalog && <CompatibleEquipment product={product} catalog={catalog} />}
       <section className="catalog-quote" aria-label="Add to a project">
         <h3>Interested in {product.name}?</h3>
         <p>Add it to a project with the model and the quantity you need.</p>
