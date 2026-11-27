@@ -580,6 +580,31 @@ def set_specs(product_id: str, body: AttributesIn, manager: Manager, session: Se
     return card(product)
 
 
+class DeleteManyIn(BaseModel):
+    ids: list[str]
+
+
+@router.post("/products/delete")
+def delete_products(body: DeleteManyIn, manager: Manager, session: SessionDep):
+    """Delete several products at once (the selection of the Catalog list). One that does not exist any more is skipped."""
+    ids = {i for i in body.ids if isinstance(i, str) and i}
+    if not ids or len(ids) > 500:
+        raise ServiceError(422, "Choose between 1 and 500 products.")
+    found = session.exec(select(CatalogProduct).where(CatalogProduct.id.in_(ids))).all()
+    gone = {p.id for p in found}
+    if gone:
+        session.exec(delete(CatalogSelection).where(CatalogSelection.product_id.in_(gone)))
+        for other in session.exec(select(CatalogProduct)).all():
+            if other.id not in gone and any(i in gone for i in other.related):
+                other.related = [i for i in other.related if i not in gone]
+                session.add(other)
+        for product in found:
+            session.delete(product)
+        session.commit()
+        touch_allowed()
+    return {"deleted": len(gone)}
+
+
 @router.delete("/products/{product_id}", status_code=204)
 def delete_product(product_id: str, manager: Manager, session: SessionDep):
     product = session.get(CatalogProduct, product_id)

@@ -420,3 +420,20 @@ def test_a_workdrive_3d_model_is_read_once_kept_and_served_only_when_the_catalog
     member(client, ["chat"])
     assert client.get(f"/api/catalog/models/{FILE_B}").status_code == 404
     assert client.get(f"/api/catalog/models/{FILE_A}").status_code == 200
+
+
+def test_several_products_are_deleted_at_once_and_only_by_managers(workspace):
+    _, client = workspace
+    setup(client)
+    ids = [client.post("/api/catalog/products", json={**PRODUCT, "name": f"Item {n}"}).json()["id"] for n in range(4)]
+    keep = client.post("/api/catalog/products", json={**PRODUCT, "name": "Keeper", "related": [ids[0]]}).json()
+    client.put(f"/api/catalog/products/{keep['id']}", json={**PRODUCT, "name": "Keeper", "related": [ids[0]]})
+    assert client.post("/api/catalog/products/delete", json={"ids": []}).status_code == 422
+    done = client.post("/api/catalog/products/delete", json={"ids": [*ids[:3], "missing"]})
+    assert done.status_code == 200 and done.json() == {"deleted": 3}
+    names = [p["name"] for p in client.get("/api/catalog?drafts=true").json()["products"]]
+    assert sorted(names) == ["Item 3", "Keeper"]
+    assert client.get("/api/catalog/products/keeper").json()["related"] == []
+    assert client.post("/api/catalog/products/delete", json={"ids": ids[:3]}).json() == {"deleted": 0}
+    member(client, ["chat"])
+    assert client.post("/api/catalog/products/delete", json={"ids": [ids[3]]}).status_code == 403

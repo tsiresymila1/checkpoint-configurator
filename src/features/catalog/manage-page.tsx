@@ -121,6 +121,9 @@ export default function ManagePage() {
   const [status, setStatus] = useState("all");
   const [cats, setCats] = useState(false);
   const [removing, setRemoving] = useState<ProductCard | null>(null);
+  // The products ticked in the list, to delete several at once.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [removingMany, setRemovingMany] = useState(false);
   const [failure, setFailure] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -182,6 +185,21 @@ export default function ManagePage() {
           ? `${done.created.length} example machines added as drafts, with indicative figures. Replace them with the real models, then publish.`
           : "The example equipment is already in the catalog.",
       );
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeMany() {
+    setBusy(true);
+    setFailure("");
+    try {
+      const done = await api<{ deleted: number }>("/catalog/products/delete", json({ ids: [...picked] }));
+      setRemovingMany(false);
+      setPicked(new Set());
+      setNotice(`${done.deleted} ${done.deleted === 1 ? "product" : "products"} deleted.`);
       await reload();
     } catch (e) {
       setFailure((e as Error).message);
@@ -259,6 +277,17 @@ export default function ManagePage() {
           <table className="catalog-table">
             <thead>
               <tr>
+                <th scope="col" className="is-check">
+                  <input
+                    type="checkbox"
+                    aria-label="Select every product shown"
+                    checked={shown.length > 0 && shown.every((p) => picked.has(p.id))}
+                    ref={(el) => {
+                      if (el) el.indeterminate = shown.some((p) => picked.has(p.id)) && !shown.every((p) => picked.has(p.id));
+                    }}
+                    onChange={(e) => setPicked(e.target.checked ? new Set([...picked, ...shown.map((p) => p.id)]) : new Set([...picked].filter((id) => !shown.some((p) => p.id === id))))}
+                  />
+                </th>
                 <th scope="col">Product</th>
                 <th scope="col">Category</th>
                 <th scope="col">Type</th>
@@ -272,7 +301,15 @@ export default function ManagePage() {
             </thead>
             <tbody>
               {shown.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} className={picked.has(p.id) ? "is-picked" : ""}>
+                  <td className="is-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${p.name}`}
+                      checked={picked.has(p.id)}
+                      onChange={(e) => setPicked((now) => { const next = new Set(now); if (e.target.checked) next.add(p.id); else next.delete(p.id); return next; })}
+                    />
+                  </td>
                   <td>
                     <Link to={`/solution-browser/manage/p/${p.slug}`} className="catalog-table-name">
                       <span className="catalog-table-thumb">{p.cover && <CatalogImage fileId={p.cover} alt="" />}</span>
@@ -309,7 +346,7 @@ export default function ManagePage() {
               ))}
               {!shown.length && (
                 <tr>
-                  <td colSpan={7} className="catalog-empty-row">
+                  <td colSpan={8} className="catalog-empty-row">
                     No product matches.
                   </td>
                 </tr>
@@ -318,6 +355,30 @@ export default function ManagePage() {
           </table>
         </div>
       )}
+      {picked.size > 0 && (
+        <div className="catalog-bulk" role="region" aria-label="Selected products">
+          <span>
+            {picked.size} {picked.size === 1 ? "product" : "products"} selected
+          </span>
+          <Button variant="ghost" size="sm" className="catalog-bulk-clear" onClick={() => setPicked(new Set())}>
+            Clear selection
+          </Button>
+          <Button variant="destructive" size="sm" disabled={busy} onClick={() => { setFailure(""); setRemovingMany(true); }}>
+            <Trash2 size={14} /> Delete selected
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={removingMany}
+        onOpenChange={setRemovingMany}
+        title={`Delete ${picked.size} ${picked.size === 1 ? "product" : "products"}?`}
+        description="They leave the catalog, and the selections of the users that contain them. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        busy={busy}
+        error={failure}
+        onConfirm={() => void removeMany()}
+      />
       <CategoriesDialog open={cats} categories={categories} onOpenChange={setCats} onChanged={() => void reload()} />
       <ConfirmDialog
         open={!!removing}

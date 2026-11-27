@@ -654,3 +654,11 @@
 .catalog-fit-panel>summary>span{display:grid;gap:2px}
 .catalog-fit-panel>summary small{font-size:12px;font-weight:500;color:var(--cat-muted)}
 .catalog-equipment-draft{padding:1px 8px;border-radius:10px;border:1px solid var(--cat-line);font-size:10.5px;font-style:normal;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--cat-muted)}
+
+/* Several products ticked in the Catalog list */
+.catalog-table .is-check{width:38px;padding-right:0}
+.catalog-table .is-check input{accent-color:var(--cat-accent);cursor:pointer}
+.catalog-table tr.is-picked td{background:color-mix(in srgb,var(--cat-accent) 8%,transparent)}
+.catalog-bulk{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:10px;margin:12px 0 0;padding:10px 14px;border:1px solid var(--cat-line);border-radius:8px;background:var(--background);box-shadow:0 6px 22px #00000026;font-size:13px}
+.catalog-bulk>span{flex:1;font-weight:600;color:var(--cat-head)}
+.catalog-bulk .catalog-bulk-clear{color:var(--foreground)}
