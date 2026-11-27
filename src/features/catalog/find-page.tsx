@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { useProject } from "@/features/projects/project-provider";
 import { CRITERIA } from "./fit/criteria";
 import { evaluate, LAYERS, startAnswers, type Answers, type Fit, type Template } from "./fit/engine";
-import { PRESETS, presetAnswers } from "./fit/presets";
+import { ANSWERS_STORE, PRESETS, presetAnswers } from "./fit/presets";
 import { answersFromProject } from "./find-project";
 import { Questions } from "./find-questions";
 import { Kpis, Ranking, Recommended, type TemplateMeta } from "./find-results";
 
 type Row = { id: string; slug: string; name: string; blurb: string; eyebrow: string; cover: string; status: "draft" | "published"; fit: Fit };
-const STORE = "catalog.find.answers.v1";
+const STORE = ANSWERS_STORE;
 
 /** The answers of the last visit, when they are still valid (every question known, nothing else). */
 function remembered(): Answers {

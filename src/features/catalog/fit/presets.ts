@@ -1,6 +1,9 @@
 import { defaults } from "./criteria.ts";
 import type { Answers } from "./engine.ts";
 
+/** Where the answers of the guided search are kept in the browser (the rule editor can test with them). */
+export const ANSWERS_STORE = "catalog.find.answers.v1";
+
 /** Four example operations (those of the client's Qualifier): a quick way to see what the search does. */
 export const PRESETS: { id: string; label: string; answers: Answers }[] = [
   { id: "p3pl", label: "3PL pallet + case",

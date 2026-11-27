@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   Box,
+  Target,
   Building2,
   Check,
   ExternalLink,
@@ -35,6 +36,8 @@ import {
 } from "@/components/ui/dialog";
 import { CatalogImage } from "./catalog-image";
 import { numeric } from "./filters";
+import type { Fit } from "./fit/engine";
+import { FitEditor, fitProblem } from "./fit-editor";
 import { inMatrixOrder, SECTIONS, type Spec } from "./specs";
 import type { Attribute, FolderMedia, MediaKind, Product, UseCase } from "./types";
 import { useCatalog } from "./use-catalog";
@@ -54,8 +57,8 @@ type Form = {
   models: { id: string; name: string; summary: string; image: string }[];
   media: { id: string; kind: MediaKind; title: string; link: string }[];
   use_cases: { id: string; client: string; sector: string; title: string; text: string; logo: string }[];
-  /** The rules of a template. Not edited here yet, but sent back as they are so saving does not erase them. */
-  fit: Record<string, unknown> | null;
+  /** The rules of a template (see fit-editor.tsx); null for a plain product. */
+  fit: Fit | null;
   related: string[];
   status: "draft" | "published";
 };
@@ -93,7 +96,7 @@ const fromProduct = (p: Product): Form => ({
   models: p.models,
   media: p.media.map((m) => ({ id: m.id, kind: m.kind, title: m.title, link: m.link })),
   use_cases: p.use_cases.map((u) => ({ id: u.id, client: u.client, sector: u.sector, title: u.title, text: u.text, logo: u.logo })),
-  fit: Object.keys(p.fit ?? {}).length ? p.fit : null,
+  fit: Object.keys(p.fit ?? {}).length ? (p.fit as unknown as Fit) : null,
   related: p.related,
   status: p.status,
 });
@@ -113,13 +116,14 @@ const MEDIA_KINDS = [
   { value: "document", label: "Document" },
 ];
 
-type Tab = "basics" | "media" | "models" | "specs" | "usecases" | "related";
+type Tab = "basics" | "media" | "models" | "specs" | "usecases" | "fit" | "related";
 const TABS: { id: Tab; label: string; hint: string; icon: LucideIcon }[] = [
   { id: "basics", label: "Basics", hint: "Name, description and highlights", icon: FileText },
   { id: "media", label: "Photos & documents", hint: "Photos, videos, sheets and guides", icon: ImageIcon },
   { id: "models", label: "Models", hint: "The variants of the product", icon: Layers },
   { id: "specs", label: "Specifications", hint: "Weight, material, finish…", icon: ListChecks },
   { id: "usecases", label: "Use cases", hint: "Customers who use it, with their logo", icon: Building2 },
+  { id: "fit", label: "Fit rules", hint: "When this template suits an operation", icon: Target },
   { id: "related", label: "Paired with", hint: "Other products shown below", icon: Link2 },
 ];
 
@@ -394,6 +398,7 @@ export default function EditorPage() {
     models: form.models.filter((m) => m.name.trim()).length,
     specs: specCount,
     usecases: form.use_cases.length,
+    fit: form.fit ? form.fit.gates.length + form.fit.rules.length : 0,
     related: form.related.length,
   };
   // What a good product page has: advisory, nothing here blocks saving (except the name).
@@ -456,6 +461,13 @@ export default function EditorPage() {
       setNotice("");
       setError("Give the product a name before saving.");
       nameRef.current?.focus();
+      return;
+    }
+    const problem = fitProblem(form.fit);
+    if (problem) {
+      setTab("fit");
+      setNotice("");
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -1016,6 +1028,8 @@ export default function EditorPage() {
                 </Button>
               </Section>
             )}
+
+            {tab === "fit" && <FitEditor fit={form.fit} name={form.name || "This template"} onChange={(fit) => set("fit", fit)} />}
 
             {tab === "related" && (
               <Section title="Often paired with" hint="Other products shown at the bottom of the page (12 at most).">
