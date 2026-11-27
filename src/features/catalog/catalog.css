@@ -619,3 +619,14 @@
 .catalog-equipment-price{font-size:14px;font-variant-numeric:tabular-nums;color:var(--cat-head);white-space:nowrap}
 .catalog-equipment-none{margin:0;font-size:13px;color:var(--cat-muted)}
 @media (max-width:600px){.catalog-equipment-list>li{grid-template-columns:56px minmax(0,1fr)}.catalog-equipment-thumb{width:56px;height:44px}.catalog-equipment-price{grid-column:2}}
+
+/* The 3D model viewer */
+.catalog-model{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--teal-ink,#176b67);width:min(860px,calc(100vw - 24px))}
+:root[data-theme="dark"] .catalog-model{--cat-accent:var(--teal,#34bab0)}
+.catalog-stl{display:grid;gap:8px}
+.catalog-stl-stage{position:relative;height:min(62vh,520px);border:1px solid var(--cat-line);border-radius:8px;background:radial-gradient(circle at 50% 35%,var(--cat-soft),var(--background));overflow:hidden}
+.catalog-stl-message{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:20px;text-align:center;font-size:13px;color:var(--cat-muted)}
+.catalog-stl-message.is-failed{color:var(--cat-bad)}
+.catalog-stl-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--cat-muted)}
+.catalog-stl-bar .catalog-link-button{display:inline-flex;align-items:center;gap:4px;flex:none}
+.catalog-model-open{margin:4px 0 0}

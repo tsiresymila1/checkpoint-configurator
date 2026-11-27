@@ -50,6 +50,10 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 Manager = Annotated[UserRead, Depends(catalog_access)]
 MAX_PRODUCTS = 2000
 MAX_CATEGORIES = 100
+# A 3D model read from WorkDrive (an STL is often several MB); the server keeps the last ones on disk.
+MAX_MODEL_BYTES = 40 * 1024 * 1024
+MODEL_FILES = 60
+_model_gate = asyncio.Semaphore(2)
 # Where the starter templates go: by whether the technology is fully automated (level 2) or not.
 STARTER_FAMILIES = {False: "Storage Systems", True: "Automated Solutions"}
 MAX_SPECS = 100
@@ -293,6 +297,48 @@ async def read_media(
     if reason:
         raise ServiceError(415, reason)
     return JSONResponse({"status": "pending"}, status_code=202, headers={"Cache-Control": "no-store"})
+
+
+def model_dir(request: Request) -> Path:
+    return request.app.state.settings.data_dir / "catalog-models"
+
+
+def model_ids_of(session: Session, manager: bool) -> set[str]:
+    """The WorkDrive 3D models of the products a reader may see (a manager sees the drafts too)."""
+    query = select(CatalogProduct)
+    if not manager:
+        query = query.where(CatalogProduct.status == "published")
+    return {
+        m["file_id"]
+        for product in session.exec(query).all()
+        for m in product.media
+        if m.get("kind") == "model3d" and m.get("file_id")
+    }
+
+
+@router.get("/models/{file_id}")
+async def read_model(file_id: str, request: Request, user: UserDep, session: SessionDep):
+    """The file of a 3D model kept in WorkDrive, for the viewer. The server reads it once and keeps it: only the
+    models the catalog shows can be asked for, so this is not a window on WorkDrive."""
+    if not images.ID.fullmatch(file_id):
+        raise ServiceError(422, "This is not a WorkDrive file.")
+    if file_id not in model_ids_of(session, can_manage(user)):
+        raise ServiceError(404, "This model is not in the catalog.")
+    folder = model_dir(request)
+    kept = folder / f"{file_id}.bin"
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    if kept.exists():
+        kept.touch()
+        return Response(kept.read_bytes(), media_type="application/octet-stream", headers=headers)
+    reader = await ZohoReader.load(request.app.state.chat_mcp, user.id)
+    async with _model_gate:
+        data = await reader.download(file_id, max_bytes=MAX_MODEL_BYTES)
+    folder.mkdir(parents=True, exist_ok=True)
+    kept.write_bytes(data)
+    files = sorted(folder.glob("*.bin"), key=lambda p: p.stat().st_mtime)
+    for old in files[: max(0, len(files) - MODEL_FILES)]:
+        old.unlink(missing_ok=True)
+    return Response(data, media_type="application/octet-stream", headers=headers)
 
 
 async def warm(request: Request, user: UserRead, product: CatalogProduct):

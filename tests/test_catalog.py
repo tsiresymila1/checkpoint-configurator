@@ -387,3 +387,36 @@ def test_a_product_tells_who_uses_it_and_links_its_3d_model(workspace, monkeypat
     catalog_router.touch_allowed()
     member(client, ["chat"])
     assert client.get(f"/api/catalog/media/{FILE_B}").status_code == 404
+
+
+def test_a_workdrive_3d_model_is_read_once_kept_and_served_only_when_the_catalog_shows_it(workspace, monkeypatch):
+    app, client = workspace
+    setup(client)
+    model = {"kind": "model3d", "title": "3D", "link": f"https://workdrive.zoho.com/file/{FILE_A}"}
+    client.post("/api/catalog/products", json={**PRODUCT, "media": [model]})
+    client.post("/api/catalog/products", json={**PRODUCT, "name": "Hidden", "status": "draft", "media": [
+        {**model, "link": f"https://workdrive.zoho.com/file/{FILE_B}"}]})
+    reads = []
+
+    class Fake:
+        async def download(self, file_id, max_bytes):
+            reads.append((file_id, max_bytes))
+            return b"solid x\nendsolid x\n"
+
+    async def load(gateway, user_id, fresh=False):
+        return Fake()
+
+    monkeypatch.setattr(catalog_router.ZohoReader, "load", load)
+    first = client.get(f"/api/catalog/models/{FILE_A}")
+    assert first.status_code == 200 and first.content == b"solid x\nendsolid x\n"
+    assert first.headers["content-type"] == "application/octet-stream" and "max-age=86400" in first.headers["cache-control"]
+    # Kept on disk: the second visit does not read WorkDrive again.
+    assert client.get(f"/api/catalog/models/{FILE_A}").status_code == 200 and len(reads) == 1
+    assert (app.state.settings.data_dir / "catalog-models" / f"{FILE_A}.bin").exists()
+    # Files the catalog does not show, other kinds of file and the drafts of a reader are not served.
+    assert client.get("/api/catalog/models/" + "a" * 30).status_code == 404
+    assert client.get("/api/catalog/models/short").status_code == 422
+    assert client.get(f"/api/catalog/models/{FILE_B}").status_code == 200  # the administrator sees drafts
+    member(client, ["chat"])
+    assert client.get(f"/api/catalog/models/{FILE_B}").status_code == 404
+    assert client.get(f"/api/catalog/models/{FILE_A}").status_code == 200

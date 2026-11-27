@@ -5,6 +5,7 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { CatalogImage } from "./catalog-image";
 import { CompatibleEquipment } from "./compatible-equipment";
+import { ModelDialog, modelSource } from "./model-dialog";
 import { ProductTile } from "./browse-page";
 import { AddToProjectDialog } from "./selection";
 import type { Catalog, MediaItem, Product } from "./types";
@@ -115,6 +116,7 @@ export default function ProductPage() {
   const [current, setCurrent] = useState(0);
   const [model, setModel] = useState("");
   const [adding, setAdding] = useState(false);
+  const [viewing, setViewing] = useState<MediaItem | null>(null);
   const [categories, setCategories] = useState<Record<string, string>>({});
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
@@ -240,13 +242,19 @@ export default function ProductPage() {
             <Button onClick={() => setAdding(true)}>
               <ListPlus size={16} /> Add to a project
             </Button>
-            {models3d.map((m) => (
-              <Button asChild variant="outline" key={m.id}>
-                <a href={m.link} target="_blank" rel="noreferrer noopener">
+            {models3d.map((m) =>
+              modelSource(m) ? (
+                <Button variant="outline" key={m.id} onClick={() => setViewing(m)}>
                   <Box size={15} /> {m.title || (models3d.length > 1 ? "3D model" : "View in 3D")}
-                </a>
-              </Button>
-            ))}
+                </Button>
+              ) : (
+                <Button asChild variant="outline" key={m.id}>
+                  <a href={m.link} target="_blank" rel="noreferrer noopener">
+                    <Box size={15} /> {m.title || (models3d.length > 1 ? "3D model" : "View in 3D")}
+                  </a>
+                </Button>
+              ),
+            )}
             {manager && (
               <Button asChild variant="outline">
                 <Link to={`/solution-browser/manage/p/${product.slug}`}>
@@ -329,6 +337,7 @@ export default function ProductPage() {
           </ul>
         </section>
       )}
+      <ModelDialog model={viewing} open={!!viewing} onOpenChange={(open) => !open && setViewing(null)} />
       {catalog && <CompatibleEquipment product={product} catalog={catalog} />}
       <section className="catalog-quote" aria-label="Add to a project">
         <h3>Interested in {product.name}?</h3>
