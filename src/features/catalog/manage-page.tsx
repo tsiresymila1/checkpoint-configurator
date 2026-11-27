@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
-import { Eye, EyeOff, FolderTree, Grid3x3, Layers, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, EyeOff, FolderTree, Grid3x3, Layers, Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
 import { api, json } from "@/api";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -170,6 +170,25 @@ export default function ManagePage() {
       setBusy(false);
     }
   }
+  /** Example trucks and robots, as drafts, so the page of a storage system can show what fits it. */
+  async function loadEquipment() {
+    setBusy(true);
+    setFailure("");
+    setNotice("");
+    try {
+      const done = await api<{ created: string[]; skipped: string[] }>("/catalog/equipment/starter", { method: "POST" });
+      setNotice(
+        done.created.length
+          ? `${done.created.length} example machines added as drafts, with indicative figures. Replace them with the real models, then publish.`
+          : "The example equipment is already in the catalog.",
+      );
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function remove() {
     if (!removing) return;
     setBusy(true);
@@ -210,6 +229,9 @@ export default function ManagePage() {
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => void loadStarter()} title="Adds the 23 technologies of the Storage Solution Qualifier as draft templates">
           <Layers size={15} /> Starter templates
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={() => void loadEquipment()} title="Adds example trucks and an autonomous forklift as drafts, with the figures a storage system is compared with">
+          <Truck size={15} /> Example equipment
         </Button>
         <Button onClick={() => navigate("/solution-browser/manage/new")}>
           <Plus size={16} /> New product

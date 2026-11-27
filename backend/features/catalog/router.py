@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.dependencies import UserDep, catalog_access
+from backend.features.catalog import examples
 from backend.features.catalog import fit as fit_rules
 from backend.features.catalog import media as media_links
 from backend.features.catalog import specs as spec_rules
@@ -183,6 +184,44 @@ def read_catalog(user: UserDep, session: SessionDep, response: Response, drafts:
         "specs": [spec_view(s) for s in session.exec(select(CatalogSpec).order_by(CatalogSpec.position, CatalogSpec.name)).all()],
         "products": [card(p) for p in products],
     }
+
+
+@router.post("/equipment/starter", status_code=201)
+def load_example_equipment(manager: Manager, session: SessionDep):
+    """Add example handling equipment (trucks, an autonomous forklift) as drafts, in the equipment categories, with the
+    specifications a storage system is compared with. One that exists already (same name) is left alone."""
+    names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
+    created, skipped = [], []
+    for name, family, tagline, attributes in examples.EQUIPMENT:
+        if name.casefold() in names:
+            skipped.append(name)
+            continue
+        if len(names) + len(created) >= MAX_PRODUCTS:
+            raise ServiceError(409, f"The catalog keeps {MAX_PRODUCTS} products at most.")
+        category = session.exec(select(CatalogCategory).where(CatalogCategory.name == family)).first()
+        if not category:
+            category = CatalogCategory(name=family, position=len(session.exec(select(CatalogCategory.id)).all()))
+            session.add(category)
+            session.flush()
+        session.add(
+            CatalogProduct(
+                slug=unique_slug(session, name),
+                name=name,
+                kind="product",
+                category_id=category.id,
+                eyebrow="Example",
+                tagline=tagline,
+                overview=examples.NOTE,
+                tags=["example"],
+                attributes=[{"label": label, "value": value, "unit": unit} for label, value, unit in attributes],
+                status="draft",
+                updated_by=manager.name,
+            )
+        )
+        session.flush()
+        created.append(name)
+    session.commit()
+    return {"created": created, "skipped": skipped}
 
 
 @router.get("/products/{slug}")
@@ -415,7 +454,7 @@ def starter_attributes(item: dict) -> list[dict]:
     ]
     if item.get("max_height"):
         found.append({"label": "Max storage height", "value": f"{item['max_height']:g}", "unit": "m"})
-    return [a for a in found if a["value"]]
+    return [a for a in found if a["value"]] + examples.racking_attributes(item["name"])
 
 
 @router.post("/fit/starter", status_code=201)
@@ -424,10 +463,16 @@ def load_starter_templates(manager: Manager, session: SessionDep):
     manual and mechanised ones go to "Storage Systems", the fully automated ones to "Automated Solutions"; the layer
     (pallet storage, case / tote picking, each picking) is the label on the card. One that exists already (same
     name) is left alone: it is safe to run again."""
-    names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
+    existing = {p.name.casefold(): p for p in session.exec(select(CatalogProduct)).all()}
+    names = set(existing)
     created, skipped = [], []
     for item in fit_rules.starter():
         if item["name"].casefold() in names:
+            # A template loaded before the specifications existed gets them (nothing a manager typed is replaced).
+            old = existing[item["name"].casefold()]
+            if not old.attributes and old.fit:
+                old.attributes = starter_attributes(item)
+                session.add(old)
             skipped.append(item["name"])
             continue
         if len(names) + len(created) >= MAX_PRODUCTS:

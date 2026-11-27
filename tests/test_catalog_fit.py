@@ -152,10 +152,54 @@ def test_the_starter_templates_are_loaded_once_as_drafts_in_the_storage_and_auto
     assert selective["fit"]["layer"] == "pallet" and selective["fit"]["density"] == 0.26 and selective["eyebrow"] == "Pallet storage"
     # What the qualifier says becomes specifications the shop filters on.
     attributes = lambda name: {a["label"]: (a["value"], a["unit"]) for a in client.get(f"/api/catalog/products/{name}").json()["attributes"]}
-    assert attributes("selective-pallet-racking") == {"Product type": ("Pallet", ""), "Automation level": ("Manual", ""), "Max storage height": ("11", "m")}
+    assert attributes("selective-pallet-racking") == {"Product type": ("Pallet", ""), "Automation level": ("Manual", ""), "Max storage height": ("11", "m"), "Aisle width": ("3.4", "m"), "Load capacity": ("1000", "kg")}
     assert attributes("four-way-pallet-shuttle-as-rs") == {"Product type": ("Pallet", ""), "Automation level": ("Automated", ""), "Max storage height": ("30", "m")}
     assert attributes("static-shelving-long-span") == {"Product type": ("Case / carton", ""), "Automation level": ("Manual", "")}
     # They are drafts: a reader sees nothing of them, and only a manager loads them.
     member(client, ["chat"])
     assert client.get("/api/catalog/fit/templates").json() == []
     assert client.post("/api/catalog/fit/starter").status_code == 403
+
+
+def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_racking(workspace):
+    _, client = workspace
+    setup(client)
+    first = client.post("/api/catalog/equipment/starter")
+    assert first.status_code == 201 and len(first.json()["created"]) == 6 and first.json()["skipped"] == []
+    again = client.post("/api/catalog/equipment/starter").json()
+    assert again["created"] == [] and len(again["skipped"]) == 6
+    catalog = client.get("/api/catalog?drafts=true").json()
+    families = {c["id"]: c["name"] for c in catalog["categories"]}
+    machines = {p["name"]: families[p["category_id"]] for p in catalog["products"]}
+    assert machines["Reach truck"] == "Material Handling Equipment" and machines["Autonomous forklift (AGV)"] == "Automation – Vehicles and Robots"
+    assert all(p["status"] == "draft" and not p["is_template"] for p in catalog["products"])
+    reach = client.get("/api/catalog/products/reach-truck").json()
+    assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("2.8", "m")
+    # The racking templates carry the aisle and the load a truck is compared with.
+    client.post("/api/catalog/fit/starter")
+    selective = client.get("/api/catalog/products/selective-pallet-racking").json()
+    assert {a["label"]: (a["value"], a["unit"]) for a in selective["attributes"]}["Aisle width"] == ("3.4", "m")
+    # Readers see no draft, and only a manager loads the examples.
+    member(client, ["chat"])
+    assert client.get("/api/catalog").json()["products"] == []
+    assert client.post("/api/catalog/equipment/starter").status_code == 403
+
+
+def test_templates_loaded_before_the_specifications_get_them_without_losing_what_a_manager_typed(workspace):
+    _, client = workspace
+    setup(client)
+    client.post("/api/catalog/fit/starter")
+    drafts = client.get("/api/catalog?drafts=true").json()["products"]
+    selective = next(p for p in drafts if p["name"] == "Selective pallet racking")
+    full = client.get("/api/catalog/products/selective-pallet-racking").json()
+    body = {k: full[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "models", "media", "use_cases", "related", "fit")}
+    # An older load: no specifications.
+    assert client.put(f"/api/catalog/products/{selective['id']}", json={**body, "attributes": []}).status_code == 200
+    client.post("/api/catalog/fit/starter")
+    labels = [a["label"] for a in client.get("/api/catalog/products/selective-pallet-racking").json()["attributes"]]
+    assert "Aisle width" in labels and "Product type" in labels
+    # A manager's own value is kept.
+    typed = [{"label": "Aisle width", "value": "3.0", "unit": "m"}]
+    assert client.put(f"/api/catalog/products/{selective['id']}", json={**body, "attributes": typed}).status_code == 200
+    client.post("/api/catalog/fit/starter")
+    assert client.get("/api/catalog/products/selective-pallet-racking").json()["attributes"] == typed
