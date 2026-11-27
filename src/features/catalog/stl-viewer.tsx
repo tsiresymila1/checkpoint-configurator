@@ -56,7 +56,7 @@ export default function StlViewer({ src }: { src: string }) {
       const readMs = performance.now() - startedRead;
       if (!live) return;
       setState({ status: "loading", message: "Preparing the model…" });
-      await new Promise((resolve) => requestAnimationFrame(resolve)); // let the message show before the heavy work
+      await new Promise((resolve) => setTimeout(resolve, 30)); // let the message show before the heavy work (a timer: a hidden tab draws no frames)
 
       const startedParse = performance.now();
       try {

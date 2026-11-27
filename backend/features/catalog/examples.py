@@ -50,6 +50,22 @@ EQUIPMENT = [
 ]
 
 # What the racking templates give: the aisle a truck has to work in, and the load of a pallet position.
+# A storage system with its figures and a 3D model, to show what the page of a system looks like (specs, the machines
+# that fit it, the model that turns). The model is shipped with the application (public/examples).
+STORAGE = (
+    "Selective pallet rack (example)",
+    "Storage Systems",
+    "Direct access to every pallet, served by reach trucks in aisles of about 3.4 m",
+    [
+        ("Max storage height", "6", "m"),
+        ("Aisle width", "3.4", "m"),
+        ("Load capacity", "1000", "kg"),
+        ("Automation level", "Manual", ""),
+        ("Product type", "Pallet", ""),
+    ],
+    "/examples/pallet-rack.stl",
+)
+
 RACKING = {
     "selective pallet racking": ("3.4", "1000"),
     "double-deep racking": ("3.6", "1000"),

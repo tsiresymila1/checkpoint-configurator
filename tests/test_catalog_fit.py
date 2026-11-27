@@ -165,9 +165,9 @@ def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_rac
     _, client = workspace
     setup(client)
     first = client.post("/api/catalog/equipment/starter")
-    assert first.status_code == 201 and len(first.json()["created"]) == 6 and first.json()["skipped"] == []
+    assert first.status_code == 201 and len(first.json()["created"]) == 7 and first.json()["skipped"] == []
     again = client.post("/api/catalog/equipment/starter").json()
-    assert again["created"] == [] and len(again["skipped"]) == 6
+    assert again["created"] == [] and len(again["skipped"]) == 7
     catalog = client.get("/api/catalog?drafts=true").json()
     families = {c["id"]: c["name"] for c in catalog["categories"]}
     machines = {p["name"]: families[p["category_id"]] for p in catalog["products"]}
@@ -175,6 +175,13 @@ def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_rac
     assert all(p["status"] == "draft" and not p["is_template"] for p in catalog["products"])
     reach = client.get("/api/catalog/products/reach-truck").json()
     assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("2.8", "m")
+    # The example storage system has its figures and a 3D model that ships with the application.
+    rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
+    assert rack["media"][0]["kind"] == "model3d" and rack["media"][0]["link"] == "/examples/pallet-rack.stl"
+    assert {a["label"]: a["value"] for a in rack["attributes"]}["Max storage height"] == "6"
+    # The editor can save it again (the example model is a valid link).
+    body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related")}
+    assert client.put(f"/api/catalog/products/{rack['id']}", json=body).status_code == 200
     # The racking templates carry the aisle and the load a truck is compared with.
     client.post("/api/catalog/fit/starter")
     selective = client.get("/api/catalog/products/selective-pallet-racking").json()

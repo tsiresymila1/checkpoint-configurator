@@ -193,11 +193,12 @@ def read_catalog(user: UserDep, session: SessionDep, response: Response, drafts:
 
 @router.post("/equipment/starter", status_code=201)
 def load_example_equipment(manager: Manager, session: SessionDep):
-    """Add example handling equipment (trucks, an autonomous forklift) as drafts, in the equipment categories, with the
-    specifications a storage system is compared with. One that exists already (same name) is left alone."""
+    """Add examples as drafts: handling equipment (trucks, an autonomous forklift) in the equipment categories, and one
+    storage system with its figures and a 3D model, so the machines that fit it show on its page. One that exists
+    already (same name) is left alone."""
     names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
     created, skipped = [], []
-    for name, family, tagline, attributes in examples.EQUIPMENT:
+    for name, family, tagline, attributes, *model in [*examples.EQUIPMENT, examples.STORAGE]:
         if name.casefold() in names:
             skipped.append(name)
             continue
@@ -219,6 +220,10 @@ def load_example_equipment(manager: Manager, session: SessionDep):
                 overview=examples.NOTE,
                 tags=["example"],
                 attributes=[{"label": label, "value": value, "unit": unit} for label, value, unit in attributes],
+                media=[
+                    {"id": uuid4().hex[:12], "kind": "model3d", "title": "3D model (STL)", **media_links.parse("model3d", link)}
+                    for link in model
+                ],
                 status="draft",
                 updated_by=manager.name,
             )

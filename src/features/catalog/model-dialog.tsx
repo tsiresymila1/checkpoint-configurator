@@ -10,6 +10,8 @@ const StlViewer = lazy(() => import("./stl-viewer"));
 /** Where the viewer reads the model: the catalog's WorkDrive route, or the link itself when it is a direct .stl file. */
 export function modelSource(model: MediaItem): string {
   if (model.source === "workdrive" && model.file_id) return `/api/catalog/models/${encodeURIComponent(model.file_id)}`;
+  // The models that ship with the application (the examples) are read from the application itself.
+  if (/^\/examples\/[a-z0-9-]+\.stl$/.test(model.link)) return model.link;
   return /^https:\/\/[^?#]+\.stl(?:[?#].*)?$/i.test(model.link) ? model.link : "";
 }
 

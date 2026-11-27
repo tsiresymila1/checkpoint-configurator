@@ -34,7 +34,7 @@ export function CompatibleEquipment({ product, catalog }: { product: Pick<Produc
   const [showAll, setShowAll] = useState(false);
   const names = useMemo(() => Object.fromEntries(catalog.categories.map((c) => [c.id, c.name])), [catalog.categories]);
   const machines = useMemo(
-    () => catalog.products.filter((p) => p.id !== product.id && p.status === "published" && isEquipmentCategory(names[p.category_id ?? ""])),
+    () => catalog.products.filter((p) => p.id !== product.id && (p.status === "published" || catalog.can_manage) && isEquipmentCategory(names[p.category_id ?? ""])),
     [catalog.products, names, product.id],
   );
   const budget = Number(budgetText) > 0 ? Number(budgetText) : null;
@@ -68,6 +68,7 @@ export function CompatibleEquipment({ product, catalog }: { product: Pick<Produc
                   <h4>
                     <Link to={`/solution-browser/p/${machine.slug}`}>{machine.name}</Link>
                     <em className={`catalog-equipment-verdict is-${verdict}`}>{VERDICT[verdict]}</em>
+                    {machine.status === "draft" && <em className="catalog-equipment-draft">Draft</em>}
                   </h4>
                   <Comparisons checks={checks} />
                 </div>

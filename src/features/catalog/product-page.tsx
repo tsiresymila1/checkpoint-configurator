@@ -136,7 +136,8 @@ export default function ProductPage() {
     };
   }, [slug]);
   useEffect(() => {
-    void api<Catalog>("/catalog")
+    // A manager sees the drafts too (the machines still to publish show next to the system).
+    void api<Catalog>("/catalog?drafts=true")
       .then((c) => {
         setCategories(Object.fromEntries(c.categories.map((x) => [x.id, x.name])));
         setCatalog(c);

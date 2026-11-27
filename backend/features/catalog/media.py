@@ -16,6 +16,7 @@ FOLDER = re.compile(r"/(?:folders?|ws)/([A-Za-z0-9]{10,80})(?:[/?#]|$)")
 YOUTUBE = re.compile(r"^(?:www\.|m\.)?(?:youtube\.com|youtube-nocookie\.com)$", re.IGNORECASE)
 VIMEO = re.compile(r"^(?:www\.)?vimeo\.com$", re.IGNORECASE)
 KINDS = ("image", "video", "document", "model3d")
+EXAMPLE_MODEL = re.compile(r"/examples/[a-z0-9-]{1,60}\.stl")
 
 
 def _split(link: str):
@@ -46,6 +47,9 @@ def parse(kind: str, link: str) -> dict:
     """{link, source, file_id, embed} for a media link of this kind; a 422 that says what to paste when it is wrong."""
     if kind not in KINDS:
         raise ServiceError(422, "A media is an image, a video, a document or a 3D model.")
+    if kind == "model3d" and EXAMPLE_MODEL.fullmatch((link or "").strip()):
+        # A model the application ships with (the examples): its own address, no sign-in needed.
+        return {"link": link.strip(), "source": "url", "file_id": "", "embed": ""}
     link, parts = _split(link)
     host, found = parts.hostname or "", {"link": link, "source": "url", "file_id": "", "embed": ""}
     if WORKDRIVE.match(host):
