@@ -115,7 +115,7 @@ export default function BrowsePage() {
   const [asking, setAsking] = useState(false);
   const [making, setMaking] = useState(false);
   const [resume, setResume] = useState<string | null>(null);
-  const ready = !loading && !error && !!catalog?.products.length;
+  const ready = !loading && !error && !!catalog;
   useEffect(() => {
     if (ready && entry === null) setAsking(true);
   }, [ready, entry]);
@@ -170,6 +170,46 @@ export default function BrowsePage() {
   }, [shown, categories]);
   const families = categories.filter((c) => c.count > 0);
   const active = activeCount(state);
+  // The questions are asked on the first visit even when no product is published yet.
+  const dialogs = (
+    <>
+    <EntryDialog
+      open={asking}
+      onOpenChange={(next) => {
+        setAsking(next);
+        // Closed without an answer: asked no more, the bar offers the questions.
+        if (!next && !loadEntry()) {
+          saveEntry({ mode: "skip" });
+          setEntry({ mode: "skip" });
+        }
+      }}
+      onDone={(done, given) => {
+        setEntry(done);
+        if (given) {
+          setAnswers(given);
+          setTagged([]);
+        }
+        setResume(null);
+      }}
+      onNewProject={() => {
+        setAsking(false);
+        setMaking(true);
+      }}
+      resume={resume}
+    />
+    <CreateProjectDialog
+      open={making}
+      onOpenChange={setMaking}
+      busy={busy}
+      create={create}
+      onCreated={(p) => {
+        setMaking(false);
+        setResume(p.id);
+        setAsking(true);
+      }}
+    />
+    </>
+  );
   if (loading) return <p className="catalog-empty" role="status">Reading the catalog…</p>;
   if (error)
     return (
@@ -180,6 +220,9 @@ export default function BrowsePage() {
     );
   if (!products.length)
     return (
+      <>
+      {dialogs}
+      {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} />}
       <div className="catalog-empty">
         <PackageSearch size={34} strokeWidth={1.3} />
         <h2>No product yet</h2>
@@ -190,44 +233,11 @@ export default function BrowsePage() {
           </Button>
         )}
       </div>
+      </>
     );
   return (
     <div className="catalog-browse">
-      <EntryDialog
-        open={asking}
-        onOpenChange={(next) => {
-          setAsking(next);
-          // Closed without an answer: asked no more, the bar offers the questions.
-          if (!next && !loadEntry()) {
-            saveEntry({ mode: "skip" });
-            setEntry({ mode: "skip" });
-          }
-        }}
-        onDone={(done, given) => {
-          setEntry(done);
-          if (given) {
-            setAnswers(given);
-            setTagged([]);
-          }
-          setResume(null);
-        }}
-        onNewProject={() => {
-          setAsking(false);
-          setMaking(true);
-        }}
-        resume={resume}
-      />
-      <CreateProjectDialog
-        open={making}
-        onOpenChange={setMaking}
-        busy={busy}
-        create={create}
-        onCreated={(p) => {
-          setMaking(false);
-          setResume(p.id);
-          setAsking(true);
-        }}
-      />
+      {dialogs}
       <aside className={`catalog-sidebar ${open ? "is-open" : ""}`} aria-label="Filters">
         <div className="catalog-sidebar-head">
           <strong>Filters</strong>
