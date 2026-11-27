@@ -294,6 +294,8 @@ export default function EditorPage() {
   const leaving = useRef(false);
   useEffect(() => {
     leaving.current = false;
+    // A product just created here: the form already holds it (and its confirmation), no need to read it again.
+    if (!creating && saved?.slug === slug) return;
     setTab("basics");
     setNameMissing(false);
     setError("");
