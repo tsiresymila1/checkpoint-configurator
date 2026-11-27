@@ -22,6 +22,7 @@ from backend.features.data_analysis.router import router as data_analysis
 from backend.features.documents.router import router as documents
 from backend.features.geo.router import router as geo
 from backend.features.health.router import router as health
+from backend.features.catalog.seed import seed_examples
 from backend.features.layout.router import router as layout
 from backend.features.projects.router import router as projects
 from backend.features.projects.zoho_router import router as project_zoho
@@ -29,6 +30,8 @@ from backend.features.users.router import router as users
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    # The real server (settings from the environment) starts with the example catalog; tests give their own settings.
+    seeding = settings is None
     settings = settings or Settings.from_env()
     engine = build_engine(settings)
 
@@ -36,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app):
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         initialize(engine)
+        if seeding:
+            seed_examples(engine, settings)
         try:
             yield
         finally:

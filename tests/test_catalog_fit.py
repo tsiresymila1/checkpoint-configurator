@@ -224,3 +224,19 @@ def test_a_template_in_a_layer_category_of_the_first_load_moves_to_the_clients_f
     moved = client.get("/api/catalog/products/selective-pallet-racking").json()
     families = {c["id"]: c["name"] for c in client.get("/api/catalog").json()["categories"]}
     assert families[moved["category_id"]] == "Storage Systems"
+
+
+def test_the_example_catalog_is_added_and_published_once_per_installation(workspace):
+    from backend.features.catalog.seed import MARKER, seed_examples
+
+    app, client = workspace
+    setup(client)
+    first = seed_examples(app.state.engine, app.state.settings)
+    assert len(first) == 30 and (app.state.settings.data_dir / MARKER).exists()
+    assert seed_examples(app.state.engine, app.state.settings) == []
+    # A reader sees them (published): the templates with their rules, the rack with its machines.
+    member(client, ["chat"])
+    shop = client.get("/api/catalog").json()
+    assert len(shop["products"]) == 30 and all(p["status"] == "published" for p in shop["products"])
+    assert len(client.get("/api/catalog/fit/templates").json()) == 23
+    assert client.get("/api/catalog/products/selective-pallet-rack-example").status_code == 200
