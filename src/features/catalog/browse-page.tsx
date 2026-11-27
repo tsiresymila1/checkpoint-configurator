@@ -6,9 +6,10 @@ import { Select } from "@/components/ui/select";
 import CreateProjectDialog from "@/features/projects/create-project-dialog";
 import { useProject } from "@/features/projects/project-provider";
 import { EntryDialog, OperationBar } from "./browse-entry";
+import { asTemplates, FitBadge, OperationFilters, RecommendedPanel, scoreIndex, useFitTemplates } from "./browse-fit";
 import { CatalogImage } from "./catalog-image";
-import type { Answers } from "./fit/engine";
-import { loadAnswers, loadEntry, saveEntry, type Entry } from "./find-store";
+import { evaluate, startAnswers, type Answers, type Scored } from "./fit/engine";
+import { loadAnswers, loadEntry, saveAnswers, saveEntry, type Entry } from "./find-store";
 import { FilterPanel } from "./filter-panel";
 import { activeCount, applyFilters, emptyFilters, type FilterState } from "./filters";
 import type { Category, ProductCard } from "./types";
@@ -19,13 +20,14 @@ const MODELS_SHOWN = 3;
 const SPECS_SHOWN = 3;
 
 /** A product in the grid: its picture, its use-case label, name and tagline, its first specifications and models. */
-export function ProductTile({ product, category }: { product: ProductCard; category?: string }) {
+export function ProductTile({ product, category, fit }: { product: ProductCard; category?: string; fit?: Scored }) {
   const specs = product.attributes.slice(0, SPECS_SHOWN);
   return (
-    <Link to={`/solution-browser/p/${product.slug}`} className="catalog-card">
+    <Link to={`/solution-browser/p/${product.slug}`} className={`catalog-card ${fit?.excluded.length ? "is-out" : ""}`}>
       <span className="catalog-card-image">
         {product.cover ? <CatalogImage fileId={product.cover} alt="" /> : <PackageSearch size={30} strokeWidth={1.3} />}
         {product.kind === "service" && <em className="catalog-card-badge">Service</em>}
+        {fit && <FitBadge fit={fit} />}
       </span>
       <span className="catalog-card-body">
         {(product.eyebrow || category) && <small>{product.eyebrow || category}</small>}
@@ -98,13 +100,18 @@ function Chips({ state, categories, onChange }: { state: FilterState; categories
 
 /** The shop: every published product with search, filters and sort. */
 export default function BrowsePage() {
-  const { catalog, error, loading, reload } = useCatalog();
+  const [withDrafts, setWithDrafts] = useState(false);
+  const { catalog, error, loading, reload } = useCatalog(withDrafts);
+  const fitRows = useFitTemplates(withDrafts);
   const [state, setState] = useState<FilterState>(emptyFilters);
   const [open, setOpen] = useState(false);
   // How the visitor came in: asked once, then remembered (the bar above the products changes it).
-  const { create, busy } = useProject();
+  const { create, busy, project } = useProject();
   const [entry, setEntry] = useState<Entry | null>(loadEntry);
-  const [operation, setOperation] = useState<Answers | null>(() => (loadEntry()?.mode === "skip" ? null : loadAnswers()));
+  // The operation: the answers of the questions, kept in the browser. They only count once the visitor has given them.
+  const [answers, setAnswers] = useState<Answers>(loadAnswers);
+  const [tagged, setTagged] = useState<string[]>([]);
+  const [hideOut, setHideOut] = useState(false);
   const [asking, setAsking] = useState(false);
   const [making, setMaking] = useState(false);
   const [resume, setResume] = useState<string | null>(null);
@@ -114,7 +121,43 @@ export default function BrowsePage() {
   }, [ready, entry]);
   const products = catalog?.products ?? [];
   const categories = catalog?.categories ?? [];
-  const shown = useMemo(() => applyFilters(products, state), [products, state]);
+  const engaged = entry !== null && entry.mode !== "skip";
+  const templates = useMemo(() => asTemplates(fitRows ?? []), [fitRows]);
+  const result = useMemo(() => (engaged && templates.length ? evaluate(answers, templates) : null), [engaged, templates, answers]);
+  const fitById = useMemo(() => scoreIndex(result), [result]);
+  const matched = useMemo(() => {
+    const list = applyFilters(products, state);
+    if (state.sort !== "match" || !fitById.size) return list;
+    // The templates that suit the operation come first (the best on top, the ones it leaves out last), then the rest.
+    const rank = (p: ProductCard) => {
+      const x = fitById.get(p.id);
+      return x ? (x.excluded.length ? 1 : 0) : 2;
+    };
+    return [...list].sort(
+      (a, b) => rank(a) - rank(b) || (fitById.get(b.id)?.score ?? 0) - (fitById.get(a.id)?.score ?? 0) || (fitById.get(b.id)?.raw ?? 0) - (fitById.get(a.id)?.raw ?? 0) || a.name.localeCompare(b.name),
+    );
+  }, [products, state, fitById]);
+  const shown = useMemo(() => (hideOut ? matched.filter((p) => !fitById.get(p.id)?.excluded.length) : matched), [matched, hideOut, fitById]);
+  // With an operation and templates that suit it, the shop opens on "best match" (once).
+  const [matchSet, setMatchSet] = useState(false);
+  useEffect(() => {
+    if (!matchSet && fitById.size) {
+      setMatchSet(true);
+      setState((now) => ({ ...now, sort: "match" }));
+    }
+  }, [fitById.size, matchSet]);
+  const change = (patch: Answers) => {
+    const next = { ...answers, ...patch };
+    setAnswers(next);
+    saveAnswers(next);
+    setTagged((now) => now.filter((id) => !(id in patch)));
+    // Answering is taking part: the fit shows, as with a demo project.
+    if (!engaged) {
+      const chosen: Entry = { mode: "demo" };
+      saveEntry(chosen);
+      setEntry(chosen);
+    }
+  };
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   // The products by family, in the order of the categories, the ones without a family last (as the range of a shop).
   const groups = useMemo(() => {
@@ -140,7 +183,12 @@ export default function BrowsePage() {
       <div className="catalog-empty">
         <PackageSearch size={34} strokeWidth={1.3} />
         <h2>No product yet</h2>
-        <p>{catalog?.can_manage ? "Add the first product in the Catalog tab." : "The catalog is being prepared."}</p>
+        <p>{catalog?.can_manage ? "Add the first product in the Catalog tab, or include the drafts to see what is waiting to be published." : "The catalog is being prepared."}</p>
+        {catalog?.can_manage && !withDrafts && (
+          <Button variant="outline" onClick={() => setWithDrafts(true)}>
+            Include drafts
+          </Button>
+        )}
       </div>
     );
   return (
@@ -155,9 +203,12 @@ export default function BrowsePage() {
             setEntry({ mode: "skip" });
           }
         }}
-        onDone={(done, answers) => {
+        onDone={(done, given) => {
           setEntry(done);
-          setOperation(answers);
+          if (given) {
+            setAnswers(given);
+            setTagged([]);
+          }
           setResume(null);
         }}
         onNewProject={() => {
@@ -184,6 +235,19 @@ export default function BrowsePage() {
             Done
           </Button>
         </div>
+        <OperationFilters
+          answers={answers}
+          onChange={change}
+          onReset={() => {
+            const fresh = startAnswers();
+            setAnswers(fresh);
+            saveAnswers(fresh);
+            setTagged([]);
+          }}
+          tagged={tagged}
+          setTagged={setTagged}
+          project={project}
+        />
         <FilterPanel products={products} categories={categories} specs={catalog?.specs ?? []} state={state} onChange={setState} />
       </aside>
       <section className="catalog-results" aria-label="Products">
@@ -216,6 +280,7 @@ export default function BrowsePage() {
             value={state.sort}
             onValueChange={(sort) => setState({ ...state, sort: sort as FilterState["sort"] })}
             options={[
+              ...(fitById.size ? [{ value: "match", label: "Best match for my operation" }] : []),
               { value: "name", label: "Name A–Z" },
               { value: "recent", label: "Recently updated" },
             ]}
@@ -224,7 +289,22 @@ export default function BrowsePage() {
         <p className="catalog-count-line" role="status">
           {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
         </p>
-        {entry && <OperationBar entry={entry} answers={operation} onEdit={() => setAsking(true)} />}
+        <div className="catalog-results-options">
+          {fitById.size > 0 && (
+            <label className="catalog-check">
+              <input type="checkbox" checked={hideOut} onChange={(e) => setHideOut(e.target.checked)} />
+              <span>Hide the templates that do not suit my operation</span>
+            </label>
+          )}
+          {catalog?.can_manage && (
+            <label className="catalog-check">
+              <input type="checkbox" checked={withDrafts} onChange={(e) => setWithDrafts(e.target.checked)} />
+              <span>Include drafts (managers only)</span>
+            </label>
+          )}
+        </div>
+        {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} />}
+        {result && fitRows && <RecommendedPanel result={result} answers={answers} rows={fitRows} />}
         <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />
         {shown.length && groups.length > 1 ? (
@@ -235,7 +315,7 @@ export default function BrowsePage() {
               </h2>
               <div className="catalog-grid">
                 {g.items.map((p) => (
-                  <ProductTile key={p.id} product={p} />
+                  <ProductTile key={p.id} product={p} fit={fitById.get(p.id)} />
                 ))}
               </div>
             </section>
@@ -243,7 +323,7 @@ export default function BrowsePage() {
         ) : shown.length ? (
           <div className="catalog-grid">
             {shown.map((p) => (
-              <ProductTile key={p.id} product={p} category={categoryName(p.category_id)} />
+              <ProductTile key={p.id} product={p} category={categoryName(p.category_id)} fit={fitById.get(p.id)} />
             ))}
           </div>
         ) : (

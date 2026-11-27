@@ -13,7 +13,8 @@ export type FilterState = {
   choices: Record<string, string[]>;
   /** Minimum and maximum of a numeric specification, by label. */
   ranges: Record<string, [number | null, number | null]>;
-  sort: "name" | "recent";
+  /** "match": the templates that suit the operation best first (only when the operation is given). */
+  sort: "name" | "recent" | "match";
 };
 export const emptyFilters: FilterState = { q: "", categories: [], kind: "", tags: [], choices: {}, ranges: {}, sort: "name" };
 

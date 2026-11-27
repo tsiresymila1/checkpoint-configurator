@@ -105,9 +105,7 @@ function AppLayout() {
     soonTool(location.pathname)?.label ??
     (location.pathname.startsWith("/solution-browser/manage")
       ? "Solution Browser · Catalog"
-      : location.pathname.startsWith("/solution-browser/find")
-        ? "Solution Browser · Find a solution"
-        : location.pathname.startsWith("/solution-browser")
+      : location.pathname.startsWith("/solution-browser")
         ? "Solution Browser"
         : null) ??
     (location.pathname === "/chat"

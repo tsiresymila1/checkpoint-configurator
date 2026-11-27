@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
 import { ArrowRight, Compass, FolderOpen, Link2, PackageCheck, Pencil, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -293,9 +292,6 @@ export function OperationBar({ entry, answers, onEdit }: { entry: Entry; answers
         <strong>{entry.mode === "project" && entry.project ? `Project “${entry.project}”` : "Demo project"}</strong>
         <span>{summarize(answers).join(" · ")}</span>
       </p>
-      <Link className="catalog-operation-link" to="/solution-browser/find">
-        See what suits it <ArrowRight size={13} />
-      </Link>
       <Button variant="outline" size="sm" onClick={onEdit}>
         <Pencil size={13} /> Change
       </Button>

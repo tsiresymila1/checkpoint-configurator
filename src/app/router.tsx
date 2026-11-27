@@ -24,7 +24,6 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionManage: () => import("@/features/catalog/manage-page"),
   solutionEditor: () => import("@/features/catalog/editor-page"),
   solutionSpecs: () => import("@/features/catalog/specs-page"),
-  solutionFind: () => import("@/features/catalog/find-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
@@ -72,7 +71,8 @@ export const router = createBrowserRouter([
             lazy: page("solution"),
             children: [
               { index: true, lazy: page("solutionBrowse") },
-              { path: "find", lazy: page("solutionFind") },
+              // Find a solution is part of Browse now: the operation is a filter of the shop.
+              { path: "find", element: <Navigate to="/solution-browser" replace /> },
               { path: "p/:slug", lazy: page("solutionProduct") },
               { path: "manage", lazy: page("solutionManage") },
               { path: "manage/new", lazy: page("solutionEditor") },

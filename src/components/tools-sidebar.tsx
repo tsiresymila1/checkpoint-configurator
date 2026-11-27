@@ -8,7 +8,6 @@ import { SOON_TOOLS } from "@/features/coming-soon/tools";
 import {
   Boxes,
   ChartColumn,
-  Compass,
   LayoutGrid,
   PackageOpen,
   Store,
@@ -52,7 +51,6 @@ export default function ToolsSidebar(p: Props) {
   } | null>(null);
   const inSolutions = pathname.startsWith("/solution-browser");
   const managingCatalog = pathname.startsWith("/solution-browser/manage");
-  const finding = pathname.startsWith("/solution-browser/find");
   const insideProject =
     /^\/workspaces\/[^/]+\/(?:configurator|pallet-calculator|data-analysis)$/.test(pathname);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
@@ -156,12 +154,8 @@ export default function ToolsSidebar(p: Props) {
             className: inSolutions ? "is-parent" : "",
           })}
           <div className="tool-nav-sub" role="group" aria-label="Solution Browser">
-            {item("Find a solution", "/solution-browser/find", <Compass size={16} />, undefined, false, {
-              active: finding,
-              className: "is-sub",
-            })}
             {item("Browse", "/solution-browser", <Store size={16} />, undefined, false, {
-              active: inSolutions && !managingCatalog && !finding,
+              active: inSolutions && !managingCatalog,
               className: "is-sub",
             })}
             {allowed("catalog") &&

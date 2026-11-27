@@ -1,0 +1,144 @@
+import { useEffect, useState } from "react";
+import { ChevronDown, PackageCheck, RotateCcw } from "lucide-react";
+import { api } from "@/api";
+import { Button } from "@/components/ui/button";
+import { fitWord, LAYERS, startAnswers, type Answers, type Fit, type Result, type Scored, type Template } from "./fit/engine";
+import { answersFromProject } from "./find-project";
+import { Questions } from "./find-questions";
+import { Kpis, Recommended, type TemplateMeta } from "./find-results";
+import type { ProductCard } from "./types";
+
+export type FitRow = { id: string; slug: string; name: string; blurb: string; eyebrow: string; cover: string; status: "draft" | "published"; fit: Fit };
+
+const usable = (r: FitRow) =>
+  !!r.fit && r.fit.layer in LAYERS && Array.isArray(r.fit.gates) && Array.isArray(r.fit.rules) && typeof r.fit.rate === "number";
+
+/** The templates with the rules that say when they suit an operation (null while they are read). */
+export function useFitTemplates(drafts: boolean): FitRow[] | null {
+  const [rows, setRows] = useState<FitRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<FitRow[]>(`/catalog/fit/templates${drafts ? "?drafts=true" : ""}`)
+      .then((list) => live && setRows(list.filter(usable)))
+      .catch(() => live && setRows([]));
+    return () => {
+      live = false;
+    };
+  }, [drafts]);
+  return rows;
+}
+
+export const asTemplates = (rows: FitRow[]): Template[] => rows.map((r) => ({ id: r.id, name: r.name, blurb: r.blurb, fit: r.fit }));
+
+/** Every template scored for the operation, by id. */
+export function scoreIndex(result: Result | null): Map<string, Scored> {
+  const index = new Map<string, Scored>();
+  for (const list of Object.values(result?.layers ?? {})) for (const x of list ?? []) index.set(x.template.id, x);
+  return index;
+}
+
+const tone = (score: number) => (score >= 70 ? "hi" : score >= 50 ? "md" : "lo");
+
+/** How well a template suits the operation, on its card: the score, or why it is left out. */
+export function FitBadge({ fit }: { fit: Scored }) {
+  if (fit.excluded.length)
+    return (
+      <em className="catalog-card-fit is-out" title={fit.excluded.map((e) => e.label).join(" · ")}>
+        Does not suit
+      </em>
+    );
+  return (
+    <em className={`catalog-card-fit is-${tone(fit.score)}`} title={fit.hits.map((h) => `${h.points > 0 ? "+" : ""}${h.points} ${h.label}`).join(" · ")}>
+      {fit.score} · {fitWord(fit.score)}
+    </em>
+  );
+}
+
+/** The questions about the operation, as the first filters of the shop: what the visitor says drives the fit of the
+ *  templates. A project brings the answers its SKU Wizard and warehouse study already hold. */
+export function OperationFilters({
+  answers,
+  onChange,
+  onReset,
+  tagged,
+  setTagged,
+  project,
+}: {
+  answers: Answers;
+  onChange: (patch: Answers) => void;
+  onReset: () => void;
+  tagged: string[];
+  setTagged: (ids: string[]) => void;
+  project: { name: string; tool_settings?: Record<string, any> } | null;
+}) {
+  const fromProject = answersFromProject(project?.tool_settings);
+  const hasData = !!project && fromProject.lines.length > 0;
+  const applied = hasData && Object.keys(fromProject.patch).every((k) => answers[k] === fromProject.patch[k]);
+  return (
+    <div className="catalog-filters catalog-operation-filters">
+      <details className="catalog-filter-group" open>
+        <summary>
+          Your operation
+          <ChevronDown size={14} />
+        </summary>
+        <div className="catalog-filter-body">
+          {hasData && (
+            <div className="catalog-sku-hint" role="status">
+              <PackageCheck size={20} strokeWidth={1.5} />
+              <p>
+                <strong>From the project “{project!.name}”</strong>
+                {fromProject.lines.map((l) => (
+                  <span key={l}>{l}</span>
+                ))}
+              </p>
+              {applied ? (
+                <small>Applied</small>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    onChange(fromProject.patch);
+                    setTagged(Object.keys(fromProject.patch));
+                  }}
+                >
+                  Use these
+                </Button>
+              )}
+            </div>
+          )}
+          <Questions answers={answers} onChange={onChange} tagged={tagged} />
+          <button type="button" className="catalog-link-button catalog-operation-reset" onClick={onReset}>
+            <RotateCcw size={12} /> Reset the answers
+          </button>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** The concepts that suit the operation, above the products: the best one first. */
+export function RecommendedPanel({ result, answers, rows }: { result: Result; answers: Answers; rows: FitRow[] }) {
+  const metas: Record<string, TemplateMeta> = Object.fromEntries(rows.map((r) => [r.id, { slug: r.slug, cover: r.cover, status: r.status }]));
+  const drafts = new Set(rows.filter((r) => r.status === "draft").map((r) => r.id));
+  // The templates of the best-fit concept, so the closed panel already says what suits the operation.
+  const best = Object.values(result.concepts[0]?.picks ?? {}).flatMap((x) => (x ? [x.template.name] : []));
+  return (
+    <details className="catalog-fit-panel">
+      <summary>
+        <span>
+          Recommended for your operation
+          {best.length > 0 && <small>Best fit: {best.join(" · ")}</small>}
+        </span>
+        <ChevronDown size={14} />
+      </summary>
+      <p className="catalog-find-disclaimer" role="note">
+        First-pass screening: the scores come from planning rules and the sizing is indicative. An engineer validates the solution before any quote.
+      </p>
+      <Kpis result={result} answers={answers} />
+      <Recommended result={result} metas={metas} drafts={drafts} />
+    </details>
+  );
+}
+
+export { startAnswers };
+export type { ProductCard };
