@@ -67,14 +67,13 @@ export function FilterPanel({
           ))}
         </Group>
       )}
-      {categories.some((c) => c.count > 0) && (
+      {categories.length > 0 && (
         <Group title="Category">
           <label className="catalog-check">
             <input type="checkbox" checked={!state.categories.length} onChange={() => onChange({ ...state, categories: [] })} />
             <span>All categories</span>
           </label>
           {categories
-            .filter((c) => c.count > 0)
             .map((c) => (
               <label key={c.id} className="catalog-check">
                 <input

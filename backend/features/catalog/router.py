@@ -56,6 +56,7 @@ MODEL_FILES = 60
 _model_gate = asyncio.Semaphore(2)
 # Where the starter templates go: by whether the technology is fully automated (level 2) or not.
 STARTER_FAMILIES = {False: "Storage Systems", True: "Automated Solutions"}
+OLD_STARTER_CATEGORIES = {"Pallet storage", "Case / tote picking", "Each picking"}
 MAX_SPECS = 100
 MAX_SELECTION = 200
 WARM_IMAGES = 40
@@ -518,6 +519,17 @@ def load_starter_templates(manager: Manager, session: SessionDep):
             old = existing[item["name"].casefold()]
             if not old.attributes and old.fit:
                 old.attributes = starter_attributes(item)
+                session.add(old)
+            # A template still in one of the three layer categories of the first load moves to the client's families.
+            current = session.get(CatalogCategory, old.category_id) if old.category_id else None
+            if old.fit and current and current.name in OLD_STARTER_CATEGORIES:
+                family = STARTER_FAMILIES[item["level"] >= 2]
+                target = session.exec(select(CatalogCategory).where(CatalogCategory.name == family)).first()
+                if not target:
+                    target = CatalogCategory(name=family, position=len(session.exec(select(CatalogCategory.id)).all()))
+                    session.add(target)
+                    session.flush()
+                old.category_id = target.id
                 session.add(old)
             skipped.append(item["name"])
             continue

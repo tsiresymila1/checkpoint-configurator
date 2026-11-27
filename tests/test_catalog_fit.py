@@ -203,3 +203,17 @@ def test_templates_loaded_before_the_specifications_get_them_without_losing_what
     assert client.put(f"/api/catalog/products/{selective['id']}", json={**body, "attributes": typed}).status_code == 200
     client.post("/api/catalog/fit/starter")
     assert client.get("/api/catalog/products/selective-pallet-racking").json()["attributes"] == typed
+
+
+def test_a_template_in_a_layer_category_of_the_first_load_moves_to_the_clients_families(workspace):
+    _, client = workspace
+    setup(client)
+    client.post("/api/catalog/fit/starter")
+    old = client.post("/api/catalog/categories", json={"name": "Pallet storage"}).json()
+    full = client.get("/api/catalog/products/selective-pallet-racking").json()
+    body = {k: full[k] for k in ("name", "kind", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related", "fit")}
+    assert client.put(f"/api/catalog/products/{full['id']}", json={**body, "category_id": old["id"]}).status_code == 200
+    client.post("/api/catalog/fit/starter")
+    moved = client.get("/api/catalog/products/selective-pallet-racking").json()
+    families = {c["id"]: c["name"] for c in client.get("/api/catalog").json()["categories"]}
+    assert families[moved["category_id"]] == "Storage Systems"
