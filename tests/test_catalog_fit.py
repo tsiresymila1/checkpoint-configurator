@@ -152,8 +152,8 @@ def test_the_starter_templates_are_loaded_once_as_drafts_in_the_storage_and_auto
     assert selective["fit"]["layer"] == "pallet" and selective["fit"]["density"] == 0.26 and selective["eyebrow"] == "Pallet storage"
     # What the qualifier says becomes specifications the shop filters on.
     attributes = lambda name: {a["label"]: (a["value"], a["unit"]) for a in client.get(f"/api/catalog/products/{name}").json()["attributes"]}
-    assert attributes("selective-pallet-racking") == {"Product type": ("Pallet", ""), "Automation level": ("Manual", ""), "Max storage height": ("11", "m"), "Aisle width": ("3.4", "m"), "Load capacity": ("1000", "kg"), "Compatible equipment": ("Reach truck, Counterbalance forklift, Order picker, Pallet stacker, Autonomous forklift", "")}
-    assert attributes("four-way-pallet-shuttle-as-rs") == {"Product type": ("Pallet", ""), "Automation level": ("Automated", ""), "Max storage height": ("30", "m")}
+    assert attributes("selective-pallet-racking") == {"Product type": ("Pallet", ""), "Automation level": ("Manual", ""), "Max storage height": ("36", "ft"), "Aisle width": ("11.2", "ft"), "Load capacity": ("1000", "kg"), "Compatible equipment": ("Reach truck, Counterbalance forklift, Order picker, Pallet stacker, Autonomous forklift", "")}
+    assert attributes("four-way-pallet-shuttle-as-rs") == {"Product type": ("Pallet", ""), "Automation level": ("Automated", ""), "Max storage height": ("98", "ft")}
     assert attributes("static-shelving-long-span") == {"Product type": ("Case / carton", ""), "Automation level": ("Manual", "")}
     # They are drafts: a reader sees nothing of them, and only a manager loads them.
     member(client, ["chat"])
@@ -174,18 +174,18 @@ def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_rac
     assert machines["Reach truck"] == "Material Handling Equipment" and machines["Autonomous forklift (AGV)"] == "Automation – Vehicles and Robots"
     assert all(p["status"] == "draft" and not p["is_template"] for p in catalog["products"])
     reach = client.get("/api/catalog/products/reach-truck").json()
-    assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("2.8", "m")
+    assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("9.2", "ft")
     # The example storage system has its figures and a 3D model that ships with the application.
     rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
     assert rack["media"][0]["kind"] == "model3d" and rack["media"][0]["link"] == "/examples/pallet-rack.glb"
-    assert {a["label"]: a["value"] for a in rack["attributes"]}["Max storage height"] == "6"
+    assert {a["label"]: a["value"] for a in rack["attributes"]}["Max storage height"] == "20"
     # The editor can save it again (the example model is a valid link).
     body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related")}
     assert client.put(f"/api/catalog/products/{rack['id']}", json=body).status_code == 200
     # The racking templates carry the aisle and the load a truck is compared with.
     client.post("/api/catalog/fit/starter")
     selective = client.get("/api/catalog/products/selective-pallet-racking").json()
-    assert {a["label"]: (a["value"], a["unit"]) for a in selective["attributes"]}["Aisle width"] == ("3.4", "m")
+    assert {a["label"]: (a["value"], a["unit"]) for a in selective["attributes"]}["Aisle width"] == ("11.2", "ft")
     # Readers see no draft, and only a manager loads the examples.
     member(client, ["chat"])
     assert client.get("/api/catalog").json()["products"] == []
@@ -206,7 +206,7 @@ def test_templates_loaded_before_the_specifications_get_them_without_losing_what
     labels = [a["label"] for a in client.get("/api/catalog/products/selective-pallet-racking").json()["attributes"]]
     assert "Aisle width" in labels and "Product type" in labels
     # A manager's own value is kept.
-    typed = [{"label": "Aisle width", "value": "3.0", "unit": "m"}]
+    typed = [{"label": "Aisle width", "value": "10", "unit": "ft"}]
     assert client.put(f"/api/catalog/products/{selective['id']}", json={**body, "attributes": typed}).status_code == 200
     client.post("/api/catalog/fit/starter")
     assert client.get("/api/catalog/products/selective-pallet-racking").json()["attributes"] == typed
@@ -298,5 +298,28 @@ def test_an_installation_seeded_before_gets_the_equipment_types_and_lists_withou
     assert client.put(f"/api/catalog/products/{reach['id']}", json={**body, "attributes": old}).status_code == 200
     assert (data / FIRST).exists() and seed_examples(app.state.engine, app.state.settings) == []
     got = {a["label"]: a["value"] for a in client.get("/api/catalog/products/reach-truck").json()["attributes"]}
-    assert got["Equipment type"] == "Reach truck" and got["Travel speed"] == "11"
+    assert got["Equipment type"] == "Reach truck" and got["Travel speed"] == "6.8"
     assert got["Lift height"] == "11" and got["Price"] == "50000"
+
+
+def test_the_migration_converts_metre_heights_and_kmh_speeds_to_feet_and_mph_and_leaves_the_rest():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "backend" / "migrations" / "versions" / "0021_catalog_feet_inches.py"
+    spec = importlib.util.spec_from_file_location("feet_migration", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    convert = module.convert
+    assert convert({"label": "Lift height", "value": "12", "unit": "m"}) == {"label": "Lift height", "value": "39.4", "unit": "ft"}
+    assert convert({"label": "aisle width", "value": "3.4", "unit": "m"}) == {"label": "aisle width", "value": "11.2", "unit": "ft"}
+    assert convert({"label": "Travel speed", "value": "18", "unit": "km/h"}) == {"label": "Travel speed", "value": "11.2", "unit": "mph"}
+    # Already in feet, in inches, a text, another specification: untouched.
+    for same in (
+        {"label": "Lift height", "value": "39", "unit": "ft"},
+        {"label": "Lift height", "value": "400", "unit": "in"},
+        {"label": "Lift height", "value": "high", "unit": "m"},
+        {"label": "Weight", "value": "5", "unit": "m"},
+        "not a dict",
+    ):
+        assert convert(same) == same

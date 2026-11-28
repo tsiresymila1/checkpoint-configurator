@@ -1,4 +1,5 @@
 import { numeric } from "./filters.ts";
+import { formatFeet, lengthUnit, toMeters } from "./units.ts";
 import type { Attribute } from "./types";
 
 /** The categories whose products are handling equipment (trucks, vehicles, robots): the ones a storage system is
@@ -58,6 +59,14 @@ export function worksWith(storages: Spec[], machine: Spec): number[] {
   return storages.flatMap((s, i) => (checkEquipment(s, machine).verdict === "no" ? [] : [i]));
 }
 
+/** A length a product gives for a specification, in metres whatever unit it was written in (feet, inches, metres...).
+ *  A value with no unit is read in feet, the unit of the shop. */
+export function lengthOf(product: Spec, label: string): number | null {
+  const found = product.attributes.find((a) => key(a.label) === key(label));
+  const n = found ? numeric(found.value) : null;
+  return found && n !== null ? toMeters(n, lengthUnit(found.unit) ?? "ft") : null;
+}
+
 export type Check = {
   label: string;
   status: "ok" | "fail" | "unknown";
@@ -76,9 +85,10 @@ export function checkEquipment(storage: Spec, machine: Spec): { verdict: Verdict
     machineLabel: string,
     holds: (storage: number, machine: number) => boolean,
     say: (storage: number, machine: number) => string,
+    read: (product: Spec, label: string) => number | null = figure,
   ): Check => {
-    const s = figure(storage, storageLabel);
-    const m = figure(machine, machineLabel);
+    const s = read(storage, storageLabel);
+    const m = read(machine, machineLabel);
     if (s === null || m === null) {
       const missing = s === null && m === null ? "neither states it" : s === null ? "the system does not state it" : "the machine does not state it";
       return { label, status: "unknown", detail: `To check: ${missing}` };
@@ -99,8 +109,8 @@ export function checkEquipment(storage: Spec, machine: Spec): { verdict: Verdict
     : [];
   const checks = [
     ...typeCheck,
-    compare("Height", "Max storage height", "Lift height", (s, m) => m >= s, (s, m) => `Lifts to ${m} m, the system stores up to ${s} m`),
-    compare("Aisle", "Aisle width", "Min aisle width", (s, m) => m <= s, (s, m) => `Needs ${m} m of aisle, the system gives ${s} m`),
+    compare("Height", "Max storage height", "Lift height", (s, m) => m >= s - 1e-6, (s, m) => `Lifts to ${formatFeet(m)}, the system stores up to ${formatFeet(s)}`, lengthOf),
+    compare("Aisle", "Aisle width", "Min aisle width", (s, m) => m <= s + 1e-6, (s, m) => `Needs ${formatFeet(m)} of aisle, the system gives ${formatFeet(s)}`, lengthOf),
     compare("Load", "Load capacity", "Load capacity", (s, m) => m >= s, (s, m) => `Carries ${m} kg, the system takes ${s} kg`),
   ];
   const verdict: Verdict = checks.some((c) => c.status === "fail") ? "no" : checks.every((c) => c.status === "ok") ? "fits" : "check";

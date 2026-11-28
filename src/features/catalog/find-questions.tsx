@@ -3,6 +3,7 @@ import { CRITERIA, type Criterion } from "./fit/criteria";
 import { derive, holds, type Answers } from "./fit/engine";
 import { note } from "./fit/notes";
 import { sliderPosition, sliderValue } from "./fit/slider";
+import { FEET_PER_METER, INCHES_PER_METER } from "./units";
 
 const GROUPS = [...new Set(CRITERIA.map((c) => c.group))];
 /** "Medium (3–7 yrs)" → "Medium": the short word on a segmented button. */
@@ -78,14 +79,17 @@ export function Questions({
         onChange={(e) => onChange({ [c.id]: sliderValue(c, +e.target.value) })}
       />
     );
+    // A length is typed and shown in feet (large) or inches (small); the answer is kept in metres for the rules.
+    const factor = c.shown === "ft" ? FEET_PER_METER : c.shown === "in" ? INCHES_PER_METER : 1;
+    const shownValue = c.shown ? Math.round((answers[c.id] as number) * factor * (c.shown === "ft" ? 10 : 1)) / (c.shown === "ft" ? 10 : 1) : (answers[c.id] as number);
     const input = (
       <input
         type="number"
         min={0}
-        step={c.step || 1}
+        step={c.shown ? 1 : c.step || 1}
         aria-label={c.label}
-        value={answers[c.id] as number}
-        onChange={(e) => onChange({ [c.id]: parseFloat(e.target.value) || 0 })}
+        value={shownValue}
+        onChange={(e) => onChange({ [c.id]: (parseFloat(e.target.value) || 0) / factor })}
       />
     );
     return (
@@ -97,7 +101,7 @@ export function Questions({
           </span>
           <span className="catalog-find-box">
             {input}
-            {c.unit && <small>{c.unit}</small>}
+            {(c.shown || c.unit) && <small>{c.shown ?? c.unit}</small>}
           </span>
         </div>
         {slider}

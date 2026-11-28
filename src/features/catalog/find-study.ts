@@ -11,8 +11,9 @@ export function answersFromStudy(study: any): { patch: Answers; lines: string[] 
   if (study?.version !== 1) return { patch, lines };
   const height = Number(study.building?.height);
   if (height > 0) {
-    patch.H = clamp(Math.round((height * FEET) / 0.5) * 0.5, 4, 45);
-    lines.push(`Clear height ${height} ft from the warehouse study (${patch.H} m)`);
+    // Kept in metres for the rules (to the centimetre: the feet typed in the study come back as they were).
+    patch.H = clamp(Math.round(height * FEET * 100) / 100, 4, 45);
+    lines.push(`Clear height ${height} ft from the warehouse study`);
   }
   const shifts = (Array.isArray(study.shifts) ? study.shifts : []).filter((s: any) => Number(s?.hours) > 0);
   if (shifts.length) {

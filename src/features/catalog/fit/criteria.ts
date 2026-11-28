@@ -12,6 +12,9 @@ export type Criterion = {
   def: string | number | boolean;
   options?: Option[];
   unit?: string;
+  /** The unit a visitor sees and types (the answer itself stays in `unit`, the one the rules work in): feet for what is
+   *  large, inches for what is small. */
+  shown?: "ft" | "in";
   /** [min, max, "lin" | "pow"]: the slider of a number ("pow" gives more room to the small values). */
   range?: [number, number, "lin" | "pow"];
   step?: number;
@@ -53,7 +56,7 @@ export const CRITERIA: Criterion[] = [
     show: { field: "hPallet" }, drives: "Inbound + outbound = peak pallet moves → truck / crane / vehicle count." },
   { group: "Pallet storage", id: "pWeight", label: "Max pallet weight", type: "num", def: 1000, unit: "kg", range: [200, 2000, "lin"], step: 50,
     show: { field: "hPallet" }, drives: "Above 1,200 kg penalises push-back and pallet flow." },
-  { group: "Pallet storage", id: "pHeight", label: "Pallet load height", type: "num", def: 1.5, unit: "m", range: [0.8, 2.5, "lin"], step: 0.1,
+  { group: "Pallet storage", id: "pHeight", label: "Pallet load height", type: "num", def: 1.5, unit: "m", shown: "in", range: [0.8, 2.5, "lin"], step: 0.1,
     show: { field: "hPallet" }, drives: "Storage levels per metre of clear height → footprint." },
   { group: "Pallet storage", id: "fifo", label: "Stock rotation requirement", type: "select", def: 0,
     options: [[0, "None / not critical"], [1, "FIFO preferred"], [2, "Strict FIFO (lot / expiry)"]],
@@ -72,8 +75,8 @@ export const CRITERIA: Criterion[] = [
     options: [[0, "Small (fits a bin)"], [1, "Medium (fits a tote)"], [2, "Large / bulky (no tote)"]],
     show: { field: "hEach" }, drives: "Large items exclude VLM, cube storage and tote shuttles." },
 
-  { group: "Building & environment", id: "H", label: "Clear height", type: "num", def: 10.5, unit: "m", range: [4, 45, "lin"], step: 0.5,
-    drives: "Gates VNA (≥ 8 m) and crane AS/RS (≥ 12 m); sets storage levels and footprint." },
+  { group: "Building & environment", id: "H", label: "Clear height", type: "num", def: 10.5, unit: "m", shown: "ft", range: [4, 45, "lin"], step: 0.5,
+    drives: "Gates VNA (≥ 26 ft) and crane AS/RS (≥ 39 ft); sets storage levels and footprint." },
   { group: "Building & environment", id: "floor", label: "Floor space availability", type: "select", def: 1,
     options: [[0, "Ample"], [1, "Limited"], [2, "Very tight — must densify"]],
     drives: "Tighter floor rewards dense systems (drive-in, shuttle, mobile, VLM, cube)." },

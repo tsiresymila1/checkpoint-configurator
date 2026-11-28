@@ -9,7 +9,7 @@ test('a machine fits when it lifts high enough, needs no more aisle and carries 
   const reach=item(['Lift height','11.5','m'],['Min aisle width','2.8','m'],['Load capacity','1600','kg'])
   const r=checkEquipment(system,reach)
   assert.equal(r.verdict,'fits'); assert.deepEqual(r.checks.map(c=>c.status),['ok','ok','ok'])
-  assert.match(r.checks[0].detail,/Lifts to 11.5 m, the system stores up to 11 m/)
+  assert.match(r.checks[0].detail,/Lifts to 37.7 ft, the system stores up to 36.1 ft/)
 })
 
 test('one comparison that fails rules the machine out, and says which',()=>{
@@ -92,4 +92,17 @@ test('the unit loads ticked update the storage and the equipment: what handles n
   assert.equal(handlesLoads(item(['Unit loads handled', 'Pallet, Case / carton']), ['Case / carton']), true)
   assert.equal(handlesLoads(item(['Unit loads handled', 'Pallet']), ['Tote / bin', 'Unit']), false)
   assert.equal(handlesLoads(item(['Weight', '5']), pallets), true)
+})
+
+test('heights and aisles are compared in their own unit: feet against metres against inches', () => {
+  const rack = item(['Max storage height', '36', 'ft'], ['Aisle width', '11', 'ft'])
+  // 12 m = 39.4 ft lifts higher than 36 ft; 2.8 m = 9.2 ft is narrower than 11 ft
+  const metric = item(['Lift height', '12', 'm'], ['Min aisle width', '2.8', 'm'])
+  assert.deepEqual(checkEquipment(rack, metric).checks.map(c => c.status), ['ok', 'ok', 'unknown'])
+  // 400 in = 33.3 ft is too low for 36 ft; 150 in = 12.5 ft is wider than the 11 ft aisle
+  const inches = item(['Lift height', '400', 'in'], ['Min aisle width', '150', 'in'])
+  assert.deepEqual(checkEquipment(rack, inches).checks.map(c => c.status), ['fail', 'fail', 'unknown'])
+  assert.match(checkEquipment(rack, inches).checks[0].detail, /Lifts to 33\.3 ft, the system stores up to 36 ft/)
+  // no unit written: feet, the unit of the shop
+  assert.equal(checkEquipment(item(['Max storage height', '30']), item(['Lift height', '39'])).checks[0].status, 'ok')
 })

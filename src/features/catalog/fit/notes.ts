@@ -1,3 +1,4 @@
+import { formatFeet } from "../units.ts";
 import { levelsFor, type Answers } from "./engine.ts";
 
 const nf = (n: number) => Number(n).toLocaleString("en-CA");
@@ -19,7 +20,7 @@ export function note(id: string, d: Answers): string {
     case "eLines":
       return `Design peak ${nf(d.eLines)} lines/h.`;
     case "H":
-      return `Usable ≈ ${Math.max(0, d.H - 0.5).toFixed(1)} m under sprinklers → ${levelsFor(d, 11)} levels manual · ${levelsFor(d, 15)} VNA · ${levelsFor(d, 40)} crane AS/RS.`;
+      return `Usable ≈ ${formatFeet(Math.max(0, d.H - 0.5))} under sprinklers → ${levelsFor(d, 11)} levels manual · ${levelsFor(d, 15)} VNA · ${levelsFor(d, 40)} crane AS/RS.`;
     case "growth":
       return `All positions and peak rates × ${d.g.toFixed(2)}.`;
     default:

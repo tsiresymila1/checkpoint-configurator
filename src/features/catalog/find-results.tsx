@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
 import { CatalogImage } from "./catalog-image";
+import { formatFeet, formatSqFt } from "./units";
 import { fitWord, LAYERS, LEVEL_NAME, type Concept, type Layer, type Result, type Scored } from "./fit/engine";
 
 export type TemplateMeta = { slug: string; cover: string; status: "draft" | "published" };
@@ -9,11 +10,11 @@ const fmt = (n: number) => Number(n).toLocaleString("en-CA");
 const tone = (score: number) => (score >= 70 ? "hi" : score >= 50 ? "md" : "lo");
 const LAYER_ORDER: Layer[] = ["pallet", "case", "each"];
 
-/** "5 levels · ≈ 620 m² storage area · 3 reach trucks" (pallet storage), or "4 pickers @ 350 lines/hr". */
+/** "5 levels · ≈ 6,674 sq ft storage area · 3 reach trucks" (pallet storage), or "4 pickers @ 350 lines/hr". */
 function sizingText(x: Scored, layer: Layer): string {
   const s = x.sizing;
   const resource = x.template.fit.resource;
-  if (layer === "pallet") return `${s.levels} levels · ≈${fmt(s.footprint ?? 0)} m² storage area · ${s.resN} ${resource}`;
+  if (layer === "pallet") return `${s.levels} levels · ≈${formatSqFt(s.footprint ?? 0)} storage area · ${s.resN} ${resource}`;
   return `${s.resN} ${resource} @ ${fmt(s.demand)} ${LAYERS[layer].unit}`;
 }
 
@@ -48,7 +49,7 @@ export function Kpis({ result, answers }: { result: Result; answers: Record<stri
   }
   if (answers.hCase || answers.hTote) cards.push(["Case / tote lines", `${fmt(d.cLines)}/hr`, "design peak"]);
   if (answers.hEach) cards.push(["Each lines", `${fmt(d.eLines)}/hr`, "design peak"]);
-  cards.push(["Clear height", `${d.H} m`, d.H >= 20 ? "tall: AS/RS territory" : d.H >= 12 ? "medium-high" : d.H >= 8 ? "standard" : "low"]);
+  cards.push(["Clear height", formatFeet(d.H), d.H >= 20 ? "tall: AS/RS territory" : d.H >= 12 ? "medium-high" : d.H >= 8 ? "standard" : "low"]);
   cards.push(["Automation ceiling", LEVEL_NAME[d.appetite], `CAPEX ${["Low", "Medium", "High"][d.budget]}`]);
   return (
     <div className="catalog-find-kpis">

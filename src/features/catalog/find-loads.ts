@@ -1,4 +1,5 @@
 import type { Answers } from "./fit/engine.ts";
+import { INCHES_PER_METER } from "./units.ts";
 
 /** One product of a project's SKU Wizard as the questions see it: how it is packed, and its loaded pallet. */
 export type SkuLoad = { id: string; name: string; sku: string; packaging: string; weight: number; height: number };
@@ -18,13 +19,13 @@ export function answersFromLoads(loads: SkuLoad[]): { patch: Answers; lines: str
     hTote: loads.some((l) => l.packaging === "tote"),
     pSkus: clamp(loads.length, 1, 20000),
     pWeight: clamp(Math.round(weight / 50) * 50, 200, 2000),
-    pHeight: clamp(Math.round(height * 10) / 10, 0.8, 2.5),
+    pHeight: clamp(Math.round(height * 100) / 100, 0.8, 2.5),
   };
   const kinds = [...new Set(loads.map((l) => (l.packaging === "tote" ? "totes" : l.packaging === "bag" ? "bags" : "cartons")))];
   return {
     patch,
     lines: [
-      `${loads.length} ${loads.length === 1 ? "product" : "products"} of the SKU Wizard (${kinds.join(", ")} on pallets): heaviest pallet ${Math.round(weight).toLocaleString("en-CA")} kg, tallest ${height.toFixed(2)} m`,
+      `${loads.length} ${loads.length === 1 ? "product" : "products"} of the SKU Wizard (${kinds.join(", ")} on pallets): heaviest pallet ${Math.round(weight).toLocaleString("en-CA")} kg, tallest ${Math.round(height * INCHES_PER_METER)} in`,
     ],
   };
 }

@@ -505,7 +505,8 @@ def starter_attributes(item: dict) -> list[dict]:
         {"label": "Automation level", "value": STARTER_AUTOMATION[min(int(item.get("level", 0)), 2)], "unit": ""},
     ]
     if item.get("max_height"):
-        found.append({"label": "Max storage height", "value": f"{item['max_height']:g}", "unit": "m"})
+        # The qualifier gives metres; the shop shows feet.
+        found.append({"label": "Max storage height", "value": f"{round(item['max_height'] * 3.28084):g}", "unit": "ft"})
     return [a for a in found if a["value"]] + examples.racking_attributes(item["name"])
 
 

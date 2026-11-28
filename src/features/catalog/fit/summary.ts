@@ -1,4 +1,5 @@
 import { CRITERIA } from "./criteria.ts";
+import { formatFeet } from "../units.ts";
 import type { Answers } from "./engine.ts";
 
 const short = (text: string) => text.split(" (")[0].split(" — ")[0];
@@ -12,7 +13,7 @@ export function summarize(answers: Answers): string[] {
   const lines: string[] = [];
   if (loads.length) lines.push(loads.join(", "));
   if (answers.hPallet) lines.push(`${figure(answers.pPos)} pallet positions`);
-  if (answers.H) lines.push(`clear height ${figure(answers.H)} m`);
+  if (answers.H) lines.push(`clear height ${formatFeet(Number(answers.H))}`);
   const automation = short(option("appetite", answers.appetite));
   if (automation) lines.push(`automation: ${automation.toLowerCase()}`);
   const capex = short(option("budget", answers.budget));
