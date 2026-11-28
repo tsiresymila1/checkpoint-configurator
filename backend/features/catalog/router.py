@@ -23,6 +23,7 @@ from backend.features.auth.dependencies import UserDep, catalog_access
 from backend.features.catalog import examples
 from backend.features.catalog import fit as fit_rules
 from backend.features.catalog import media as media_links
+from backend.features.catalog import real_catalog
 from backend.features.catalog import specs as spec_rules
 from backend.features.catalog.models import (
     CatalogCategory,
@@ -106,7 +107,9 @@ def spec_view(spec: CatalogSpec) -> dict:
 def image_ids_of(product: CatalogProduct) -> set[str]:
     """The WorkDrive images a product shows: its pictures and the logos of its use cases."""
     ids = {m["file_id"] for m in product.media if m.get("kind") == "image" and m.get("file_id")}
-    return ids | {u["logo_file_id"] for u in product.use_cases if u.get("logo_file_id")}
+    ids |= {u["logo_file_id"] for u in product.use_cases if u.get("logo_file_id")}
+    # Only WorkDrive files are read by the server: the drawings that ship with the application are served as they are.
+    return {i for i in ids if images.ID.fullmatch(i)}
 
 
 def card(product: CatalogProduct) -> dict:
@@ -192,46 +195,11 @@ def read_catalog(user: UserDep, session: SessionDep, response: Response, drafts:
 
 
 @router.post("/equipment/starter", status_code=201)
-def load_example_equipment(manager: Manager, session: SessionDep):
-    """Add examples as drafts: handling equipment (trucks, an autonomous forklift) in the equipment categories, and one
-    storage system with its figures and a 3D model, so the machines that fit it show on its page. One that exists
-    already (same name) is left alone."""
-    names = {p.name.casefold() for p in session.exec(select(CatalogProduct)).all()}
-    created, skipped = [], []
-    for name, family, tagline, attributes, *model in [*examples.EQUIPMENT, examples.STORAGE]:
-        if name.casefold() in names:
-            skipped.append(name)
-            continue
-        if len(names) + len(created) >= MAX_PRODUCTS:
-            raise ServiceError(409, f"The catalog keeps {MAX_PRODUCTS} products at most.")
-        category = session.exec(select(CatalogCategory).where(CatalogCategory.name == family)).first()
-        if not category:
-            category = CatalogCategory(name=family, position=len(session.exec(select(CatalogCategory.id)).all()))
-            session.add(category)
-            session.flush()
-        session.add(
-            CatalogProduct(
-                slug=unique_slug(session, name),
-                name=name,
-                kind="product",
-                category_id=category.id,
-                eyebrow="Example",
-                tagline=tagline,
-                overview=examples.NOTE,
-                tags=["example"],
-                attributes=[{"label": label, "value": value, "unit": unit} for label, value, unit in attributes],
-                media=[
-                    {"id": uuid4().hex[:12], "kind": "model3d", "title": "3D model", **media_links.parse("model3d", link)}
-                    for link in model
-                ],
-                status="draft",
-                updated_by=manager.name,
-            )
-        )
-        session.flush()
-        created.append(name)
-    session.commit()
-    return {"created": created, "skipped": skipped}
+def load_real_products(manager: Manager, session: SessionDep):
+    """Add the real products of known makers (trucks, racking, automated systems, safety) as drafts, each with the figures
+    of its data sheet, a picture and the sheet itself. The invented examples of the first version are removed. One that
+    exists already (same name) is left alone: it is safe to run again."""
+    return real_catalog.install(session, manager.name, unique_slug, publish=False, max_products=MAX_PRODUCTS)
 
 
 @router.get("/products/{slug}")

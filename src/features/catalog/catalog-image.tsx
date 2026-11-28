@@ -20,12 +20,15 @@ export function CatalogImage({
   className?: string;
 }) {
   const cacheKey = `${fileId}:${size}`;
+  // A drawing that ships with the application (an address of the app, not a WorkDrive id) is shown as it is.
+  const own = fileId.startsWith("/examples/");
   const [state, setState] = useState<{ key: string; url: string; failed: string }>(() => ({
     key: cacheKey,
     url: seen.get(cacheKey) ?? "",
     failed: "",
   }));
   useEffect(() => {
+    if (own) return;
     const kept = seen.get(cacheKey);
     if (kept) {
       setState({ key: cacheKey, url: kept, failed: "" });
@@ -62,7 +65,8 @@ export function CatalogImage({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [cacheKey]);
+  }, [cacheKey, own]);
+  if (own) return <img className={className} src={fileId} alt={alt} loading="lazy" />;
   const current = state.key === cacheKey ? state : { key: cacheKey, url: seen.get(cacheKey) ?? "", failed: "" };
   if (current.url) return <img className={className} src={current.url} alt={alt} />;
   if (current.failed)

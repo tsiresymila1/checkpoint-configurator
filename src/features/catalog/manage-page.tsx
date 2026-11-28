@@ -173,7 +173,7 @@ export default function ManagePage() {
       setBusy(false);
     }
   }
-  /** Example trucks and robots, as drafts, so the page of a storage system can show what fits it. */
+  /** The real products of known makers (trucks, racking, automated systems, safety), as drafts, with their data sheets. */
   async function loadEquipment() {
     setBusy(true);
     setFailure("");
@@ -182,8 +182,8 @@ export default function ManagePage() {
       const done = await api<{ created: string[]; skipped: string[] }>("/catalog/equipment/starter", { method: "POST" });
       setNotice(
         done.created.length
-          ? `${done.created.length} example machines added as drafts, with indicative figures. Replace them with the real models, then publish.`
-          : "The example equipment is already in the catalog.",
+          ? `${done.created.length} real products added as drafts, each with the figures and the data sheet of its maker. Check them, then publish.`
+          : "The real products are already in the catalog.",
       );
       await reload();
     } catch (e) {
@@ -248,8 +248,8 @@ export default function ManagePage() {
         <Button variant="outline" disabled={busy} onClick={() => void loadStarter()} title="Adds the 23 technologies of the Storage Solution Qualifier as draft templates">
           <Layers size={15} /> Starter templates
         </Button>
-        <Button variant="outline" disabled={busy} onClick={() => void loadEquipment()} title="Adds example trucks and an autonomous forklift as drafts, with the figures a storage system is compared with">
-          <Truck size={15} /> Example equipment
+        <Button variant="outline" disabled={busy} onClick={() => void loadEquipment()} title="Adds real products of known makers (Crown, Raymond, Toyota, Interlake Mecalux, AutoStore, FANUC, A-SAFE...) as drafts, with their data sheets">
+          <Truck size={15} /> Real products
         </Button>
         <Button onClick={() => navigate("/solution-browser/manage/new")}>
           <Plus size={16} /> New product

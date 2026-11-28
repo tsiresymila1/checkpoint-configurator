@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 60 660 495" role="img" aria-label="Roller deflection barrier">
+<defs><radialGradient id="g" cx="50%" cy="32%" r="80%"><stop offset="0" stop-color="#0f4a62"/><stop offset="0.7" stop-color="#003144"/><stop offset="1" stop-color="#04202b"/></radialGradient></defs>
+<rect x="-200" y="-200" width="1200" height="1000" rx="0" fill="url(#g)" />
+<rect x="-200" y="470" width="1200" height="300" rx="0" fill="#031a25" /><line x1="-200" y1="470" x2="1200" y2="470" stroke="#1d6682" stroke-width="2" stroke-linecap="round" />
+<rect x="120" y="478" width="560" height="10" rx="5" fill="#00000040" />
+<rect x="120" y="120" width="150" height="350" rx="4" fill="#6d8796" /><rect x="330" y="410" width="280" height="56" rx="20" fill="#f2c230" /><rect x="350" y="420" width="60" height="36" rx="14" fill="#1c1c1c" opacity=".55"/><rect x="430" y="420" width="60" height="36" rx="14" fill="#1c1c1c" opacity=".55"/><rect x="510" y="420" width="60" height="36" rx="14" fill="#1c1c1c" opacity=".55"/><rect x="300" y="462" width="340" height="8" rx="2" fill="#9fb4c0" /><rect x="430" y="300" width="190" height="90" rx="8" fill="#34bab0" /><circle cx="470" cy="400" r="20" fill="#04202b" /><circle cx="470" cy="400" r="9" fill="#9fb4c0" /><circle cx="590" cy="400" r="20" fill="#04202b" /><circle cx="590" cy="400" r="9" fill="#9fb4c0" /><rect x="500" y="250" width="20" height="54" rx="4" fill="#e1ecee" />
+</svg>

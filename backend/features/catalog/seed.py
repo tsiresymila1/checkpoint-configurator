@@ -13,12 +13,12 @@ from types import SimpleNamespace
 
 from sqlmodel import Session, select
 
-from backend.features.catalog import examples, router
+from backend.features.catalog import examples, real_catalog, router
 from backend.features.catalog.models import CatalogProduct
 
 logger = logging.getLogger("checkpoint.catalog")
 FIRST = ".catalog-examples-v1"
-MARKER = ".catalog-examples-v3"
+MARKER = ".catalog-examples-v4"
 OLD_MODEL = "/examples/pallet-rack.stl"
 
 
@@ -68,11 +68,13 @@ def seed_examples(engine, settings) -> list[str]:
                 _new_model(session)
                 _add_missing_attributes(session)
             else:
-                made = router.load_starter_templates(author, session)["created"] + router.load_example_equipment(author, session)["created"]
+                made = router.load_starter_templates(author, session)["created"]
                 for product in session.exec(select(CatalogProduct).where(CatalogProduct.name.in_(made))).all():
                     product.status = "published"
                     session.add(product)
                 session.commit()
+            # The real products of known makers replace the invented examples of the first version.
+            made += real_catalog.install(session, "Examples", router.unique_slug, publish=True, max_products=router.MAX_PRODUCTS)["created"]
     except Exception:  # noqa: BLE001  the application starts without the examples rather than not starting
         logger.exception("The example catalog could not be added")
         return []

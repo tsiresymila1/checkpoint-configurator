@@ -161,37 +161,6 @@ def test_the_starter_templates_are_loaded_once_as_drafts_in_the_storage_and_auto
     assert client.post("/api/catalog/fit/starter").status_code == 403
 
 
-def test_the_example_equipment_is_loaded_once_as_drafts_and_fits_the_starter_racking(workspace):
-    _, client = workspace
-    setup(client)
-    first = client.post("/api/catalog/equipment/starter")
-    assert first.status_code == 201 and len(first.json()["created"]) == 7 and first.json()["skipped"] == []
-    again = client.post("/api/catalog/equipment/starter").json()
-    assert again["created"] == [] and len(again["skipped"]) == 7
-    catalog = client.get("/api/catalog?drafts=true").json()
-    families = {c["id"]: c["name"] for c in catalog["categories"]}
-    machines = {p["name"]: families[p["category_id"]] for p in catalog["products"]}
-    assert machines["Reach truck"] == "Material Handling Equipment" and machines["Autonomous forklift (AGV)"] == "Automation – Vehicles and Robots"
-    assert all(p["status"] == "draft" and not p["is_template"] for p in catalog["products"])
-    reach = client.get("/api/catalog/products/reach-truck").json()
-    assert {a["label"]: (a["value"], a["unit"]) for a in reach["attributes"]}["Min aisle width"] == ("9.2", "ft")
-    # The example storage system has its figures and a 3D model that ships with the application.
-    rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
-    assert rack["media"][0]["kind"] == "model3d" and rack["media"][0]["link"] == "/examples/pallet-rack.glb"
-    assert {a["label"]: a["value"] for a in rack["attributes"]}["Max storage height"] == "20"
-    # The editor can save it again (the example model is a valid link).
-    body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related")}
-    assert client.put(f"/api/catalog/products/{rack['id']}", json=body).status_code == 200
-    # The racking templates carry the aisle and the load a truck is compared with.
-    client.post("/api/catalog/fit/starter")
-    selective = client.get("/api/catalog/products/selective-pallet-racking").json()
-    assert {a["label"]: (a["value"], a["unit"]) for a in selective["attributes"]}["Aisle width"] == ("11.2", "ft")
-    # Readers see no draft, and only a manager loads the examples.
-    member(client, ["chat"])
-    assert client.get("/api/catalog").json()["products"] == []
-    assert client.post("/api/catalog/equipment/starter").status_code == 403
-
-
 def test_templates_loaded_before_the_specifications_get_them_without_losing_what_a_manager_typed(workspace):
     _, client = workspace
     setup(client)
@@ -226,82 +195,6 @@ def test_a_template_in_a_layer_category_of_the_first_load_moves_to_the_clients_f
     assert families[moved["category_id"]] == "Storage Systems"
 
 
-def test_the_example_catalog_is_added_and_published_once_per_installation(workspace):
-    from backend.features.catalog.seed import MARKER, seed_examples
-
-    app, client = workspace
-    setup(client)
-    first = seed_examples(app.state.engine, app.state.settings)
-    assert len(first) == 30 and (app.state.settings.data_dir / MARKER).exists()
-    assert seed_examples(app.state.engine, app.state.settings) == []
-    # A reader sees them (published): the templates with their rules, the rack with its machines.
-    member(client, ["chat"])
-    shop = client.get("/api/catalog").json()
-    assert len(shop["products"]) == 30 and all(p["status"] == "published" for p in shop["products"])
-    assert len(client.get("/api/catalog/fit/templates").json()) == 23
-    assert client.get("/api/catalog/products/selective-pallet-rack-example").status_code == 200
-
-
-def test_an_installation_seeded_before_only_gets_the_new_rack_model(workspace):
-    from backend.features.catalog.seed import FIRST, MARKER, seed_examples
-
-    app, client = workspace
-    setup(client)
-    data = app.state.settings.data_dir
-    # Seeded by the first version: the marker of version 1, the rack with the STL, a manager deleted one example.
-    seed_examples(app.state.engine, app.state.settings)
-    (data / MARKER).unlink()
-    rack = client.get("/api/catalog/products/selective-pallet-rack-example").json()
-    body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "use_cases", "related")}
-    old = [{"kind": "model3d", "title": "3D model (STL)", "link": "/examples/pallet-rack.stl"}]
-    assert client.put(f"/api/catalog/products/{rack['id']}", json={**body, "media": old}).status_code == 200
-    gone = client.get("/api/catalog/products/reach-truck").json()
-    assert client.delete(f"/api/catalog/products/{gone['id']}").status_code == 204
-    assert (data / FIRST).exists()
-    assert seed_examples(app.state.engine, app.state.settings) == []  # nothing added again
-    assert client.get("/api/catalog/products/selective-pallet-rack-example").json()["media"][0]["link"] == "/examples/pallet-rack.glb"
-    assert client.get("/api/catalog/products/reach-truck").status_code == 404
-
-
-def test_equipment_has_a_type_and_each_storage_system_lists_the_equipment_it_works_with(workspace):
-    _, client = workspace
-    setup(client)
-    client.post("/api/catalog/fit/starter")
-    client.post("/api/catalog/equipment/starter")
-    labels = lambda slug: {a["label"]: a["value"] for a in client.get(f"/api/catalog/products/{slug}").json()["attributes"]}
-    assert labels("reach-truck")["Equipment type"] == "Reach truck" and labels("reach-truck")["Unit loads handled"] == "Pallet"
-    assert labels("order-picker")["Unit loads handled"] == "Pallet, Case / carton, Tote / bin"
-    # Drive-in racking is worked by counterbalance and reach trucks: a VNA truck is not on its list.
-    drive_in = labels("drive-in-drive-through-racking")["Compatible equipment"]
-    assert "Reach truck" in drive_in and "VNA truck" not in drive_in
-    assert labels("vna-racking-very-narrow-aisle")["Compatible equipment"].startswith("VNA truck")
-    # The single pieces are the "Unit" load, in the specification and on the templates.
-    kind = next(s for s in client.get("/api/catalog").json()["specs"] if s["name"] == "Product type")
-    assert "Unit" in kind["options"] and "Each / piece" not in kind["options"]
-    assert labels("bin-shelving")["Product type"] == "Unit"
-    names = {s["name"] for s in client.get("/api/catalog").json()["specs"]}
-    assert {"Equipment type", "Compatible equipment", "Unit loads handled", "Travel speed"} <= names
-
-
-def test_an_installation_seeded_before_gets_the_equipment_types_and_lists_without_losing_values(workspace):
-    from backend.features.catalog.seed import FIRST, MARKER, seed_examples
-
-    app, client = workspace
-    setup(client)
-    data = app.state.settings.data_dir
-    seed_examples(app.state.engine, app.state.settings)
-    (data / MARKER).unlink()
-    reach = client.get("/api/catalog/products/reach-truck").json()
-    body = {k: reach[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "models", "media", "use_cases", "related")}
-    # How it was before: no type, no loads, a lift height a manager changed.
-    old = [{"label": "Lift height", "value": "11", "unit": "m"}, {"label": "Price", "value": "50000", "unit": "CAD"}]
-    assert client.put(f"/api/catalog/products/{reach['id']}", json={**body, "attributes": old}).status_code == 200
-    assert (data / FIRST).exists() and seed_examples(app.state.engine, app.state.settings) == []
-    got = {a["label"]: a["value"] for a in client.get("/api/catalog/products/reach-truck").json()["attributes"]}
-    assert got["Equipment type"] == "Reach truck" and got["Travel speed"] == "6.8"
-    assert got["Lift height"] == "11" and got["Price"] == "50000"
-
-
 def test_the_migration_converts_metre_heights_and_kmh_speeds_to_feet_and_mph_and_leaves_the_rest():
     import importlib.util
     from pathlib import Path
@@ -323,3 +216,119 @@ def test_the_migration_converts_metre_heights_and_kmh_speeds_to_feet_and_mph_and
         "not a dict",
     ):
         assert convert(same) == same
+
+
+def by_name(client, name):
+    products = client.get("/api/catalog?drafts=true").json()["products"]
+    found = next(p for p in products if p["name"] == name)
+    return client.get(f"/api/catalog/products/{found['slug']}").json()
+
+
+def values(product):
+    return {a["label"]: (a["value"], a["unit"]) for a in product["attributes"]}
+
+
+def test_the_real_products_are_loaded_once_as_drafts_with_their_figures_pictures_and_sheets(workspace):
+    from backend.features.catalog import real_catalog
+
+    _, client = workspace
+    setup(client)
+    first = client.post("/api/catalog/equipment/starter")
+    total = len(real_catalog.PRODUCTS)
+    assert first.status_code == 201 and len(first.json()["created"]) == total and first.json()["skipped"] == []
+    again = client.post("/api/catalog/equipment/starter").json()
+    assert again["created"] == [] and len(again["skipped"]) == total
+    catalog = client.get("/api/catalog?drafts=true").json()
+    assert all(p["status"] == "draft" and not p["is_template"] for p in catalog["products"])
+    families = {c["id"]: c["name"] for c in catalog["categories"]}
+    where = {p["name"]: families[p["category_id"]] for p in catalog["products"]}
+    assert where["Crown RR 5700 Series Reach Truck"] == "Material Handling Equipment"
+    assert where["Seegrid Lift RS1 Autonomous Lift Truck"] == "Automation – Vehicles and Robots"
+    assert where["AutoStore Cube Storage: Grid, Bins and Robots"] == "Automated Solutions"
+    assert where["Ennat Roller Barrier"] == "Safety Solutions"
+    # The figures are the data sheet's (feet, mph, kg) and every product has a picture and at least one data sheet.
+    crown = by_name(client, "Crown RR 5700 Series Reach Truck")
+    assert values(crown)["Lift height"] == ("33.3", "ft") and values(crown)["Load capacity"] == ("2000", "kg") and values(crown)["Equipment type"][0] == "Reach truck"
+    assert crown["eyebrow"] == "Crown" and crown["tags"] == ["Crown"]
+    kinds = [m["kind"] for m in crown["media"]]
+    assert kinds[0] == "image" and "document" in kinds and crown["cover"]
+    assert all(m["link"].startswith("https://") for m in crown["media"] if m["kind"] == "document")
+    for product in (by_name(client, p["name"]) for p in catalog["products"]):
+        assert product["media"][0]["kind"] == "image" and any(m["kind"] == "document" for m in product["media"]), product["name"]
+    # A figure the sheets do not give is not there (no invented aisle width for the reach truck), and no price.
+    assert "Min aisle width" not in values(crown) and "Price" not in values(crown)
+    # The editor can save a product again (the pictures and the 3D model are valid links).
+    rack = by_name(client, "Interlake Mecalux Selective Pallet Racking")
+    assert [m["kind"] for m in rack["media"]][:2] == ["image", "model3d"] and rack["media"][1]["link"] == "/examples/pallet-rack.glb"
+    body = {k: rack[k] for k in ("name", "kind", "category_id", "eyebrow", "tagline", "overview", "highlights", "patent", "warranty", "tags", "attributes", "models", "media", "use_cases", "related")}
+    assert client.put(f"/api/catalog/products/{rack['id']}", json=body).status_code == 200
+    # Readers see no draft, and only a manager loads them.
+    member(client, ["chat"])
+    assert client.get("/api/catalog").json()["products"] == []
+    assert client.post("/api/catalog/equipment/starter").status_code == 403
+
+
+def test_equipment_has_a_type_and_each_storage_system_lists_the_equipment_it_works_with(workspace):
+    _, client = workspace
+    setup(client)
+    client.post("/api/catalog/fit/starter")
+    client.post("/api/catalog/equipment/starter")
+    kinds = next(s for s in client.get("/api/catalog").json()["specs"] if s["name"] == "Equipment type")["options"]
+    assert kinds[:2] == ["Counterbalance forklift", "Reach truck"] and "Picking robot (AMR)" in kinds
+    assert values(by_name(client, "Crown TSP 7000 Series Turret Stockpicker"))["Equipment type"][0] == "VNA truck"
+    assert values(by_name(client, "Locus Origin Picking Robot"))["Equipment type"][0] == "Picking robot (AMR)"
+    assert values(by_name(client, "Raymond 5500 Orderpicker"))["Unit loads handled"][0] == "Pallet, Case / carton"
+    # Drive-in racking is worked by counterbalance and reach trucks: a VNA truck is not on its list.
+    drive_in = values(by_name(client, "Interlake Mecalux Drive-In / Drive-Through Racking"))["Compatible equipment"][0]
+    assert "Reach truck" in drive_in and "VNA truck" not in drive_in
+    assert "VNA truck" in values(by_name(client, "Interlake Mecalux Selective Pallet Racking"))["Compatible equipment"][0]
+    # The single pieces are the "Unit" load, in the specification and on the templates.
+    spec = next(s for s in client.get("/api/catalog").json()["specs"] if s["name"] == "Product type")
+    assert "Unit" in spec["options"] and "Each / piece" not in spec["options"]
+    assert values(by_name(client, "Bin shelving"))["Product type"][0] == "Unit"
+
+
+def test_the_catalog_is_seeded_once_with_the_templates_and_the_real_products_all_published(workspace):
+    from backend.features.catalog import real_catalog
+    from backend.features.catalog.seed import FIRST, MARKER, seed_examples
+
+    app, client = workspace
+    setup(client)
+    first = seed_examples(app.state.engine, app.state.settings)
+    assert len(first) == 23 + len(real_catalog.PRODUCTS) and (app.state.settings.data_dir / MARKER).exists() and (app.state.settings.data_dir / FIRST).exists()
+    assert seed_examples(app.state.engine, app.state.settings) == []
+    member(client, ["chat"])
+    shop = client.get("/api/catalog").json()
+    assert len(shop["products"]) == len(first) and all(p["status"] == "published" for p in shop["products"])
+    assert len(client.get("/api/catalog/fit/templates").json()) == 23
+    # Browse is served: a published product has a cover the page shows as it is (a path of the application).
+    assert all(p["cover"].startswith("/examples/") for p in shop["products"] if not p["is_template"])
+
+
+def test_an_installation_seeded_before_loses_the_invented_examples_and_gets_the_real_products(workspace):
+    from backend.features.catalog import examples, real_catalog
+    from backend.features.catalog.models import CatalogCategory, CatalogProduct
+    from backend.features.catalog.seed import FIRST, MARKER, seed_examples
+    from sqlmodel import Session
+
+    app, client = workspace
+    setup(client)
+    data = app.state.settings.data_dir
+    # The first version: the invented machines and rack (tagged "example") and the marker of version 1.
+    with Session(app.state.engine) as session:
+        family = CatalogCategory(name="Material Handling Equipment", position=0)
+        session.add(family)
+        session.flush()
+        for name, _family, tagline, attributes, *_ in [*examples.EQUIPMENT, examples.STORAGE]:
+            session.add(CatalogProduct(slug=name.lower().replace(" ", "-"), name=name, category_id=family.id, tagline=tagline, tags=["example"],
+                                       attributes=[{"label": a, "value": v, "unit": u} for a, v, u in attributes], status="published"))
+        # A product the client made himself: it must stay.
+        session.add(CatalogProduct(slug="my-own", name="My own product", category_id=family.id, tags=["mine"], status="published"))
+        session.commit()
+    (data / FIRST).write_text("done\n", encoding="utf-8")
+    seed_examples(app.state.engine, app.state.settings)
+    assert (data / MARKER).exists()
+    names = {p["name"] for p in client.get("/api/catalog?drafts=true").json()["products"]}
+    assert not any(n.casefold() in {e[0].casefold() for e in [*examples.EQUIPMENT, examples.STORAGE]} for n in names)
+    assert "My own product" in names and "Crown RR 5700 Series Reach Truck" in names
+    assert len(names) == 1 + len(real_catalog.PRODUCTS) + 0
