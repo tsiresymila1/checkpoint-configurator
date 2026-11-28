@@ -4,6 +4,7 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { fitWord, LAYERS, startAnswers, type Answers, type Fit, type Result, type Scored, type Template } from "./fit/engine";
 import { answersFromProject } from "./find-project";
+import type { SkuLoad } from "./find-loads";
 import { Questions } from "./find-questions";
 import { Kpis, Recommended, type TemplateMeta } from "./find-results";
 import type { ProductCard } from "./types";
@@ -67,6 +68,9 @@ export function OperationFilters({
   onImport,
   importing,
   note,
+  skus,
+  skuPick,
+  onSkuPick,
 }: {
   answers: Answers;
   onChange: (patch: Answers) => void;
@@ -79,8 +83,12 @@ export function OperationFilters({
   onImport: (id: string) => void;
   importing: boolean;
   note: string;
+  /** The SKU Wizard products of the project, and the ones chosen to fill the answers. */
+  skus: SkuLoad[];
+  skuPick: string[];
+  onSkuPick: (ids: string[]) => void;
 }) {
-  const fromProject = answersFromProject(project?.tool_settings);
+  const fromProject = answersFromProject(project?.tool_settings, skuPick);
   const hasData = !!project && fromProject.lines.length > 0;
   const applied = hasData && Object.keys(fromProject.patch).every((k) => answers[k] === fromProject.patch[k]);
   return (
@@ -107,6 +115,42 @@ export function OperationFilters({
               </select>
             </label>
             <small role="status">{importing ? "Reading the project…" : note || "Its SKU Wizard and warehouse study fill the answers below."}</small>
+            {skus.length > 0 && (
+              <fieldset className="catalog-skus">
+                <legend>
+                  SKUs to import <span>{skuPick.length} of {skus.length}</span>
+                </legend>
+                <div className="catalog-skus-actions">
+                  <button type="button" className="catalog-link-button" onClick={() => onSkuPick(skus.map((s) => s.id))}>
+                    All
+                  </button>
+                  <button type="button" className="catalog-link-button" onClick={() => onSkuPick([])}>
+                    None
+                  </button>
+                </div>
+                <ul>
+                  {skus.map((s) => (
+                    <li key={s.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={skuPick.includes(s.id)}
+                          onChange={(e) => onSkuPick(e.target.checked ? [...skuPick, s.id] : skuPick.filter((id) => id !== s.id))}
+                        />
+                        <span>
+                          <b>{s.name}</b>
+                          <small>
+                            {s.sku ? `${s.sku} · ` : ""}
+                            {s.packaging === "tote" ? "tote" : s.packaging === "bag" ? "bag" : "carton"} · {Math.round(s.weight).toLocaleString("en-CA")} kg · {(s.height / 1000).toFixed(2)} m
+                          </small>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {skuPick.length === 0 && <small className="is-warn">Choose at least one SKU to fill the answers from the SKU Wizard.</small>}
+              </fieldset>
+            )}
           </div>
           {hasData && (
             <div className="catalog-sku-hint" role="status">

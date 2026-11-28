@@ -10,7 +10,7 @@ import { asTemplates, FitBadge, OperationFilters, RecommendedPanel, scoreIndex, 
 import { handlesLoads, isEquipmentCategory, isStorage, loadsOf, splitList, textOf, worksWith } from "./compat";
 import { CatalogImage } from "./catalog-image";
 import { evaluate, startAnswers, type Answers, type Scored } from "./fit/engine";
-import { answersFromProject } from "./find-project";
+import { answersFromProject, projectLoads } from "./find-project";
 import { loadAnswers, loadEntry, saveAnswers, saveEntry, type Entry } from "./find-store";
 import { FilterPanel } from "./filter-panel";
 import { activeCount, applyFilters, emptyFilters, type FilterState } from "./filters";
@@ -112,6 +112,17 @@ export default function BrowsePage() {
   const { create, busy, project, projects, select } = useProject();
   const [importing, setImporting] = useState("");
   const [importNote, setImportNote] = useState("");
+  // The SKU Wizard products of the project chosen to fill the answers (all of them when the project is imported).
+  const skus = useMemo(() => projectLoads(project?.tool_settings), [project?.tool_settings]);
+  const [skuPick, setSkuPick] = useState<string[]>([]);
+  const [skusOf, setSkusOf] = useState("");
+  useEffect(() => {
+    // Another project: all of its SKUs are chosen to start with.
+    if (project?.id && project.id !== skusOf) {
+      setSkusOf(project.id);
+      setSkuPick(skus.map((s) => s.id));
+    }
+  }, [project?.id, skus, skusOf]);
   const [entry, setEntry] = useState<Entry | null>(loadEntry);
   // The operation: the answers of the questions, kept in the browser. They only count once the visitor has given them.
   const [answers, setAnswers] = useState<Answers>(loadAnswers);
@@ -204,7 +215,9 @@ export default function BrowsePage() {
   useEffect(() => {
     if (!importing || project?.id !== importing) return;
     setImporting("");
-    const found = answersFromProject(project.tool_settings);
+    const ids = skus.map((s) => s.id);
+    setSkuPick(ids);
+    const found = answersFromProject(project.tool_settings, ids);
     if (!Object.keys(found.patch).length) {
       setImportNote("This project has no SKU Wizard product or warehouse study yet.");
       return;
@@ -216,6 +229,14 @@ export default function BrowsePage() {
     setEntry(chosen);
     setImportNote(`${Object.keys(found.patch).length} answers imported from “${project.name}”.`);
   }, [importing, project]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The SKUs chosen change the answers at once: a tote SKU taken off takes the totes off. */
+  function chooseSkus(ids: string[]) {
+    setSkuPick(ids);
+    const found = answersFromProject(project?.tool_settings, ids);
+    if (!Object.keys(found.patch).length) return;
+    change(found.patch);
+    setTagged(Object.keys(found.patch));
+  }
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   // The products by family, in the order of the categories, the ones without a family last (as the range of a shop).
   const groups = useMemo(() => {
@@ -319,6 +340,9 @@ export default function BrowsePage() {
           onImport={(id) => void importProject(id)}
           importing={!!importing}
           note={importNote}
+          skus={skus}
+          skuPick={skuPick}
+          onSkuPick={chooseSkus}
         />
         <StoragePicker
           storages={storages}
