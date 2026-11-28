@@ -1,18 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
-import { Box, Building2, ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Pencil, PlayCircle } from "lucide-react";
+import { Box, Building2, ChevronLeft, ChevronRight, ExternalLink, FileText, ListPlus, Maximize2, Pencil, PlayCircle } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { CatalogImage } from "./catalog-image";
 import { CompatibleEquipment } from "./compatible-equipment";
 import { ModelDialog, modelSource } from "./model-dialog";
+import { LazyModelViewer } from "./model-lazy";
 import { ProductTile } from "./browse-page";
 import { AddToProjectDialog } from "./selection";
 import type { Catalog, MediaItem, Product } from "./types";
 
 /** The big picture of the gallery: an image, a video player, or a link to a video kept elsewhere. */
-function Stage({ item, name }: { item?: MediaItem; name: string }) {
+function Stage({ item, name, onOpen3d }: { item?: MediaItem; name: string; onOpen3d: (item: MediaItem) => void }) {
   if (!item) return <span className="catalog-stage-empty">No picture yet</span>;
+  if (item.kind === "model3d")
+    // The model turns right here, among the pictures; "Enlarge" opens it in a window.
+    return (
+      <div className="catalog-stage-3d">
+        <Suspense fallback={<span className="catalog-stage-empty">Opening the 3D view…</span>}>
+          <LazyModelViewer src={modelSource(item)} compact />
+        </Suspense>
+        <button type="button" className="catalog-stage-enlarge" onClick={() => onOpen3d(item)}>
+          <Maximize2 size={14} /> Enlarge
+        </button>
+      </div>
+    );
   if (item.kind === "video") {
     if (item.embed)
       return (
@@ -90,7 +103,16 @@ function Thumbs({ items, current, onPick }: { items: MediaItem[]; current: numbe
               aria-current={i === current}
               onClick={() => onPick(i)}
             >
-              {item.kind === "video" ? <PlayCircle size={22} strokeWidth={1.4} /> : <CatalogImage fileId={item.file_id} alt="" />}
+              {item.kind === "video" ? (
+                <PlayCircle size={22} strokeWidth={1.4} />
+              ) : item.kind === "model3d" ? (
+                <span className="catalog-thumb-3d">
+                  <Box size={20} strokeWidth={1.5} />
+                  <small>3D</small>
+                </span>
+              ) : (
+                <CatalogImage fileId={item.file_id} alt="" />
+              )}
             </button>
           </li>
         ))}
@@ -144,7 +166,11 @@ export default function ProductPage() {
       })
       .catch(() => undefined);
   }, []);
-  const gallery = useMemo(() => (product?.media ?? []).filter((m) => m.kind === "image" || m.kind === "video"), [product]);
+  // The pictures and videos, then the 3D models the viewer can show: the model is one more slide of the gallery.
+  const gallery = useMemo(
+    () => (product?.media ?? []).filter((m) => m.kind === "image" || m.kind === "video" || (m.kind === "model3d" && !!modelSource(m))),
+    [product],
+  );
   const documents = (product?.media ?? []).filter((m) => m.kind === "document");
   const models3d = (product?.media ?? []).filter((m) => m.kind === "model3d");
   if (error)
@@ -183,7 +209,7 @@ export default function ProductPage() {
       <div className="catalog-product-grid">
         <div className="catalog-product-media">
           <div className="catalog-stage">
-            <Stage item={gallery[current]} name={product.name} />
+            <Stage item={gallery[current]} name={product.name} onOpen3d={setViewing} />
           </div>
           {gallery.length > 1 && <Thumbs items={gallery} current={current} onPick={setCurrent} />}
           {product.models.length > 0 && (
@@ -243,19 +269,15 @@ export default function ProductPage() {
             <Button onClick={() => setAdding(true)}>
               <ListPlus size={16} /> Add to a project
             </Button>
-            {models3d.map((m) =>
-              modelSource(m) ? (
-                <Button variant="outline" key={m.id} onClick={() => setViewing(m)}>
-                  <Box size={15} /> {m.title || (models3d.length > 1 ? "3D model" : "View in 3D")}
-                </Button>
-              ) : (
+            {models3d
+              .filter((m) => !modelSource(m))
+              .map((m) => (
                 <Button asChild variant="outline" key={m.id}>
                   <a href={m.link} target="_blank" rel="noreferrer noopener">
                     <Box size={15} /> {m.title || (models3d.length > 1 ? "3D model" : "View in 3D")}
                   </a>
                 </Button>
-              ),
-            )}
+              ))}
             {manager && (
               <Button asChild variant="outline">
                 <Link to={`/solution-browser/manage/p/${product.slug}`}>

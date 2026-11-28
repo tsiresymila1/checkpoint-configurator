@@ -1,11 +1,12 @@
 import { skuCatalog, skuSummary } from "@/features/projects/sku-products";
 import type { Answers } from "./fit/engine";
+import { answersFromStudy } from "./find-study";
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const FEET = 0.3048;
 
-/** What the project already says that the guided questions ask: the unit loads, weight and height of the pallets of
- *  its SKU Wizard, and the clear height of its warehouse study. Only what is known is proposed. */
+/** What the project already says that the guided questions ask: the unit loads, weight, height and number of the pallets
+ *  of its SKU Wizard, and the clear height, shifts and pallets per hour of its warehouse study. Only what is known is
+ *  proposed. */
 export function answersFromProject(tools: Record<string, any> | undefined): { patch: Answers; lines: string[] } {
   const patch: Answers = {};
   const lines: string[] = [];
@@ -15,6 +16,7 @@ export function answersFromProject(tools: Record<string, any> | undefined): { pa
   });
   if (loads.length) {
     patch.hPallet = true;
+    patch.pSkus = clamp(loads.length, 1, 20000);
     if (loads.some((l) => l.packaging === "box")) patch.hCase = true;
     if (loads.some((l) => l.packaging === "tote")) patch.hTote = true;
     // The heaviest and the tallest pallet of the project: the storage has to take them.
@@ -27,10 +29,8 @@ export function answersFromProject(tools: Record<string, any> | undefined): { pa
       `${loads.length} ${loads.length === 1 ? "product" : "products"} in the SKU Wizard (${kinds.join(", ")} on pallets): heaviest pallet ${Math.round(weight).toLocaleString("en-CA")} kg, tallest ${height.toFixed(2)} m`,
     );
   }
-  const building = tools?.warehouse?.version === 1 ? tools.warehouse.building : undefined;
-  if (building && Number(building.height) > 0) {
-    patch.H = clamp(Math.round((Number(building.height) * FEET) / 0.5) * 0.5, 4, 45);
-    lines.push(`Clear height ${Number(building.height)} ft from the warehouse study (${patch.H} m)`);
-  }
+  const study = answersFromStudy(tools?.warehouse);
+  Object.assign(patch, study.patch);
+  lines.push(...study.lines);
   return { patch, lines };
 }

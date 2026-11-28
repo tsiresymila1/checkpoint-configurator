@@ -6,9 +6,11 @@ import { Select } from "@/components/ui/select";
 import CreateProjectDialog from "@/features/projects/create-project-dialog";
 import { useProject } from "@/features/projects/project-provider";
 import { EntryDialog, OperationBar } from "./browse-entry";
-import { asTemplates, FitBadge, OperationFilters, RecommendedPanel, scoreIndex, useFitTemplates } from "./browse-fit";
+import { asTemplates, FitBadge, OperationFilters, RecommendedPanel, scoreIndex, StoragePicker, useFitTemplates } from "./browse-fit";
+import { handlesLoads, isEquipmentCategory, isStorage, loadsOf, splitList, textOf, worksWith } from "./compat";
 import { CatalogImage } from "./catalog-image";
 import { evaluate, startAnswers, type Answers, type Scored } from "./fit/engine";
+import { answersFromProject } from "./find-project";
 import { loadAnswers, loadEntry, saveAnswers, saveEntry, type Entry } from "./find-store";
 import { FilterPanel } from "./filter-panel";
 import { activeCount, applyFilters, emptyFilters, type FilterState } from "./filters";
@@ -20,7 +22,7 @@ const MODELS_SHOWN = 3;
 const SPECS_SHOWN = 3;
 
 /** A product in the grid: its picture, its use-case label, name and tagline, its first specifications and models. */
-export function ProductTile({ product, category, fit }: { product: ProductCard; category?: string; fit?: Scored }) {
+export function ProductTile({ product, category, fit, note }: { product: ProductCard; category?: string; fit?: Scored; note?: string }) {
   const specs = product.attributes.slice(0, SPECS_SHOWN);
   return (
     <Link to={`/solution-browser/p/${product.slug}`} className={`catalog-card ${fit?.excluded.length ? "is-out" : ""}`}>
@@ -33,6 +35,7 @@ export function ProductTile({ product, category, fit }: { product: ProductCard; 
         {(product.eyebrow || category) && <small>{product.eyebrow || category}</small>}
         <strong>{product.name}</strong>
         {product.tagline && <span className="catalog-card-tagline">{product.tagline}</span>}
+        {note && <span className="catalog-card-note">{note}</span>}
         {specs.length > 0 && (
           <dl className="catalog-card-specs">
             {specs.map((a) => (
@@ -106,12 +109,16 @@ export default function BrowsePage() {
   const [state, setState] = useState<FilterState>(emptyFilters);
   const [open, setOpen] = useState(false);
   // How the visitor came in: asked once, then remembered (the bar above the products changes it).
-  const { create, busy, project } = useProject();
+  const { create, busy, project, projects, select } = useProject();
+  const [importing, setImporting] = useState("");
+  const [importNote, setImportNote] = useState("");
   const [entry, setEntry] = useState<Entry | null>(loadEntry);
   // The operation: the answers of the questions, kept in the browser. They only count once the visitor has given them.
   const [answers, setAnswers] = useState<Answers>(loadAnswers);
   const [tagged, setTagged] = useState<string[]>([]);
   const [hideOut, setHideOut] = useState(false);
+  // The storage systems chosen: the equipment shown is the one that works with them.
+  const [storagePick, setStoragePick] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
   const [making, setMaking] = useState(false);
   const [resume, setResume] = useState<string | null>(null);
@@ -137,7 +144,33 @@ export default function BrowsePage() {
       (a, b) => rank(a) - rank(b) || (fitById.get(b.id)?.score ?? 0) - (fitById.get(a.id)?.score ?? 0) || (fitById.get(b.id)?.raw ?? 0) - (fitById.get(a.id)?.raw ?? 0) || a.name.localeCompare(b.name),
     );
   }, [products, state, fitById]);
-  const shown = useMemo(() => (hideOut ? matched.filter((p) => !fitById.get(p.id)?.excluded.length) : matched), [matched, hideOut, fitById]);
+  const machine = (p: ProductCard) => isEquipmentCategory(categories.find((c) => c.id === p.category_id)?.name);
+  const storages = useMemo(() => products.filter((p) => p.kind === "product" && !machine(p) && isStorage(p)), [products, categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picked = useMemo(() => storages.filter((s) => storagePick.includes(s.id)), [storages, storagePick]);
+  const loads = useMemo(() => (engaged ? loadsOf(answers) : []), [engaged, answers]);
+  // The unit loads ticked and the systems chosen drive the results: storage and equipment both follow them.
+  const { shown, hiddenByLoads } = useMemo(() => {
+    let hiddenByLoads = 0;
+    const list = matched.filter((p) => {
+      if (loads.length && !handlesLoads(p, loads)) {
+        hiddenByLoads += 1;
+        return false;
+      }
+      if (picked.length && machine(p) && worksWith(picked, p).length === 0) return false;
+      return !(hideOut && fitById.get(p.id)?.excluded.length);
+    });
+    return { shown: list, hiddenByLoads };
+  }, [matched, loads, picked, hideOut, fitById, categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The line under a card: the machines a system works with, or the systems chosen that a machine works with. */
+  const noteFor = (p: ProductCard) => {
+    if (machine(p)) {
+      if (!picked.length) return undefined;
+      const names = worksWith(picked, p).map((i) => picked[i].name);
+      return names.length ? `Works with ${names.join(", ")}` : undefined;
+    }
+    const list = splitList(textOf(p, "Compatible equipment"));
+    return list.length ? `Equipment: ${list.join(", ")}` : undefined;
+  };
   // With an operation and templates that suit it, the shop opens on "best match" (once).
   const [matchSet, setMatchSet] = useState(false);
   useEffect(() => {
@@ -158,6 +191,31 @@ export default function BrowsePage() {
       setEntry(chosen);
     }
   };
+  /** A project chosen in the filters: its SKU Wizard and warehouse study become the answers (marked as from the project). */
+  async function importProject(id: string) {
+    setImportNote("");
+    try {
+      if (project?.id !== id) await select(id);
+      setImporting(id);
+    } catch (e) {
+      setImportNote((e as Error).message || "This project could not be opened.");
+    }
+  }
+  useEffect(() => {
+    if (!importing || project?.id !== importing) return;
+    setImporting("");
+    const found = answersFromProject(project.tool_settings);
+    if (!Object.keys(found.patch).length) {
+      setImportNote("This project has no SKU Wizard product or warehouse study yet.");
+      return;
+    }
+    change(found.patch);
+    setTagged(Object.keys(found.patch));
+    const chosen: Entry = { mode: "project", project: project.name };
+    saveEntry(chosen);
+    setEntry(chosen);
+    setImportNote(`${Object.keys(found.patch).length} answers imported from “${project.name}”.`);
+  }, [importing, project]); // eslint-disable-line react-hooks/exhaustive-deps
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   // The products by family, in the order of the categories, the ones without a family last (as the range of a shop).
   const groups = useMemo(() => {
@@ -257,6 +315,16 @@ export default function BrowsePage() {
           tagged={tagged}
           setTagged={setTagged}
           project={project}
+          projects={projects}
+          onImport={(id) => void importProject(id)}
+          importing={!!importing}
+          note={importNote}
+        />
+        <StoragePicker
+          storages={storages}
+          picked={storagePick}
+          onToggle={(id) => setStoragePick((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))}
+          onClear={() => setStoragePick([])}
         />
         <FilterPanel products={products} categories={categories} specs={catalog?.specs ?? []} state={state} onChange={setState} />
       </aside>
@@ -299,6 +367,22 @@ export default function BrowsePage() {
         <p className="catalog-count-line" role="status">
           {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
         </p>
+        {(loads.length > 0 || picked.length > 0) && (
+          <p className="catalog-drivers" role="status">
+            {loads.length > 0 && (
+              <span>
+                Unit loads: <b>{loads.join(", ")}</b>
+                {hiddenByLoads > 0 ? ` · ${hiddenByLoads} hidden that handle other loads` : ""}
+              </span>
+            )}
+            {picked.length > 0 && (
+              <span>
+                Equipment for: <b>{picked.map((s) => s.name).join(", ")}</b>
+                {!shown.some((p) => machine(p)) ? " · no machine of the catalog works with it for now" : ""}
+              </span>
+            )}
+          </p>
+        )}
         <div className="catalog-results-options">
           {fitById.size > 0 && (
             <label className="catalog-check">
@@ -325,7 +409,7 @@ export default function BrowsePage() {
               </h2>
               <div className="catalog-grid">
                 {g.items.map((p) => (
-                  <ProductTile key={p.id} product={p} fit={fitById.get(p.id)} />
+                  <ProductTile key={p.id} product={p} fit={fitById.get(p.id)} note={noteFor(p)} />
                 ))}
               </div>
             </section>
@@ -333,7 +417,7 @@ export default function BrowsePage() {
         ) : shown.length ? (
           <div className="catalog-grid">
             {shown.map((p) => (
-              <ProductTile key={p.id} product={p} category={categoryName(p.category_id)} fit={fitById.get(p.id)} />
+              <ProductTile key={p.id} product={p} category={categoryName(p.category_id)} fit={fitById.get(p.id)} note={noteFor(p)} />
             ))}
           </div>
         ) : (

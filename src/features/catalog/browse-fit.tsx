@@ -63,13 +63,22 @@ export function OperationFilters({
   tagged,
   setTagged,
   project,
+  projects,
+  onImport,
+  importing,
+  note,
 }: {
   answers: Answers;
   onChange: (patch: Answers) => void;
   onReset: () => void;
   tagged: string[];
   setTagged: (ids: string[]) => void;
-  project: { name: string; tool_settings?: Record<string, any> } | null;
+  project: { id?: string; name: string; tool_settings?: Record<string, any> } | null;
+  /** The projects to choose from: choosing one reads its SKU Wizard and warehouse study into the answers. */
+  projects: { id: string; name: string; zoho_link?: unknown }[];
+  onImport: (id: string) => void;
+  importing: boolean;
+  note: string;
 }) {
   const fromProject = answersFromProject(project?.tool_settings);
   const hasData = !!project && fromProject.lines.length > 0;
@@ -82,6 +91,23 @@ export function OperationFilters({
           <ChevronDown size={14} />
         </summary>
         <div className="catalog-filter-body">
+          <div className="catalog-import">
+            <label>
+              <span>Project</span>
+              <select value={project?.id ?? ""} disabled={importing} onChange={(e) => e.target.value && onImport(e.target.value)} aria-label="Project to import the SKU and warehouse data from">
+                <option value="" disabled>
+                  Choose a project…
+                </option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.zoho_link ? " (Zoho)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small role="status">{importing ? "Reading the project…" : note || "Its SKU Wizard and warehouse study fill the answers below."}</small>
+          </div>
           {hasData && (
             <div className="catalog-sku-hint" role="status">
               <PackageCheck size={20} strokeWidth={1.5} />
@@ -142,3 +168,49 @@ export function RecommendedPanel({ result, answers, rows }: { result: Result; an
 
 export { startAnswers };
 export type { ProductCard };
+
+/** The storage systems of the shop, to choose from: the equipment shown is the one that works with the systems chosen. */
+export function StoragePicker({
+  storages,
+  picked,
+  onToggle,
+  onClear,
+}: {
+  storages: ProductCard[];
+  picked: string[];
+  onToggle: (id: string) => void;
+  onClear: () => void;
+}) {
+  const [all, setAll] = useState(false);
+  if (!storages.length) return null;
+  const list = all ? storages : storages.filter((s, i) => i < 8 || picked.includes(s.id));
+  return (
+    <div className="catalog-filters">
+      <details className="catalog-filter-group" open>
+        <summary>
+          Equipment for a storage system
+          <ChevronDown size={14} />
+        </summary>
+        <div className="catalog-filter-body">
+          <p className="catalog-filter-hint">Tick a system: the handling equipment shown is the one that works with it.</p>
+          {list.map((s) => (
+            <label key={s.id} className="catalog-check">
+              <input type="checkbox" checked={picked.includes(s.id)} onChange={() => onToggle(s.id)} />
+              <span>{s.name}</span>
+            </label>
+          ))}
+          {storages.length > list.length && (
+            <button type="button" className="catalog-link-button" onClick={() => setAll(true)}>
+              Show all {storages.length}
+            </button>
+          )}
+          {picked.length > 0 && (
+            <button type="button" className="catalog-link-button" onClick={onClear}>
+              Clear
+            </button>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}

@@ -55,5 +55,5 @@ test('the summary of the answers says the loads, the size, the height and the ce
   const p3pl = presetAnswers(PRESETS.find(p => p.id === 'p3pl').answers)
   assert.deepEqual(summarize(p3pl), ['pallets, cases', '6,000 pallet positions', 'clear height 10 m', 'automation: fully automated', 'CAPEX: medium'])
   const eaches = presetAnswers({hPallet: false, hCase: false, hEach: true, H: 12})
-  assert.equal(summarize(eaches)[0], 'eaches'); assert.ok(!summarize(eaches).some(l => l.includes('pallet positions')))
+  assert.equal(summarize(eaches)[0], 'units'); assert.ok(!summarize(eaches).some(l => l.includes('pallet positions')))
 })

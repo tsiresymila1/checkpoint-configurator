@@ -493,7 +493,7 @@ def set_status(product_id: str, body: StatusIn, manager: Manager, session: Sessi
     return card(product)
 
 
-STARTER_PRODUCT_TYPE = {"pallet": "Pallet", "case": "Case / carton", "each": "Each / piece"}
+STARTER_PRODUCT_TYPE = {"pallet": "Pallet", "case": "Case / carton", "each": "Unit"}
 STARTER_AUTOMATION = ["Manual", "Mechanized", "Automated"]
 
 

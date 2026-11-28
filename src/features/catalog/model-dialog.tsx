@@ -1,11 +1,10 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { MediaItem } from "./types";
 
-// three.js is large: it is read only when somebody opens a model.
-const ModelViewer = lazy(() => import("./model-viewer"));
+import { LazyModelViewer as ModelViewer } from "./model-lazy";
 
 /** Where the viewer reads the model: the catalog's WorkDrive route, or the link itself when it is a direct .stl or .glb file. */
 export function modelSource(model: MediaItem): string {

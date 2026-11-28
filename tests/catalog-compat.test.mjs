@@ -52,3 +52,44 @@ test('the equipment categories are the client ones, whatever the case',()=>{
   assert.equal(isEquipmentCategory('Automation – Vehicles and Robots'),true)
   assert.equal(isEquipmentCategory('Storage Systems'),false); assert.equal(isEquipmentCategory(undefined),false)
 })
+
+import {canonicalLoad,handlesLoads,isStorage,loadsOf,splitList,unitLoads,worksWith} from '../src/features/catalog/compat.ts'
+
+test('a system lists the machine types it works with: another type is ruled out, a machine without a type is to check', () => {
+  const driveIn = item(['Compatible equipment', 'Counterbalance forklift, Reach truck'], ['Max storage height', '6', 'm'])
+  const vna = item(['Equipment type', 'VNA truck'], ['Lift height', '13', 'm'])
+  const reach = item(['Equipment type', 'Reach truck'], ['Lift height', '12', 'm'])
+  assert.equal(checkEquipment(driveIn, vna).verdict, 'no')
+  assert.deepEqual(checkEquipment(driveIn, vna).checks[0], {label: 'Type', status: 'fail', detail: 'A vna truck is not used with this system'})
+  assert.equal(checkEquipment(driveIn, reach).checks[0].status, 'ok')
+  assert.equal(checkEquipment(driveIn, item(['Lift height', '12', 'm'])).checks[0].status, 'unknown')
+  // a system with no list: no type row at all (the three figures only)
+  assert.equal(checkEquipment(item(['Max storage height', '6', 'm']), vna).checks.length, 3)
+})
+
+test('selecting a storage system keeps the equipment that works with it', () => {
+  const driveIn = item(['Compatible equipment', 'Counterbalance forklift, Reach truck'])
+  const vnaRack = item(['Compatible equipment', 'VNA truck'])
+  const vna = item(['Equipment type', 'VNA truck']), reach = item(['Equipment type', 'Reach truck'])
+  assert.deepEqual(worksWith([driveIn], vna), []); assert.deepEqual(worksWith([driveIn], reach), [0])
+  assert.deepEqual(worksWith([driveIn, vnaRack], vna), [1])  // several systems: the machine fits any of them
+  assert.equal(isStorage(driveIn), true); assert.equal(isStorage(reach), false)
+})
+
+test('unit loads: pallets, cases, totes and units, whatever the way they are written', () => {
+  assert.equal(canonicalLoad('Each / piece'), 'Unit'); assert.equal(canonicalLoad('pieces'), 'Unit'); assert.equal(canonicalLoad('Unit'), 'Unit')
+  assert.equal(canonicalLoad('Cases'), 'Case / carton'); assert.equal(canonicalLoad('Tote / bin'), 'Tote / bin'); assert.equal(canonicalLoad('boat'), null)
+  assert.deepEqual(splitList('Pallet, Case / carton ;Tote / bin'), ['Pallet', 'Case / carton', 'Tote / bin'])
+  assert.deepEqual(unitLoads(item(['Unit loads handled', 'Pallet, Case / carton'])), ['Pallet', 'Case / carton'])
+  assert.deepEqual(unitLoads(item(['Product type', 'Unit'])), ['Unit'])
+  assert.deepEqual(loadsOf({hPallet: true, hCase: false, hTote: true, hEach: true}), ['Pallet', 'Tote / bin', 'Unit'])
+})
+
+test('the unit loads ticked update the storage and the equipment: what handles none of them goes, what does not say stays', () => {
+  const pallets = ['Pallet']
+  assert.equal(handlesLoads(item(['Product type', 'Pallet']), pallets), true)
+  assert.equal(handlesLoads(item(['Product type', 'Unit']), pallets), false)
+  assert.equal(handlesLoads(item(['Unit loads handled', 'Pallet, Case / carton']), ['Case / carton']), true)
+  assert.equal(handlesLoads(item(['Unit loads handled', 'Pallet']), ['Tote / bin', 'Unit']), false)
+  assert.equal(handlesLoads(item(['Weight', '5']), pallets), true)
+})

@@ -121,7 +121,7 @@ function ConceptCard({ concept, best, metas, drafts }: { concept: Concept; best:
 /** The recommended concept first, then the other levels of automation, and the runners-up of each layer. */
 export function Recommended({ result, metas, drafts }: { result: Result; metas: Record<string, TemplateMeta>; drafts: Set<string> }) {
   if (!Object.keys(result.layers).length)
-    return <p className="catalog-find-empty">Tick at least one unit load (pallets, cases, totes or eaches) to start.</p>;
+    return <p className="catalog-find-empty">Tick at least one unit load (pallets, cases, totes or units) to start.</p>;
   if (!result.concepts.length)
     return <p className="catalog-find-empty">No concept can be built with these answers. Relax the automation ceiling or the CAPEX tier.</p>;
   return (

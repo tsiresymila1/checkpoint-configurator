@@ -8,7 +8,7 @@ const figure = (value: unknown) => Number(value).toLocaleString("en-CA");
 
 /** The answers in a few short phrases, for the bar that reminds the visitor what the shop is shown for. */
 export function summarize(answers: Answers): string[] {
-  const loads = [answers.hPallet && "pallets", answers.hCase && "cases", answers.hTote && "totes", answers.hEach && "eaches"].filter(Boolean);
+  const loads = [answers.hPallet && "pallets", answers.hCase && "cases", answers.hTote && "totes", answers.hEach && "units"].filter(Boolean);
   const lines: string[] = [];
   if (loads.length) lines.push(loads.join(", "));
   if (answers.hPallet) lines.push(`${figure(answers.pPos)} pallet positions`);

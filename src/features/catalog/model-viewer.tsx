@@ -59,13 +59,13 @@ const hasMesh = (o: Object3D): boolean => {
 /** A 3D model the visitor can turn, zoom, take apart and measure: the assembly tree with a box for each part, a cutting
  *  plane, an exploded view, a two-point measure and the standard views. A glTF (.glb) keeps its parts; an STL is one shape.
  *  The figures of what the file cost are shown, as the model is the heaviest thing on a page. */
-export default function ModelViewer({ src }: { src: string }) {
+export default function ModelViewer({ src, compact = false }: { src: string; compact?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [state, setState] = useState<{ status: "loading" | "ready" | "failed"; message: string; stats?: Stats }>({ status: "loading", message: "Reading the model…" });
   const [rows, setRows] = useState<PartRow[]>([]);
   const [shown, setShown] = useState<boolean[]>([]);
-  const [treeOpen, setTreeOpen] = useState(() => (typeof window === "undefined" ? true : window.innerWidth > 700));
+  const [treeOpen, setTreeOpen] = useState(() => (typeof window === "undefined" || compact ? false : window.innerWidth > 700));
   const [tool, setTool] = useState<"" | "section" | "explode" | "measure">("");
   const [explode, setExplode] = useState(0);
   const [axis, setAxis] = useState<0 | 1 | 2>(0);
@@ -375,7 +375,7 @@ export default function ModelViewer({ src }: { src: string }) {
   const { status, message, stats } = state;
   const unit = stats ? UNIT[stats.format] : "mm";
   return (
-    <div className="catalog-stl">
+    <div className={`catalog-stl ${compact ? "is-compact" : ""}`}>
       <div className="catalog-stl-stage" ref={host}>
         {status !== "ready" && (
           <p className={`catalog-stl-message ${status === "failed" ? "is-failed" : ""}`} role={status === "failed" ? "alert" : "status"}>
@@ -480,7 +480,7 @@ export default function ModelViewer({ src }: { src: string }) {
           </>
         )}
       </div>
-      <div className="catalog-stl-bar">
+      <div className="catalog-stl-bar" hidden={compact}>
         <span>
           {stats
             ? `${stats.format.toUpperCase()} · ${stats.parts > 1 ? `${stats.parts} parts · ` : ""}${stats.triangles.toLocaleString("en-CA")} triangles · ${stats.megabytes.toFixed(1)} MB · read in ${(stats.readMs / 1000).toFixed(1)} s, prepared in ${(stats.parseMs / 1000).toFixed(2)} s`

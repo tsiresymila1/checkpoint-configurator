@@ -5,8 +5,8 @@ scores, the machines that fit a rack, a 3D model. It runs once per installation 
 manager deletes or unpublishes afterwards does not come back. Everything is tagged for what it is (the templates "template",
 the examples "example") and an entry that exists already (same name) is left alone.
 
-Version 2 changed the example rack's model from an STL to a glTF with named parts. An installation that was seeded before
-only gets that link changed (nothing is added again)."""
+Later versions changed the example rack's model (STL to glTF with named parts) and added specifications (equipment type,
+compatible equipment, unit loads, speed). An installation that was seeded before only gets that (nothing is added again)."""
 
 import logging
 from types import SimpleNamespace
@@ -18,7 +18,7 @@ from backend.features.catalog.models import CatalogProduct
 
 logger = logging.getLogger("checkpoint.catalog")
 FIRST = ".catalog-examples-v1"
-MARKER = ".catalog-examples-v2"
+MARKER = ".catalog-examples-v3"
 OLD_MODEL = "/examples/pallet-rack.stl"
 
 
@@ -40,6 +40,21 @@ def _new_model(session: Session) -> None:
     session.commit()
 
 
+def _add_missing_attributes(session: Session) -> None:
+    """The examples and the racking templates gain the specifications added later (equipment type, compatible equipment,
+    unit loads, speed). Only a specification the entry does not have yet is added: what a manager typed stays."""
+    for product in session.exec(select(CatalogProduct)).all():
+        wanted = examples.known_attributes(product.name)
+        if not wanted:
+            continue
+        have = {a.get("label", "").casefold() for a in product.attributes}
+        missing = [a for a in wanted if a["label"].casefold() not in have]
+        if missing:
+            product.attributes = [*product.attributes, *missing]
+            session.add(product)
+    session.commit()
+
+
 def seed_examples(engine, settings) -> list[str]:
     """Add and publish the starter content once; the names added (empty when it was done before)."""
     marker = settings.data_dir / MARKER
@@ -51,6 +66,7 @@ def seed_examples(engine, settings) -> list[str]:
         with Session(engine) as session:
             if (settings.data_dir / FIRST).exists():
                 _new_model(session)
+                _add_missing_attributes(session)
             else:
                 made = router.load_starter_templates(author, session)["created"] + router.load_example_equipment(author, session)["created"]
                 for product in session.exec(select(CatalogProduct).where(CatalogProduct.name.in_(made))).all():

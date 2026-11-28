@@ -40,7 +40,7 @@ export const CRITERIA: Criterion[] = [
     drives: "Activates the CASE / TOTE PICKING layer." },
   { group: "Unit loads handled", id: "hTote", label: "Totes / bins already in use", type: "toggle", def: false,
     drives: "Activates the CASE / TOTE layer and boosts tote-based AS/RS." },
-  { group: "Unit loads handled", id: "hEach", label: "Eaches / pieces (piece picking)", type: "toggle", def: false,
+  { group: "Unit loads handled", id: "hEach", label: "Unit (single pieces, unit picking)", type: "toggle", def: false,
     drives: "Activates the EACH PICKING layer." },
 
   { group: "Pallet storage", id: "pPos", label: "Pallet capacity (today)", type: "num", def: 4000, unit: "positions", hero: true, range: [100, 60000, "pow"], step: 10,

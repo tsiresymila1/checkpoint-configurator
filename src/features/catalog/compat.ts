@@ -15,6 +15,49 @@ export function figure(product: Spec, label: string): number | null {
   return found ? numeric(found.value) : null;
 }
 
+/** The text a product gives for a specification ("" when it does not say). */
+export function textOf(product: Spec, label: string): string {
+  return product.attributes.find((a) => key(a.label) === key(label))?.value.trim() ?? "";
+}
+/** A list written in a text specification: "Reach truck, Counterbalance forklift" (a comma or a semicolon between items). */
+export const splitList = (text: string): string[] => text.split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+
+/** The unit loads a shop filter works on (the SKU Wizard knows pallets, cases, totes and single units). */
+export const LOADS = ["Pallet", "Case / carton", "Tote / bin", "Unit"] as const;
+export type Load = (typeof LOADS)[number];
+const LOAD_WORDS: [RegExp, Load][] = [
+  [/^pallets?$/, "Pallet"],
+  [/^(cases?|cartons?|case \/ cartons?)$/, "Case / carton"],
+  [/^(totes?|bins?|tote \/ bins?)$/, "Tote / bin"],
+  [/^(units?|pieces?|eaches|each|each \/ pieces?)$/, "Unit"],
+];
+export function canonicalLoad(text: string): Load | null {
+  const t = key(text);
+  return LOAD_WORDS.find(([re]) => re.test(t))?.[1] ?? null;
+}
+/** The loads a product says it handles: its list "Unit loads handled", else its single "Product type". None = it does not say. */
+export function unitLoads(product: Spec): Load[] {
+  const list = splitList(textOf(product, "Unit loads handled")).length ? splitList(textOf(product, "Unit loads handled")) : splitList(textOf(product, "Product type"));
+  return [...new Set(list.flatMap((t) => canonicalLoad(t) ?? []))];
+}
+/** The loads the visitor ticked in the operation (pallets, cases, totes, units). */
+export function loadsOf(answers: Record<string, any>): Load[] {
+  return [answers.hPallet && "Pallet", answers.hCase && "Case / carton", answers.hTote && "Tote / bin", answers.hEach && "Unit"].filter(Boolean) as Load[];
+}
+/** Does a product suit the loads ticked? One that does not say what it handles is kept: it is not ruled out. */
+export function handlesLoads(product: Spec, selected: Load[]): boolean {
+  const mine = unitLoads(product);
+  return !mine.length || mine.some((l) => selected.includes(l));
+}
+
+/** A storage system is a product that lists the machines it works with. */
+export const isStorage = (product: Spec) => splitList(textOf(product, "Compatible equipment")).length > 0;
+
+/** The storage systems a machine works with, among those chosen (their numbers in the list). Nothing chosen: all fits. */
+export function worksWith(storages: Spec[], machine: Spec): number[] {
+  return storages.flatMap((s, i) => (checkEquipment(s, machine).verdict === "no" ? [] : [i]));
+}
+
 export type Check = {
   label: string;
   status: "ok" | "fail" | "unknown";
@@ -42,7 +85,20 @@ export function checkEquipment(storage: Spec, machine: Spec): { verdict: Verdict
     }
     return { label, status: holds(s, m) ? "ok" : "fail", detail: say(s, m) };
   };
+  // The type: a system lists the machine types it works with (drive-in racking has no use for a VNA truck).
+  const wanted = splitList(textOf(storage, "Compatible equipment"));
+  const kind = textOf(machine, "Equipment type");
+  const typeCheck: Check[] = wanted.length
+    ? [
+        !kind
+          ? { label: "Type", status: "unknown", detail: "To check: the machine has no type" }
+          : wanted.some((w) => key(w) === key(kind))
+            ? { label: "Type", status: "ok", detail: `A ${kind.toLowerCase()} works with this system` }
+            : { label: "Type", status: "fail", detail: `A ${kind.toLowerCase()} is not used with this system` },
+      ]
+    : [];
   const checks = [
+    ...typeCheck,
     compare("Height", "Max storage height", "Lift height", (s, m) => m >= s, (s, m) => `Lifts to ${m} m, the system stores up to ${s} m`),
     compare("Aisle", "Aisle width", "Min aisle width", (s, m) => m <= s, (s, m) => `Needs ${m} m of aisle, the system gives ${s} m`),
     compare("Load", "Load capacity", "Load capacity", (s, m) => m >= s, (s, m) => `Carries ${m} kg, the system takes ${s} kg`),
