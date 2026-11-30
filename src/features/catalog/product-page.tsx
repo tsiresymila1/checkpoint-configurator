@@ -19,7 +19,7 @@ function Stage({ item, name, onOpen3d }: { item?: MediaItem; name: string; onOpe
     return (
       <div className="catalog-stage-3d">
         <Suspense fallback={<span className="catalog-stage-empty">Opening the 3D view…</span>}>
-          <LazyModelViewer src={modelSource(item)} compact />
+          <LazyModelViewer src={modelSource(item)} compact onExpand={() => onOpen3d(item)} />
         </Suspense>
         <button type="button" className="catalog-stage-enlarge" onClick={() => onOpen3d(item)}>
           <Maximize2 size={14} /> Enlarge

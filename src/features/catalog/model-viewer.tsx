@@ -27,7 +27,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
-import { Minus, Plus, Ruler, Scissors, Move3d, RotateCcw, ListTree, Maximize2 } from "lucide-react";
+import { Minus, Plus, Ruler, Scissors, Move3d, RotateCcw, ListTree, Maximize2, Focus } from "lucide-react";
 import { formatLength, modelFormat, UNIT, VIEWS, viewDirection, type ModelFormat, type ViewName } from "./model-format";
 
 /** The most the viewer reads: a larger file is offered for download instead of freezing the page. */
@@ -59,7 +59,7 @@ const hasMesh = (o: Object3D): boolean => {
 /** A 3D model the visitor can turn, zoom, take apart and measure: the assembly tree with a box for each part, a cutting
  *  plane, an exploded view, a two-point measure and the standard views. A glTF (.glb) keeps its parts; an STL is one shape.
  *  The figures of what the file cost are shown, as the model is the heaviest thing on a page. */
-export default function ModelViewer({ src, compact = false }: { src: string; compact?: boolean }) {
+export default function ModelViewer({ src, compact = false, onExpand }: { src: string; compact?: boolean; onExpand?: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [state, setState] = useState<{ status: "loading" | "ready" | "failed"; message: string; stats?: Stats }>({ status: "loading", message: "Reading the model…" });
@@ -459,9 +459,14 @@ export default function ModelViewer({ src, compact = false }: { src: string; com
               <button type="button" aria-label="Zoom out" onClick={() => engine.current?.zoom(1.25)}>
                 <Minus size={15} />
               </button>
-              <button type="button" aria-label="Fit the model" title="Fit" onClick={() => engine.current?.view("Fit")}>
-                <Maximize2 size={14} />
+              <button type="button" aria-label="Fit the model" title="Fit the model in the view" onClick={() => engine.current?.view("Fit")}>
+                <Focus size={14} />
               </button>
+              {onExpand && (
+                <button type="button" aria-label="Open in a large window" title="Open in a large window" onClick={onExpand}>
+                  <Maximize2 size={14} />
+                </button>
+              )}
               <button type="button" className="is-views" aria-expanded={viewsOpen} onClick={() => setViewsOpen((v) => !v)}>
                 Views
               </button>
