@@ -174,6 +174,18 @@ def unshare(session, project_id, user_id):
     return get_project(session, project_id)
 
 
+# The pallets of the SKU Wizard (see src/pallet-types.ts).
+PALLET_TYPES = {
+    "chep",
+    "chep-plastic",
+    "block",
+    "block-54",
+    "industrial",
+    "european",
+    "custom",
+}
+
+
 def validate_tool_settings(tool, settings):
     if tool == "pallet" and "version" in settings:
         items = settings.get("products")
@@ -258,6 +270,9 @@ def validate_tool_settings(tool, settings):
             "selected",
             "units",
             "heightMode",
+            "fullLoad",
+            "palletType",
+            "fullLoadBackup",
         }
         if set(settings) - allowed:
             raise ServiceError(422, "Unknown pallet parameter.")
@@ -280,6 +295,19 @@ def validate_tool_settings(tool, settings):
                 raise ServiceError(422, "Invalid pallet quantity or allowance.")
         if "overhang" in settings and type(settings["overhang"]) is not bool:
             raise ServiceError(422, "Invalid overhang option.")
+        if "fullLoad" in settings and type(settings["fullLoad"]) is not bool:
+            raise ServiceError(422, "Invalid full load option.")
+        if "palletType" in settings and settings["palletType"] not in PALLET_TYPES:
+            raise ServiceError(422, "Invalid pallet type.")
+        backup = settings.get("fullLoadBackup")
+        if backup is not None and (
+            not isinstance(backup, dict)
+            or set(backup) != {"layers", "quantityMode", "quantity"}
+            or not number(backup["layers"], 1, 100, True)
+            or backup["quantityMode"] not in {"auto", "manual"}
+            or not number(backup["quantity"], 1, 500, True)
+        ):
+            raise ServiceError(422, "Invalid full load backup.")
         if "units" in settings and (
             not isinstance(settings["units"], dict)
             or any(

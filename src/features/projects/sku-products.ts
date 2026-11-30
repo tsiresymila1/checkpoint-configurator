@@ -39,6 +39,7 @@ export function skuProductValues(
 export function syncSkuProducts(
   products: Product[],
   catalog: SkuCatalog,
+  dismissed: string[] = [],
 ): Product[] {
   const synced = products.map((p) => {
     const source = catalog.products.find((s) => s.id === p.sourceSkuId);
@@ -46,7 +47,7 @@ export function syncSkuProducts(
     return values ? { ...p, ...values } : p;
   });
   const missing = catalog.products.filter(
-    (item) => !synced.some((p) => p.sourceSkuId === item.id),
+    (item) => !dismissed.includes(item.id) && !synced.some((p) => p.sourceSkuId === item.id),
   );
   for (const item of missing) {
     const values = skuProductValues(item);

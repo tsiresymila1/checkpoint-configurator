@@ -18,7 +18,9 @@ import type { SkuCatalog } from "./sku-products";
 export default function SkuProductEditor({
   catalog,
   onChange,
+  projectName = "",
 }: {
+  projectName?: string;
   catalog: SkuCatalog;
   onChange: (v: SkuCatalog) => void;
 }) {
@@ -31,8 +33,10 @@ export default function SkuProductEditor({
     catalog.products.find((p) => p.id === catalog.activeProductId) ??
     catalog.products[0];
   function open(next: "add" | "edit") {
-    setName(next === "add" ? "" : active.name);
-    setSku(next === "add" ? "" : active.sku);
+    // A new product is named "Project Name / SKU 1", "Project Name / SKU 2"…
+    const count = catalog.products.length + 1;
+    setName(next === "add" ? `${projectName ? projectName + " / " : ""}SKU ${count}` : active.name);
+    setSku(next === "add" ? `SKU-${String(count).padStart(3, "0")}` : active.sku);
     setMode(next);
   }
   return (
@@ -114,7 +118,7 @@ export default function SkuProductEditor({
               }}
             >
               <label>
-                Product name
+                Product name (Project Name / SKU 1)
                 <Input
                   autoFocus
                   aria-label="SKU product name"

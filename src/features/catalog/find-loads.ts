@@ -1,6 +1,8 @@
 import type { Answers } from "./fit/engine.ts";
 import { INCHES_PER_METER } from "./units.ts";
 
+const KG_PER_LB = 0.45359237;
+
 /** One product of a project's SKU Wizard as the questions see it: how it is packed, and its loaded pallet. */
 export type SkuLoad = { id: string; name: string; sku: string; packaging: string; weight: number; height: number };
 
@@ -25,7 +27,7 @@ export function answersFromLoads(loads: SkuLoad[]): { patch: Answers; lines: str
   return {
     patch,
     lines: [
-      `${loads.length} ${loads.length === 1 ? "product" : "products"} of the SKU Wizard (${kinds.join(", ")} on pallets): heaviest pallet ${Math.round(weight).toLocaleString("en-CA")} kg, tallest ${Math.round(height * INCHES_PER_METER)} in`,
+      `${loads.length} ${loads.length === 1 ? "product" : "products"} of the SKU Wizard (${kinds.join(", ")} on pallets): heaviest pallet ${Math.round(weight / KG_PER_LB).toLocaleString("en-CA")} lb, tallest ${Math.round(height * INCHES_PER_METER)} in`,
     ],
   };
 }

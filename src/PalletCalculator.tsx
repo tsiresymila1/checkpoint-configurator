@@ -30,6 +30,8 @@ import {
   validatePallet,
   type PalletInput,
 } from "./pallet-engine";
+import { buildReport, type ReportEntry } from "./pallet-report.ts";
+import { PALLET_TYPES, palletTypeOf } from "./pallet-types.ts";
 
 const steps = [
   "Unit information",
@@ -39,19 +41,18 @@ const steps = [
   "Results",
 ];
 
-const formats = [
-  { name: "Pallet", label: "48 × 40 inch", l: 1219.2, w: 1016 },
-  { name: "Pallet", label: "54 × 40 inch", l: 1371.6, w: 1016 },
-  { name: "Industrial", label: "47.24 × 39.37 inch", l: 1200, w: 1000 },
-  { name: "Europallet", label: "47.24 × 31.5 inch", l: 1200, w: 800 },
-];
 // Stored values, the packing engine and the 3D scene stay in mm; the interface shows inches.
 const MM_PER_INCH = 25.4;
 const MAX_OVERHANG_MM = 150;
 const inchValue = (mm: number) =>
   Number.isFinite(mm) ? Number((mm / MM_PER_INCH).toFixed(4)) : "";
 export const palletDefaults = {
-  p: example,
+  // A CHEP pallet (48 × 40 inch, 5 inch high) is the usual one: it is the default.
+  p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight: 127 },
+  palletType: "chep",
+  /** The client only knows the size and weight of the whole pallet load: it is one large block, without layers. */
+  fullLoad: false,
+  fullLoadBackup: null as null | { layers: number; quantityMode: string; quantity: number },
   packaging: "box" as Packaging,
   alignment: "parallel",
   quantityMode: "auto",
@@ -77,6 +78,8 @@ function read(
       return {
         ...palletDefaults,
         ...saved,
+        // Older saves did not name their pallet: it is the one that has their size.
+        palletType: saved.palletType ?? palletTypeOf({ p: saved.p })?.id ?? "custom",
         packaging: ["bag", "tote"].includes(saved.packaging)
           ? saved.packaging
           : "box",
@@ -118,8 +121,18 @@ export default function PalletCalculator({
   initialSettings,
   onSettingsChange,
   headerActions,
+  productName = "SKU",
+  productSku = "",
+  projectName = "",
+  entries,
 }: {
   headerActions?: ReactNode;
+  /** Name and code of the SKU shown on the report. */
+  productName?: string;
+  productSku?: string;
+  projectName?: string;
+  /** Every SKU of the project, for the report of all of them. */
+  entries?: ReportEntry[];
   storageKey?: string;
   initialSettings?: typeof palletDefaults;
   onSettingsChange?: (value: typeof palletDefaults) => void;
@@ -128,7 +141,7 @@ export default function PalletCalculator({
     [step, setStep] = useState(0),
     [mode, setMode] = useState("3d"),
     [reset, setReset] = useState(0),
-    [metric, setMetric] = useState(true),
+    [metric, setMetric] = useState(false),
     [reportHtml, setReportHtml] = useState(""),
     [custom, setCustom] = useState(false);
   const {
@@ -142,9 +155,19 @@ export default function PalletCalculator({
     selected,
     units,
     heightMode,
+    fullLoad,
+    palletType,
   } = state;
+  const currentType = palletTypeOf({ palletType, p });
   const patch = (values: Partial<typeof palletDefaults>) =>
     setState((s) => ({ ...s, ...values }));
+  /** Full load: one block per pallet, one layer. The layer settings are kept to come back to them. */
+  const setFullLoad = (on: boolean) =>
+    setState((s) =>
+      on
+        ? { ...s, fullLoad: true, fullLoadBackup: { layers: s.p.layers, quantityMode: s.quantityMode, quantity: s.quantity }, quantityMode: "manual", quantity: 1, overhang: true, allowance: MAX_OVERHANG_MM, p: { ...s.p, layers: 1 }, selected: 0 }
+        : { ...s, fullLoad: false, p: { ...s.p, layers: s.fullLoadBackup?.layers ?? 5 }, quantityMode: s.fullLoadBackup?.quantityMode ?? "auto", quantity: s.fullLoadBackup?.quantity ?? 10, overhang: false, allowance: 25, fullLoadBackup: null, selected: 0 },
+    );
   const update = (key: keyof PalletInput, value: number) =>
     setState((s) => ({ ...s, p: { ...s.p, [key]: value }, selected: 0 }));
   const patterns = useMemo(
@@ -183,7 +206,7 @@ export default function PalletCalculator({
               units_per_layer: v.boxes.length,
             })),
             selected_pattern: selected,
-            pallet_formats: formats,
+            pallet_formats: PALLET_TYPES,
             note: "Use update_active_tool with approval to change saved selections. Stored pallet dimensions are in mm (the interface displays inches); weights in kg.",
           },
         };
@@ -241,7 +264,7 @@ export default function PalletCalculator({
   const lengthUnit = "inch" as const;
   const dimension = (key: keyof PalletInput, label: string, weight = false) => {
     // Lengths are always entered in inches; only weights keep a kg/lbs choice.
-    const u = weight ? (units[key] ?? "kg") : "inch",
+    const u = weight ? (units[key] ?? "lbs") : "inch",
       factor = u === "inch" ? MM_PER_INCH : u === "lbs" ? 0.45359237 : 1;
     return (
       <label className="pallet-field" key={key}>
@@ -272,7 +295,7 @@ export default function PalletCalculator({
               onValueChange={(value) =>
                 patch({ units: { ...units, [key]: value } })
               }
-              options={["kg", "lbs"].map((value) => ({
+              options={["lbs", "kg"].map((value) => ({
                 value,
                 label: value,
               }))}
@@ -318,15 +341,14 @@ export default function PalletCalculator({
   const wt = (n: number) =>
     `${number(metric ? n : n / 0.45359237)} ${metric ? "kg" : "lbs"}`;
   const results = [
+    ...(fullLoad
+      ? []
+      : [["Unit packaging", packaging === "bag" ? "Bag" : packaging === "tote" ? "Tote" : "Box"]]),
     [
-      "Unit packaging",
-      packaging === "bag" ? "Bag" : packaging === "tote" ? "Tote" : "Box",
-    ],
-    [
-      "Unit dimensions",
+      fullLoad ? "Full load dimensions" : "Unit dimensions",
       `${len(p.length)} × ${len(p.width)} × ${len(p.height)}`,
     ],
-    ["Unit weight", wt(p.weight)],
+    [fullLoad ? "Full load weight" : "Unit weight", wt(p.weight)],
     [
       "Pallet dimensions",
       `${len(p.palletLength)} × ${len(p.palletWidth)} × ${len(p.palletHeight)}`,
@@ -341,20 +363,33 @@ export default function PalletCalculator({
     ],
     ["Total weight (including pallet)", wt(totals.weight)],
     ["Total height", len(totals.height)],
-    ["Units per layer", number(totals.perLayer)],
-    ["Number of layers", number(p.layers)],
-    ["Total number of packages", number(totals.units)],
+    ...(fullLoad
+      ? []
+      : [
+          ["Units per layer", number(totals.perLayer)],
+          ["Number of layers", number(p.layers)],
+          ["Total number of packages", number(totals.units)],
+        ]),
     ["Surface usage", `${number(totals.coverage)}%`],
     [
       "Overhang per side",
       `L: ${len(totals.overhangLength)} · W: ${len(totals.overhangWidth)}`,
     ],
   ];
+  const thisEntry: ReportEntry = {
+    name: productName,
+    sku: productSku,
+    settings: { p, packaging, alignment, quantityMode, quantity, overhang, allowance, selected, fullLoad, palletType },
+  };
+  const showReport = (list: ReportEntry[]) =>
+    setReportHtml(buildReport({ entries: list, project: projectName || "CPG Studio", metric, origin: window.location.origin }));
   function exportReport() {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-160 -160 ${p.palletLength + 320} ${p.palletWidth + 320}"><rect width="${p.palletLength}" height="${p.palletWidth}" fill="#b5966c"/>${boxes.map((b) => `<rect x="${b.x + 2}" y="${b.y + 2}" width="${b.length - 4}" height="${b.width - 4}" rx="${packaging === "bag" ? Math.min(b.length, b.width) * 0.15 : 0}" fill="#d7bd8e" stroke="#99764a" stroke-width="2"/>`).join("")}</svg>`;
-    setReportHtml(
-      `<html><head><title>Checkpoint — Pallet report</title><style>body{font:14px Arial;padding:36px;color:#003144}h1{font-size:24px}table{border-collapse:collapse;width:100%}td{padding:9px 15px 9px 0;border-bottom:1px solid #ddd}svg{height:220px;width:100%}p{line-height:1.6}@media print{button{display:none}}</style></head><body><h1>Checkpoint Group — Pallet load specifications</h1><button onclick="window.print()">Print / Save PDF</button>${svg}<table>${results.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table><p>Alignment: ${alignment}. Maximum height: ${len(p.maxHeight)}. Maximum gross weight: ${wt(p.maxWeight)}.<br>Height check: ${totals.heightOK ? "Passed" : "Exceeded"}. Weight check: ${totals.weightOK ? "Passed" : "Exceeded"}.</p><p>Geometric calculation. Stability, compression and handling conditions require engineering validation.</p></body></html>`,
-    );
+    showReport([thisEntry]);
+  }
+  /** The report of every SKU of the project (this one with what is on the screen). */
+  function exportAll() {
+    const list = (entries ?? []).map((e) => (e.name === thisEntry.name && e.sku === thisEntry.sku ? thisEntry : e));
+    showReport(list.length ? list : [thisEntry]);
   }
   const changeStep = (i: number) => {
     setStep(i);
@@ -375,6 +410,12 @@ export default function PalletCalculator({
         </div>
         <div className="pallet-heading-actions">
           {headerActions}
+          {(entries?.length ?? 0) > 1 && (
+            <Button variant="outline" onClick={exportAll}>
+              <Download size={15} />
+              <span>All SKUs report</span>
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => {
@@ -412,92 +453,121 @@ export default function PalletCalculator({
           <h2>{step === 4 ? "Pallet load specifications" : steps[step]}</h2>
           {step === 0 && (
             <>
-              <p>Enter the dimensions and weight of each unit.</p>
-              <h3>Unit Packaging</h3>
-              <div className="packaging-options">
-                {(["box", "tote", "bag"] as const).map((kind) => (
-                  <button
-                    key={kind}
-                    aria-pressed={packaging === kind}
-                    onClick={() => patch({ packaging: kind })}
-                  >
-                    <PackagingIcon
-                      bag={kind === "bag"}
-                      tote={kind === "tote"}
-                    />
-                    <span>
-                      {kind === "bag"
-                        ? "Bag"
-                        : kind === "tote"
-                          ? "Tote"
-                          : "Box"}
-                    </span>
-                    {packaging === kind && <Check size={15} />}
-                  </button>
-                ))}
-              </div>
-              <h3>Unit Dimensions</h3>
-              <div className="pallet-dimensions-grid">
-                {dimension("width", "Width")}
-                {dimension("length", "Length")}
-                {dimension("height", "Height")}
-              </div>
-              <h3>Unit Weight</h3>
-              {dimension("weight", "Weight per unit", true)}
-              {packaging === "bag" && (
-                <p>Use the filled bag dimensions in its laid-flat position.</p>
+              {toggle(
+                "What do you know?",
+                [
+                  { value: "unit", label: "Unit (box, tote, bag)" },
+                  { value: "full", label: "Full load" },
+                ],
+                fullLoad ? "full" : "unit",
+                (v) => setFullLoad(v === "full"),
+              )}
+              {fullLoad ? (
+                <>
+                  <p>
+                    Only know the size and weight of the whole pallet load? Enter them here: the load is treated as
+                    one large box, with no layer or box detail.
+                  </p>
+                  <h3>Full Load Dimensions</h3>
+                  <div className="pallet-dimensions-grid">
+                    {dimension("width", "Width")}
+                    {dimension("length", "Length")}
+                    {dimension("height", "Height")}
+                  </div>
+                  <h3>Full Load Weight (required)</h3>
+                  {dimension("weight", "Full load weight", true)}
+                  <p>The pallet itself is added in the next step.</p>
+                </>
+              ) : (
+                <>
+                  <p>Enter the dimensions and weight of each unit.</p>
+                  <h3>Unit Packaging</h3>
+                  <div className="packaging-options">
+                    {(["box", "tote", "bag"] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        aria-pressed={packaging === kind}
+                        onClick={() => patch({ packaging: kind })}
+                      >
+                        <PackagingIcon bag={kind === "bag"} tote={kind === "tote"} />
+                        <span>{kind === "bag" ? "Bag" : kind === "tote" ? "Tote" : "Box"}</span>
+                        {packaging === kind && <Check size={15} />}
+                      </button>
+                    ))}
+                  </div>
+                  <h3>Unit Dimensions</h3>
+                  <div className="pallet-dimensions-grid">
+                    {dimension("width", "Width")}
+                    {dimension("length", "Length")}
+                    {dimension("height", "Height")}
+                  </div>
+                  <h3>Unit Weight</h3>
+                  {dimension("weight", "Weight per unit", true)}
+                  {packaging === "bag" && <p>Use the filled bag dimensions in its laid-flat position.</p>}
+                </>
               )}
             </>
           )}
           {step === 1 && (
             <>
               <p>
-                Select a pallet format or enter custom dimensions. Default
-                pallet height: 6 inch.
+                Select a pallet type or enter custom dimensions. CHEP pallets (the most common) are 5 inch high by
+                default.
               </p>
               <h3>Pallet Type</h3>
               <div className="pallet-format-options">
-                {formats.map((f) => (
+                {PALLET_TYPES.map((t) => (
                   <button
-                    key={f.label}
-                    aria-pressed={
-                      !custom && p.palletLength === f.l && p.palletWidth === f.w
-                    }
+                    key={t.id}
+                    aria-pressed={!custom && currentType?.id === t.id}
                     onClick={() => {
                       patch({
-                        p: { ...p, palletLength: f.l, palletWidth: f.w },
+                        p: { ...p, palletLength: t.l, palletWidth: t.w, palletHeight: t.height },
+                        palletType: t.id,
                         selected: 0,
                       });
                       setCustom(false);
                     }}
                   >
-                    <strong>{f.label}</strong>
-                    <span>{f.name}</span>
+                    <strong>{t.name}</strong>
+                    <span>
+                      {t.label} · {t.note}
+                    </span>
                   </button>
                 ))}
                 <button
-                  aria-pressed={
-                    custom ||
-                    !formats.some(
-                      (f) => p.palletLength === f.l && p.palletWidth === f.w,
-                    )
-                  }
-                  onClick={() => setCustom(true)}
+                  aria-pressed={custom || !currentType}
+                  onClick={() => {
+                    setCustom(true);
+                    patch({ palletType: "custom" });
+                  }}
                 >
                   <strong>Custom</strong>
                   <span>Own dimensions</span>
                 </button>
               </div>
-              {(custom ||
-                !formats.some(
-                  (f) => p.palletLength === f.l && p.palletWidth === f.w,
-                )) && (
+              {(custom || !currentType) && (
                 <div className="pallet-dimensions-grid">
                   {dimension("palletWidth", "Pallet width")}
                   {dimension("palletLength", "Pallet length")}
                 </div>
               )}
-              {dimension("palletHeight", "Pallet height")}
+              {!custom && currentType?.heights ? (
+                <label className="pallet-field">
+                  <span>Pallet height</span>
+                  <div className="pallet-unit-input">
+                    <Select
+                      aria-label="Pallet height"
+                      className="pallet-unit-select"
+                      value={String(Math.round(p.palletHeight / MM_PER_INCH))}
+                      onValueChange={(v) => update("palletHeight", Number(v) * MM_PER_INCH)}
+                      options={currentType.heights.map((h) => ({ value: String(h), label: `${h} inch` }))}
+                    />
+                  </div>
+                </label>
+              ) : (
+                dimension("palletHeight", "Pallet height")
+              )}
               <details className="pallet-constraints">
                 <summary>Load limits & pallet weight</summary>
                 {dimension("palletWeight", "Empty pallet weight", true)}
@@ -506,7 +576,12 @@ export default function PalletCalculator({
               </details>
             </>
           )}
-          {step === 2 && (
+          {step === 2 && fullLoad && (
+            <p>
+              Full load: the whole pallet load is one block, so there is nothing to arrange. Go on to see the result.
+            </p>
+          )}
+          {step === 2 && !fullLoad && (
             <>
               <p>Choose a quantity and a layer pattern for your pallet.</p>
               {toggle("# Units per layer", unitOptions, quantityMode, (v) =>
@@ -613,7 +688,10 @@ export default function PalletCalculator({
               )}
             </>
           )}
-          {step === 3 && (
+          {step === 3 && fullLoad && (
+            <p>Full load: one block, one layer. The height is the height of the load plus the pallet.</p>
+          )}
+          {step === 3 && !fullLoad && (
             <>
               <p>
                 Set the load height or number of layers, then choose how
@@ -726,18 +804,31 @@ export default function PalletCalculator({
                   </div>
                 ))}
               </dl>
-              <Button
-                variant="outline"
-                disabled={!!error || !!configError || !pattern}
-                onClick={exportReport}
-              >
-                <Download size={15} /> Download / Print report
-              </Button>
+              <div className="pallet-report-actions">
+                <Button
+                  variant="outline"
+                  disabled={!!error || !!configError || !pattern}
+                  onClick={exportReport}
+                >
+                  <Download size={15} /> Download / Print report
+                </Button>
+                {(entries?.length ?? 0) > 1 && (
+                  <Button variant="outline" onClick={exportAll}>
+                    <Download size={15} /> Download all {entries!.length} SKUs
+                  </Button>
+                )}
+              </div>
             </>
           )}
           {(error || configError) && (
             <p className="pallet-warning" role="alert">
               {error || configError}
+            </p>
+          )}
+          {!error && !configError && fullLoad && !pattern && (
+            <p className="pallet-warning" role="alert">
+              The full load is larger than the pallet (an overhang of up to 5.9 inch per side is allowed). Check its
+              dimensions or choose a larger pallet.
             </p>
           )}
           {!error && step >= 3 && (!totals.heightOK || !totals.weightOK) && (
@@ -895,7 +986,9 @@ export default function PalletCalculator({
                   ? "Plastic tote"
                   : "Carton"
               : step === 1
-                ? "Wooden pallet"
+                ? currentType
+                  ? currentType.name
+                  : "Pallet"
                 : step === 2
                   ? "Single layer"
                   : "Full pallet load"}{" "}

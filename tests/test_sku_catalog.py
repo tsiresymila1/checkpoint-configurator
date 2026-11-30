@@ -85,3 +85,31 @@ def test_catalogue_rejects_bad_or_unbounded_configuration(change):
         c["products"] *= 11
     with pytest.raises(ServiceError):
         validate_tool_settings("pallet", c)
+
+
+def test_full_load_and_pallet_type_are_accepted():
+    settings = {
+        "p": {**P, "layers": 1},
+        "fullLoad": True,
+        "palletType": "chep",
+        "quantityMode": "manual",
+        "quantity": 1,
+        "fullLoadBackup": {"layers": 5, "quantityMode": "auto", "quantity": 10},
+        "units": {"weight": "lbs"},
+    }
+    validate_tool_settings("pallet", settings)
+    validate_tool_settings("pallet", {**settings, "fullLoadBackup": None})
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"fullLoad": "yes"},
+        {"palletType": "wooden"},
+        {"fullLoadBackup": {"layers": 0, "quantityMode": "auto", "quantity": 1}},
+        {"fullLoadBackup": {"layers": 2, "quantityMode": "auto"}},
+    ],
+)
+def test_bad_full_load_or_pallet_type_is_refused(bad):
+    with pytest.raises(ServiceError):
+        validate_tool_settings("pallet", {"p": P, **bad})

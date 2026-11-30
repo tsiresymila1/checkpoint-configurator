@@ -8,7 +8,7 @@ test('several SKUs give the heaviest and the tallest pallet, the loads they are 
   const {patch, lines} = answersFromLoads([sku('a', 'box', 525, 1400), sku('b', 'tote', 810, 1650), sku('c', 'box', 300, 1200)])
   assert.equal(patch.hPallet, true); assert.equal(patch.hCase, true); assert.equal(patch.hTote, true)
   assert.equal(patch.pSkus, 3); assert.equal(patch.pWeight, 800); assert.equal(patch.pHeight, 1.65)
-  assert.match(lines[0], /3 products of the SKU Wizard \(cartons, totes on pallets\): heaviest pallet 810 kg, tallest 65 in/)
+  assert.match(lines[0], /3 products of the SKU Wizard \(cartons, totes on pallets\): heaviest pallet 1,786 lb, tallest 65 in/)
 })
 
 test('choosing fewer SKUs changes the answers both ways: a tote SKU taken off takes the totes off', () => {

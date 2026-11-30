@@ -46,6 +46,8 @@ export type Study = {
   truckCapacity: number;
   truck: string;
   system: string;
+  /** SKU Wizard products taken off this study on purpose: they are not brought back by the link with the SKU Wizard. */
+  dismissedSkuIds?: string[];
 };
 export const trucks = [
   {

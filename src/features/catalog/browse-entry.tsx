@@ -321,7 +321,7 @@ export function EntryDialog({
                           </div>
                           <div>
                             <dt>Pallet</dt>
-                            <dd>{Math.round(s.weight).toLocaleString("en-CA")} kg</dd>
+                            <dd>{Math.round(s.weight / 0.45359237).toLocaleString("en-CA")} lb</dd>
                           </div>
                           <div>
                             <dt>Height</dt>

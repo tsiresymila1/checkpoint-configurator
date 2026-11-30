@@ -648,3 +648,4 @@
   }
 }
 .study-item[data-focused="true"] { outline: 2px solid var(--teal); outline-offset: 3px; }
+.study-note .catalog-link-button{color:var(--teal-ink,#176b67);text-decoration:underline;font-size:inherit}

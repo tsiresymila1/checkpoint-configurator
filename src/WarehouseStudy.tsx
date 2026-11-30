@@ -94,11 +94,11 @@ export default function WarehouseStudy({
     if (initialSettings?.version === 1)
       return {
         ...initialSettings,
-        products: syncSkuProducts(initialSettings.products, {
-          version: 2,
-          activeProductId: "",
-          products: skuProducts,
-        }),
+        products: syncSkuProducts(
+          initialSettings.products,
+          { version: 2, activeProductId: "", products: skuProducts },
+          initialSettings.dismissedSkuIds,
+        ),
       };
     const study = newStudy();
     return {
@@ -113,11 +113,11 @@ export default function WarehouseStudy({
   });
   useEffect(() => {
     setStudy((s) => {
-      const products = syncSkuProducts(s.products, {
-        version: 2,
-        activeProductId: "",
-        products: skuProducts,
-      });
+      const products = syncSkuProducts(
+        s.products,
+        { version: 2, activeProductId: "", products: skuProducts },
+        s.dismissedSkuIds,
+      );
       return JSON.stringify(products) === JSON.stringify(s.products)
         ? s
         : { ...s, products };
@@ -759,6 +759,20 @@ export default function WarehouseStudy({
                     row to load the remaining SKU products automatically.
                   </p>
                 )}
+              {(study.dismissedSkuIds ?? []).some((id) =>
+                skuProducts.some((x) => x.id === id && skuProductValues(x)),
+              ) && (
+                <p className="study-note">
+                  Some SKU Wizard products are taken off this study.{" "}
+                  <button
+                    type="button"
+                    className="catalog-link-button"
+                    onClick={() => setStudy((s) => ({ ...s, dismissedSkuIds: [] }))}
+                  >
+                    Bring them back
+                  </button>
+                </p>
+              )}
               {study.products.map((p, i) => {
                 const allocation = result.allocations[i];
                 const source = skuProducts.find((x) => x.id === p.sourceSkuId);
@@ -788,11 +802,20 @@ export default function WarehouseStudy({
                       />
                       <Button
                         variant="ghost"
-                        disabled={linked || study.products.length === 1}
+                        disabled={study.products.length === 1}
+                        title={
+                          linked
+                            ? "Take this product off the study. It stays in the SKU Wizard."
+                            : undefined
+                        }
                         onClick={() =>
                           setStudy((s) => ({
                             ...s,
                             products: s.products.filter((x) => x.id !== p.id),
+                            // A product linked to the SKU Wizard is not brought back by the link.
+                            dismissedSkuIds: p.sourceSkuId
+                              ? [...new Set([...(s.dismissedSkuIds ?? []), p.sourceSkuId])]
+                              : s.dismissedSkuIds,
                           }))
                         }
                       >

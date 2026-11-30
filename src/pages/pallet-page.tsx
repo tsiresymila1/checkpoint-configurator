@@ -20,10 +20,15 @@ export default function PalletPage() {
       <PalletCalculator
         headerActions={
           <SkuProductEditor
+            projectName={project.name}
             catalog={catalog}
             onChange={(v) => updateTool("pallet", v)}
           />
         }
+        productName={active.name}
+        productSku={active.sku}
+        projectName={project.name}
+        entries={catalog.products.flatMap((x) => (x.settings ? [{ name: x.name, sku: x.sku, settings: x.settings }] : []))}
         key={`${project.id}:${active.id}:${toolEpoch}`}
         storageKey={`checkpoint.pallet.v4:${user!.id}:${project.id}${active.id === "legacy" ? "" : ":" + active.id}`}
         initialSettings={active.settings}

@@ -72,6 +72,8 @@ class WarehouseStudy(StrictInput):
         "2 Way Shuttle",
         "4 Way Shuttle",
     ]
+    # SKU Wizard products taken off the study on purpose: the link does not bring them back.
+    dismissedSkuIds: list[str] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def consistent(self):
