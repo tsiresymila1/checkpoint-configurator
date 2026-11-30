@@ -55,8 +55,24 @@ export function handlesLoads(product: Spec, selected: Load[]): boolean {
 export const isStorage = (product: Spec) => splitList(textOf(product, "Compatible equipment")).length > 0;
 
 /** The storage systems a machine works with, among those chosen (their numbers in the list). Nothing chosen: all fits. */
-export function worksWith(storages: Spec[], machine: Spec): number[] {
-  return storages.flatMap((s, i) => (checkEquipment(s, machine).verdict === "no" ? [] : [i]));
+export function worksWith(storages: Spec[], machine: Spec, site?: Site): number[] {
+  return storages.flatMap((s, i) => (checkEquipment(s, machine, site).verdict === "no" ? [] : [i]));
+}
+
+/** The height the machine has to reach: what the system stores, or what the building leaves when that is lower (and when the
+ *  system does not say how high it goes, the building alone decides). */
+function heightCheck(storage: Spec, machine: Spec, site?: Site): Check {
+  const stores = lengthOf(storage, "Max storage height");
+  const building = site?.usableHeightM !== undefined && site.usableHeightM > 0 ? site.usableHeightM : null;
+  const lift = lengthOf(machine, "Lift height");
+  const needed = stores !== null && building !== null ? Math.min(stores, building) : (stores ?? building);
+  if (needed === null || lift === null) {
+    const missing = needed === null && lift === null ? "neither states it" : needed === null ? "the system does not state it" : "the machine does not state it";
+    return { label: "Height", status: "unknown", detail: `To check: ${missing}` };
+  }
+  const byBuilding = building !== null && (stores === null || building < stores);
+  const reason = byBuilding ? `the building leaves ${formatFeet(building!)}` : `the system stores up to ${formatFeet(stores!)}`;
+  return { label: "Height", status: lift >= needed - 1e-6 ? "ok" : "fail", detail: `Lifts to ${formatFeet(lift)}, ${reason}` };
 }
 
 /** A length a product gives for a specification, in metres whatever unit it was written in (feet, inches, metres...).
@@ -78,7 +94,11 @@ export type Verdict = "fits" | "check" | "no";
 /** Is a machine right for a storage system? The three comparisons come from the specifications both carry:
  *  the machine lifts at least as high as the system stores, needs no more aisle than the system gives, and carries
  *  at least the load the system takes. A specification one of them does not state is "to check", never a refusal. */
-export function checkEquipment(storage: Spec, machine: Spec): { verdict: Verdict; checks: Check[] } {
+/** What the project says of the building: the height the racking can use (the clear height less the room under the
+ *  sprinklers), in metres. A machine has to reach no higher than that, whatever a system could store. */
+export type Site = { usableHeightM?: number };
+
+export function checkEquipment(storage: Spec, machine: Spec, site?: Site): { verdict: Verdict; checks: Check[] } {
   const compare = (
     label: string,
     storageLabel: string,
@@ -109,7 +129,7 @@ export function checkEquipment(storage: Spec, machine: Spec): { verdict: Verdict
     : [];
   const checks = [
     ...typeCheck,
-    compare("Height", "Max storage height", "Lift height", (s, m) => m >= s - 1e-6, (s, m) => `Lifts to ${formatFeet(m)}, the system stores up to ${formatFeet(s)}`, lengthOf),
+    heightCheck(storage, machine, site),
     compare("Aisle", "Aisle width", "Min aisle width", (s, m) => m <= s + 1e-6, (s, m) => `Needs ${formatFeet(m)} of aisle, the system gives ${formatFeet(s)}`, lengthOf),
     compare("Load", "Load capacity", "Load capacity", (s, m) => m >= s, (s, m) => `Carries ${m} kg, the system takes ${s} kg`),
   ];
@@ -127,9 +147,9 @@ export function withinBudget(machine: Spec, budget: number | null): boolean {
 
 const RANK: Record<Verdict, number> = { fits: 0, check: 1, no: 2 };
 /** The machines for a system, the ones that fit first (then the ones to check), the cheapest first inside each. */
-export function rankEquipment<T extends Spec>(storage: Spec, machines: T[], budget: number | null) {
+export function rankEquipment<T extends Spec>(storage: Spec, machines: T[], budget: number | null, site?: Site) {
   return machines
     .filter((m) => withinBudget(m, budget))
-    .map((machine) => ({ machine, ...checkEquipment(storage, machine) }))
+    .map((machine) => ({ machine, ...checkEquipment(storage, machine, site) }))
     .sort((a, b) => RANK[a.verdict] - RANK[b.verdict] || (figure(a.machine, "Price") ?? Infinity) - (figure(b.machine, "Price") ?? Infinity));
 }

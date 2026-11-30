@@ -23,3 +23,7 @@ docx_preview/
 
 .env.vps
 .cpg-studio/
+
+# Sauvegardes Zoho: config avec secrets
+docs/backup/config.psd1
+docs/backup/rclone.conf

@@ -720,3 +720,12 @@
 .catalog-skus b{font-weight:600;color:var(--cat-head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catalog-skus small{font-size:11px;color:var(--cat-muted)}
 .catalog-skus small.is-warn{color:var(--cat-warn)}
+
+/* The filters never push the sidebar wider than itself: a long project name or a wide control wraps or is cut with an ellipsis */
+.catalog-sidebar{overflow-x:hidden}
+.catalog-sidebar :is(.catalog-filters,.catalog-filter-group,.catalog-filter-body,.catalog-find-questions,.catalog-find-group,.catalog-find-field,.catalog-import,.catalog-import label,.catalog-skus,.catalog-sku-hint,.catalog-find-seg,.catalog-find-numrow){min-width:0;max-width:100%}
+.catalog-import select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+.catalog-import small,.catalog-sku-hint p{overflow-wrap:anywhere}
+.catalog-find-seg button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catalog-sidebar .catalog-find-field select{width:100%;min-width:0;text-overflow:ellipsis}
+.catalog-sidebar input.catalog-find-range{max-width:100%}

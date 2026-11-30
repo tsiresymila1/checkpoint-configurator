@@ -553,6 +553,29 @@ class DeleteManyIn(BaseModel):
     ids: list[str]
 
 
+class StatusManyIn(BaseModel):
+    ids: list[str]
+    status: Literal["draft", "published"]
+
+
+@router.post("/products/status")
+def set_statuses(body: StatusManyIn, manager: Manager, session: SessionDep):
+    """Publish or unpublish several products at once (the selection of the Catalog list). One that does not exist any
+    more is skipped; the count says how many changed."""
+    ids = {i for i in body.ids if isinstance(i, str) and i}
+    if not ids or len(ids) > 500:
+        raise ServiceError(422, "Choose between 1 and 500 products.")
+    changed = 0
+    for product in session.exec(select(CatalogProduct).where(CatalogProduct.id.in_(ids))).all():
+        if product.status != body.status:
+            product.status, product.updated_at, product.updated_by = body.status, time.time(), manager.name
+            session.add(product)
+            changed += 1
+    session.commit()
+    touch_allowed()
+    return {"changed": changed}
+
+
 @router.post("/products/delete")
 def delete_products(body: DeleteManyIn, manager: Manager, session: SessionDep):
     """Delete several products at once (the selection of the Catalog list). One that does not exist any more is skipped."""

@@ -437,3 +437,20 @@ def test_several_products_are_deleted_at_once_and_only_by_managers(workspace):
     assert client.post("/api/catalog/products/delete", json={"ids": ids[:3]}).json() == {"deleted": 0}
     member(client, ["chat"])
     assert client.post("/api/catalog/products/delete", json={"ids": [ids[3]]}).status_code == 403
+
+
+def test_several_products_are_published_or_unpublished_at_once_and_only_by_managers(workspace):
+    _, client = workspace
+    setup(client)
+    ids = [client.post("/api/catalog/products", json={**PRODUCT, "name": f"Batch {n}", "status": "draft"}).json()["id"] for n in range(3)]
+    done = client.post("/api/catalog/products/status", json={"ids": [*ids, "missing"], "status": "published"})
+    assert done.status_code == 200 and done.json() == {"changed": 3}
+    assert client.post("/api/catalog/products/status", json={"ids": ids, "status": "published"}).json() == {"changed": 0}  # already
+    shop = client.get("/api/catalog").json()["products"]
+    assert {p["name"] for p in shop if p["name"].startswith("Batch")} == {"Batch 0", "Batch 1", "Batch 2"}
+    assert client.post("/api/catalog/products/status", json={"ids": ids[:2], "status": "draft"}).json() == {"changed": 2}
+    assert [p["name"] for p in client.get("/api/catalog").json()["products"] if p["name"].startswith("Batch")] == ["Batch 2"]
+    assert client.post("/api/catalog/products/status", json={"ids": [], "status": "draft"}).status_code == 422
+    assert client.post("/api/catalog/products/status", json={"ids": ids, "status": "sold"}).status_code == 422
+    member(client, ["chat"])
+    assert client.post("/api/catalog/products/status", json={"ids": ids, "status": "draft"}).status_code == 403

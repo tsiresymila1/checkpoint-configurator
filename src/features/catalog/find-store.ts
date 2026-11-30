@@ -24,6 +24,14 @@ export function saveAnswers(answers: Answers) {
   }
 }
 
+/** What the answers say of the building, once the visitor has given them (none when they chose to just browse). */
+export function loadSite(): { usableHeightM: number } | undefined {
+  const entry = loadEntry();
+  if (!entry || entry.mode === "skip") return undefined;
+  const height = Number(loadAnswers().H);
+  return height > 0 ? { usableHeightM: Math.max(0, height - 0.5) } : undefined;
+}
+
 /** How the visitor came into the shop: with one of their projects, with a demo operation, or without any. */
 export type Entry = { mode: "project" | "demo" | "skip"; project?: string };
 const ENTRY_STORE = "catalog.browse.entry.v1";

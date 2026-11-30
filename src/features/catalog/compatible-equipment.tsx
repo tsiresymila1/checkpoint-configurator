@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Check, CircleHelp, X } from "lucide-react";
 import { CatalogImage } from "./catalog-image";
 import { figure, isEquipmentCategory, rankEquipment, type Check as Comparison, type Verdict } from "./compat";
+import { loadSite } from "./find-store";
 import type { Catalog, ProductCard } from "./types";
 
 const VERDICT: Record<Verdict, string> = { fits: "Fits", check: "To check", no: "Does not fit" };
@@ -38,7 +39,9 @@ export function CompatibleEquipment({ product, catalog }: { product: Pick<Produc
     [catalog.products, names, product.id],
   );
   const budget = Number(budgetText) > 0 ? Number(budgetText) : null;
-  const ranked = useMemo(() => rankEquipment(product, machines, budget), [product, machines, budget]);
+  // The building of the project (the clear height of the operation) limits the height a machine has to reach.
+  const site = useMemo(() => loadSite(), []);
+  const ranked = useMemo(() => rankEquipment(product, machines, budget, site), [product, machines, budget, site]);
   if (product.kind !== "product" || isEquipmentCategory(names[product.category_id ?? ""]) || !machines.length) return null;
   const fitting = ranked.filter((r) => r.verdict !== "no");
   const others = ranked.filter((r) => r.verdict === "no");

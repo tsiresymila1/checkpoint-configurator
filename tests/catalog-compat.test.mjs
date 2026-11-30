@@ -106,3 +106,25 @@ test('heights and aisles are compared in their own unit: feet against metres aga
   // no unit written: feet, the unit of the shop
   assert.equal(checkEquipment(item(['Max storage height', '30']), item(['Lift height', '39'])).checks[0].status, 'ok')
 })
+
+test('the building of the project limits the height a machine has to reach, and decides when the system does not say', () => {
+  const FT = 0.3048
+  const tall = item(['Max storage height', '40', 'ft'])
+  const site = { usableHeightM: 20 * FT }                       // 20 ft usable under the sprinklers
+  const reach = item(['Lift height', '25', 'ft']), short = item(['Lift height', '10', 'ft'])
+  // without the building the 25 ft machine cannot serve a 40 ft system; with a 20 ft building it can
+  assert.equal(checkEquipment(tall, reach).checks.find(c=>c.label==='Height').status, 'fail')
+  const withSite = checkEquipment(tall, reach, site).checks.find(c=>c.label==='Height')
+  assert.equal(withSite.status, 'ok'); assert.match(withSite.detail, /Lifts to 25 ft, the building leaves 20 ft/)
+  assert.equal(checkEquipment(tall, short, site).checks.find(c=>c.label==='Height').status, 'fail')
+  // a system that does not give its height: the building alone decides
+  const unknown = item(['Compatible equipment', 'Reach truck'])
+  assert.equal(checkEquipment(unknown, reach).checks.find(c=>c.label==='Height').status, 'unknown')
+  assert.equal(checkEquipment(unknown, reach, site).checks.find(c=>c.label==='Height').status, 'ok')
+  assert.equal(checkEquipment(unknown, short, site).checks.find(c=>c.label==='Height').status, 'fail')
+  // a low system under a tall building: the system's own height counts
+  assert.match(checkEquipment(item(['Max storage height', '12', 'ft']), reach, site).checks.find(c=>c.label==='Height').detail, /the system stores up to 12 ft/)
+  // ranking and "works with" take the building too
+  assert.deepEqual(worksWith([unknown], short, site), []); assert.deepEqual(worksWith([unknown], reach, site), [0])
+  assert.equal(rankEquipment(unknown, [short, reach], null, site)[0].machine, reach)
+})

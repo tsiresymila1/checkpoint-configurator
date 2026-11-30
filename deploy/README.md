@@ -77,3 +77,9 @@ CPG_UID=$(id -u) CPG_GID=$(id -g) docker compose --env-file .env.vps -f docker-c
 Enter the password at the hidden prompt, then sign in through HTTPS. Bootstrap
 succeeds only once. To redeploy an earlier version, run `bash deploy.sh <old-sha>`;
 this changes the image, not the database schema.
+
+## Backups and manual deployment
+
+- `deploy/backup.sh` makes a consistent compressed copy of the SQLite database in `~/backups/studio` (kept 14 days).
+  Schedule it on the server: `crontab -e` → `15 3 * * * bash $HOME/apps/studio/deploy/backup.sh >> $HOME/backups/backup.log 2>&1`
+- `scripts/deploy-manual.sh` deploys without GitHub Actions (tests, image build, transfer over SSH, backup, restart, check).

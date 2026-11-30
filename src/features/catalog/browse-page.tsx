@@ -7,7 +7,8 @@ import CreateProjectDialog from "@/features/projects/create-project-dialog";
 import { useProject } from "@/features/projects/project-provider";
 import { EntryDialog, OperationBar } from "./browse-entry";
 import { asTemplates, FitBadge, OperationFilters, RecommendedPanel, scoreIndex, StoragePicker, useFitTemplates } from "./browse-fit";
-import { handlesLoads, isEquipmentCategory, isStorage, loadsOf, splitList, textOf, worksWith } from "./compat";
+import { handlesLoads, isEquipmentCategory, isStorage, lengthOf, loadsOf, splitList, textOf, worksWith } from "./compat";
+import { formatFeet } from "./units";
 import { CatalogImage } from "./catalog-image";
 import { evaluate, startAnswers, type Answers, type Scored } from "./fit/engine";
 import { answersFromProject, projectLoads } from "./find-project";
@@ -159,6 +160,8 @@ export default function BrowsePage() {
   const storages = useMemo(() => products.filter((p) => p.kind === "product" && !machine(p) && isStorage(p)), [products, categories]); // eslint-disable-line react-hooks/exhaustive-deps
   const picked = useMemo(() => storages.filter((s) => storagePick.includes(s.id)), [storages, storagePick]);
   const loads = useMemo(() => (engaged ? loadsOf(answers) : []), [engaged, answers]);
+  // The clear height of the operation limits what can be stored and how high a machine has to reach.
+  const site = useMemo(() => (engaged && Number(answers.H) > 0 ? { usableHeightM: Math.max(0, Number(answers.H) - 0.5) } : undefined), [engaged, answers.H]);
   // The unit loads ticked and the systems chosen drive the results: storage and equipment both follow them.
   const { shown, hiddenByLoads } = useMemo(() => {
     let hiddenByLoads = 0;
@@ -167,20 +170,22 @@ export default function BrowsePage() {
         hiddenByLoads += 1;
         return false;
       }
-      if (picked.length && machine(p) && worksWith(picked, p).length === 0) return false;
+      if (picked.length && machine(p) && worksWith(picked, p, site).length === 0) return false;
       return !(hideOut && fitById.get(p.id)?.excluded.length);
     });
     return { shown: list, hiddenByLoads };
-  }, [matched, loads, picked, hideOut, fitById, categories]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [matched, loads, picked, hideOut, fitById, categories, site]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The line under a card: the machines a system works with, or the systems chosen that a machine works with. */
   const noteFor = (p: ProductCard) => {
     if (machine(p)) {
       if (!picked.length) return undefined;
-      const names = worksWith(picked, p).map((i) => picked[i].name);
+      const names = worksWith(picked, p, site).map((i) => picked[i].name);
       return names.length ? `Works with ${names.join(", ")}` : undefined;
     }
     const list = splitList(textOf(p, "Compatible equipment"));
-    return list.length ? `Equipment: ${list.join(", ")}` : undefined;
+    const tall = site && lengthOf(p, "Max storage height") !== null && lengthOf(p, "Max storage height")! > site.usableHeightM + 1e-6;
+    const line = list.length ? `Equipment: ${list.join(", ")}` : "";
+    return tall ? `${line ? line + " · " : ""}Taller than your building (${formatFeet(site!.usableHeightM)} usable)` : line || undefined;
   };
   // With an operation and templates that suit it, the shop opens on "best match" (once).
   const [matchSet, setMatchSet] = useState(false);

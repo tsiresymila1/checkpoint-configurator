@@ -192,6 +192,21 @@ export default function ManagePage() {
       setBusy(false);
     }
   }
+  /** Publish or unpublish the products ticked in the list. */
+  async function setMany(status: "published" | "draft") {
+    setBusy(true);
+    setFailure("");
+    try {
+      const done = await api<{ changed: number }>("/catalog/products/status", json({ ids: [...picked], status }));
+      setNotice(`${done.changed} ${done.changed === 1 ? "product" : "products"} ${status === "published" ? "published" : "back to draft"}.`);
+      setPicked(new Set());
+      await reload();
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function removeMany() {
     setBusy(true);
     setFailure("");
@@ -362,6 +377,12 @@ export default function ManagePage() {
           </span>
           <Button variant="ghost" size="sm" className="catalog-bulk-clear" onClick={() => setPicked(new Set())}>
             Clear selection
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void setMany("published")}>
+            <Eye size={14} /> Publish selected
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void setMany("draft")}>
+            <EyeOff size={14} /> Unpublish selected
           </Button>
           <Button variant="destructive" size="sm" disabled={busy} onClick={() => { setFailure(""); setRemovingMany(true); }}>
             <Trash2 size={14} /> Delete selected
