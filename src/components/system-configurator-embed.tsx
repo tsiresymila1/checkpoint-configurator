@@ -9,10 +9,6 @@ type Props = {
  *  and CSS variables instead of running in an isolated iframe. */
 export default function SystemConfiguratorEmbed({ onReady, onMessage }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const onReadyRef = useRef(onReady);
-  const onMessageRef = useRef(onMessage);
-  onReadyRef.current = onReady;
-  onMessageRef.current = onMessage;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -72,7 +68,7 @@ export default function SystemConfiguratorEmbed({ onReady, onMessage }: Props) {
           oldScript.remove();
         });
 
-        onReadyRef.current?.();
+        onReady?.();
       })
       .catch((err) => {
         if (!cancelled && container) container.textContent = `Failed to load the System Configurator: ${err}`;
@@ -82,7 +78,7 @@ export default function SystemConfiguratorEmbed({ onReady, onMessage }: Props) {
     const listener = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if (!e.data || typeof e.data !== "object") return;
-      onMessageRef.current?.(e.data);
+      onMessage?.(e.data);
     };
     window.addEventListener("message", listener);
 
@@ -91,7 +87,7 @@ export default function SystemConfiguratorEmbed({ onReady, onMessage }: Props) {
       window.removeEventListener("message", listener);
       container.innerHTML = "";
     };
-  }, []);
+  }, [onReady, onMessage]);
 
   return <div className="system-configurator-embed" ref={containerRef} />;
 }
