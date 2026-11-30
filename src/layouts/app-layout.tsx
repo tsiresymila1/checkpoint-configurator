@@ -54,7 +54,7 @@ export function ProtectedLayout() {
         replace
       />
     );
-  const tool = location.pathname.endsWith("/configurator")
+  const tool = location.pathname.endsWith("/configurator") || location.pathname.endsWith("/system-configurator")
     ? "configurator"
     : location.pathname.endsWith("/pallet-calculator")
       ? "pallet"
@@ -112,7 +112,9 @@ function AppLayout() {
       ? "Chat"
       : location.pathname.endsWith("/pallet-calculator")
         ? "SKU Wizard"
-        : location.pathname.endsWith("/configurator")
+        : location.pathname.endsWith("/system-configurator")
+          ? "System Configurator"
+          : location.pathname.endsWith("/configurator")
           ? "WH Wizard"
           : location.pathname.endsWith("/data-analysis")
             ? "Data & Operation Analysis"
@@ -288,7 +290,7 @@ function AppLayout() {
           inert={Boolean(
             project &&
             location.pathname.match(
-              /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator|data-analysis)$/,
+              /^\/workspaces\/([^/]+)\/(configurator|system-configurator|pallet-calculator|data-analysis)$/,
             ) &&
             (busy || project.id !== location.pathname.split("/")[2]),
           )}
@@ -296,7 +298,7 @@ function AppLayout() {
         >
           {project ||
           !location.pathname.match(
-            /^\/workspaces\/([^/]+)\/(configurator|pallet-calculator|data-analysis)$/,
+            /^\/workspaces\/([^/]+)\/(configurator|system-configurator|pallet-calculator|data-analysis)$/,
           ) ? (
             <Outlet />
           ) : (

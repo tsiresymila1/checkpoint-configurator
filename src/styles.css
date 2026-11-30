@@ -191,3 +191,13 @@ main{margin-left:0}
 
 .tools-sidebar .app-version{margin-top:auto;padding:8px 10px 0;font-size:11px;color:#7a8a93;letter-spacing:.03em}.tools-sidebar.is-collapsed .app-version{display:none}
 .full-load-diagram{display:block;width:100%;max-width:340px;margin:4px 0 8px;color:var(--navy,#003144)}
+
+/* System Configurator page */
+.system-configurator-page{display:flex;flex-direction:column;height:calc(100vh - 64px);min-height:620px}
+.system-tabs{display:flex;gap:6px;margin:0 0 10px;overflow:auto}
+.system-tabs button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--foreground);font:600 12px Montserrat,Arial,sans-serif;white-space:nowrap;cursor:pointer}
+.system-tabs button[aria-selected=true]{background:var(--teal,#2aa59b);border-color:var(--teal,#2aa59b);color:#04202b}
+.system-tabs button:disabled{opacity:.5;cursor:not-allowed}
+.system-tabs small{font-size:10px;font-weight:500;color:var(--muted-foreground)}
+.system-note{margin:0 0 8px;font-size:13px}
+.system-frame{flex:1;width:100%;min-height:560px;border:1px solid var(--border);border-radius:6px;background:#10141a}

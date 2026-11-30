@@ -11,7 +11,7 @@ import {
 import { api, json } from "@/api";
 import type { Project, ZohoSelection } from "@/types";
 import { useAuth } from "@/features/auth/auth-provider";
-type Tool = "configurator" | "pallet" | "warehouse" | "warehouse_budget";
+type Tool = "configurator" | "pallet" | "warehouse" | "warehouse_budget" | "system_configurator";
 type Projects = {
   project: Project | null;
   projects: Project[];

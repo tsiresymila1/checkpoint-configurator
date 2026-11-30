@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { systemOfProduct } from "@/features/system-configurator/systems";
 import { ChevronDown, PackageCheck, RotateCcw } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
@@ -196,6 +198,11 @@ export function StoragePicker({
             <label key={s.id} className="catalog-check">
               <input type="checkbox" checked={picked.includes(s.id)} onChange={() => onToggle(s.id)} />
               <span>{s.name}</span>
+              {systemOfProduct(s.name)?.ready && (
+                <Link className="catalog-configure-link" to="/system-configurator" title="Build this system bay by bay in the System Configurator">
+                  Configure
+                </Link>
+              )}
             </label>
           ))}
           {storages.length > list.length && (

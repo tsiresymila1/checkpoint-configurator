@@ -23,6 +23,7 @@ import {
   Sparkles,
   X,
   MapPinned,
+  Blocks,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -53,7 +54,7 @@ export default function ToolsSidebar(p: Props) {
   const inSolutions = pathname.startsWith("/solution-browser");
   const managingCatalog = pathname.startsWith("/solution-browser/manage");
   const insideProject =
-    /^\/workspaces\/[^/]+\/(?:configurator|pallet-calculator|data-analysis)$/.test(pathname);
+    /^\/workspaces\/[^/]+\/(?:configurator|system-configurator|pallet-calculator|data-analysis)$/.test(pathname);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
@@ -87,7 +88,7 @@ export default function ToolsSidebar(p: Props) {
         <TooltipTrigger asChild>
           <NavLink
             to={
-              project && ["/configurator", "/pallet-calculator", "/data-analysis"].includes(to)
+              project && ["/configurator", "/system-configurator", "/pallet-calculator", "/data-analysis"].includes(to)
                 ? `/workspaces/${project.id}${to}`
                 : to
             }
@@ -145,6 +146,8 @@ export default function ToolsSidebar(p: Props) {
           <p className="tool-nav-section tool-nav-label">Tools</p>
           {allowed("pallet") &&
             item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />, {})}
+          {allowed("configurator") &&
+            item("System Configurator", "/system-configurator", <Blocks size={18} />, {})}
           {allowed("configurator") &&
             item("WH Wizard", "/configurator", <Warehouse size={18} />, {})}
           {(insideProject ? project?.zoho_link : true) &&

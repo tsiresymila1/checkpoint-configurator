@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System Configurator – Selective Racking</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Montserrat;font-weight:100 900;font-display:swap;src:url(/brand/montserrat.woff2) format("woff2")}
+@font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(/brand/roboto.woff2) format("woff2")}
+/* Inside CPG Studio the page header and the tabs are the application's own. */
+body.embedded .brand,body.embedded .tabs{display:none}
+body.embedded header{height:46px;justify-content:flex-end}
+
+:root{--bg:#10141a;--panel:#1a1f26;--panel2:#151a20;--box:#12161b;--line:#323a45;--line2:#46505c;--txt:#e7eaee;--mut:#98a2ae;--acc:#4db8ad;--acc2:#378f86;--warn:#f0b03a;--bad:#ef6a5e;--ok:#5ccf8e;--amber:#ffc247}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.4 Roboto,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{height:54px;flex:none;display:flex;align-items:center;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.brand{font:700 15px Montserrat,sans-serif;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.brand b{color:var(--acc)}
+.tabs{display:flex;gap:6px;overflow:auto}
+.tab{font:600 12px Montserrat,sans-serif;letter-spacing:.04em;padding:7px 12px;border:1px solid var(--line);border-radius:6px;color:var(--mut);background:transparent;white-space:nowrap}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#0b1513}
+.tab[disabled]{opacity:.45}
+.spacer{flex:1}
+main{flex:1;display:grid;grid-template-columns:400px minmax(0,1fr) 390px;min-height:0}
+#config,#side{overflow:auto;background:var(--panel);padding:6px 20px 48px}
+#config{border-right:1px solid var(--line)}
+#side{border-left:1px solid var(--line)}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#38414c;border-radius:6px}
+details.grp{border-bottom:1px solid #262d36}
+details.grp>summary{list-style:none;cursor:pointer;font:600 12px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#dfe4ea;padding:20px 0 6px;display:flex;justify-content:space-between}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary::after{content:"–";color:var(--mut)}
+details.grp:not([open])>summary::after{content:"+"}
+.gb{padding-bottom:14px}
+.f{margin:14px 0}
+.f>label,.rowl label{display:block;font-weight:600;font-size:15px;margin-bottom:7px}
+.rowl{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.rowl label{margin:0}
+.nb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;background:var(--box);padding:0 12px;height:46px;min-width:136px;justify-content:flex-end}
+.nb input{width:70px;background:none;border:0;color:var(--txt);font:700 17px Roboto;text-align:right;outline:none;-moz-appearance:textfield}
+.nb input::-webkit-outer-spin-button,.nb input::-webkit-inner-spin-button{-webkit-appearance:none}
+.nb span{color:var(--mut);font-size:13px}
+.hint{color:var(--mut);font-size:13px;margin-top:6px;min-height:0}
+.hint:empty{display:none}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;margin:4px 0 0;--p:0%}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--p),#4a5159 var(--p))}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:#4a5159}
+input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--acc)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);border:2px solid #1a1f26;box-shadow:0 0 0 2px var(--acc);margin-top:-9px;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:2px solid #1a1f26;box-shadow:0 0 0 2px var(--acc)}
+select,.inp{width:100%;height:44px;background-color:var(--box);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:0 38px 0 12px;font:500 14px Roboto;outline:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' fill='none' stroke='%2398a2ae' stroke-width='1.6'/></svg>");background-repeat:no-repeat;background-position:right 14px center}
+select:focus,.inp:focus{border-color:var(--acc)}
+select option{background:#1a1f26}
+.inp{background-image:none;padding:0 10px;height:36px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--box)}
+.seg button{flex:1;height:42px;background:none;border:0;border-left:1px solid var(--line);color:var(--txt);font:500 14px Roboto;cursor:pointer;padding:0 6px}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--acc);color:#0b1513;font-weight:700}
+.btn{background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px 12px;font:500 13px Roboto;cursor:pointer}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0b1513;font-weight:700}
+.btn.on{background:var(--acc);color:#0b1513;border-color:var(--acc);font-weight:700}
+/* SKUs */
+.skus{border:1px solid var(--line);border-radius:6px;background:var(--box);max-height:236px;overflow:auto}
+.sku{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:9px 11px;border-bottom:1px solid #222a33;cursor:pointer}
+.sku:last-child{border:0}.sku:hover{background:#171d24}
+.sku input{accent-color:var(--acc);margin-top:3px}
+.sku b{font-weight:600}.sku small{display:block;color:var(--mut);font-size:12px}
+.skusum{margin-top:8px;color:var(--mut);font-size:13px}
+.skusum b{color:var(--txt)}
+.addsku{display:none;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.addsku.open{display:grid}
+.addsku input{width:100%;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;height:34px;padding:0 6px;font:13px Roboto}
+.addsku .btn{grid-column:1/-1}
+.btnrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+/* level table */
+table.lv{width:100%;border-collapse:collapse;font-size:13px}
+table.lv th{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
+table.lv td{padding:4px;border-top:1px solid #262d36;vertical-align:middle}
+table.lv input[type=number]{width:62px;height:32px;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;text-align:right;padding:0 6px;font:13px Roboto}
+table.lv select{height:32px;font-size:12.5px;padding:0 24px 0 8px;background-position:right 8px center}
+table.lv input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-width:40px;height:34px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--txt);cursor:pointer;font:500 13px Roboto}
+.chip.on{background:var(--acc);color:#0b1513;border-color:var(--acc);font-weight:700}
+/* stage */
+#stage{position:relative;min-width:0;min-height:0;background:#0d1015}
+#viewport{position:absolute;inset:0}
+#viewport canvas{display:block;width:100%;height:100%}
+#overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none}
+.lbl.dim{background:rgba(16,20,26,.85);color:#9fe3da;border:1px solid #2c6f68}
+.lbl.meas{background:rgba(40,30,8,.92);color:var(--amber);border:1px solid #8a6a1c;font-size:13px}
+.lbl.tag{background:rgba(77,184,173,.18);color:#bfeee9;border:1px solid #2c6f68;font-size:11px}
+.toolbar{position:absolute;left:14px;top:12px;right:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.toolbar>*{pointer-events:auto}
+.tg{display:flex;gap:0;background:rgba(21,26,32,.92);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.tg button{background:none;border:0;border-left:1px solid var(--line);color:var(--txt);height:34px;padding:0 12px;font:500 13px Roboto;cursor:pointer}
+.tg button:first-child{border-left:0}
+.tg button:hover{background:#222a33}
+.tg button.on{background:var(--acc);color:#0b1513;font-weight:700}
+#hud{position:absolute;left:14px;bottom:12px;max-width:380px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#hud>*{pointer-events:auto}
+.hudbox{background:rgba(21,26,32,.92);border:1px solid var(--line);border-radius:7px;padding:8px 11px;font-size:13px;color:var(--mut)}
+.hudbox b{color:var(--amber)}
+.mrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:3px 0}
+.mrow button{background:none;border:0;color:var(--mut);cursor:pointer;font-size:15px}
+.stat{position:absolute;right:14px;bottom:12px;background:rgba(21,26,32,.92);border:1px solid var(--line);border-radius:7px;padding:8px 12px;font-size:12px;color:var(--mut);pointer-events:none}
+.stage-measure #viewport canvas{cursor:crosshair}
+/* side */
+.sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:#dfe4ea;display:flex;justify-content:space-between;align-items:center}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{border:1px solid var(--line);border-radius:6px;background:var(--box);padding:8px 11px}
+.kpi small{display:block;color:var(--mut);font-size:11.5px}
+.kpi b{font-size:16px}
+.chk{display:flex;gap:9px;font-size:13px;padding:6px 0;border-bottom:1px solid #232a33}
+.chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px}
+.chk .ok i{background:var(--ok)}.chk .warn i{background:var(--warn)}.chk .bad i{background:var(--bad)}
+table.bom{width:100%;border-collapse:collapse;font-size:13px}
+table.bom th{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
+table.bom td{padding:6px 4px;border-top:1px solid #262d36;vertical-align:top}
+table.bom td.q{font-weight:700;color:var(--acc);text-align:right;white-space:nowrap;padding-right:10px}
+table.bom tr.sec td{border-top:0;padding-top:14px;font:600 11px Montserrat;letter-spacing:.1em;text-transform:uppercase;color:#cfd6de}
+table.bom small{display:block;color:var(--mut);font-size:12px}
+.note{color:var(--mut);font-size:12px;margin-top:14px;line-height:1.5}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:1280px){main{grid-template-columns:360px minmax(0,1fr) 330px}}
+@media(max-width:980px){main{grid-template-columns:1fr;grid-template-rows:55vh 45vh 40vh;overflow:auto}body{overflow:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<script>if(window.parent!==window)document.body.classList.add("embedded")</script>
+<header>
+  <div class="brand">System <b>Configurator</b></div>
+  <div class="tabs">
+    <button class="tab on">Selective racking</button>
+    <button class="tab" disabled>Drive-in</button>
+    <button class="tab" disabled>Push-back</button>
+    <button class="tab" disabled>Pallet flow</button>
+    <button class="tab" disabled>Cantilever</button>
+    <button class="tab" disabled>Mezzanine</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn" id="reset">Reset to defaults</button>
+</header>
+<main>
+  <aside id="config"></aside>
+  <section id="stage">
+    <div id="viewport"></div>
+    <div id="overlay"></div>
+    <div class="toolbar">
+      <div class="tg" id="views"><button data-v="iso">Iso</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="top">Top</button><button data-v="fit">Fit</button></div>
+      <div class="tg"><button id="b-meas" title="Measure (M)">📏 Measure</button><button id="b-snap" class="on" title="Snap to corners / edge midpoints">Snap</button><button id="b-mclr">Clear</button></div>
+      <div class="tg"><button id="t-loads" class="on">Loads</button><button id="t-dims" class="on">Dimensions</button><button id="t-tags" class="on">Bay tags</button></div>
+    </div>
+    <div id="hud"><div class="hudbox" id="mhelp" style="display:none"></div><div class="hudbox" id="mlist" style="display:none"></div></div>
+    <div class="stat" id="stat"></div>
+  </section>
+  <aside id="side"></aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+
+/* =====================================================================
+   CATALOG  (all units: inches / lb).  Replace / extend with real data.
+   ===================================================================== */
+const STD_H=[];for(let h=72;h<=432;h+=12)STD_H.push(h);
+const STD_D=[24,30,36,42,44,48,54,60,66,72,84,96];
+const STD_L=[72,84,90,96,102,108,114,120,126,132,138,144,156,168,180,192,204,216];
+
+// SKU source: replace with your SKU app (SystemConfigurator.setSkus([...]) or fetch below)
+let SKUS=[
+ {id:'SKU-1001',name:'Ambient grocery – GMA pallet',l:48,w:40,h:60,wt:1800},
+ {id:'SKU-1002',name:'Beverage cases – tall load',l:48,w:40,h:72,wt:2200},
+ {id:'SKU-1003',name:'Euro pallet – light goods',l:47.2,w:31.5,h:54,wt:1100},
+ {id:'SKU-1004',name:'Drum pallet (4 drums)',l:48,w:48,h:48,wt:2800},
+ {id:'SKU-1005',name:'Display half-pallet',l:24,w:40,h:42,wt:700}];
+
+const POST_PROFILES={
+ roll:[{id:'3x2',w:3,d:2},{id:'3x3',w:3,d:3,def:1},{id:'3.5x3',w:3.5,d:3},{id:'4x3',w:4,d:3},{id:'4x4',w:4,d:4},{id:'5x3',w:5,d:3},{id:'6x3',w:6,d:3}],
+ struct:[{id:'3x3',w:3,d:3},{id:'4x3',w:4,d:3},{id:'4x4',w:4,d:4,def:1},{id:'5x4',w:5,d:4},{id:'6x4',w:6,d:4},{id:'6x6',w:6,d:6}]};
+const GAUGES={ // thickness in
+ roll:[['14',.0747],['13',.0897,1],['12',.1046],['11',.1196],['10',.1345],['7',.1793]],
+ struct:[['0.125',.125],['0.1875',.1875,1],['0.25',.25],['0.3125',.3125]]};
+const SLOTS={
+ roll:[['teardrop','Teardrop (2 in pitch)'],['readyrack','Ready Rack style'],['keyhole','Keyhole / slotted'],['double','Double-slot']],
+ struct:[['bolted','Punched bolt holes (bolted)'],['teardrop','Teardrop (2 in pitch)']]};
+const BRACE_PAT=[['hd-zig','Horizontal + diagonal – alternating (zig-zag)'],['hd-par','Horizontal + diagonal – parallel'],['zig','Diagonal only (continuous zig-zag)'],['x','Double diagonal (X) + horizontals'],['ladder','Horizontal only (ladder)']];
+const BRACE_SEC={channel:{l:'Roll-formed channel 1-5/8"',w:1.625,h:1.625,lbin:.125},angle:{l:'Structural angle L1.5×1.5×3/16',w:1.5,h:1.5,lbin:.17},tube:{l:'Square tube 1"×1"×14ga',w:1,h:1,lbin:.1},round:{l:'Round tube 1-1/4" × 14ga',w:1.25,h:1.25,lbin:.11}};
+const PLATES={A:{n:2,l:'Type A – 2 anchor bolts',t:.375},B:{n:4,l:'Type B – 4 anchor bolts',t:.5},C:{n:4,l:'Type C – 4 bolts, heavy-duty gusseted',t:.625}};
+const ANCHORS={w50:{d:.5,l:'Wedge anchor 1/2" × 3-3/4"',emb:'2-1/4"'},w63:{d:.625,l:'Wedge anchor 5/8" × 4-1/2"',emb:'2-3/4"'},w75:{d:.75,l:'Wedge anchor 3/4" × 5-1/2"',emb:'3-1/4"'},s50:{d:.5,l:'Sleeve anchor 1/2" × 3-1/2"',emb:'2-1/4"'},e63:{d:.625,l:'Epoxy anchor 5/8" × 6" threaded rod',emb:'4"'}};
+const BEAMS=[['box','Box beam (tube)'],['step','Step beam'],['cchan','Structural C-channel beam']];
+const BEAM_T={3:.105,4:.105,5:.1196,6:.1345}; // placeholder wall thickness for weight estimate
+const BEAM_CAP144={3:2800,4:4400,5:6400,6:8600}; // INDICATIVE pair capacity @144" – replace with manufacturer tables
+const CONNECTORS=[['pin2','2-pin teardrop connector'],['pin3','3-pin heavy-duty connector'],['pin4','4-pin extra-heavy connector'],['bolted','Bolted end plate (4 bolts) – structural'],['hook','Hook-in clip connector']];
+const SAFETY=[['none','None'],['drop','Drop-in safety pin (1 per beam end)'],['lock','Bolt-lock safety pin (1 per beam end)'],['hd','Heavy-duty lock pin + retainer (2 per beam end)']];
+const SAFETY_N={none:0,drop:1,lock:1,hd:2};
+const DECKS=[['none','None'],['wire','Wire mesh deck'],['bars','Safety (pallet-support) bars']];
+const ORGS=[['none','None'],['bins','Store organizer – bin dividers kit'],['shelf','Store organizer – slotted shelf kit']];
+// Post guard catalog – to be synced with your guard app
+const GUARDS=[['none','None'],['angle','Angle guard (bolt-on steel U)'],['wrap','Wrap-around column protector'],['bumper','Heavy-duty offset bumper guard']];
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+const DEF={
+ rowType:'single',bays:3,flue:6,tie:'none',aisle:120,
+ skuIds:['SKU-1001','SKU-1002'],pallets:2,orient:'long',clr:4,
+ levels:2,vClr:6,floorLoad:true,levelOpen:[],levelDeck:[],levelOrg:[],tunnelBays:[],tunnelRemove:'all',
+ frameH:'auto',frameD:'auto',brace:'hd-zig',panel:'auto',braceSec:'channel',braceConn:'welded',
+ postType:'roll',profile:'3x3',gauge:'13',slot:'teardrop',
+ plate:'B',shims:2,anchor:'w50',
+ beamType:'box',beamSize:'auto',beamLen:'auto',connector:'pin2',safety:'drop',
+ deck:'none',organizer:'none',
+ guard:'none',guardH:18,guardWhere:'ends'};
+const KEY='sysconf.selective.v1';
+let S=structuredClone(DEF);
+const EMBED=window.parent!==window;
+if(!EMBED)try{const r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&r.config)S=Object.assign(structuredClone(DEF),r.config)}catch(e){}
+const V={loads:true,dims:true,tags:true,snap:true,measure:false};
+let D=null;                 // derived model
+let BOMROWS=[];
+
+const prof=()=>POST_PROFILES[S.postType].find(p=>p.id===S.profile)||POST_PROFILES[S.postType][0];
+const defOf=a=>(a.find(x=>x[2])||a[0])[0];
+function normalize(){
+ S.bays=clamp(Math.round(+S.bays||1),1,20);S.levels=clamp(Math.round(+S.levels||1),1,10);
+ S.pallets=clamp(Math.round(+S.pallets||2),1,4);
+ const pp=POST_PROFILES[S.postType];if(!pp.find(p=>p.id===S.profile))S.profile=(pp.find(p=>p.def)||pp[0]).id;
+ const g=GAUGES[S.postType];if(!g.find(x=>x[0]===S.gauge))S.gauge=defOf(g);
+ const sl=SLOTS[S.postType];if(!sl.find(x=>x[0]===S.slot))S.slot=sl[0][0];
+ S.tunnelBays=(S.tunnelBays||[]).filter(i=>i<S.bays);
+ if(!S.floorLoad)S.tunnelBays=[];
+ if(!SKUS.length)SKUS=[];
+}
+function clamp(v,a,b){return Math.min(b,Math.max(a,v))}
+
+/* =====================================================================
+   DERIVED MODEL + BOM
+   ===================================================================== */
+function braceLayout(H,g,pat,sel){
+ const y0=10,y1=H-6,span=y1-y0;
+ const sp=sel==='auto'?clamp(g*1.1,24,60):+sel;
+ const np=Math.max(1,Math.round(span/sp)),ph=span/np;
+ const nodes=[];for(let i=0;i<=np;i++)nodes.push(y0+i*ph);
+ const hs=[],ds=[];
+ nodes.forEach((y,i)=>{if(pat!=='zig'||i===0||i===np)hs.push(y)});
+ if(pat!=='ladder')for(let i=0;i<np;i++){
+  if(pat==='x'){ds.push({y0:nodes[i],y1:nodes[i+1],dir:1});ds.push({y0:nodes[i],y1:nodes[i+1],dir:-1})}
+  else ds.push({y0:nodes[i],y1:nodes[i+1],dir:pat==='hd-par'?1:(i%2?-1:1)});
+ }
+ return {hs,ds,ph,np};
+}
+function beamCap(size,L){return BEAM_CAP144[size]*144/L}
+function derive(){
+ const list=S.skuIds.map(id=>SKUS.find(k=>k.id===id)).filter(Boolean);
+ const skus=(list.length?list:[{id:'(none)',name:'No SKU selected',l:48,w:40,h:60,wt:1500}]).map(k=>{
+  const a=Math.max(k.l,k.w),b=Math.min(k.l,k.w);
+  return {...k,pw:S.orient==='long'?a:b,pd:S.orient==='long'?b:a};});
+ const pwMax=Math.max(...skus.map(k=>k.pw)),pdMax=Math.max(...skus.map(k=>k.pd)),hMax=Math.max(...skus.map(k=>k.h)),wtMax=Math.max(...skus.map(k=>k.wt));
+ const p=prof(),sx=p.w,sz=p.d,n=S.pallets,c=+S.clr;
+ const reqLen=n*pwMax+(n+1)*c+sx;
+ const autoLen=STD_L.find(v=>v>=reqLen-1e-6)||Math.ceil(reqLen/6)*6;
+ const beamLen=S.beamLen==='auto'?autoLen:+S.beamLen;
+ const clearOpen=beamLen-sx,slotGap=(clearOpen-n*pwMax)/(n+1);
+ const autoD=STD_D.find(v=>v>=pdMax-2)||Math.ceil(pdMax);
+ const Dp=S.frameD==='auto'?autoD:+S.frameD;
+ const beamLoad=n*wtMax;
+ let beamSize=S.beamSize;
+ if(beamSize==='auto'){beamSize=[3,4,5,6].find(s=>beamCap(s,beamLen)>=beamLoad)||6}
+ beamSize=+beamSize;
+ const bType=S.beamType;
+ const beamH=beamSize,beamW=bType==='cchan'?2.5:2;
+ const deckOf=i=>(S.levelDeck[i]&&S.levelDeck[i]!=='def')?S.levelDeck[i]:S.deck;
+ const orgOf=i=>S.organizer!=='none'&&S.levelOrg[i]!==false;
+ const B=S.levels,openAuto=hMax+(+S.vClr);
+ const lv=[];let s2=0;
+ for(let i=0;i<=B;i++){
+  const open=(S.levelOpen[i]>0)?+S.levelOpen[i]:openAuto;
+  const L={i,open,deck:i?deckOf(i):'none',org:i?orgOf(i):false,top:0,under:0,base:0};
+  if(i>0){const p=lv[i-1];L.under=p.nextUnder;L.top=p.nextTop;
+   const lift=bType==='step'?-1.1:(L.deck==='wire'?1.5:L.deck==='bars'?1.0:0);L.base=L.top+lift;}
+  if(i<B){L.nextUnder=s2+open;L.nextTop=L.nextUnder+beamH;s2=L.nextTop}
+  lv.push(L);
+ } const reqH=s2+lv[B].open;
+ const autoH=STD_H.find(v=>v>=reqH-1e-6)||Math.ceil(reqH/12)*12;
+ const H=S.frameH==='auto'?autoH:+S.frameH;
+ const b2b=S.rowType==='b2b',rows=b2b?2:1,flue=+S.flue;
+ const gap=Dp-2*sz;
+ const bl=braceLayout(H,gap,S.brace,S.panel);
+ const tunnels=S.floorLoad?S.tunnelBays.filter(i=>i<S.bays):[];
+ const rem=S.tunnelRemove==='all'?n:Math.min(+S.tunnelRemove,n);
+ const zmax=b2b?Dp+flue/2:Dp/2;
+ return {skus,pwMax,pdMax,hMax,wtMax,sx,sz,n,c,reqLen,autoLen,beamLen,clearOpen,slotGap,autoD,Dp,beamLoad,beamSize,beamH,beamW,bType,
+  lv,B,reqH,autoH,H,b2b,rows,flue,gap,bl,tunnels,rem,zmax,openAuto,
+  length:S.bays*beamLen+sx,width:b2b?2*Dp+flue:Dp,frames:(S.bays+1)*rows,
+  plate:PLATES[S.plate],anchor:ANCHORS[S.anchor],bsec:BRACE_SEC[S.braceSec]};
+}
+function plateDims(){const t=D.plate;const sx=D.sx,sz=D.sz;
+ return S.plate==='A'?{x:sx+2,z:sz+6,t:t.t,n:2}:S.plate==='B'?{x:sx+4.5,z:sz+4.5,t:t.t,n:4}:{x:sx+6,z:sz+6,t:t.t,n:4}}
+function posPerLevel(i){ // pallet positions per row-line-set at level i
+ if(i===0){if(!S.floorLoad)return 0;return S.bays*D.n-D.tunnels.length*D.rem}
+ return D.lv[i].org?0:S.bays*D.n}
+function buildBOM(){
+ const rows=[],add=(sec,item,qty,spec)=>{if(qty>0)rows.push({sec,item,qty,spec})};
+ const R=D.rows,bays=S.bays,F=D.frames,posts=F*2,H=D.H;
+ const gl=GAUGES[S.postType].find(g=>g[0]===S.gauge);
+ const postTxt=`${S.postType==='roll'?'Roll-form':'Structural'} ${D.sx}"×${D.sz}" · ${S.postType==='roll'?gl[0]+' ga':gl[0]+'" wall'} · ${SLOTS[S.postType].find(s=>s[0]===S.slot)[1]}`;
+ const bl=D.bl,hN=bl.hs.length*F,dN=bl.ds.length*F;
+ const diagL=Math.hypot(D.gap,bl.ph);
+ add('Upright frames',`Upright frame assemblies (${S.braceConn==='welded'?'welded':'bolted'})`,F,`${H}" H × ${D.Dp}" D · ${BRACE_PAT.find(b=>b[0]===S.brace)[1]}`);
+ add('Upright frames','Posts',posts,`${H}" long · ${postTxt}`);
+ add('Upright frames','Horizontal braces',hN,`${D.gap.toFixed(1)}" · ${D.bsec.l}`);
+ add('Upright frames','Diagonal braces',dN,`${diagL.toFixed(1)}" · ${D.bsec.l}`);
+ if(S.braceConn==='bolted')add('Upright frames','Brace bolts + nuts',(hN+dN)*2,'3/8" Gr.5 × 1" hex bolt, nut & washer (1 per brace end)');
+ else add('Upright frames','Shop weld joints',(hN+dN)*2,'Brace-to-post welds (2 per brace)');
+ const pd=plateDims();
+ add('Base plates & anchoring',`Base plates – ${D.plate.l}`,posts,`${pd.x}" × ${pd.z}" × ${pd.t}" plate`);
+ add('Base plates & anchoring','Anchor bolts',posts*pd.n,`${D.anchor.l} · embed ${D.anchor.emb} (default)`);
+ add('Base plates & anchoring','Shims',posts*S.shims,'1/16" steel shim (per base plate: '+S.shims+')');
+ const beams=bays*D.B*2*R;
+ const bsz=`${D.beamSize}" ${BEAMS.find(b=>b[0]===D.bType)[1]}`;
+ add('Beams & connectors',`Beams`,beams,`${bsz} × ${D.beamLen}" (c/c of posts)`);
+ const conn=CONNECTORS.find(c=>c[0]===S.connector)[1];
+ add('Beams & connectors','Beam end connectors',beams*2,`${conn} (welded to beam)`);
+ if(S.connector==='bolted')add('Beams & connectors','Connector bolts + nuts',beams*2*4,'5/8" Gr.5 bolt, nut & washer');
+ add('Beams & connectors','Safety pins',beams*2*SAFETY_N[S.safety],SAFETY.find(s=>s[0]===S.safety)[1]);
+ // decks
+ let wire=0,bars=0,orgK=0;const np=Math.ceil(D.clearOpen/52);
+ for(let i=1;i<=D.B;i++){const l=D.lv[i];
+  if(l.deck==='wire')wire+=bays*R*np;
+  if(l.deck==='bars')bars+=bays*R*D.n*2;
+  if(l.org)orgK+=bays*R;}
+ add('Decking & accessories','Wire mesh deck panels',wire,`≈ ${(D.clearOpen/np).toFixed(1)}" W × ${D.Dp-D.sz+1}" D (${np} per bay-level) · galvanized`);
+ add('Decking & accessories','Safety (pallet-support) bars',bars,`${D.Dp-D.sz+2}" long (2 per pallet position)`);
+ add('Decking & accessories',ORGS.find(o=>o[0]===S.organizer)[1],orgK,'1 kit per bay-level');
+ // row & aisle
+ if(D.b2b){const per=H<=192?2:H<=288?3:4;add('Row & aisle accessories','Row spacers (back-to-back)',(bays+1)*per,`${D.flue}" flue · ${per} per frame position`)}
+ if(S.tie!=='none'){add('Row & aisle accessories','Cross-aisle overhead ties',bays+1,`${S.aisle}" aisle · 1 per frame position`);add('Row & aisle accessories','Tie bolts + nuts',(bays+1)*4,'1/2" Gr.5')}
+ // guards
+ if(S.guard!=='none'){
+  const fr=S.guardWhere==='ends'?Math.min(2,bays+1):bays+1,pp=S.guardWhere==='both'?2:1;
+  add('Post protection',GUARDS.find(g=>g[0]===S.guard)[1],fr*pp*R,`${S.guardH}" high (catalog synced from guard app)`);
+ }
+ // weight
+ const tPost=gl[1],perim=2*(D.sx+D.sz);
+ let w=posts*H*perim*tPost*.2836;
+ w+=(hN*D.gap+dN*diagL)*D.bsec.lbin;
+ w+=beams*(D.beamLen*2*(D.beamH+2)*BEAM_T[D.beamSize]*.2836+4);
+ w+=posts*pd.x*pd.z*pd.t*.2836;
+ w+=wire*2.3*(D.clearOpen/np/12)*((D.Dp-D.sz)/12);
+ D.steel=w;
+ BOMROWS=rows;
+}
+function buildChecks(){
+ const c=[],add=(s,t)=>c.push({s,t});
+ const stillAuto=S.frameH==='auto';
+ if(D.H<D.reqH-.01)add('bad',`Frame height ${D.H}" is less than the ${D.reqH.toFixed(1)}" required for the selected levels / openings.`);
+ else add('ok',`Frame height ${D.H}" covers all levels (required ${D.reqH.toFixed(1)}").`);
+ const hd=D.H/D.Dp;
+ add(hd>8?'bad':hd>6?'warn':'ok',`Height : depth = ${hd.toFixed(1)} : 1${hd>6?' – above the 6:1 guideline; anchoring / engineering review needed.':'.'}`);
+ const cap=beamCap(D.beamSize,D.beamLen);
+ add(D.beamLoad>cap?'bad':D.beamLoad>cap*.85?'warn':'ok',`Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`);
+ const span=D.Dp-D.sz+D.beamW;
+ if(D.pdMax<D.Dp-D.sz+1)add('bad',`Pallet depth ${D.pdMax}" does not bridge the beams (${(D.Dp-D.sz).toFixed(1)}" c/c) – use a shallower frame or add decking.`);
+ else if(D.pdMax>span+6)add('warn',`Pallet overhang ${((D.pdMax-span)/2).toFixed(1)}" each side – exceeds 3" typical limit.`);
+ else add('ok',`Pallet depth ${D.pdMax}" bears on both beams (${D.Dp}" deep frame).`);
+ if(D.slotGap<3)add('warn',`Only ${D.slotGap.toFixed(1)}" clearance between pallets / posts – recommend ≥3".`);
+ if(S.postType==='struct'&&S.connector.startsWith('pin')&&S.slot!=='teardrop')add('warn','Pin-type connectors require teardrop-punched posts.');
+ if(S.postType==='roll'&&S.connector==='bolted')add('warn','Bolted end-plate connectors are normally used with structural / punched posts.');
+ if(D.tunnels.length){const h=D.lv[1].under;add(h<96?'warn':'ok',`Tunnel opening: ${D.clearOpen.toFixed(1)}" W × ${h.toFixed(1)}" H (bays ${D.tunnels.map(i=>i+1).join(', ')}).`)}
+ if(S.tie!=='none')add('ok',`Overhead ties across ${S.aisle}" aisle at frame tops (opposite row shown as ghost, not in BOM).`);
+ for(let i=1;i<=D.B;i++){if(D.lv[i].top>D.H-3){add('bad',`Beam level ${i} (top ${D.lv[i].top.toFixed(1)}") exceeds frame height.`);break}}
+ return c;
+}
+const fmt=v=>Math.round(v).toLocaleString('en-US');
+function ftin(v){const f=Math.floor(v/12),i=v-f*12;return `${f}' ${i.toFixed(1)}"`}
+
+/* =====================================================================
+   UI  (generated from schema; widgets update in place, never recreated)
+   ===================================================================== */
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const nums=(a,u)=>a.map(v=>[v,v+(u||'')]);
+const GROUPS=[
+ {g:'Row layout',f:[
+  {k:'rowType',t:'seg',l:'Row configuration',o:[['single','Single row'],['b2b','Back-to-back']]},
+  {k:'bays',t:'range',l:'Bays in row',min:1,max:20,u:'bays',h:()=>`Overall length ${ftin(D.length)} (${D.length.toFixed(1)}") · ${D.frames} upright frames.`},
+  {k:'flue',t:'select',l:'Flue space between rows',o:nums([4,6,8,10,12],' in'),show:()=>S.rowType==='b2b'},
+  {k:'tie',t:'select',l:'Cross-aisle tie',o:[['none','No cross-aisle tie'],['overhead','Overhead tie to opposite row']]},
+  {k:'aisle',t:'select',l:'Aisle width (tie span)',o:nums([72,96,108,120,132,144,168],' in'),show:()=>S.tie!=='none'}]},
+ {g:'Load & SKUs',f:[
+  {t:'skus'},
+  {k:'pallets',t:'seg',l:'Pallet positions per bay level',o:[[1,'1'],[2,'2'],[3,'3'],[4,'4']]},
+  {k:'orient',t:'select',l:'Pallet orientation',o:[['long','Long side along beam (facing aisle)'],['short','Short side along beam']]},
+  {k:'clr',t:'select',l:'Clearance between pallets / posts',o:nums([3,4,5,6],' in'),h:()=>`Beam length ${D.beamLen}" → ${D.clearOpen.toFixed(1)}" clear, ${D.slotGap.toFixed(2)}" gaps.`}]},
+ {g:'Levels, openings & tunnels',f:[
+  {k:'floorLoad',t:'seg',l:'Pallet positions on floor (level 0)',o:[[true,'Yes'],[false,'No']]},
+  {k:'levels',t:'range',l:'Beam levels (above floor)',min:1,max:10,u:'levels',h:()=>`Top beam at ${D.lv[D.B].top.toFixed(1)}" · frame needs ≥ ${D.reqH.toFixed(1)}".`},
+  {k:'vClr',t:'select',l:'Clearance above load (auto openings)',o:nums([4,5,6,8,10,12],' in'),h:()=>`Auto opening = tallest load ${D.hMax}" + clearance = ${D.openAuto}".`},
+  {t:'levels'},{t:'tunnels'}]},
+ {g:'Upright frame',f:[
+  {k:'frameH',t:'select',l:'Frame height',o:()=>[['auto',`Auto-fit (${D.autoH} in)`],...STD_H.map(v=>[v,v+' in'])],h:()=>D.H<D.reqH-.01?`⚠ Below required ${D.reqH.toFixed(1)}".`:`Required ≥ ${D.reqH.toFixed(1)}".`},
+  {k:'frameD',t:'select',l:'Frame depth',o:()=>[['auto',`Auto (${D.autoD} in)`],...STD_D.map(v=>[v,v+' in'])]},
+  {k:'brace',t:'select',l:'Horizontal / diagonal brace pattern',o:BRACE_PAT,h:()=>`${D.bl.hs.length} horizontals + ${D.bl.ds.length} diagonals per frame · ${D.bl.np} panels @ ${D.bl.ph.toFixed(1)}".`},
+  {k:'panel',t:'select',l:'Brace panel spacing',o:[['auto','Auto'],...nums([24,30,36,42,48,60],' in')]},
+  {k:'braceSec',t:'select',l:'Brace section',o:Object.entries(BRACE_SEC).map(([k,v])=>[k,v.l])},
+  {k:'braceConn',t:'seg',l:'Brace connection',o:[['welded','Welded'],['bolted','Bolted']]}]},
+ {g:'Posts',f:[
+  {k:'postType',t:'select',l:'Post type',o:[['roll','Roll form'],['struct','Structural']]},
+  {k:'profile',t:'select',l:'Post profile (width × depth)',o:()=>POST_PROFILES[S.postType].map(p=>[p.id,`${p.w} in × ${p.d} in`]),h:()=>'Width along beam direction × depth across the frame.'},
+  {k:'gauge',t:'select',l:()=>S.postType==='roll'?'Post gauge':'Post wall thickness',o:()=>GAUGES[S.postType].map(g=>[g[0],S.postType==='roll'?`${g[0]} gauge (${g[1]}")`:`${g[1]}" wall`])},
+  {k:'slot',t:'select',l:'Post slot / hole type',o:()=>SLOTS[S.postType]}]},
+ {g:'Base plate & anchors',f:[
+  {k:'plate',t:'select',l:'Base plate type',o:Object.entries(PLATES).map(([k,v])=>[k,v.l])},
+  {k:'shims',t:'select',l:'Shims per base plate',o:nums([0,1,2,3,4,5,6,8,10])},
+  {k:'anchor',t:'select',l:'Anchor (default suggestion)',o:Object.entries(ANCHORS).map(([k,v])=>[k,v.l]),h:()=>`Min. embedment ${D.anchor.emb} · ${D.plate.n} anchors per plate · ${D.frames*2*D.plate.n} total.`}]},
+ {g:'Beams & connectors',f:[
+  {k:'beamType',t:'select',l:'Beam type',o:BEAMS},
+  {k:'beamSize',t:'select',l:'Beam face height',o:()=>[['auto',`Auto – size for load (${D.beamSize} in)`],...[3,4,5,6].map(v=>[v,v+' in'])],h:()=>`Pair load ${fmt(D.beamLoad)} lb · indicative capacity ${fmt(beamCap(D.beamSize,D.beamLen))} lb.`},
+  {k:'beamLen',t:'select',l:'Beam length (c/c of posts)',o:()=>[['auto',`Auto (${D.autoLen} in)`],...STD_L.map(v=>[v,v+' in'])]},
+  {k:'connector',t:'select',l:'Beam connector type',o:CONNECTORS},
+  {k:'safety',t:'select',l:'Safety pin',o:SAFETY}]},
+ {g:'Decking & accessories',f:[
+  {k:'deck',t:'select',l:'Default deck for all levels',o:DECKS,h:()=>'Override per level in the Levels table above.'},
+  {k:'organizer',t:'select',l:'Store organizer',o:ORGS,h:()=>S.organizer==='none'?'':'Organizer levels replace pallet loads – toggle per level in the Levels table.'}]},
+ {g:'Post protection',f:[
+  {k:'guard',t:'select',l:'Post guard type',o:GUARDS},
+  {k:'guardH',t:'select',l:'Guard height',o:nums([12,18,24,36,42],' in'),show:()=>S.guard!=='none'},
+  {k:'guardWhere',t:'select',l:'Guard placement',o:[['ends','Row-end frames only (aisle side)'],['all','All frames (aisle side)'],['both','All frames, both posts']],show:()=>S.guard!=='none'}]}];
+
+const widgets=[];
+function optsOf(f){return typeof f.o==='function'?f.o():f.o}
+function labelOf(f){return typeof f.l==='function'?f.l():f.l}
+function mkWidget(f){
+ const w=el('div','f');let sync;
+ if(f.t==='range'){
+  w.innerHTML=`<div class="rowl"><label></label><div class="nb"><input type="number" min="${f.min}" max="${f.max}"><span>${f.u||''}</span></div></div><input type="range" min="${f.min}" max="${f.max}" step="1"><div class="hint"></div>`;
+  const num=$('.nb input',w),rng=$('input[type=range]',w);
+  const set=v=>{S[f.k]=clamp(Math.round(+v||f.min),f.min,f.max);update()};
+  rng.oninput=()=>set(rng.value);num.onchange=()=>set(num.value);
+  sync=()=>{rng.value=S[f.k];if(document.activeElement!==num)num.value=S[f.k];rng.style.setProperty('--p',((S[f.k]-f.min)/(f.max-f.min)*100)+'%')};
+ }else if(f.t==='select'){
+  w.innerHTML=`<label></label><select></select><div class="hint"></div>`;
+  const sel=$('select',w);let sig='';
+  sel.onchange=()=>{const o=optsOf(f)[+sel.value];S[f.k]=o[0];update()};
+  sync=()=>{const o=optsOf(f),s=JSON.stringify(o);
+   if(s!==sig){sig=s;sel.innerHTML=o.map((x,i)=>`<option value="${i}">${x[1]}</option>`).join('')}
+   const i=o.findIndex(x=>x[0]===S[f.k]);sel.value=i<0?0:i};
+ }else if(f.t==='seg'){
+  w.innerHTML=`<label></label><div class="seg"></div><div class="hint"></div>`;
+  const seg=$('.seg',w);
+  f.o.forEach((o,i)=>{const b=el('button',null,o[1]);b.onclick=()=>{S[f.k]=o[0];update()};seg.appendChild(b)});
+  sync=()=>[...seg.children].forEach((b,i)=>b.classList.toggle('on',f.o[i][0]===S[f.k]));
+ }
+ const lab=$('label',w);
+ const base=sync;
+ return {el:w,sync:()=>{
+  base();if(lab)lab.textContent=labelOf(f);
+  const h=$('.hint',w);if(h)h.textContent=f.h?f.h():'';
+  w.style.display=(f.show&&!f.show())?'none':'';}};
+}
+/* SKU panel */
+function mkSkus(){
+ const w=el('div','f');
+ w.innerHTML=`<label style="display:block;font-weight:600;font-size:15px;margin-bottom:7px">SKUs for this bay</label><div class="skus"></div><div class="skusum"></div>
+ <div class="btnrow"><button class="btn" data-a="add">+ Custom SKU</button><button class="btn" data-a="imp">Import JSON</button><input type="file" accept=".json" hidden></div>
+ <div class="addsku"><input placeholder="SKU id" data-f="id"><input placeholder="L in" data-f="l" type="number"><input placeholder="W in" data-f="w" type="number"><input placeholder="H in" data-f="h" type="number"><input placeholder="lb" data-f="wt" type="number"><button class="btn pri" data-a="save">Add SKU</button></div>`;
+ const list=$('.skus',w),sum=$('.skusum',w),form=$('.addsku',w),file=$('input[type=file]',w);
+ let sig='';
+ w.onclick=e=>{const a=e.target.dataset.a;if(!a)return;
+  if(a==='add')form.classList.toggle('open');
+  if(a==='imp')file.click();
+  if(a==='save'){const g=f=>$(`[data-f=${f}]`,form).value;const k={id:g('id')||'SKU-'+(SKUS.length+1),name:'Custom SKU',l:+g('l'),w:+g('w'),h:+g('h'),wt:+g('wt')};
+   if(!(k.l>0&&k.w>0&&k.h>0&&k.wt>0))return alert('Enter L, W, H and weight.');
+   SKUS.push(k);S.skuIds.push(k.id);form.classList.remove('open');update()}};
+ file.onchange=async()=>{try{const j=JSON.parse(await file.files[0].text());api.setSkus(Array.isArray(j)?j:j.skus)}catch(e){alert('Invalid SKU JSON')}};
+ return {el:w,sync:()=>{
+  const s=JSON.stringify(SKUS)+S.skuIds.join();
+  if(s!==sig){sig=s;list.innerHTML='';
+   SKUS.forEach(k=>{const r=el('label','sku',`<input type="checkbox"><div><b>${k.id}</b> – ${k.name}<small>${k.l} × ${k.w} × ${k.h} in · ${fmt(k.wt)} lb</small></div>`);
+    const cb=$('input',r);cb.checked=S.skuIds.includes(k.id);
+    cb.onchange=()=>{S.skuIds=cb.checked?[...S.skuIds,k.id]:S.skuIds.filter(x=>x!==k.id);update()};list.appendChild(r)})}
+  sum.innerHTML=`Governing load: <b>${D.pwMax} × ${D.pdMax} × ${D.hMax} in</b> · <b>${fmt(D.wtMax)} lb</b> · ${D.skus.length} SKU${D.skus.length>1?'s':''}`;}};
+}
+/* Levels table */
+function mkLevels(){
+ const w=el('div','f');w.innerHTML=`<label style="display:block;font-weight:600;font-size:15px;margin-bottom:4px">Levels</label><div class="hint" style="margin:0 0 6px">Clear opening = height from the level surface to the underside of the next beam.</div><table class="lv"></table>`;
+ const tb=$('table',w);let sig='';
+ const build=()=>{
+  const org=S.organizer!=='none';
+  let h=`<tr><th>Level</th><th>Opening</th><th>Deck</th>${org?'<th>Org.</th>':''}<th>Beam top</th></tr>`;
+  for(let i=0;i<=S.levels;i++){
+   h+=`<tr data-i="${i}"><td>${i===0?'Floor':'L'+i}</td><td><input type="number" min="12" step="1" data-o></td>`+
+   (i===0?'<td style="color:var(--mut)">–</td>':`<td><select data-d><option value="def">Default</option>${DECKS.map(d=>`<option value="${d[0]}">${d[1].replace(' (pallet-support)','')}</option>`).join('')}</select></td>`)+
+   (org?(i===0?'<td></td>':'<td><input type="checkbox" data-g></td>'):'')+`<td data-t style="color:var(--mut)"></td></tr>`;}
+  tb.innerHTML=h;
+  tb.querySelectorAll('tr[data-i]').forEach(tr=>{const i=+tr.dataset.i;
+   $('[data-o]',tr).oninput=e=>{const v=parseFloat(e.target.value);S.levelOpen[i]=v>0?v:null;update()};
+   const d=$('[data-d]',tr);if(d)d.onchange=()=>{S.levelDeck[i]=d.value;update()};
+   const g=$('[data-g]',tr);if(g)g.onchange=()=>{S.levelOrg[i]=g.checked;update()};});
+ };
+ return {el:w,sync:()=>{
+  const s=[S.levels,S.organizer].join();if(s!==sig){sig=s;build()}
+  tb.querySelectorAll('tr[data-i]').forEach(tr=>{const i=+tr.dataset.i,L=D.lv[i];
+   const o=$('[data-o]',tr);o.placeholder=D.openAuto;if(document.activeElement!==o)o.value=S.levelOpen[i]>0?S.levelOpen[i]:'';
+   const d=$('[data-d]',tr);if(d)d.value=S.levelDeck[i]||'def';
+   const g=$('[data-g]',tr);if(g)g.checked=S.levelOrg[i]!==false;
+   $('[data-t]',tr).textContent=i===0?'0"':L.top.toFixed(1)+'"';});}};
+}
+function mkTunnels(){
+ const w=el('div','f');w.innerHTML=`<label style="display:block;font-weight:600;font-size:15px;margin-bottom:7px">Tunnel (remove floor pallet positions)</label><div class="chips"></div><div style="height:10px"></div><select></select><div class="hint"></div>`;
+ const chips=$('.chips',w),sel=$('select',w);let sig='';
+ sel.onchange=()=>{S.tunnelRemove=sel.value;update()};
+ return {el:w,sync:()=>{
+  w.style.display=S.floorLoad?'':'none';
+  const s=S.bays+'|'+D.n;if(s!==sig){sig=s;chips.innerHTML='';
+   for(let i=0;i<S.bays;i++){const b=el('button','chip',i+1);b.onclick=()=>{S.tunnelBays=S.tunnelBays.includes(i)?S.tunnelBays.filter(x=>x!==i):[...S.tunnelBays,i];update()};chips.appendChild(b)}
+   sel.innerHTML=`<option value="all">Remove all ${D.n} floor positions in bay</option>`+Array.from({length:D.n-1},(_,k)=>`<option value="${k+1}">Remove ${k+1} floor position${k?'s':''} (from left)</option>`).join('')}
+  [...chips.children].forEach((b,i)=>b.classList.toggle('on',S.tunnelBays.includes(i)));
+  sel.value=S.tunnelRemove;
+  $('.hint',w).textContent=S.tunnelBays.length?`Tunnel opening ${D.clearOpen.toFixed(1)}" wide × ${D.lv[1].under.toFixed(1)}" high in bay ${S.tunnelBays.map(i=>i+1).sort((a,b)=>a-b).join(', ')}.`:'Click a bay number to create a tunnel under the first beam level.';}};
+}
+function buildConfig(){
+ const root=$('#config');
+ GROUPS.forEach(grp=>{
+  const d=el('details','grp');d.open=true;d.innerHTML=`<summary>${grp.g}</summary>`;const body=el('div','gb');d.appendChild(body);
+  grp.f.forEach(f=>{const w=f.t==='skus'?mkSkus():f.t==='levels'?mkLevels():f.t==='tunnels'?mkTunnels():mkWidget(f);body.appendChild(w.el);widgets.push(w)});
+  root.appendChild(d)});
+}
+function syncUI(){widgets.forEach(w=>w.sync())}
+
+/* Right-hand panel */
+function renderSide(){
+ const side=$('#side');
+ const pos=[...Array(D.B+1).keys()].reduce((a,i)=>a+posPerLevel(i),0)*D.rows;
+ const bayLoad=(D.B+(S.floorLoad?1:0))*D.n*D.wtMax;
+ const checks=buildChecks();
+ let h=`<div class="sh">Summary</div><div class="kpis">
+ <div class="kpi"><small>Overall length</small><b>${ftin(D.length)}</b></div>
+ <div class="kpi"><small>Overall depth</small><b>${ftin(D.width)}</b></div>
+ <div class="kpi"><small>Frame height</small><b>${D.H}" (${ftin(D.H)})</b></div>
+ <div class="kpi"><small>Pallet positions</small><b>${fmt(pos)}</b></div>
+ <div class="kpi"><small>Max load per bay</small><b>${fmt(bayLoad)} lb</b></div>
+ <div class="kpi"><small>Steel (est.)</small><b>${fmt(D.steel)} lb</b></div></div>
+ <div class="sh">Checks</div>${checks.map(c=>`<div class="chk"><div class="${c.s}" style="display:contents"><i></i></div><span>${c.t}</span></div>`).join('')}
+ <div class="sh">Bill of materials <span style="color:var(--mut);letter-spacing:0;text-transform:none;font:12px Roboto">auto-generated</span></div>
+ <table class="bom"><tr><th>Item</th><th style="text-align:right;padding-right:10px">Qty</th></tr>`;
+ let sec='';
+ BOMROWS.forEach(r=>{if(r.sec!==sec){sec=r.sec;h+=`<tr class="sec"><td colspan="2">${sec}</td></tr>`}
+  h+=`<tr><td>${r.item}<small>${r.spec}</small></td><td class="q">${fmt(r.qty)}</td></tr>`});
+ h+=`</table>
+ <div class="sh">Export / integrate</div><div class="actions"><button class="btn pri" id="x-json">Config JSON</button><button class="btn" id="x-csv">BOM CSV</button><button class="btn" id="x-glb">3D model (GLB)</button><button class="btn" id="x-copy">Copy JSON</button></div>
+ <div class="note">Quantities are computed from the selected configuration (assumptions: 1 bolt per brace end, 52" max wire-deck panel width, 2 pins/connector rules from the catalog). Beam capacities, steel weights and the checks are <b>indicative only</b> – not an engineered design. Verify against manufacturer load tables / RMI MH16.1 before issuing.<br><br>Integration API: <code>window.SystemConfigurator</code> (getConfig, setConfig, getBOM, getDerived, setSkus, onChange) and <code>postMessage</code> events when embedded in an iframe.</div>`;
+ side.innerHTML=h;
+ $('#x-json').onclick=()=>dl(new Blob([JSON.stringify(api.getExport(),null,2)],{type:'application/json'}),'selective-rack-config.json');
+ $('#x-copy').onclick=async e=>{await navigator.clipboard.writeText(JSON.stringify(api.getExport(),null,2));e.target.textContent='Copied ✓';setTimeout(()=>e.target.textContent='Copy JSON',1200)};
+ $('#x-csv').onclick=()=>dl(new Blob([['Section,Item,Qty,Spec',...BOMROWS.map(r=>[r.sec,r.item,r.qty,r.spec].map(x=>`"${String(x).replace(/"/g,'""')}"`).join(','))].join('\n')],{type:'text/csv'}),'selective-rack-bom.csv');
+ $('#x-glb').onclick=()=>new GLTFExporter().parse(content,b=>dl(new Blob([b],{type:'model/gltf-binary'}),'selective-rack.glb'),()=>alert('GLB export failed'),{binary:true});
+ $('#stat').textContent=`${D.length.toFixed(0)}" L × ${D.width.toFixed(0)}" D × ${D.H}" H`;
+}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+/* =====================================================================
+   3D
+   ===================================================================== */
+const vp=$('#viewport');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+vp.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#0d1015');
+const camera=new THREE.PerspectiveCamera(32,1,1,20000);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.12;controls.maxPolarAngle=Math.PI/2-.005;
+scene.add(new THREE.HemisphereLight('#ffffff','#44505c',1.0));
+const sun=new THREE.DirectionalLight('#ffffff',1.7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;scene.add(sun,sun.target);
+const env=new THREE.Group(),content=new THREE.Group(),measG=new THREE.Group();scene.add(env,content,measG);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:'#262c34',roughness:.95,metalness:0}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;floor.userData.floor=true;env.add(floor);
+let grid=null;
+
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.55,metalness:.35,...o});
+const COL={post:'#1e5fb5',brace:'#3a7fd1',beam:'#ee7b1c',conn:'#b95a0b',plate:'#8d97a3',shim:'#e0bb5c',anchor:'#cfd5dc',pallet:'#b98c52',guard:'#f5c60d',org:'#4db8ad',pin:'#e2352c',spacer:'#8a95a1',tie:'#6b7784',tunnel:'#4db8ad',deck:'#cdd5dd'};
+const MS={},MG={};
+for(const k in COL){MS[k]=mat(COL[k]);MG[k]=mat(COL[k],{transparent:true,opacity:.2,depthWrite:false})}
+MS.pallet.roughness=.9;MS.pallet.metalness=0;
+const loadMats=['#c9a26b','#9db8cc','#cc9494','#a8cc9a','#dcc57b'].map(c=>mat(c,{roughness:.9,metalness:0}));
+// textures
+function tex(draw,w=64,h=64){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+const SLOTTEX={};
+function slotMat(type){
+ if(SLOTTEX[type])return SLOTTEX[type];
+ const t=tex((g,w,h)=>{g.fillStyle='#07162f';const rr=(x,y,ww,hh,r)=>{g.beginPath();g.roundRect(x,y,ww,hh,r);g.fill()};
+  if(type==='teardrop'){g.beginPath();g.arc(32,18,9,0,7);g.fill();rr(27,22,10,22,4)}
+  else if(type==='keyhole'){g.beginPath();g.arc(32,16,8,0,7);g.fill();rr(29,20,6,32,3)}
+  else if(type==='readyrack'){rr(22,14,20,34,10)}
+  else if(type==='double'){rr(17,12,10,38,4);rr(37,12,10,38,4)}
+  else{g.beginPath();g.arc(32,32,8,0,7);g.fill()}});
+ return SLOTTEX[type]=new THREE.MeshStandardMaterial({map:t,transparent:true,alphaTest:.08,roughness:.8,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+}
+const meshTex=tex((g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#e5ebf1';g.lineWidth=3;g.beginPath();g.moveTo(0,1.5);g.lineTo(w,1.5);g.moveTo(1.5,0);g.lineTo(1.5,h);g.stroke()},32,32);
+const deckMat=new THREE.MeshStandardMaterial({map:meshTex,transparent:true,alphaTest:.3,side:THREE.DoubleSide,roughness:.4,metalness:.6});
+
+const GC=new Map();
+const geo=(k,f)=>{let g=GC.get(k);if(!g){g=f();GC.set(k,g)}return g};
+const BOX=(w,h,d)=>geo(`b${w}|${h}|${d}`,()=>new THREE.BoxGeometry(w,h,d));
+const CYL=(r,h,s=10)=>geo(`c${r}|${h}|${s}`,()=>new THREE.CylinderGeometry(r,r,h,s));
+const PLN=(w,h,vs)=>geo(`p${w}|${h}|${vs}`,()=>{const g=new THREE.PlaneGeometry(w,h);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++){uv.setXY(i,uv.getX(i)*(vs?1:w/2),uv.getY(i)*(vs?h/2:h/2))}return g});
+let GHOST=false;
+function M(parent,g,m,x,y,z,o){const me=new THREE.Mesh(g,m);me.position.set(x,y,z);
+ if(o){if(o.ry)me.rotation.y=o.ry;if(o.rx)me.rotation.x=o.rx;if(o.rz)me.rotation.z=o.rz}
+ me.castShadow=!GHOST&&!(o&&o.ns);me.receiveShadow=!GHOST;if(GHOST||(o&&o.nopick))me.userData.noPick=true;parent.add(me);return me}
+
+const autoLabels=[],autoLines=new THREE.Group();measG.add(autoLines);
+const ovRoot=$('#overlay');
+function addLabel(store,pos,text,cls){const e=el('div','lbl '+cls,text);ovRoot.appendChild(e);const o={pos,el:e};store.push(o);return o}
+function clearLabels(store){store.forEach(o=>o.el.remove());store.length=0}
+
+function postObj(g,mt,x,z,H,y0,ghost,slotType){
+ M(g,BOX(D.sx,H-y0,D.sz),mt.post,x,y0+(H-y0)/2,z);
+ if(ghost)return;
+ const sm=slotMat(slotType),h=H-y0-4;
+ const faces=[[D.sx/2+.02,0,Math.PI/2,D.sz],[-D.sx/2-.02,0,-Math.PI/2,D.sz],[0,D.sz/2+.02,0,D.sx],[0,-D.sz/2-.02,Math.PI,D.sx]];
+ for(const [dx,dz,ry,w] of faces){M(g,PLN(w,h,true),sm,x+dx,y0+2+h/2,z+dz,{ry,ns:1,nopick:1})}
+}
+function buildRow(ghost,ri){
+ GHOST=ghost;const mt=ghost?MG:MS;
+ const g=new THREE.Group(),bays=S.bays,{sx,sz,Dp,H,beamLen,gap}=D;
+ const pd=plateDims();const shimH=S.shims*.0625,y0=shimH+pd.t;
+ const xs=[];for(let i=0;i<=bays;i++)xs.push((i-bays/2)*beamLen);
+ const frameBolts=!ghost&&S.braceConn==='bolted'&&D.frames*(D.bl.hs.length+D.bl.ds.length)<500;
+ for(let i=0;i<=bays;i++){
+  const x=xs[i];
+  for(const s of [-1,1]){
+   const z=s*(Dp-sz)/2;
+   postObj(g,mt,x,z,H,y0,ghost,S.slot);
+   // plate + shims + anchors
+   M(g,BOX(pd.x,pd.t,pd.z),mt.plate,x,shimH+pd.t/2,z);
+   if(S.shims>0)M(g,BOX(pd.x-.3,shimH,pd.z-.3),mt.shim,x,shimH/2,z);
+   if(S.plate==='C'&&!ghost){for(const sg of [-1,1])M(g,BOX(.5,3,pd.z*.7),mt.plate,x+sg*(sx/2+.25),y0+1.5,z)}
+   if(!ghost){
+    const ad=D.anchor.d,pos=pd.n===2?[[0,-1],[0,1]]:[[-1,-1],[1,-1],[-1,1],[1,1]];
+    for(const [px,pz] of pos){const bx=x+px*(pd.x/2-1.25),bz=z+pz*(pd.z/2-1.25);
+     M(g,CYL(ad/2,1.3,8),mt.anchor,bx,y0+.65,bz);M(g,CYL(ad*.8,ad*.9,6),mt.anchor,bx,y0+ad*.45+.1,bz);}
+    // guards
+    const wantGuard=S.guard!=='none'&&(S.guardWhere==='all'||S.guardWhere==='both'||i===0||i===bays);
+    if(wantGuard&&(s===1||S.guardWhere==='both'))guard(g,x,z,s);
+   }
+  }
+  // braces
+  const bs=D.bsec,gz=gap/2;
+  for(const y of D.bl.hs)M(g,BOX(bs.w,bs.h,gap),mt.brace,x,y,0);
+  for(const d of D.bl.ds){
+   const a=new THREE.Vector3(0,d.y0,-gz*d.dir),b=new THREE.Vector3(0,d.y1,gz*d.dir),v=b.clone().sub(a),L=v.length();
+   const m=M(g,BOX(bs.w,L,bs.h),mt.brace,x,(d.y0+d.y1)/2,0);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
+  }
+  if(frameBolts){
+   for(const y of D.bl.hs)for(const s of [-1,1])M(g,CYL(.45,.5,6),mt.anchor,x+sx/2+.05,y,s*(Dp/2-sz-.1),{rz:Math.PI/2,ns:1});
+   for(const d of D.bl.ds){M(g,CYL(.45,.5,6),mt.anchor,x+sx/2+.05,d.y0,-gz*d.dir,{rz:Math.PI/2,ns:1});M(g,CYL(.45,.5,6),mt.anchor,x+sx/2+.05,d.y1,gz*d.dir,{rz:Math.PI/2,ns:1})}
+  }
+ }
+ function guard(g,x,z,s){
+  const h=S.guardH,t=S.guard,off=s*(sz/2);
+  if(t==='wrap'){M(g,BOX(sx+2.4,h,sz+2.4),mt.guard,x,h/2,z)}
+  else if(t==='angle'){M(g,BOX(sx+3,h,.4),mt.guard,x,h/2,z+s*(sz/2+1.2));for(const e of [-1,1])M(g,BOX(.4,h,4),mt.guard,x+e*(sx/2+1.3),h/2,z+s*(sz/2-.3))}
+  else{for(const e of [-1,1])M(g,BOX(2,h,2),mt.guard,x+e*(sx/2+3),h/2,z+s*(sz/2+5));M(g,BOX(sx+8,2,2),mt.guard,x,h-1,z+s*(sz/2+5));M(g,BOX(sx+8,2,2),mt.guard,x,h*.5,z+s*(sz/2+5));
+   for(const e of [-1,1])M(g,BOX(2,2,5),mt.guard,x+e*(sx/2+3),h-1,z+s*(sz/2+2.5))}
+ }
+ // bays
+ const bz=(Dp-sz)/2,np=Math.ceil(D.clearOpen/52);
+ const pallets=!ghost&&V.loads;
+ const detail=D.rows*bays*D.n*(D.B+1)<350;
+ for(let b=0;b<bays;b++){
+  const xl=xs[b],cx=xl+beamLen/2,x0=xl+sx/2;
+  for(let k=1;k<=D.B;k++){
+   const L=D.lv[k];
+   for(const s of [-1,1]){
+    const z=s*bz;
+    M(g,BOX(D.clearOpen,D.beamH,D.beamW),mt.beam,cx,L.top-D.beamH/2,z);
+    if(D.bType==='step')M(g,BOX(D.clearOpen,.3,1.5),mt.beam,cx,L.top-1.25,z-s*(D.beamW/2+.7));
+    for(const e of [-1,1]){
+     M(g,BOX(.3,D.beamH+1.2,D.beamW+.6),mt.conn,cx+e*(D.clearOpen/2-.15),L.top-D.beamH/2,z);
+     if(!ghost&&SAFETY_N[S.safety]>0)for(let q=0;q<SAFETY_N[S.safety];q++)
+      M(g,CYL(.16,1.8,6),mt.pin,cx+e*(D.clearOpen/2-1.2),L.top+.5,z+(q?1:0)*(.9)-(SAFETY_N[S.safety]>1?.45:0),{ns:1});
+    }
+   }
+   // deck / bars
+   const zspan=Dp-sz+1;
+   if(L.deck==='wire'){const w=(D.clearOpen-(np-1)*.4)/np;
+    for(let p=0;p<np;p++){const px=x0+w/2+p*(w+.4);
+     const m=M(g,geo(`pw${w}|${zspan}`,()=>{const gg=new THREE.PlaneGeometry(w,zspan);const uv=gg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/2,uv.getY(i)*zspan/2);return gg}),ghost?mt.deck:deckMat,px,D.bType==='step'?L.base:L.top+1.5,0,{rx:-Math.PI/2,ns:1});
+     if(!ghost)for(const s of [-1,1])M(g,BOX(w,.5,.6),mt.deck,px,D.bType==='step'?L.base:L.top+1.5,s*(zspan/2-.3),{ns:1})}}
+   if(L.deck==='bars'){for(let p=0;p<D.n;p++){const pcx=x0+D.slotGap+D.pwMax/2+p*(D.pwMax+D.slotGap);
+     for(const e of [-1,1])M(g,BOX(1.5,1,Dp-sz+2),mt.spacer,pcx+e*D.pwMax*.33,L.top+(D.bType==='step'?-.9:.5),0)}}
+   if(L.org&&!ghost){
+    const nb=Math.floor(D.clearOpen/12),w=D.clearOpen/nb,dd=(Dp-sz-1)/2-.5;
+    M(g,BOX(D.clearOpen,.4,Dp-sz-1),mt.org,cx,L.base+.2,0);
+    for(let q=0;q<=nb;q++)M(g,BOX(.3,9,Dp-sz-1),mt.org,x0+q*w,L.base+4.5,0,{ns:1});
+    for(let q=0;q<nb;q++)for(const s of [-1,1]){const hh=4+((q*7+k*3+b*5+(s>0?2:0))%5);
+     M(g,BOX(w-1,hh,dd*.9),loadMats[(q+s+2)%loadMats.length],x0+q*w+w/2,L.base+.4+hh/2,s*(dd/2+.3))}}
+   if(pallets&&!L.org)for(let p=0;p<D.n;p++)pallet(g,x0+D.slotGap+D.pwMax/2+p*(D.pwMax+D.slotGap),L.base,b+k+p,detail);
+  }
+  // floor level
+  if(pallets&&S.floorLoad){
+   const tun=D.tunnels.includes(b);
+   for(let p=0;p<D.n;p++){if(tun&&p<D.rem)continue;pallet(g,x0+D.slotGap+D.pwMax/2+p*(D.pwMax+D.slotGap),0,b+p,detail)}
+  }
+  if(!ghost&&D.tunnels.includes(b)){
+   const h=D.lv[1].under;const m=M(g,BOX(D.clearOpen,h,Dp-sz),new THREE.MeshBasicMaterial({color:COL.tunnel,transparent:true,opacity:.14,depthWrite:false}),cx,h/2,0,{ns:1,nopick:1});
+   const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:COL.tunnel}));e.position.copy(m.position);e.userData.noPick=true;g.add(e);
+  }
+ }
+ function pallet(g,x,y,seed,detail){
+  const k=D.skus[seed%D.skus.length],ph=5.5;
+  const pw=Math.min(k.pw,D.pwMax),pd=k.pd;
+  if(detail){
+   M(g,BOX(pw,.75,pd),mt.pallet,x,y+ph-.375,0,{ns:1});
+   for(const q of [-1,0,1])M(g,BOX(pw,ph-.75,3.2),mt.pallet,x,y+(ph-.75)/2,q*(pd/2-1.6),{ns:1});
+  }else M(g,BOX(pw,ph,pd),mt.pallet,x,y+ph/2,0,{ns:1});
+  M(g,BOX(pw-.8,k.h-ph,pd-.8),loadMats[Math.max(0,SKUS.findIndex(s=>s.id===k.id))%loadMats.length],x,y+ph+(k.h-ph)/2,0);
+ }
+ return {g,xs};
+}
+function buildAssembly(ghost){
+ const g=new THREE.Group();
+ const zc=D.b2b?[-(D.Dp+D.flue)/2,(D.Dp+D.flue)/2]:[0];
+ let xs;
+ zc.forEach((z,ri)=>{const r=buildRow(ghost,ri);r.g.position.z=z;if(D.b2b&&ri===0)r.g.scale.z=-1;g.add(r.g);xs=r.xs});
+ if(D.b2b){GHOST=ghost;const mt=ghost?MG:MS,per=D.H<=192?2:D.H<=288?3:4;
+  const ys=[];for(let q=0;q<per;q++)ys.push(D.H-4-q*((D.H-30)/Math.max(1,per-1)));
+  for(const x of xs)for(const y of ys)for(const s of [-1,1])M(g,BOX(2,3,D.flue+.2),mt.spacer,x,y,0,{ns:1})
+ }
+ return {g,xs};
+}
+function build(){
+ content.clear();GC.forEach(x=>x.dispose());GC.clear();
+ clearLabels(autoLabels);autoLines.clear();
+ const sol=buildAssembly(false);content.add(sol.g);
+ if(S.tie!=='none'){
+  const gh=buildAssembly(true);gh.g.scale.z=-1;gh.g.position.z=2*D.zmax+S.aisle;content.add(gh.g);
+  GHOST=false;const t=new THREE.Group();
+  for(const x of sol.xs)M(t,BOX(2,3.5,S.aisle+2),MS.tie,x,D.H-3,D.zmax+S.aisle/2);
+  content.add(t);
+ }
+ // floor / grid
+ if(grid){env.remove(grid);grid.geometry.dispose()}
+ const ext=Math.ceil((Math.max(D.length,D.width+(S.tie!=='none'?S.aisle+D.width:0))+300)/24)*24;
+ grid=new THREE.GridHelper(ext*2,ext/6,'#3a444f','#2e3640');grid.position.y=.02;grid.userData.noPick=true;env.add(grid);
+ // light bounds
+ const box=new THREE.Box3().setFromObject(content),c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length();
+ sun.position.set(c.x+r*.5,r*1.1,c.z+r*.7);sun.target.position.copy(c);
+ const sc=sun.shadow.camera;sc.left=sc.bottom=-r*.62;sc.right=sc.top=r*.62;sc.near=1;sc.far=r*3;sc.updateProjectionMatrix();sun.target.updateMatrixWorld();
+ // dims + tags
+ const L2=D.length/2,zf=D.zmax;
+ if(V.dims){
+  const dim=(a,b,t)=>{addDim(autoLines,autoLabels,new THREE.Vector3(...a),new THREE.Vector3(...b),'#4db8ad','dim',t)};
+  dim([-L2,0,zf+16],[L2,0,zf+16],`Length ${D.length.toFixed(1)}"`);
+  dim([-L2-D.sx/2-16,0,-zf],[-L2-D.sx/2-16,0,zf],`Depth ${D.width.toFixed(1)}"`);
+  dim([-L2-D.sx/2-16,0,zf],[-L2-D.sx/2-16,D.H,zf],`Height ${D.H}"`);
+  dim([-L2+D.sx/2,-0,zf+6],[-L2+D.beamLen-D.sx/2,0,zf+6],`Clear ${D.clearOpen.toFixed(1)}"`);
+ }
+ if(V.tags){const rowsZ=D.b2b?[[-(D.Dp+D.flue)/2-D.Dp/2-38],[(D.Dp+D.flue)/2+D.Dp/2+38]]:[[D.Dp/2+38]];
+  rowsZ.forEach(([z])=>{for(let b=0;b<S.bays;b++)addLabel(autoLabels,new THREE.Vector3((b-S.bays/2+.5)*D.beamLen,.5,z),'Bay '+(b+1),'tag')})}
+}
+function addDim(group,store,a,b,color,cls,text,extra){
+ const geoL=new THREE.BufferGeometry().setFromPoints([a,b]);
+ const l=new THREE.Line(geoL,new THREE.LineBasicMaterial({color,depthTest:false,transparent:true}));l.renderOrder=20;l.userData.noPick=true;
+ const p=new THREE.Points(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.PointsMaterial({color,size:8,sizeAttenuation:false,depthTest:false,transparent:true}));p.renderOrder=21;p.userData.noPick=true;
+ group.add(l,p);
+ const lab=addLabel(store,a.clone().add(b).multiplyScalar(.5),text,cls);
+ return {l,p,lab};
+}
+let pending=0;
+function schedule3D(){if(pending)return;pending=requestAnimationFrame(()=>{pending=0;build()})}
+
+/* camera presets */
+function view(v){
+ if(pending){cancelAnimationFrame(pending);pending=0;build()}
+ const box=new THREE.Box3().setFromObject(content);if(box.isEmpty())return;
+ const c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
+ const r=s.length()/2,dist=r/Math.sin(THREE.MathUtils.degToRad(camera.fov/2))*.95;
+ const dirs={iso:[1,.62,1.15],front:[0,.12,1],side:[1,.12,0],top:[0,1,.0001]};
+ if(v==='fit'){const d=camera.position.clone().sub(controls.target).normalize();camera.position.copy(c).add(d.multiplyScalar(dist));}
+ else camera.position.copy(c).add(new THREE.Vector3(...dirs[v]).normalize().multiplyScalar(dist));
+ controls.target.copy(c);camera.near=dist/200;camera.far=dist*30;camera.updateProjectionMatrix();controls.update();
+}
+$('#views').onclick=e=>{const v=e.target.dataset.v;if(v)view(v)};
+
+/* resize + loop */
+function resize(){const r=vp.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(vp);resize();
+const tmp=new THREE.Vector3();
+function placeLabels(store){const r=vp.getBoundingClientRect();
+ for(const o of store){tmp.copy(o.pos).project(camera);
+  const vis=tmp.z<1&&tmp.z>-1&&Math.abs(tmp.x)<1.1&&Math.abs(tmp.y)<1.1;
+  o.el.style.display=vis?'':'none';
+  if(vis)o.el.style.transform=`translate(${(tmp.x*.5+.5)*r.width}px,${(-tmp.y*.5+.5)*r.height}px) translate(-50%,-50%)`}}
+function loop(){controls.update();renderer.render(scene,camera);placeLabels(autoLabels);placeLabels(measLabels);placeLabels(liveLabels);requestAnimationFrame(loop)}
+
+/* =====================================================================
+   MEASURE TOOL (inches, any point, corner / edge-mid snapping)
+   ===================================================================== */
+const meas=[],measLabels=[],liveLabels=[];
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+const hover=new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),new THREE.PointsMaterial({color:'#ffc247',size:12,sizeAttenuation:false,depthTest:false,transparent:true}));
+hover.renderOrder=30;hover.visible=false;hover.frustumCulled=false;measG.add(hover);
+let first=null,live=null,down=null;
+const MCOL='#ffc247';
+function pick(ev){
+ const r=renderer.domElement.getBoundingClientRect();
+ mouse.set(((ev.clientX-r.left)/r.width)*2-1,-((ev.clientY-r.top)/r.height)*2+1);
+ ray.setFromCamera(mouse,camera);
+ const hits=ray.intersectObjects([content,floor],true).filter(h=>h.object.visible&&!h.object.userData.noPick&&h.object.isMesh);
+ if(!hits.length)return null;
+ const h=hits[0];let p=h.point.clone(),snapped=false;
+ if(V.snap&&h.face&&h.object.geometry.attributes.position){
+  const o=h.object;o.updateWorldMatrix(true,false);const pos=o.geometry.attributes.position;
+  const cand=[h.face.a,h.face.b,h.face.c].map(i=>new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld));
+  const all=[...cand,...[0,1,2].map(j=>cand[j].clone().add(cand[(j+1)%3]).multiplyScalar(.5))];
+  let best=14,bp=null;
+  for(const q of all){const s=q.clone().project(camera);const dx=(s.x-mouse.x)*r.width/2,dy=(s.y-mouse.y)*r.height/2,d=Math.hypot(dx,dy);if(d<best){best=d;bp=q}}
+  if(bp){p=bp;snapped=true}
+ }
+ return {p,snapped};
+}
+const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointermove',e=>{
+ if(!V.measure)return;const h=pick(e);
+ if(!h){hover.visible=false;return}
+ hover.visible=true;hover.geometry.setFromPoints([h.p]);hover.material.color.set(h.snapped?'#5ccf8e':MCOL);
+ if(first){updateLive(h.p)}
+ $('#mhelp').innerHTML=`Pointer: X <b>${h.p.x.toFixed(1)}"</b> Y <b>${h.p.y.toFixed(1)}"</b> Z <b>${h.p.z.toFixed(1)}"</b>${h.snapped?' · <span style="color:#5ccf8e">snapped</span>':''}<br>${first?'Click the second point (Esc cancels)':'Click the first point'}`;
+});
+cv.addEventListener('pointerup',e=>{
+ if(!V.measure||!down||e.button!==0||Math.hypot(e.clientX-down.x,e.clientY-down.y)>5)return;
+ const h=pick(e);if(!h)return;
+ if(!first){first=h.p.clone();updateLive(h.p)}
+ else{addMeasure(first,h.p.clone());first=null;clearLive()}
+});
+function updateLive(p){clearLive();live=addDim(measG,liveLabels,first,p,MCOL,'meas',txtOf(first,p))}
+function clearLive(){if(live){measG.remove(live.l,live.p);live.l.geometry.dispose();live.p.geometry.dispose();live=null}clearLabels(liveLabels)}
+function txtOf(a,b){const d=a.distanceTo(b);return `${d.toFixed(2)}"  (${ftin(d)})`}
+function addMeasure(a,b){const m=addDim(measG,measLabels,a,b,MCOL,'meas',txtOf(a,b));m.a=a;m.b=b;meas.push(m);renderMeasList()}
+function renderMeasList(){
+ const box=$('#mlist');box.style.display=meas.length?'':'none';
+ box.innerHTML=meas.map((m,i)=>{const d=m.b.clone().sub(m.a);return `<div class="mrow"><span><b>${m.a.distanceTo(m.b).toFixed(2)}"</b> &nbsp;ΔX ${Math.abs(d.x).toFixed(1)} · ΔY ${Math.abs(d.y).toFixed(1)} · ΔZ ${Math.abs(d.z).toFixed(1)}</span><button data-i="${i}" title="Remove">✕</button></div>`}).join('');
+ box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const m=meas.splice(+b.dataset.i,1)[0];measG.remove(m.l,m.p);m.lab.el.remove();measLabels.splice(measLabels.indexOf(m.lab),1);renderMeasList()});
+}
+function setMeasure(on){V.measure=on;$('#b-meas').classList.toggle('on',on);$('#stage').classList.toggle('stage-measure',on);
+ $('#mhelp').style.display=on?'':'none';if(!on){first=null;clearLive();hover.visible=false}
+ else $('#mhelp').innerHTML='Measure tool: click two points. Corners & edge mid-points snap (green). Orbit with the mouse as usual.';}
+$('#b-meas').onclick=()=>setMeasure(!V.measure);
+$('#b-snap').onclick=e=>{V.snap=!V.snap;e.target.classList.toggle('on',V.snap)};
+$('#b-mclr').onclick=()=>{meas.splice(0).forEach(m=>{measG.remove(m.l,m.p)});clearLabels(measLabels);first=null;clearLive();renderMeasList()};
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+ if(e.key==='m'||e.key==='M')setMeasure(!V.measure);if(e.key==='Escape'){first=null;clearLive()}});
+const tgl=(id,k)=>$(id).onclick=e=>{V[k]=!V[k];e.target.classList.toggle('on',V[k]);schedule3D()};
+tgl('#t-loads','loads');tgl('#t-dims','dims');tgl('#t-tags','tags');
+
+/* =====================================================================
+   UPDATE + PUBLIC API
+   ===================================================================== */
+const listeners=[];
+let first3D=true;
+function update(){
+ normalize();D=derive();buildBOM();syncUI();renderSide();
+ schedule3D();
+ if(first3D){first3D=false;requestAnimationFrame(()=>requestAnimationFrame(()=>view('iso')))}
+ if(!EMBED)try{localStorage.setItem(KEY,JSON.stringify({config:S}))}catch(e){}
+ const ex=api.getExport();listeners.forEach(f=>f(ex));
+ if(window.parent!==window)window.parent.postMessage({type:'system-configurator:update',system:'selective-racking',payload:ex},location.origin);
+}
+const api={
+ getConfig:()=>structuredClone(S),
+ setConfig:c=>{S=Object.assign(structuredClone(DEF),c);update()},
+ getDerived:()=>({overall:{length:D.length,depth:D.width,height:D.H},beamLength:D.beamLen,frameDepth:D.Dp,beamSize:D.beamSize,levels:D.lv.map(l=>({level:l.i,opening:l.open,beamTop:l.top,deck:l.deck,organizer:l.org})),tunnels:D.tunnels,estSteelLb:Math.round(D.steel)}),
+ getBOM:()=>BOMROWS.map(r=>({...r})),
+ getExport:()=>({system:'selective-racking',version:1,units:'in/lb',config:S,skus:SKUS.filter(k=>S.skuIds.includes(k.id)),derived:api.getDerived(),bom:api.getBOM()}),
+ setSkus:a=>{SKUS=a.map(k=>({id:String(k.id),name:k.name||'',l:+(k.l??k.length),w:+(k.w??k.width),h:+(k.h??k.height),wt:+(k.wt??k.weight)})).filter(k=>k.l>0&&k.w>0&&k.h>0);S.skuIds=S.skuIds.filter(i=>SKUS.some(k=>k.id===i));if(!S.skuIds.length&&SKUS[0])S.skuIds=[SKUS[0].id];update()},
+ onChange:f=>listeners.push(f),
+ view,exportGLB:()=>$('#x-glb').click()};
+window.SystemConfigurator=api;
+addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||typeof d!=='object')return;
+ if(d.type==='system-configurator:set'&&d.config)api.setConfig(d.config);
+ if(d.type==='system-configurator:skus'&&Array.isArray(d.skus))api.setSkus(d.skus)});
+$('#reset').onclick=()=>{S=structuredClone(DEF);update();view('iso')};
+
+buildConfig();normalize();D=derive();
+update();loop();
+if(EMBED)window.parent.postMessage({type:'system-configurator:ready',system:'selective-racking'},location.origin);
+</script>
+</body>
+</html>
+

@@ -116,7 +116,13 @@ def list_projects(session: Session):
 @transactional(immediate=True)
 def save_tool(session, project_id, tool, payload):
     project = require_project(session, project_id)
-    if tool not in {"configurator", "pallet", "warehouse", "warehouse_budget"}:
+    if tool not in {
+        "configurator",
+        "pallet",
+        "warehouse",
+        "warehouse_budget",
+        "system_configurator",
+    }:
         raise ServiceError(404, "Tool not found.")
     if tool == "warehouse_budget" and session.info["principal"].role != "admin":
         raise ServiceError(403, "Internal budget requires administrator access.")
@@ -186,6 +192,23 @@ PALLET_TYPES = {
 }
 
 
+def validate_system_configurator(settings):
+    """The configuration the System Configurator sends back, with its summary and bill of materials."""
+    import json
+
+    if (
+        not isinstance(settings, dict)
+        or set(settings) - {"system", "version", "units", "config", "summary"}
+        or settings.get("system") != "selective-racking"
+        or settings.get("version") != 1
+        or not isinstance(settings.get("config"), dict)
+        or not isinstance(settings.get("summary", {}), dict)
+    ):
+        raise ServiceError(422, "Invalid system configuration.")
+    if len(json.dumps(settings)) > 200_000:
+        raise ServiceError(422, "The system configuration is too large.")
+
+
 def validate_tool_settings(tool, settings):
     if tool == "pallet" and "version" in settings:
         items = settings.get("products")
@@ -235,6 +258,10 @@ def validate_tool_settings(tool, settings):
             raise ServiceError(
                 422, "Invalid warehouse study: " + exc.errors()[0]["msg"]
             ) from exc
+        return
+
+    if tool == "system_configurator":
+        validate_system_configurator(settings)
         return
 
     def number(value, low, high, integer=False):

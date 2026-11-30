@@ -10,6 +10,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   auth: () => import("@/pages/auth-page"),
   configurator: () => import("@/pages/configurator-page"),
   pallet: () => import("@/pages/pallet-page"),
+  systemConfigurator: () => import("@/pages/system-configurator-page"),
   analysis: () => import("@/pages/analysis-page"),
   users: () => import("@/pages/users-page"),
   settings: () => import("@/pages/settings-page"),
@@ -84,6 +85,11 @@ export const router = createBrowserRouter([
           { path: "/truck-loader", lazy: page("soon") },
           { path: "/engineering-calculator", lazy: page("soon") },
           { path: "/pallet-calculator", lazy: page("pallet") },
+          { path: "/system-configurator", lazy: page("systemConfigurator") },
+          {
+            path: "/workspaces/:workspaceId/system-configurator",
+            lazy: page("systemConfigurator"),
+          },
           {
             path: "/workspaces/:workspaceId/pallet-calculator",
             lazy: page("pallet"),

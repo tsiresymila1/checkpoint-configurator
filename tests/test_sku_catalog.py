@@ -113,3 +113,36 @@ def test_full_load_and_pallet_type_are_accepted():
 def test_bad_full_load_or_pallet_type_is_refused(bad):
     with pytest.raises(ServiceError):
         validate_tool_settings("pallet", {"p": P, **bad})
+
+
+def test_system_configurator_settings_are_checked():
+    good = {
+        "system": "selective-racking",
+        "version": 1,
+        "units": "in/lb",
+        "config": {"bays": 3},
+        "summary": {"bom": []},
+    }
+    validate_tool_settings("system_configurator", good)
+    for bad in (
+        {**good, "system": "drive-in"},
+        {**good, "version": 2},
+        {**good, "config": []},
+        {**good, "extra": 1},
+        {**good, "summary": {"bom": ["x" * 1000] * 300}},
+    ):
+        with pytest.raises(ServiceError):
+            validate_tool_settings("system_configurator", bad)
+
+
+def test_system_configurator_is_saved_with_the_project(workspace):
+    _, client = workspace
+    setup(client)
+    project = client.post("/api/projects").json()
+    settings = {"system": "selective-racking", "version": 1, "config": {"bays": 4}}
+    saved = client.put(
+        f"/api/projects/{project['id']}/tools/system_configurator",
+        json={"revision": project["revision"], "settings": settings},
+    )
+    assert saved.status_code == 200, saved.text
+    assert client.get(f"/api/projects/{project['id']}").json()["tool_settings"]["system_configurator"] == settings
