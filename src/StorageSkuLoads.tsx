@@ -126,7 +126,7 @@ export default function StorageSkuLoads({
         parts={envelope}
         origins={far}
       />
-      <WoodenPallet p={settings.p} origins={near} />
+      <WoodenPallet p={settings.p} origins={near} palletType={settings.palletType} />
       <Packages
         p={settings.p}
         pattern={pattern}

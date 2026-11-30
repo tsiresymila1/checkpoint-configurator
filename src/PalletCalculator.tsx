@@ -990,6 +990,7 @@ export default function PalletCalculator({
                   alignment={alignment}
                   reset={reset}
                   unit={lengthUnit}
+                  palletType={currentType?.id}
                 />
               ) : (
                 <div className="scene-fallback">

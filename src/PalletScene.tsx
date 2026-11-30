@@ -1,5 +1,6 @@
 import {
   palletBoards,
+  palletStyleOf,
   packageParts,
   oneLoad,
   type LoadOrigin,
@@ -89,9 +90,12 @@ export function LoadBatch({
 export function WoodenPallet({
   p,
   origins = oneLoad,
+  palletType,
 }: {
   p: PalletInput;
   origins?: LoadOrigin[];
+  /** The type chosen in the SKU Wizard: a CHEP pallet is drawn with its blue stringers and blocks. */
+  palletType?: string;
 }) {
   const resources = useMemo(() => {
     const map = texture("wood");
@@ -99,24 +103,27 @@ export function WoodenPallet({
       map,
       geometry: new BoxGeometry(1, 1, 1),
       material: new MeshStandardMaterial({ map, roughness: 0.9 }),
+      blue: new MeshStandardMaterial({ color: "#1f5fb4", roughness: 0.6 }),
     };
   }, []);
-  const parts = useMemo(() => palletBoards(p), [p]);
+  const parts = useMemo(() => {
+    const all = palletBoards(p, palletStyleOf(palletType));
+    return { wood: all.filter((x) => x.tone !== "blue"), blue: all.filter((x) => x.tone === "blue") };
+  }, [p, palletType]);
   useEffect(
     () => () => {
       resources.map.dispose();
       resources.geometry.dispose();
       resources.material.dispose();
+      resources.blue.dispose();
     },
     [resources],
   );
   return (
-    <LoadBatch
-      geometry={resources.geometry}
-      materials={resources.material}
-      parts={parts}
-      origins={origins}
-    />
+    <>
+      <LoadBatch geometry={resources.geometry} materials={resources.material} parts={parts.wood} origins={origins} />
+      <LoadBatch geometry={resources.geometry} materials={resources.blue} parts={parts.blue} origins={origins} />
+    </>
   );
 }
 export function Packages({
@@ -264,6 +271,7 @@ export function PalletAssembly({
   single = false,
   layers = p.layers,
   showUnits = true,
+  palletType,
 }: {
   p: PalletInput;
   pattern?: Pattern;
@@ -272,10 +280,11 @@ export function PalletAssembly({
   single?: boolean;
   layers?: number;
   showUnits?: boolean;
+  palletType?: string;
 }) {
   return (
     <>
-      <group name="sku-pallet">{!single && <WoodenPallet p={p} />}</group>
+      <group name="sku-pallet">{!single && <WoodenPallet p={p} palletType={palletType} />}</group>
       {showUnits && (
         <group
           name={`sku-${packaging}-${layers}-layers-${pattern?.boxes.length ?? 1}-per-layer`}
@@ -301,6 +310,7 @@ export default function PalletScene({
   alignment,
   reset,
   unit,
+  palletType,
 }: {
   p: PalletInput;
   pattern?: Pattern;
@@ -309,6 +319,7 @@ export default function PalletScene({
   alignment: string;
   reset: number;
   unit: "mm" | "inch";
+  palletType?: string;
 }) {
   const dimensionPortal = useRef<HTMLDivElement>(null!);
   const single = step === 0,
@@ -353,6 +364,7 @@ export default function PalletScene({
               packaging={packaging}
               alignment={alignment}
               showUnits={step !== 1}
+              palletType={palletType}
             />
             <Dimensions
               portal={dimensionPortal}

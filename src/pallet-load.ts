@@ -7,31 +7,42 @@ export type LoadOrigin = {
 export type LoadPart = {
   position: [number, number, number];
   size: [number, number, number];
+  /** Natural wood, or the blue of a CHEP pallet (its stringers and blocks are painted). */
+  tone?: "wood" | "blue";
 };
 export const oneLoad: LoadOrigin[] = [{ position: [0, 0, 0], rotation: 0 }];
-export function palletBoards(p: PalletInput): LoadPart[] {
+/** How the pallet looks: a CHEP pallet has blue stringers and blocks and natural deck boards; the CHEP plastic pallet is
+ *  blue all over; the others are natural wood. */
+export type PalletStyle = "chep" | "plastic" | "wood";
+export const palletStyleOf = (palletType?: string): PalletStyle =>
+  palletType === "chep" ? "chep" : palletType === "chep-plastic" ? "plastic" : "wood";
+
+/** A nine-block pallet: seven boards on top, three stringers along the length, nine blocks, three boards underneath. */
+export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadPart[] {
   const l = p.palletLength / 1000,
     w = p.palletWidth / 1000,
     h = p.palletHeight / 1000,
-    t = h * 0.13;
+    deck = h * 0.15,
+    stringer = h * 0.2,
+    bottom = h * 0.15,
+    sw = w * 0.14,
+    bl = l * 0.15,
+    blockH = h - deck - stringer - bottom;
+  const structure = style === "wood" ? "wood" : "blue";
+  const boards = style === "plastic" ? "blue" : "wood";
   const parts: LoadPart[] = [];
-  const add = (
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    b: number,
-    c: number,
-  ) => parts.push({ position: [x, y, z], size: [a, b, c] });
-  for (let i = 0; i < 7; i++)
-    add(0, h - t / 2, -w / 2 + (w / 7) * (i + 0.5), l, t, (w / 7) * 0.82);
+  const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue") =>
+    parts.push({ position: [x, y, z], size: [a, b, c], tone });
+  // The deck: seven boards across the width, along the length of the pallet.
+  for (let i = 0; i < 7; i++) add(0, h - deck / 2, -w / 2 + (w / 7) * (i + 0.5), l, deck, (w / 7) * 0.82, boards);
+  // Three stringers along the length, under the deck, and nine blocks under them.
   for (const v of [-1, 0, 1]) {
-    add(0, t / 2, v * (w / 2 - w * 0.08), l, t, w * 0.16);
-    add(v * l * 0.4, h - t * 1.5, 0, l * 0.15, t, w);
+    const z = v * (w / 2 - sw / 2);
+    add(0, h - deck - stringer / 2, z, l, stringer, sw, structure);
+    for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom + blockH / 2, z, bl, blockH, sw, structure);
   }
-  for (const x of [-1, 0, 1])
-    for (const z of [-1, 0, 1])
-      add(x * l * 0.4, h * 0.435, z * w * 0.4, l * 0.15, h * 0.61, w * 0.16);
+  // Three boards underneath, across the width, at the line of the blocks.
+  for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom / 2, 0, bl, bottom, w, boards);
   return parts;
 }
 export function packageParts(
