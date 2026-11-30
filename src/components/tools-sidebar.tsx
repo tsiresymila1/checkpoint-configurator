@@ -1,5 +1,4 @@
 import { useProject } from "@/features/projects/project-provider";
-import { APP_VERSION } from "@/lib/version";
 import { useAuth } from "@/features/auth/auth-provider";
 import CpgBrand from "@/components/cpg-brand";
 import { Fragment, useState } from "react";
@@ -197,9 +196,6 @@ export default function ToolsSidebar(p: Props) {
         aria-label="Application sidebar"
       >
         {content(p.collapsed)}
-        <span className="app-version" title="CPG Studio version">
-          v{APP_VERSION}
-        </span>
       </aside>
       <ProjectPickerDialog
         open={!!picking}

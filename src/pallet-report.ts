@@ -1,5 +1,5 @@
 import { layerBoxes, palletPatterns, palletTotals, validatePallet, type PalletInput } from "./pallet-engine.ts";
-import { APP_VERSION } from "./lib/version.ts";
+import { TOOL_VERSIONS } from "./lib/version.ts";
 import { palletTypeOf } from "./pallet-types.ts";
 
 const MM_PER_INCH = 25.4;
@@ -169,6 +169,6 @@ export function buildReport({ entries, project, metric, origin }: { entries: Rep
       <p>Stability, crushing of the packaging, strapping or wrapping, and handling conditions are not simulated and require validation by a qualified engineer before any purchase, design or installation. Checkpoint Group is not responsible for decisions taken on these figures alone.</p>
     </section>
   </main>
-  <footer>Checkpoint Group · CPG Studio v${esc(APP_VERSION)}</footer>
+  <footer>Checkpoint Group · SKU Wizard v${esc(TOOL_VERSIONS["SKU Wizard"])}</footer>
   </body></html>`;
 }

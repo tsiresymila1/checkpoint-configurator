@@ -1,4 +1,5 @@
 import ZohoProjectButton from "@/features/projects/zoho-project-dialog";
+import { toolVersion } from "@/lib/version";
 import ThemeSwitch from "@/components/theme-switch";
 import WorkspaceLoader from "@/components/workspace-loader";
 import { Select } from "@/components/ui/select";
@@ -184,7 +185,14 @@ function AppLayout() {
           ) : (
             <span className="appbar-tool">Private conversations</span>
           )}
-          <span className="appbar-tool">{tool}</span>
+          <span className="appbar-tool">
+            {tool}
+            {toolVersion(tool) && (
+              <span className="tool-version" title={`${tool} version`}>
+                v{toolVersion(tool)}
+              </span>
+            )}
+          </span>
         </div>
         <div className="header-actions">
           <ThemeSwitch />

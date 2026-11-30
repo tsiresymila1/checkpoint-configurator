@@ -36,7 +36,7 @@ import { PALLET_TYPES, palletTypeOf } from "./pallet-types.ts";
 
 const steps = [
   "Unit information",
-  "Pallet data",
+  "Pallet spec",
   "Layer configuration",
   "Layer alignment",
   "Results",
