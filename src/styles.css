@@ -190,3 +190,4 @@ main{margin-left:0}
 .zoho-project-dialog section+section{margin-top:20px}.zoho-project-dialog h3{margin:0 0 10px}.zoho-references{list-style:none;padding:0;margin:0}.zoho-references li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}.zoho-references li>div{min-width:0;overflow-wrap:anywhere}.zoho-references strong{font-weight:500}.zoho-references code{display:block;font-size:11px;color:var(--muted-foreground);overflow-wrap:anywhere}.zoho-identifiers{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0;font-size:12px}.zoho-identifiers dd{margin:0;overflow-wrap:anywhere}.zoho-identifiers dt{color:var(--muted-foreground)}
 
 .tools-sidebar .app-version{margin-top:auto;padding:8px 10px 0;font-size:11px;color:#7a8a93;letter-spacing:.03em}.tools-sidebar.is-collapsed .app-version{display:none}
+.full-load-diagram{display:block;width:100%;max-width:340px;margin:4px 0 8px;color:var(--navy,#003144)}

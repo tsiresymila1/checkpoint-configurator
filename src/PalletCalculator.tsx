@@ -21,6 +21,7 @@ import {
   DialogBody,
   DialogFooter,
 } from "@/components/ui/dialog";
+import FullLoadDiagram from "./full-load-diagram";
 import PalletScene, { type Packaging } from "./PalletScene";
 import {
   example,
@@ -169,7 +170,16 @@ export default function PalletCalculator({
         : { ...s, fullLoad: false, p: { ...s.p, layers: s.fullLoadBackup?.layers ?? 5 }, quantityMode: s.fullLoadBackup?.quantityMode ?? "auto", quantity: s.fullLoadBackup?.quantity ?? 10, overhang: false, allowance: 25, fullLoadBackup: null, selected: 0 },
     );
   const update = (key: keyof PalletInput, value: number) =>
-    setState((s) => ({ ...s, p: { ...s.p, [key]: value }, selected: 0 }));
+    setState((s) => ({
+      ...s,
+      // A full load is given as "load height plus pallet": a taller or lower pallet keeps that total.
+      p: {
+        ...s.p,
+        [key]: value,
+        ...(s.fullLoad && key === "palletHeight" && Number.isFinite(value) ? { height: Math.max(1, s.p.height + s.p.palletHeight - value) } : {}),
+      },
+      selected: 0,
+    }));
   const patterns = useMemo(
     () =>
       palletPatterns(p, {
@@ -468,15 +478,37 @@ export default function PalletCalculator({
                     Only know the size and weight of the whole pallet load? Enter them here: the load is treated as
                     one large box, with no layer or box detail.
                   </p>
+                  <FullLoadDiagram
+                    width={p.width}
+                    depth={p.length}
+                    totalHeight={p.height + p.palletHeight}
+                    weight={p.weight}
+                    palletWidth={p.palletWidth}
+                    palletDepth={p.palletLength}
+                    metric={(units.weight ?? "lbs") === "kg"}
+                  />
                   <h3>Full Load Dimensions</h3>
                   <div className="pallet-dimensions-grid">
-                    {dimension("width", "Width")}
-                    {dimension("length", "Length")}
-                    {dimension("height", "Height")}
+                    {dimension("width", "Load width")}
+                    {dimension("length", "Load depth")}
+                    <label className="pallet-field">
+                      <span>Load height plus pallet</span>
+                      <div className="pallet-unit-input">
+                        <Input
+                          aria-label="Load height plus pallet"
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          value={Number.isFinite(p.height) ? Number(((p.height + p.palletHeight) / MM_PER_INCH).toFixed(4)) : ""}
+                          onChange={(e) => update("height", e.target.value === "" ? NaN : Number(e.target.value) * MM_PER_INCH - p.palletHeight)}
+                        />
+                        <span className="pallet-unit-fixed">inch</span>
+                      </div>
+                    </label>
                   </div>
                   <h3>Full Load Weight (required)</h3>
                   {dimension("weight", "Full load weight", true)}
-                  <p>The pallet itself is added in the next step.</p>
+                  <p>The pallet size is chosen in the next step; the drawing and the total height follow it.</p>
                 </>
               ) : (
                 <>
@@ -522,7 +554,13 @@ export default function PalletCalculator({
                     aria-pressed={!custom && currentType?.id === t.id}
                     onClick={() => {
                       patch({
-                        p: { ...p, palletLength: t.l, palletWidth: t.w, palletHeight: t.height },
+                        p: {
+                          ...p,
+                          palletLength: t.l,
+                          palletWidth: t.w,
+                          palletHeight: t.height,
+                          ...(fullLoad ? { height: Math.max(1, p.height + p.palletHeight - t.height) } : {}),
+                        },
                         palletType: t.id,
                         selected: 0,
                       });
