@@ -64,13 +64,11 @@ export function OperationFilters({
   tagged,
   setTagged,
   project,
-  projects,
-  onImport,
   importing,
   note,
   skus,
   skuPick,
-  onSkuPick,
+  onOpenWizard,
 }: {
   answers: Answers;
   onChange: (patch: Answers) => void;
@@ -78,15 +76,12 @@ export function OperationFilters({
   tagged: string[];
   setTagged: (ids: string[]) => void;
   project: { id?: string; name: string; tool_settings?: Record<string, any> } | null;
-  /** The projects to choose from: choosing one reads its SKU Wizard and warehouse study into the answers. */
-  projects: { id: string; name: string; zoho_link?: unknown }[];
-  onImport: (id: string) => void;
   importing: boolean;
   note: string;
   /** The SKU Wizard products of the project, and the ones chosen to fill the answers. */
   skus: SkuLoad[];
   skuPick: string[];
-  onSkuPick: (ids: string[]) => void;
+  onOpenWizard: () => void;
 }) {
   const fromProject = answersFromProject(project?.tool_settings, skuPick);
   const hasData = !!project && fromProject.lines.length > 0;
@@ -100,57 +95,17 @@ export function OperationFilters({
         </summary>
         <div className="catalog-filter-body">
           <div className="catalog-import">
-            <label>
-              <span>Project</span>
-              <select value={project?.id ?? ""} disabled={importing} onChange={(e) => e.target.value && onImport(e.target.value)} aria-label="Project to import the SKU and warehouse data from">
-                <option value="" disabled>
-                  Choose a project…
-                </option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.zoho_link ? " (Zoho)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <small role="status">{importing ? "Reading the project…" : note || "Its SKU Wizard and warehouse study fill the answers below."}</small>
-            {skus.length > 0 && (
-              <fieldset className="catalog-skus">
-                <legend>
-                  SKUs to import <span>{skuPick.length} of {skus.length}</span>
-                </legend>
-                <div className="catalog-skus-actions">
-                  <button type="button" className="catalog-link-button" onClick={() => onSkuPick(skus.map((s) => s.id))}>
-                    All
-                  </button>
-                  <button type="button" className="catalog-link-button" onClick={() => onSkuPick([])}>
-                    None
-                  </button>
-                </div>
-                <ul>
-                  {skus.map((s) => (
-                    <li key={s.id}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={skuPick.includes(s.id)}
-                          onChange={(e) => onSkuPick(e.target.checked ? [...skuPick, s.id] : skuPick.filter((id) => id !== s.id))}
-                        />
-                        <span>
-                          <b>{s.name}</b>
-                          <small>
-                            {s.sku ? `${s.sku} · ` : ""}
-                            {s.packaging === "tote" ? "tote" : s.packaging === "bag" ? "bag" : "carton"} · {Math.round(s.weight).toLocaleString("en-CA")} kg · {(s.height / 1000).toFixed(2)} m
-                          </small>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-                {skuPick.length === 0 && <small className="is-warn">Choose at least one SKU to fill the answers from the SKU Wizard.</small>}
-              </fieldset>
-            )}
+            <div className="catalog-context">
+              <strong>{project ? project.name : "No project chosen"}</strong>
+              <small role="status">
+                {importing
+                  ? "Reading the project…"
+                  : note || (project && skus.length ? `${skuPick.length} of ${skus.length} SKU Wizard products brought in` : "Choose a project and its products to fill the answers.")}
+              </small>
+              <Button variant="outline" size="sm" onClick={onOpenWizard}>
+                Project &amp; products…
+              </Button>
+            </div>
           </div>
           {hasData && (
             <div className="catalog-sku-hint" role="status">

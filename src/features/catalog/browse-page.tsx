@@ -19,6 +19,22 @@ import type { Category, ProductCard } from "./types";
 import { SkuHint } from "./sku-hint";
 import { useCatalog } from "./use-catalog";
 
+const ASKED = "catalog.browse.asked.v1";
+const askedThisSession = () => {
+  try {
+    return sessionStorage.getItem(ASKED) === "1";
+  } catch {
+    return false;
+  }
+};
+const markAsked = () => {
+  try {
+    sessionStorage.setItem(ASKED, "1");
+  } catch {
+    /* asked again on the next visit */
+  }
+};
+
 const MODELS_SHOWN = 3;
 const SPECS_SHOWN = 3;
 
@@ -111,8 +127,6 @@ export default function BrowsePage() {
   const [open, setOpen] = useState(false);
   // How the visitor came in: asked once, then remembered (the bar above the products changes it).
   const { create, busy, project, projects, select } = useProject();
-  const [importing, setImporting] = useState("");
-  const [importNote, setImportNote] = useState("");
   // The SKU Wizard products of the project chosen to fill the answers (all of them when the project is imported).
   const skus = useMemo(() => projectLoads(project?.tool_settings), [project?.tool_settings]);
   const [skuPick, setSkuPick] = useState<string[]>([]);
@@ -125,6 +139,7 @@ export default function BrowsePage() {
     }
   }, [project?.id, skus, skusOf]);
   const [entry, setEntry] = useState<Entry | null>(loadEntry);
+  const skuNames = useMemo(() => (entry?.mode === "project" ? skus.filter((s) => skuPick.includes(s.id)).map((s) => s.name) : []), [entry, skus, skuPick]);
   // The operation: the answers of the questions, kept in the browser. They only count once the visitor has given them.
   const [answers, setAnswers] = useState<Answers>(loadAnswers);
   const [tagged, setTagged] = useState<string[]>([]);
@@ -136,8 +151,12 @@ export default function BrowsePage() {
   const [resume, setResume] = useState<string | null>(null);
   const ready = !loading && !error && !!catalog;
   useEffect(() => {
-    if (ready && entry === null) setAsking(true);
-  }, [ready, entry]);
+    // Asked on every visit to the shop (once a session): the operation of the last visit can be carried on in one click.
+    if (ready && !askedThisSession()) {
+      markAsked();
+      setAsking(true);
+    }
+  }, [ready]);
   const products = catalog?.products ?? [];
   const categories = catalog?.categories ?? [];
   const engaged = entry !== null && entry.mode !== "skip";
@@ -207,41 +226,6 @@ export default function BrowsePage() {
       setEntry(chosen);
     }
   };
-  /** A project chosen in the filters: its SKU Wizard and warehouse study become the answers (marked as from the project). */
-  async function importProject(id: string) {
-    setImportNote("");
-    try {
-      if (project?.id !== id) await select(id);
-      setImporting(id);
-    } catch (e) {
-      setImportNote((e as Error).message || "This project could not be opened.");
-    }
-  }
-  useEffect(() => {
-    if (!importing || project?.id !== importing) return;
-    setImporting("");
-    const ids = skus.map((s) => s.id);
-    setSkuPick(ids);
-    const found = answersFromProject(project.tool_settings, ids);
-    if (!Object.keys(found.patch).length) {
-      setImportNote("This project has no SKU Wizard product or warehouse study yet.");
-      return;
-    }
-    change(found.patch);
-    setTagged(Object.keys(found.patch));
-    const chosen: Entry = { mode: "project", project: project.name };
-    saveEntry(chosen);
-    setEntry(chosen);
-    setImportNote(`${Object.keys(found.patch).length} answers imported from “${project.name}”.`);
-  }, [importing, project]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The SKUs chosen change the answers at once: a tote SKU taken off takes the totes off. */
-  function chooseSkus(ids: string[]) {
-    setSkuPick(ids);
-    const found = answersFromProject(project?.tool_settings, ids);
-    if (!Object.keys(found.patch).length) return;
-    change(found.patch);
-    setTagged(Object.keys(found.patch));
-  }
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   // The products by family, in the order of the categories, the ones without a family last (as the range of a shop).
   const groups = useMemo(() => {
@@ -267,8 +251,12 @@ export default function BrowsePage() {
           setEntry({ mode: "skip" });
         }
       }}
-      onDone={(done, given) => {
+      onDone={(done, given, chosen) => {
         setEntry(done);
+        if (chosen) {
+          setSkusOf(project?.id ?? "");
+          setSkuPick(chosen);
+        }
         if (given) {
           setAnswers(given);
           setTagged([]);
@@ -306,7 +294,7 @@ export default function BrowsePage() {
     return (
       <>
       {dialogs}
-      {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} />}
+      {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} skuNames={skuNames} />}
       <div className="catalog-empty">
         <PackageSearch size={34} strokeWidth={1.3} />
         <h2>No product yet</h2>
@@ -341,13 +329,11 @@ export default function BrowsePage() {
           tagged={tagged}
           setTagged={setTagged}
           project={project}
-          projects={projects}
-          onImport={(id) => void importProject(id)}
-          importing={!!importing}
-          note={importNote}
+          onOpenWizard={() => setAsking(true)}
+          importing={false}
+          note=""
           skus={skus}
           skuPick={skuPick}
-          onSkuPick={chooseSkus}
         />
         <StoragePicker
           storages={storages}
@@ -426,7 +412,7 @@ export default function BrowsePage() {
             </label>
           )}
         </div>
-        {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} />}
+        {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} skuNames={skuNames} />}
         {result && fitRows && <RecommendedPanel result={result} answers={answers} rows={fitRows} />}
         <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />
