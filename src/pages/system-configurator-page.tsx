@@ -5,12 +5,11 @@ import { skuCatalog } from "@/features/projects/sku-products";
 import { configuratorSkus } from "@/features/system-configurator/skus";
 import { STORAGE_SYSTEMS } from "@/features/system-configurator/systems";
 import WorkspaceLoader from "@/components/workspace-loader";
+import SystemConfiguratorEmbed from "@/components/system-configurator-embed";
 
-/** The System Configurator: a storage system built bay by bay (selective racking first), with its bill of materials. It
- *  runs in its own frame; the project gives it the SKU Wizard products and keeps the configuration it sends back. */
+/** The System Configurator: a storage system built bay by bay (selective racking first), with its bill of materials. */
 export default function SystemConfiguratorPage() {
   const { project, updateTool, busy } = useProject();
-  const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [system, setSystem] = useState("selective");
   const skus = useMemo(() => configuratorSkus(skuCatalog(project?.tool_settings.pallet).products), [project?.tool_settings.pallet]);
@@ -18,28 +17,28 @@ export default function SystemConfiguratorPage() {
   const latest = useRef({ skus, saved, project });
   latest.current = { skus, saved, project };
 
-  /** The configurator takes the theme of the application: dark on dark, light on light. */
-  const sendTheme = () => {
-    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    frame.current?.contentWindow?.postMessage({ type: "system-configurator:theme", theme }, window.location.origin);
-  };
+  // Keep the embedded configurator on the application's theme (light / dark).
   useEffect(() => {
+    const sendTheme = () => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      window.postMessage({ type: "system-configurator:theme", theme }, window.location.origin);
+    };
     const watcher = new MutationObserver(sendTheme);
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    sendTheme();
     return () => watcher.disconnect();
   }, []);
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
-      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow) return;
+      if (e.origin !== window.location.origin) return;
       const d = e.data;
       if (!d || typeof d !== "object") return;
-      const target = frame.current?.contentWindow;
       if (d.type === "system-configurator:ready") {
-        sendTheme();
         const { skus: list, saved: keep } = latest.current;
-        if (list.length) target?.postMessage({ type: "system-configurator:skus", skus: list }, window.location.origin);
-        if (keep?.config) target?.postMessage({ type: "system-configurator:set", config: keep.config }, window.location.origin);
+        const target = window;
+        if (list.length) target.postMessage({ type: "system-configurator:skus", skus: list }, window.location.origin);
+        if (keep?.config) target.postMessage({ type: "system-configurator:set", config: keep.config }, window.location.origin);
         setReady(true);
       } else if (d.type === "system-configurator:update" && latest.current.project && d.payload) {
         const p = d.payload;
@@ -48,7 +47,6 @@ export default function SystemConfiguratorPage() {
           version: 1,
           units: "in/lb",
           config: p.config,
-          // What the project keeps to read the result without opening the configurator.
           summary: {
             overall: p.derived?.overall,
             beamLength: p.derived?.beamLength,
@@ -67,7 +65,7 @@ export default function SystemConfiguratorPage() {
 
   // The SKU Wizard products changed while the configurator is open: it gets the new list.
   useEffect(() => {
-    if (ready && skus.length) frame.current?.contentWindow?.postMessage({ type: "system-configurator:skus", skus }, window.location.origin);
+    if (ready && skus.length) window.postMessage({ type: "system-configurator:skus", skus }, window.location.origin);
   }, [ready, skus]);
 
   if (!project && busy) return <WorkspaceLoader />;
@@ -104,7 +102,14 @@ export default function SystemConfiguratorPage() {
           <Link to="/workspaces">Choose a project</Link> to use its SKUs and save the configuration.
         </p>
       )}
-      <iframe ref={frame} className="system-frame" title="System Configurator – selective racking" src="/configurator-embed/index.html" allow="clipboard-write" />
+      <SystemConfiguratorEmbed
+        onReady={() => {
+          const { skus: list, saved: keep } = latest.current;
+          if (list.length) window.postMessage({ type: "system-configurator:skus", skus: list }, window.location.origin);
+          if (keep?.config) window.postMessage({ type: "system-configurator:set", config: keep.config }, window.location.origin);
+          setReady(true);
+        }}
+      />
     </div>
   );
 }
