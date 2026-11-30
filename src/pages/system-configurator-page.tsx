@@ -18,6 +18,17 @@ export default function SystemConfiguratorPage() {
   const latest = useRef({ skus, saved, project });
   latest.current = { skus, saved, project };
 
+  /** The configurator takes the theme of the application: dark on dark, light on light. */
+  const sendTheme = () => {
+    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    frame.current?.contentWindow?.postMessage({ type: "system-configurator:theme", theme }, window.location.origin);
+  };
+  useEffect(() => {
+    const watcher = new MutationObserver(sendTheme);
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watcher.disconnect();
+  }, []);
+
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow) return;
@@ -25,6 +36,7 @@ export default function SystemConfiguratorPage() {
       if (!d || typeof d !== "object") return;
       const target = frame.current?.contentWindow;
       if (d.type === "system-configurator:ready") {
+        sendTheme();
         const { skus: list, saved: keep } = latest.current;
         if (list.length) target?.postMessage({ type: "system-configurator:skus", skus: list }, window.location.origin);
         if (keep?.config) target?.postMessage({ type: "system-configurator:set", config: keep.config }, window.location.origin);
