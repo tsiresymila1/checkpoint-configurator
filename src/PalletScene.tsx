@@ -1,5 +1,6 @@
 import {
   chepWoodPalletParts,
+  chepPlasticPalletParts,
   palletBoards,
   palletStyleOf,
   packageParts,
@@ -104,12 +105,17 @@ export function WoodenPallet({
       map,
       geometry: new BoxGeometry(1, 1, 1),
       material: new MeshStandardMaterial({ map, roughness: 0.9 }),
-      blue: new MeshStandardMaterial({ color: "#1c6fe0", roughness: 0.55 }),
+      blue: new MeshStandardMaterial({ color: palletType === "chep-plastic" ? "#3f9fe3" : "#1c6fe0", roughness: palletType === "chep-plastic" ? 0.4 : 0.55 }),
       dark: new MeshStandardMaterial({ color: "#0b3f80", roughness: 0.7 }),
     };
-  }, []);
+  }, [palletType]);
   const parts = useMemo(() => {
-    const all = palletType === "chep" ? chepWoodPalletParts(p) : palletBoards(p, palletStyleOf(palletType));
+    const all =
+      palletType === "chep"
+        ? chepWoodPalletParts(p)
+        : palletType === "chep-plastic"
+          ? chepPlasticPalletParts(p)
+          : palletBoards(p, palletStyleOf(palletType));
     return {
       wood: all.filter((x) => x.tone === "wood"),
       blue: all.filter((x) => x.tone === "blue"),

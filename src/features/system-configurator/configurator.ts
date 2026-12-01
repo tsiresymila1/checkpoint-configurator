@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
-import { chepWoodPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
+import { chepWoodPalletParts, chepPlasticPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
 import { packagingTexture } from "../../packaging-textures.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
@@ -1491,6 +1491,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   MS.pallet.roughness = 0.9;
   MS.pallet.metalness = 0;
   MS.palletBlue = mat("#1c6fe0", { roughness: 0.55, metalness: 0.02 });
+  MS.palletPlastic = mat("#3f9fe3", { roughness: 0.4, metalness: 0.02 });
   MS.palletWood = mat("#dcb87a", { roughness: 0.95, metalness: 0 });
   MS.palletBlueDark = mat("#084c9e", { roughness: 0.6, metalness: 0.05 });
   MS.orgFabric = mat("#46536b", { roughness: 0.95, metalness: 0 });
@@ -2054,11 +2055,15 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         palletHeight: ph * 1000,
       };
       const parts =
-        type === "chep" ? chepWoodPalletParts(dims, 1) : palletBoards(dims, palletStyleOf(type));
+        type === "chep"
+          ? chepWoodPalletParts(dims, 1)
+          : type === "chep-plastic"
+            ? chepPlasticPalletParts(dims)
+            : palletBoards(dims, palletStyleOf(type));
       for (const part of parts) {
         const [w, h, d] = part.size,
           [px, py, pz] = part.position;
-        M(g, BOX(w, h, d), part.tone === "wood" ? MS.palletWood : part.tone === "dark" ? MS.palletBlueDark : MS.palletBlue,
+        M(g, BOX(w, h, d), part.tone === "wood" ? MS.palletWood : part.tone === "dark" ? MS.palletBlueDark : type === "chep-plastic" ? MS.palletPlastic : MS.palletBlue,
           x + px, y + py, pz, { ns: 1 });
       }
       if (V.loads && k.units && !ghost)

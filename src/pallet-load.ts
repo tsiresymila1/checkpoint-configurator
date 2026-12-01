@@ -78,6 +78,36 @@ export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] 
   }
   return parts;
 }
+/** The CHEP plastic pallet: three skids along the length, a slotted deck (solid rim, a solid band down the middle, and
+ *  cross slots on each side). All one light blue plastic. */
+export function chepPlasticPalletParts(p: PalletInput): LoadPart[] {
+  const l = p.palletLength / 1000,
+    w = p.palletWidth / 1000,
+    h = p.palletHeight / 1000;
+  const parts: LoadPart[] = [];
+  const add = (x: number, y: number, z: number, a: number, b: number, c: number) =>
+    parts.push({ position: [x, y, z], size: [a, b, c], tone: "blue" });
+  const skid = h * 0.62,
+    deck = h - skid,
+    rw = w * 0.17;
+  // Three skids along the length, as the feet of the pallet.
+  for (const v of [-1, 0, 1]) add(0, skid / 2, v * (w / 2 - rw / 2), l, skid, rw);
+  const top = h - deck / 2;
+  const rim = w * 0.07, // solid edge and middle band
+    end = l * 0.05;
+  for (const z of [-1, 0, 1]) add(0, top, z * (w / 2 - rim / 2), l, deck, rim);
+  for (const x of [-1, 1]) add(x * (l / 2 - end / 2), top, 0, end, deck, w);
+  // Cross slots: bars across each half of the deck between the rim and the middle band.
+  const n = 18,
+    span = l - 2 * end,
+    pitch = span / n,
+    bar = pitch * 0.55,
+    half = w / 2 - rim * 1.5; // free width of one side
+  for (const side of [-1, 1])
+    for (let i = 0; i < n; i++)
+      add(-span / 2 + pitch * (i + 0.5), top, side * (rim / 2 + half / 2), bar, deck, half);
+  return parts;
+}
 export function packageParts(
   p: PalletInput,
   pattern: Pattern | undefined,
