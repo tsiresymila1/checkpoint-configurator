@@ -1490,7 +1490,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   MS.pallet.roughness = 0.9;
   MS.pallet.metalness = 0;
-  MS.palletBlue = mat("#1f5fb4", { roughness: 0.6, metalness: 0.05 });
+  MS.palletBlue = mat("#1c6fe0", { roughness: 0.55, metalness: 0.02 });
   MS.palletWood = mat("#dcb87a", { roughness: 0.95, metalness: 0 });
   MS.palletBlueDark = mat("#084c9e", { roughness: 0.6, metalness: 0.05 });
   MS.orgFabric = mat("#46536b", { roughness: 0.95, metalness: 0 });

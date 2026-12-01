@@ -45,29 +45,37 @@ export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadP
   for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom / 2, 0, bl, bottom, w, boards);
   return parts;
 }
-/** `unit` is the length of one inch in the units of the result (metres by default; 1 when the result is in inches). */
-export function chepWoodPalletParts(p: PalletInput, unit = 0.0254): LoadPart[] {
+/** A CHEP wooden pallet as it is really built: five wooden deck boards with a blue strip between them, three blue
+ *  stringers under the deck, nine blue blocks (3 × 3) and three blue runners on the floor. `unit` is the length of one
+ *  inch in the units of the result (metres by default; 1 when the result is in inches). */
+export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] {
   const l = p.palletLength / 1000,
     w = p.palletWidth / 1000,
     h = p.palletHeight / 1000;
-  const IN = unit;
   const parts: LoadPart[] = [];
-  const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue" | "dark") =>
+  const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue") =>
     parts.push({ position: [x, y, z], size: [a, b, c], tone });
-  // Solid blue CHEP base: visible as a full band between the beam and the load.
-  // The base reaches up to the deck boards: no gap under the load.
-  const base = h - IN * 0.8;
-  add(0, base / 2, 0, l, base, w, "blue");
-  // Two recessed windows on each long side.
-  for (const sz of [-1, 1])
-    for (const px of [-l * 0.26, l * 0.26])
-      add(px, h * 0.4, sz * (w / 2 + IN * 0.02), l * 0.3, base * 0.55, IN * 0.06, "dark");
-  // Light wooden deck boards on top, with a thin blue rim flush to the deck.
-  const boards = 11;
-  for (let i = 0; i < boards; i++)
-    add(0, h - IN * 0.4, -w / 2 + (w / boards) * (i + 0.5), l - IN * 1.6, IN * 0.8, (w / boards) * 0.88, "wood");
-  for (const sz of [-1, 1]) add(0, h - IN * 0.4, sz * (w / 2 - IN * 0.4), l, IN * 0.8, IN * 0.8, "blue");
-  for (const sx of [-1, 1]) add(sx * (l / 2 - IN * 0.4), h - IN * 0.4, 0, IN * 0.8, IN * 0.8, w - IN * 1.6, "blue");
+  const runner = h * 0.12,
+    stringer = h * 0.18,
+    deck = h * 0.14,
+    block = h - runner - stringer - deck;
+  const rw = w * 0.15, // width of a stringer, block and runner
+    bl = l * 0.16; // length of a block
+  const zs = [-1, 0, 1].map((v) => v * (w / 2 - rw / 2));
+  const xs = [-1, 0, 1].map((v) => v * (l / 2 - bl / 2));
+  // The deck: five boards along the length, a blue strip in each gap.
+  const board = w * 0.17,
+    gap = (w - 5 * board) / 4;
+  for (let i = 0; i < 5; i++) {
+    const z = -w / 2 + board / 2 + i * (board + gap);
+    add(0, h - deck / 2, z, l, deck, board, "wood");
+    if (i < 4) add(0, h - deck / 2, z + board / 2 + gap / 2, l, deck, gap, "blue");
+  }
+  for (const z of zs) {
+    add(0, runner + block + stringer / 2, z, l, stringer, rw, "blue"); // stringer under the deck
+    add(0, runner / 2, z, l, runner, rw, "blue"); // runner on the floor
+    for (const x of xs) add(x, runner + block / 2, z, bl, block, rw, "blue"); // block
+  }
   return parts;
 }
 export function packageParts(

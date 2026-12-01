@@ -104,7 +104,7 @@ export function WoodenPallet({
       map,
       geometry: new BoxGeometry(1, 1, 1),
       material: new MeshStandardMaterial({ map, roughness: 0.9 }),
-      blue: new MeshStandardMaterial({ color: "#1f5fb4", roughness: 0.6 }),
+      blue: new MeshStandardMaterial({ color: "#1c6fe0", roughness: 0.55 }),
       dark: new MeshStandardMaterial({ color: "#0b3f80", roughness: 0.7 }),
     };
   }, []);
