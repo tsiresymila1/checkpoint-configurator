@@ -41,7 +41,7 @@ const encode = (value: any) => JSON.stringify(value);
 const decode = (value: string) => JSON.parse(value);
 const num = (value: any) => Math.round(Number(value) || 0);
 const CUSTOM = "__custom__";
-const UNIT = /^s*-?[d.]+s*(in|ft|kg|lb|lbs|mm|cm|m)/i;
+const UNIT = /^\s*-?[0-9.]+\s*(in|ft|kg|lb|lbs|mm|cm|m)\b/i;
 
 /** The unit of a select whose choices are measures (inches, feet, kg…): then a value of one's own can be typed. */
 function measureUnit(options: [any, string][] | undefined): string | null {
