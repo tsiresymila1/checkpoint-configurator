@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { chepWoodPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
 import { packagingTexture } from "../../packaging-textures.ts";
+import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
 export type FieldDescriptor = {
   key?: string;
@@ -1498,22 +1499,43 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     (c) => mat(c, { roughness: 0.9, metalness: 0 }),
   );
   const cartonTex = packagingTexture("carton");
-  loadMats.forEach((m) => {
+  // Per-SKU tint multiplied onto the packaging texture so different products
+  // are visually distinguishable in the render.
+  const loadTints = ["#ffffff", "#a9cbe8", "#e8a9a9", "#b4e0a0", "#f2dc7a"];
+  loadMats.forEach((m, i) => {
     m.map = cartonTex;
-    m.color.set("#ffffff");
+    m.color.set(loadTints[i % loadTints.length]);
     m.needsUpdate = true;
   });
   MS.palletWood.map = packagingTexture("wood");
   MS.palletWood.color.set("#fff0d2");
   MS.palletWood.needsUpdate = true;
   const bagTex = packagingTexture("bag");
-  const loadMatsBag = loadMats.map((m) => {
+  const loadMatsBag = loadMats.map((m, i) => {
     const next = m.clone();
     next.map = bagTex;
-    next.color.set("#ffffff");
+    next.color.set(loadTints[i % loadTints.length]);
     next.needsUpdate = true;
     return next;
   });
+  // The units of a load: the same shapes and textures as the SKU Wizard (pallet-geometry.ts, packaging-textures.ts).
+  const UNIT_KITS = {};
+  function unitKit(kind, sku) {
+    const key = kind + sku;
+    if (UNIT_KITS[key]) return UNIT_KITS[key];
+    const tint = loadTints[sku % loadTints.length];
+    const std = (map, color = tint) => new THREE.MeshStandardMaterial({ map, color, roughness: 0.9 });
+    let kit;
+    if (kind === "tote")
+      kit = { geometry: createToteGeometry(), material: new THREE.MeshStandardMaterial({ color: "#597f87", roughness: 0.55 }) };
+    else if (kind === "bag") kit = { geometry: createBagGeometry(), material: std(packagingTexture("bag")) };
+    else {
+      const side = std(cartonTex),
+        top = std(packagingTexture("top"));
+      kit = { geometry: new THREE.BoxGeometry(1, 1, 1), material: [side, side, top, side, side, side] };
+    }
+    return (UNIT_KITS[key] = kit);
+  }
   function tex(draw, w = 64, h = 64) {
     const c = document.createElement("canvas");
     c.width = w;
@@ -1991,6 +2013,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         g.add(e);
       }
     }
+    /** The units of a load drawn like the SKU Wizard: boxes with the carton textures, open totes, filled bags. */
+    function units(g, k, x, y) {
+      const kind = k.packaging === "tote" ? "tote" : k.packaging === "bag" ? "bag" : "box";
+      const set = unitKit(kind, Math.max(0, SKUS.findIndex((s) => s.id === k.id)));
+      const mesh = new THREE.InstancedMesh(set.geometry, set.material, k.units.length);
+      const m = new THREE.Matrix4(),
+        q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(),
+        sc = new THREE.Vector3();
+      k.units.forEach((u, i) => {
+        m.compose(pos.set(x + u.position[0], y + u.position[1], u.position[2]), q, sc.set(...u.size));
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    }
     function pallet(g, x, y, seed, detail, sku) {
       const k = sku || D.skus[seed % D.skus.length],
         ph = k.palletH > 0 ? k.palletH : 5.5,
@@ -2021,7 +2061,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         M(g, BOX(w, h, d), part.tone === "wood" ? MS.palletWood : part.tone === "dark" ? MS.palletBlueDark : MS.palletBlue,
           x + px, y + py, pz, { ns: 1 });
       }
-      if (V.loads)
+      if (V.loads && k.units && !ghost)
+        units(g, k, x, y + 0);
+      else if (V.loads)
         M(
           g,
           BOX(pw - 0.8, k.h - ph, pd - 0.8),
@@ -2558,6 +2600,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         palletL: +(k.palletL ?? k.palletLength),
         palletW: +(k.palletW ?? k.palletWidth),
         palletH: +(k.palletH ?? k.palletHeight),
+        units: Array.isArray(k.units) && k.units.length ? k.units : undefined,
       }))
       .filter((k) => k.l > 0 && k.w > 0 && k.h > 0);
     S.skuIds = S.skuIds.filter((i) => SKUS.some((k) => k.id === i));
