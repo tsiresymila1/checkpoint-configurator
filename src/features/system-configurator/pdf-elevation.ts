@@ -316,12 +316,12 @@ function frontElevation(
       doc.setLineWidth(0.3);
       doc.rect(lx, ytop, lwid, lhgt, "FD");
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(7);
+      doc.setFontSize(Math.max(3.4, Math.min(7, lwid / 5)));
       doc.setTextColor(...INK);
-      doc.text(`${fmt(lh - ph)}"H`, lx + 1.6, ytop + 3.6);
-      if (lwid > 20) {
+      if (lwid > 8) doc.text(`${fmt(lh - ph)}"H`, lx + 1, ytop + 3);
+      if (lwid > 8 && lhgt > 6) {
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(Math.min(11, lwid / 3.4));
+        doc.setFontSize(Math.max(3.6, Math.min(11, lwid / 3.4)));
         const wt = num(load.wt, 0);
         doc.text(wt > 0 ? `${Math.round(wt).toLocaleString("en-US")} LBS` : "LOAD", lx + lwid / 2, ytop + lhgt / 2 - 1, { align: "center" });
         doc.text("MAXIMUM", lx + lwid / 2, ytop + lhgt / 2 + 4.2, { align: "center" });
