@@ -8,7 +8,7 @@ import { jsPDF } from "jspdf";
 export type ElevationInput = {
   config: any;
   derived: any;
-  bom: Array<{ sec?: string; item?: string; qty?: any; spec?: string }>;
+  bom?: Array<{ sec?: string; item?: string; qty?: any; spec?: string }>;
   skus?: any[];
 };
 
@@ -173,6 +173,7 @@ function titleBlock(
   w: number,
   h: number,
   lines: Array<[string, string]>,
+  heading = "SELECTIVE RACKING - FRONT ELEVATION",
 ): void {
   doc.setFillColor(...WHITE);
   doc.setDrawColor(...INK);
@@ -183,7 +184,7 @@ function titleBlock(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.2);
   doc.setTextColor(...WHITE);
-  doc.text("SELECTIVE RACKING - FRONT ELEVATION", x + 2.4, y + 4.4);
+  doc.text(heading, x + 2.4, y + 4.4);
   const rh = (h - 6.4) / lines.length;
   lines.forEach(([k, v], i) => {
     const ry = y + 6.4 + i * rh;
@@ -204,103 +205,172 @@ function titleBlock(
 }
 
 /* ------------------------------------------------------------------ */
-/* BOM pages                                                           */
+/* side elevation                                                      */
 /* ------------------------------------------------------------------ */
 
-function bomPages(doc: jsPDF, bom: ElevationInput["bom"], date: string): void {
-  const rows = Array.isArray(bom) ? bom.filter((r) => r && typeof r === "object") : [];
-  const X = 10;
-  const COLS = [34, 70, 16, 157]; // section, item, qty, spec  (277 mm)
-  const TOP = 30;
-  const BOTTOM = PAGE_H - 18;
-  let page = 2;
-  let y = TOP;
+/** The view across the frame: the two posts, the beams, and on each level the pallet and its load, with the measures that
+ *  matter (frame height and width, pallet height and clear height per level, clearance to the posts, overhang). */
+function sideElevation(
+  doc: jsPDF,
+  v: { config: any; derived: any; levels: Level[]; heightIn: number; frameDepthIn: number; beamSizeIn: number; date: string },
+): void {
+  const d = v.derived;
+  const loads: any[] = Array.isArray(d.levelLoads) ? d.levelLoads : [];
+  const postD = clamp(num(d.postDepth, 3), 1, 12);
+  const depth = Math.max(v.frameDepthIn, postD * 2 + 1);
+  const H = Math.max(1, v.heightIn);
+  pageChrome(doc, "DIMENSIONED SIDE ELEVATION", v.date, 2);
 
-  const header = (continued: boolean) => {
-    pageChrome(doc, `BILL OF MATERIALS${continued ? " (cont.)" : ""}`, date, page);
-    doc.setFillColor(...INK);
-    doc.rect(X, 16, COLS.reduce((a, b) => a + b, 0), 10, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(...WHITE);
-    let cx = X;
-    ["SECTION", "ITEM", "QTY", "SPECIFICATION"].forEach((t, i) => {
-      doc.text(t, cx + 2, 22.3, { align: i === 2 ? "right" : "left" });
-      cx += COLS[i];
-    });
-    y = TOP;
-  };
-  header(false);
+  // drawing area: left part of the sheet; the key measures sit in a table on the right
+  const AX0 = 36,
+    AX1 = 150,
+    TOP = 26,
+    BOT = 170;
+  const k = Math.min((AX1 - AX0 - 40) / (depth * MM_PER_IN), (BOT - TOP) / (H * MM_PER_IN));
+  const wMm = depth * MM_PER_IN * k,
+    hMm = H * MM_PER_IN * k;
+  const x0 = AX0 + 22 + (AX1 - AX0 - 44 - wMm) / 2;
+  const yFloor = BOT - 8 + 0 * hMm;
+  const X = (inX: number) => x0 + inX * MM_PER_IN * k;
+  const Y = (inY: number) => yFloor - inY * MM_PER_IN * k;
 
-  if (!rows.length) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(9);
-    doc.setTextColor(120, 130, 140);
-    doc.text("No bill-of-materials rows were provided.", X + 2, y + 6);
-    return;
+  // floor
+  doc.setDrawColor(...INK);
+  doc.setLineWidth(0.7);
+  doc.line(x0 - 14, yFloor, x0 + wMm + 14, yFloor);
+  // the two posts, with their bracing
+  doc.setLineWidth(0.4);
+  doc.setDrawColor(...STEEL);
+  doc.setFillColor(...PALE);
+  const pw = Math.max(1.2, postD * MM_PER_IN * k);
+  doc.rect(X(0), Y(H), pw, hMm, "FD");
+  doc.rect(X(depth) - pw, Y(H), pw, hMm, "FD");
+  doc.setLineWidth(0.16);
+  const panels = Math.max(2, Math.round(hMm / 20));
+  for (let i = 0; i < panels; i++) {
+    const ya = Y(H) + (hMm * i) / panels,
+      yb = Y(H) + (hMm * (i + 1)) / panels;
+    if (i % 2) doc.line(X(0) + pw, ya, X(depth) - pw, yb);
+    else doc.line(X(0) + pw, yb, X(depth) - pw, ya);
+    doc.line(X(0) + pw, ya, X(depth) - pw, ya);
   }
-
-  let section = "";
-  rows.forEach((r) => {
-    const sec = r.sec == null ? "" : String(r.sec);
-    const item = r.item == null ? "" : String(r.item);
-    const qty = r.qty == null ? "" : String(r.qty);
-    const spec = r.spec == null ? "" : String(r.spec);
-    const font = 7.6;
-
-    if (sec !== section) {
-      section = sec;
-      const rh = 6.6;
-      if (y + rh > BOTTOM) {
-        doc.addPage();
-        page += 1;
-        header(true);
+  // beams (their ends), pallets and loads
+  const beamH = Math.max(0.9, v.beamSizeIn * MM_PER_IN * k);
+  const rows: Array<{ label: string; pallet: string; clear: string }> = [];
+  let sidePost = "";
+  let overhang = "";
+  v.levels.forEach((l) => {
+    const load = loads.find((q) => q && q.level === l.level);
+    if (l.level > 0 || l.beamTop > 0) {
+      for (const bx of [X(0), X(depth) - Math.max(1.2, 2 * MM_PER_IN * k)]) {
+        doc.setFillColor(...BEAM);
+        doc.setDrawColor(170, 80, 12);
+        doc.setLineWidth(0.2);
+        doc.rect(bx, Y(l.beamTop), Math.max(1.2, 2 * MM_PER_IN * k), beamH, "FD");
       }
-      doc.setFillColor(...PALE);
-      doc.rect(X, y, COLS.reduce((a, b) => a + b, 0), rh, "F");
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(...STEEL);
-      doc.text(sec || "Unspecified section", X + 2, y + 4.4);
-      y += rh;
-      return;
     }
+    if (!load) return;
+    const base = l.level === 0 ? 0 : l.beamTop;
+    const ph = num(load.palletH, 5.5),
+      pd = num(load.palletDepth, depth * 0.8),
+      ld = num(load.loadDepth, pd),
+      lh = Math.max(ph, num(load.loadH, ph));
+    const cx = depth / 2;
+    // pallet, then the load
+    doc.setLineWidth(0.14);
+    doc.setDrawColor(140, 98, 54);
+    doc.setFillColor(...PALLET);
+    doc.rect(X(cx - pd / 2), Y(base + ph), pd * MM_PER_IN * k, ph * MM_PER_IN * k, "FD");
+    doc.setFillColor(212, 178, 130);
+    doc.rect(X(cx - ld / 2), Y(base + lh), ld * MM_PER_IN * k, (lh - ph) * MM_PER_IN * k, "FD");
+    const clear = l.opening;
+    rows.push({ label: l.level === 0 ? "Floor" : `L${l.level}`, pallet: inch(ph), clear: inch(clear) });
+    // pallet height (right of the load) and clear height of the level (further right)
+    const right = X(depth) + 6;
+    if (ph * MM_PER_IN * k > 2.2) vDim(doc, Y(base + ph), Y(base), X(cx + Math.max(pd, ld) / 2), right + 4, inch(ph), "right", 6.2);
+    if (clear > 0 && clear * MM_PER_IN * k > 5) vDim(doc, Y(base + clear), Y(base), X(depth) + 1, right + 17, `${inch(clear)} clear`, "right", 6.6);
+    // clearance from the load to the post (first level with a load) and overhang of the load past its pallet
+    if (!sidePost) {
+      const gap = (depth - 2 * postD - ld) / 2;
+      sidePost = gap >= 0 ? `${inch(gap)} each side` : `none: the load is ${inch(-gap)} past the post face`;
+      if (gap >= 0 && ld * MM_PER_IN * k > 3)
+        hDim(doc, X(postD), X(cx - ld / 2), Y(base + lh * 0.5), Y(base + lh * 0.5), inch(gap), 6.4);
+    }
+    if (!overhang && ld > pd + 0.05) {
+      overhang = `${inch((ld - pd) / 2)} each side (load ${inch(ld)} on a ${inch(pd)} pallet)`;
+      hDim(doc, X(cx - ld / 2), X(cx - pd / 2), Y(base + ph + 0.5), Y(base + lh * 0.85), inch((ld - pd) / 2), 6.2);
+    }
+  });
+  if (!overhang) overhang = "none: the load is within its pallet";
+  // frame height (left) and frame width (below)
+  vDim(doc, Y(H), yFloor, X(0), x0 - 12, `${inch(H)} (${ftIn(H)}) frame height`, "left", 7.6);
+  hDim(doc, X(0), X(depth), yFloor, yFloor + 8, `${inch(depth)} frame width`, 8);
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(font);
-    const itemLines = doc.splitTextToSize(item, COLS[1] - 4) as string[];
-    const specLines = doc.splitTextToSize(spec, COLS[3] - 4) as string[];
-    const rh = Math.max(6, Math.max(itemLines.length, specLines.length) * 3.5 + 2.4);
-    if (y + rh > BOTTOM) {
-      doc.addPage();
-      page += 1;
-      header(true);
-    }
+  // key measures table
+  const tx = 168,
+    tw = 119;
+  doc.setFillColor(...INK);
+  doc.rect(tx, TOP, tw, 7, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.2);
+  doc.setTextColor(...WHITE);
+  doc.text("KEY MEASURES", tx + 3, TOP + 4.8);
+  const line = (y: number, a: string, b: string, bold = false) => {
     doc.setDrawColor(...GRID);
     doc.setLineWidth(0.12);
-    doc.line(X, y + rh, X + COLS[0] + COLS[1] + COLS[2] + COLS[3], y + rh);
+    doc.line(tx, y + 6.2, tx + tw, y + 6.2);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.4);
+    doc.setTextColor(104, 116, 128);
+    doc.text(a, tx + 3, y + 4.2);
+    doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setTextColor(...INK);
-    let cx = X;
-    doc.text(sec, cx + 2, y + 4.2);
-    cx += COLS[0];
-    doc.setFont("helvetica", "normal");
-    doc.text(itemLines, cx + 2, y + 4.2);
-    cx += COLS[1];
+    const wrapped = doc.splitTextToSize(b, tw - 62) as string[];
+    doc.text(wrapped, tx + tw - 3, y + 4.2, { align: "right" });
+    return y + Math.max(6.4, wrapped.length * 3.6 + 2.8);
+  };
+  let y = TOP + 8;
+  y = line(y, "Frame height", `${inch(H)} (${ftIn(H)})`, true);
+  y = line(y, "Frame width (depth)", inch(depth), true);
+  y = line(y, "Beam face", inch(v.beamSizeIn));
+  y = line(y, "Product to post", sidePost || "-");
+  y = line(y, "Overhang of the load", overhang);
+  const pg = num(d.palletGap, NaN);
+  y = line(y, "Product to product (pallet to pallet)", Number.isFinite(pg) ? inch(pg) : "-");
+  y += 2;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.6);
+  doc.setTextColor(...STEEL);
+  doc.text("PER LEVEL", tx + 3, y + 4);
+  doc.setFont("helvetica", "normal");
+  doc.text("Pallet height", tx + tw - 40, y + 4, { align: "right" });
+  doc.text("Clear height", tx + tw - 3, y + 4, { align: "right" });
+  y += 6;
+  rows.forEach((r) => {
+    if (y > 160) return;
+    doc.setDrawColor(...GRID);
+    doc.line(tx, y + 5.4, tx + tw, y + 5.4);
     doc.setFont("helvetica", "bold");
-    doc.text(qty, cx + COLS[2] - 2, y + 4.2, { align: "right" });
-    cx += COLS[2];
+    doc.setFontSize(7.4);
+    doc.setTextColor(...INK);
+    doc.text(r.label, tx + 3, y + 3.8);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(96, 108, 120);
-    doc.text(specLines, cx + 2, y + 4.2);
-    y += rh;
+    doc.text(r.pallet, tx + tw - 40, y + 3.8, { align: "right" });
+    doc.text(r.clear, tx + tw - 3, y + 3.8, { align: "right" });
+    y += 5.6;
   });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.6);
+  doc.setTextColor(120, 130, 140);
+  doc.text("Clear height: from the top of the beam (or the floor) to the underside of the beam above.", tx, 178);
 }
 
 /* ------------------------------------------------------------------ */
 /* main                                                                */
 /* ------------------------------------------------------------------ */
 
-export function downloadElevationPdf(input: ElevationInput): string {
+/** Builds the document (front and side elevations); `downloadElevationPdf` saves it. */
+export function buildElevationPdf(input: ElevationInput): { doc: jsPDF; filename: string } {
   const now = new Date();
   const date = stamp(now);
   const filename = `selective-racking-elevation-${fileStamp(now)}.pdf`;
@@ -349,7 +419,7 @@ export function downloadElevationPdf(input: ElevationInput): string {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   doc.setProperties({
     title: "Selective racking - front elevation",
-    subject: "Dimensioned elevation and bill of materials",
+    subject: "Dimensioned front and side elevations",
     creator: "System Configurator",
   });
 
@@ -540,8 +610,14 @@ export function downloadElevationPdf(input: ElevationInput): string {
     ["Est. steel", Number.isFinite(num(derived.estSteelLb, NaN)) ? `${fmt(num(derived.estSteelLb, 0))} lb` : "-"],
   ]);
 
-  bomPages(doc, input && Array.isArray(input.bom) ? input.bom : [], date);
+  doc.addPage();
+  sideElevation(doc, { config, derived, levels, heightIn, frameDepthIn, beamSizeIn, date });
 
+  return { doc, filename };
+}
+
+export function downloadElevationPdf(input: ElevationInput): string {
+  const { doc, filename } = buildElevationPdf(input);
   doc.save(filename);
   return filename;
 }

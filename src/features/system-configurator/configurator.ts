@@ -1358,6 +1358,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       frameDepth: D.Dp,
       beamSize: D.beamSize,
       estSteelLb: Math.round(D.steel),
+      // What the side view of the PDF draws: the load of each level on its pallet, and the clearances.
+      levelLoads: D.lv.map((l) => {
+        const k = D.skusAt(l.i)?.[0];
+        return k
+          ? {
+              level: l.i,
+              name: k.name,
+              palletH: k.palletH > 0 ? k.palletH : 5.5,
+              palletDepth: k.palletW > 0 ? k.palletW : k.pd,
+              loadDepth: k.pd,
+              loadH: k.h,
+            }
+          : null;
+      }),
+      postDepth: D.sz,
+      postWidth: D.sx,
+      palletGap: D.slotGap,
+      palletToPost: D.slotEnd,
       levels: D.lv.map((l) => ({
         level: l.i,
         i: l.i,
