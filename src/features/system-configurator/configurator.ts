@@ -591,8 +591,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       beamW = bType === "cchan" ? 2.5 : 2;
     const deckOf = (i) =>
       S.levelDeck[i] && S.levelDeck[i] !== "def" ? S.levelDeck[i] : "none";
-    // Store organizer applies to the first beam level (L1) only.
-    const orgOf = (i) => i === 1 && S.organizer !== "none";
+    // The store organizer hangs from the first beam, in the floor level (level 0) under it.
+    const orgOf = (i) => i === 0 && S.organizer !== "none";
     const B = S.levels,
       openAuto = hMax + +S.vClr;
     const lv = [];
@@ -717,7 +717,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   function posPerLevel(i) {
     if (i === 0) {
-      if (!S.floorLoad) return 0;
+      if (!S.floorLoad || D.lv[0].org) return 0;
       return S.bays * D.n - D.tunnels.length * D.rem;
     }
     return S.bays * D.n;
@@ -826,7 +826,6 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       const l = D.lv[i];
       if (l.deck === "wire") wire += bays * R * np;
       if (l.deck === "bars") bars += bays * R * D.n * 2;
-      if (i === 1 && l.org) orgK += bays * R; // first beam level only
     }
     add(
       "Decking & accessories",
@@ -840,6 +839,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       bars,
       `${D.Dp - D.sz + 2}" long (2 per pallet position)`,
     );
+    if (D.lv[0].org) orgK += bays * R; // hangs from the first beam, on the floor level
     add(
       "Decking & accessories",
       ORGS.find((o) => o[0] === S.organizer)[1],
@@ -1953,39 +1953,41 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               );
           }
         }
-        if (L.org && !ghost) {
-          // Hanging store organizer: columns of open fabric bins hang under the beam above on aluminium rails.
-          const cols = Math.max(2, Math.round(D.clearOpen / 12));
-          const cw = D.clearOpen / cols;
-          const rh = 12;
-          const rows = Math.max(2, Math.min(6, Math.floor((L.open - 8) / rh)));
-          const topY = L.base + L.open - 3; // just under the beam above
-          const depth = Dp - sz - 4;
-          const hh = rows * rh;
-          // The rails along the beam, and a trolley over each column.
-          for (const rz of [-1, 1]) M(g, BOX(D.clearOpen, 1.2, 1.2), MS.orgRail, cx, topY + 0.6, rz * (depth / 2 - 1), { ns: 1 });
-          for (let q = 0; q < cols; q++) {
-            const bx = x0 + (q + 0.5) * cw;
-            M(g, BOX(cw - 1, 1.6, depth), MS.orgRail, bx, topY + 1.5, 0, { ns: 1 });
-            // Fabric column: back, two sides, and the shelves between the rows.
-            M(g, BOX(cw - 0.6, hh, 0.4), MS.orgFabric, bx, topY - hh / 2, -depth / 2 + 0.3, { ns: 1 });
-            for (const sx of [-1, 1]) M(g, BOX(0.4, hh, depth), MS.orgFabric, bx + sx * (cw / 2 - 0.5), topY - hh / 2, 0, { ns: 1 });
-            for (let r = 0; r <= rows; r++) M(g, BOX(cw - 0.6, 0.4, depth), MS.orgFabric, bx, topY - r * rh, 0, { ns: 1 });
-            for (let r = 0; r < rows; r++) {
-              const by = topY - (r + 0.5) * rh;
-              if ((q * 3 + r * 5) % 4 !== 0) M(g, BOX(cw - 3, rh - 5, depth * 0.55), MS.orgLabel, bx, by - 1, 0, { ns: 1 });
-              M(g, BOX(cw - 4, 1.8, 0.2), MS.orgLabel, bx, by + rh * 0.3, depth / 2 + 0.2, { ns: 1 });
-            }
-          }
-        }
         if (pallets) {
           const px = D.palletXAt(k),
             ss = D.skusAt(k);
           for (let p = 0; p < D.n; p++)
-            if (!L.org) pallet(g, x0 + px[p], L.base, b + k + p, detail, ss[p % ss.length]);
+            pallet(g, x0 + px[p], L.base, b + k + p, detail, ss[p % ss.length]);
         }
       }
-      if (pallets && S.floorLoad) {
+      const L0 = D.lv[0];
+      if (L0.org && !ghost) {
+        const L = L0;
+        // Hanging store organizer: columns of open fabric bins hang under the beam above on aluminium rails.
+        const cols = Math.max(2, Math.round(D.clearOpen / 12));
+        const cw = D.clearOpen / cols;
+        const rh = 12;
+        const rows = Math.max(2, Math.min(6, Math.floor((L.open - 8) / rh)));
+        const topY = L.base + L.open - 3; // just under the beam above
+        const depth = Dp - sz - 4;
+        const hh = rows * rh;
+        // The rails along the beam, and a trolley over each column.
+        for (const rz of [-1, 1]) M(g, BOX(D.clearOpen, 1.2, 1.2), MS.orgRail, cx, topY + 0.6, rz * (depth / 2 - 1), { ns: 1 });
+        for (let q = 0; q < cols; q++) {
+          const bx = x0 + (q + 0.5) * cw;
+          M(g, BOX(cw - 1, 1.6, depth), MS.orgRail, bx, topY + 1.5, 0, { ns: 1 });
+          // Fabric column: back, two sides, and the shelves between the rows.
+          M(g, BOX(cw - 0.6, hh, 0.4), MS.orgFabric, bx, topY - hh / 2, -depth / 2 + 0.3, { ns: 1 });
+          for (const sx of [-1, 1]) M(g, BOX(0.4, hh, depth), MS.orgFabric, bx + sx * (cw / 2 - 0.5), topY - hh / 2, 0, { ns: 1 });
+          for (let r = 0; r <= rows; r++) M(g, BOX(cw - 0.6, 0.4, depth), MS.orgFabric, bx, topY - r * rh, 0, { ns: 1 });
+          for (let r = 0; r < rows; r++) {
+            const by = topY - (r + 0.5) * rh;
+            if ((q * 3 + r * 5) % 4 !== 0) M(g, BOX(cw - 3, rh - 5, depth * 0.55), MS.orgLabel, bx, by - 1, 0, { ns: 1 });
+            M(g, BOX(cw - 4, 1.8, 0.2), MS.orgLabel, bx, by + rh * 0.3, depth / 2 + 0.2, { ns: 1 });
+          }
+        }
+      }
+      if (pallets && S.floorLoad && !D.lv[0].org) {
         const tun = D.tunnels.includes(b),
           px = D.palletXAt(0),
           ss = D.skusAt(0);

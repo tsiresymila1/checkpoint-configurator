@@ -399,11 +399,11 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
                 </TableCell>
                 {orgEnabled && (
                   <TableCell>
-                    {i === 1 ? (
+                    {i === 0 ? (
                       <Checkbox
                         checked={snapshot.config.levelOrg?.[i] === true}
                         onCheckedChange={(v) => engine.setLevelOrg(i, v === true)}
-                        aria-label="Organizer on first beam level"
+                        aria-label="Organizer hanging from the first beam"
                       />
                     ) : (
                       "–"
