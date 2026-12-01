@@ -17,6 +17,8 @@ test('the elevation PDF has a front and a side view and no bill of materials', a
   assert.equal(doc.getNumberOfPages(), 2)
   const all = doc.output()
   assert.match(all, /SIDE ELEVATION/)
+  assert.match(all, /MAXIMUM/)
+  assert.match(all, /Elevation - 3 bays/)
   assert.match(all, /frame height/)
   assert.match(all, /frame width/)
   assert.match(all, /Product to post/)

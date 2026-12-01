@@ -1368,6 +1368,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               palletH: k.palletH > 0 ? k.palletH : 5.5,
               palletDepth: k.palletW > 0 ? k.palletW : k.pd,
               loadDepth: k.pd,
+              loadWidth: k.pw,
+              palletLength: k.palletL > 0 ? k.palletL : k.pw,
+              wt: k.wt,
               loadH: k.h,
             }
           : null;
