@@ -192,7 +192,6 @@ function Field({ field, engine }: FieldProps) {
           <div className="system-configurator-custom-value">
             <Input
               type="number"
-              min={0}
               step="any"
               value={typeof value === "number" ? value : ""}
               onChange={(e) => field.key && e.target.value !== "" && engine.setField(field.key, Number(e.target.value))}

@@ -363,7 +363,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     delete S.bayMode;
     S.levels = clamp(Math.round(+S.levels || 1), 1, 10);
     S.pallets = clamp(Math.round(+S.pallets || 2), 1, 4);
-    S.clr = clamp(Math.round(+S.clr || 3), 3, 6);
+    // Any clearance can be typed; 4 in is only the default (the checks warn when it is small).
+    S.clr = Number.isFinite(+S.clr) && +S.clr >= 0 && S.clr !== "" ? +S.clr : 4;
     S.vClr = Math.max(4, Math.round(+S.vClr || 4));
     if (S.panel !== "auto") S.panel = Math.max(24, Math.round(+S.panel || 24));
     if (!hasOpt(BRACE_PAT, S.brace)) S.brace = "zig";
