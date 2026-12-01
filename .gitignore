@@ -27,3 +27,18 @@ docx_preview/
 # Sauvegardes Zoho: config avec secrets
 docs/backup/config.psd1
 docs/backup/rclone.conf
+
+# Fichiers de travail / dumps locaux
+zoho-*
+warehouse-*
+*.deluge
+render-check*.png
+.preview-*.png
+form.html
+.pytest_*/
+.review-*/
+docs/backup/
+docs/design/preview/
+docs/design/data-analysis-*.html
+docs/localiq/
+docs/workdrive/
