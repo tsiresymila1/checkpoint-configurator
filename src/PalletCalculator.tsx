@@ -49,7 +49,7 @@ const inchValue = (mm: number) =>
   Number.isFinite(mm) ? Number((mm / MM_PER_INCH).toFixed(4)) : "";
 export const palletDefaults = {
   // A CHEP pallet (48 × 40 inch, 5 inch high) is the usual one: it is the default.
-  p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight: 127 },
+  p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight: 141 },
   palletType: "chep",
   /** The client only knows the size and weight of the whole pallet load: it is one large block, without layers. */
   fullLoad: false,
@@ -597,7 +597,7 @@ export default function PalletCalculator({
                     <Select
                       aria-label="Pallet height"
                       className="pallet-unit-select"
-                      value={String(Math.round(p.palletHeight / MM_PER_INCH))}
+                      value={String(currentType.heights.reduce((best, h) => (Math.abs(h * MM_PER_INCH - p.palletHeight) < Math.abs(best * MM_PER_INCH - p.palletHeight) ? h : best), currentType.heights[0]))}
                       onValueChange={(v) => update("palletHeight", Number(v) * MM_PER_INCH)}
                       options={currentType.heights.map((h) => ({ value: String(h), label: `${h} inch` }))}
                     />

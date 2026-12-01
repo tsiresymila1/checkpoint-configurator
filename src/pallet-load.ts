@@ -45,37 +45,36 @@ export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadP
   for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom / 2, 0, bl, bottom, w, boards);
   return parts;
 }
-/** A CHEP wooden pallet as it is really built: five wooden deck boards with a blue strip between them, three blue
- *  stringers under the deck, nine blue blocks (3 × 3) and three blue runners on the floor. `unit` is the length of one
- *  inch in the units of the result (metres by default; 1 when the result is in inches). */
+/** The CHEP wooden block pallet (North America, 48 × 40 in), from CHEP's published data sheet: 1219 × 1016 × 141 mm, nine
+ *  blocks, a full perimeter base, deck boards on top, and 4-way fork entry: openings 370 × 90 mm on the long side and
+ *  318 × 106 mm on the short one. The proportions of the boards are those of the sheet (19 mm deck and base boards, 13 mm
+ *  stringers); the colour is the natural wood. */
 export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] {
   const l = p.palletLength / 1000,
     w = p.palletWidth / 1000,
     h = p.palletHeight / 1000;
   const parts: LoadPart[] = [];
-  const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue") =>
-    parts.push({ position: [x, y, z], size: [a, b, c], tone });
-  const runner = h * 0.12,
-    stringer = h * 0.18,
-    deck = h * 0.14,
-    block = h - runner - stringer - deck;
-  const rw = w * 0.15, // width of a stringer, block and runner
-    bl = l * 0.16; // length of a block
-  const zs = [-1, 0, 1].map((v) => v * (w / 2 - rw / 2));
+  const add = (x: number, y: number, z: number, a: number, b: number, c: number) =>
+    parts.push({ position: [x, y, z], size: [a, b, c], tone: "wood" });
+  const k = h / 141; // everything scales with the height asked
+  const deck = 19 * k * 1.0,
+    base = 19 * k,
+    stringer = 13 * k,
+    block = h - deck - base - stringer + stringer; // blocks run from the base board to the deck
+  const bl = l * (160 / 1219), // 3 blocks leave 370 mm openings on the long side
+    bw = w * (127 / 1016); // and 318 mm on the short side
   const xs = [-1, 0, 1].map((v) => v * (l / 2 - bl / 2));
-  // The deck: five boards along the length, a blue strip in each gap.
-  const board = w * 0.17,
-    gap = (w - 5 * board) / 4;
-  for (let i = 0; i < 5; i++) {
-    const z = -w / 2 + board / 2 + i * (board + gap);
-    add(0, h - deck / 2, z, l, deck, board, "wood");
-    if (i < 4) add(0, h - deck / 2, z + board / 2 + gap / 2, l, deck, gap, "blue");
-  }
+  const zs = [-1, 0, 1].map((v) => v * (w / 2 - bw / 2));
+  // Top deck: seven boards along the length.
+  const board = w / 7;
+  for (let i = 0; i < 7; i++) add(0, h - deck / 2, -w / 2 + board * (i + 0.5), l, deck, board * 0.86);
+  // Nine blocks, and the base boards under them (one along each row of blocks: the full perimeter base).
   for (const z of zs) {
-    add(0, runner + block + stringer / 2, z, l, stringer, rw, "blue"); // stringer under the deck
-    add(0, runner / 2, z, l, runner, rw, "blue"); // runner on the floor
-    for (const x of xs) add(x, runner + block / 2, z, bl, block, rw, "blue"); // block
+    add(0, base / 2, z, l, base, bw);
+    for (const x of xs) add(x, base + (h - deck - base) / 2, z, bl, h - deck - base, bw);
   }
+  // Stringers under the deck along the long sides (they leave the 90 mm opening).
+  for (const z of [zs[0], zs[2]]) add(0, h - deck - stringer / 2, z, l, stringer, bw);
   return parts;
 }
 /** The CHEP plastic pallet: nine feet in three rows with fork windows between them, a slotted deck (solid rim, a solid band down the middle, and

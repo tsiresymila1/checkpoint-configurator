@@ -8,7 +8,7 @@ const settings = (extra = {}) => ({ p: { ...example, palletLength: 1219.2, palle
 
 test('CHEP pallets are 48 x 40 and 5 inches high, with a 4 to 6 inch choice', () => {
   const chep = PALLET_TYPES.find((t) => t.id === 'chep')
-  assert.equal(chep.l, 1219.2); assert.equal(chep.w, 1016); assert.equal(chep.height, 127); assert.deepEqual(chep.heights, [4, 5, 6])
+  assert.equal(chep.l, 1219.2); assert.equal(chep.w, 1016); assert.equal(chep.height, 141); assert.deepEqual(chep.heights, [4, 5, 5.55, 6])
   assert.ok(PALLET_TYPES.some((t) => t.id === 'chep-plastic'))
   assert.deepEqual(PALLET_TYPES.filter((t) => t.name === 'Block Pallet').map((t) => t.label), ['48 × 40 inch', '54 × 40 inch'])
   assert.ok(PALLET_TYPES.some((t) => t.id === 'industrial') && PALLET_TYPES.some((t) => t.id === 'european'))
