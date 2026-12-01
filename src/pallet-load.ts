@@ -87,13 +87,15 @@ export function chepPlasticPalletParts(p: PalletInput): LoadPart[] {
   const parts: LoadPart[] = [];
   const add = (x: number, y: number, z: number, a: number, b: number, c: number) =>
     parts.push({ position: [x, y, z], size: [a, b, c], tone: "blue" });
-  const skid = h * 0.62,
+  const skid = h * 0.66,
+    floor = h * 0.1, // the thin rail that links the feet along the floor: it is the floor of each fork window
     deck = h - skid,
     rw = w * 0.17;
   // Nine feet (three rows of three) with open windows between them for the forks.
   const foot = l * 0.22;
   for (const v of [-1, 0, 1])
     for (const u of [-1, 0, 1]) add(u * (l / 2 - foot / 2), skid / 2, v * (w / 2 - rw / 2), foot, skid, rw);
+  for (const v of [-1, 0, 1]) add(0, floor / 2, v * (w / 2 - rw / 2), l, floor, rw);
   const top = h - deck / 2;
   const rim = w * 0.07, // solid edge and middle band
     end = l * 0.05;
