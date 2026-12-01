@@ -1,0 +1,139 @@
+/**
+ * Scoped layout styles for the System Configurator React component.
+ * Colors come from the host app CSS variables so light/dark themes stay in sync;
+ * all controls themselves are shadcn/ui components.
+ */
+export const configuratorStyles = `
+@font-face{font-family:Montserrat;font-weight:100 900;font-display:swap;src:url(/brand/montserrat.woff2) format("woff2")}
+@font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(/brand/roboto.woff2) format("woff2")}
+
+.system-configurator{height:100%;min-height:0;margin:0;background:var(--background);color:var(--foreground);font:14px/1.4 Roboto,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.system-configurator *{box-sizing:border-box}
+.system-configurator header{height:46px;flex:none;display:flex;align-items:center;gap:22px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--surface-soft)}
+.system-configurator header [data-slot=trigger]{max-width:240px;height:34px;min-height:34px}
+.system-configurator .system-configurator-header-actions{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.system-configurator .system-configurator-config-picker{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.system-configurator .system-configurator-config-picker label{font-weight:600;font-size:13px}
+.system-configurator .system-configurator-config-picker [data-slot=trigger]{max-width:200px;height:34px;min-height:34px}
+.system-configurator .spacer{flex:1}
+.system-configurator main{flex:1;display:grid;grid-template-columns:400px minmax(0,1fr) 390px;min-height:0}
+.system-configurator #config,.system-configurator #side{overflow:auto;background:var(--background);padding:6px 16px 48px}
+.system-configurator #config{border-right:1px solid var(--border)}
+.system-configurator #side{border-left:1px solid var(--border)}
+.system-configurator ::-webkit-scrollbar{width:9px;height:9px}
+.system-configurator ::-webkit-scrollbar-thumb{background:var(--control);border-radius:6px}
+.system-configurator .system-configurator-error{padding:10px 14px;color:var(--danger-foreground,var(--destructive));background:var(--destructive,/10%);border-bottom:1px solid var(--destructive)}
+
+/* Form fields */
+.system-configurator .system-configurator-field{margin:12px 0}
+.system-configurator .system-configurator-field>label,.system-configurator .rowl>label{display:block;font-weight:600;font-size:15px;margin-bottom:7px}
+.system-configurator .rowl{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.system-configurator .rowl>label{margin:0}
+.system-configurator .nb{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:6px;background:var(--background);padding:0 10px;height:42px;min-width:136px;justify-content:flex-end}
+.system-configurator .nb input[data-slot=input]{width:70px;border:0;box-shadow:none;text-align:right;font-weight:700;font-size:16px;background:transparent}
+.system-configurator .nb span{color:var(--muted-foreground);font-size:13px}
+.system-configurator .hint{color:var(--muted-foreground);font-size:12px;margin-top:6px;min-height:0}
+.system-configurator .hint:empty{display:none}
+.system-configurator .system-configurator-invalid{color:var(--destructive);font-size:11px}
+.system-configurator .system-configurator-seg{display:flex;gap:6px;flex-wrap:wrap}
+.system-configurator .system-configurator-custom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.system-configurator .system-configurator-custom label{font-size:11px;color:var(--muted-foreground)}
+.system-configurator .system-configurator-field [data-slot=input]{height:36px}
+
+/* Groups */
+.system-configurator details.grp{border-bottom:1px solid var(--border)}
+.system-configurator details.grp>summary{list-style:none;cursor:pointer;font:600 12px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--heading,var(--primary));padding:18px 0 8px;display:flex;justify-content:space-between}
+.system-configurator details.grp>summary::-webkit-details-marker{display:none}
+.system-configurator details.grp>summary::after{content:"–";color:var(--muted-foreground)}
+.system-configurator details.grp:not([open])>summary::after{content:"+"}
+.system-configurator .gb{padding-bottom:12px}
+
+/* SKUs */
+.system-configurator .skus{border:1px solid var(--border);border-radius:6px;background:var(--surface-soft);max-height:236px;overflow:auto}
+.system-configurator .sku{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:9px 11px;border-bottom:1px solid var(--border);cursor:pointer}
+.system-configurator .sku:last-child{border:0}
+.system-configurator .sku:hover{background:var(--surface-hover,var(--surface-soft))}
+.system-configurator .sku b{font-weight:600}
+.system-configurator .sku small{display:block;color:var(--muted-foreground);font-size:12px}
+.system-configurator .skusum{margin-top:8px;color:var(--muted-foreground);font-size:13px}
+.system-configurator .skusum b{color:var(--foreground)}
+.system-configurator .addsku{display:none;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
+.system-configurator .addsku.open{display:grid}
+.system-configurator .addsku [data-slot=input]{width:100%;height:34px;padding:0 6px;font-size:13px}
+.system-configurator .btnrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+
+/* Tables */
+.system-configurator .lv,.system-configurator .bom{width:100%;border-collapse:collapse;font-size:13px}
+.system-configurator .lv{min-width:760px}
+.system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;scrollbar-width:thin}
+.system-configurator [data-slot=table-head]{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
+.system-configurator [data-slot=table-cell]{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
+.system-configurator .lv [data-slot=input]{height:32px;width:92px;font-size:13px;text-align:right}
+.system-configurator .lv [data-slot=trigger]{height:32px;font-size:12.5px;min-height:32px}
+.system-configurator .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.system-configurator .chip{min-width:40px;height:34px}
+
+/* Stage */
+.system-configurator #stage{position:relative;min-width:0;min-height:0;background:var(--frame)}
+.system-configurator #viewport{position:absolute;inset:0}
+.system-configurator #viewport canvas{display:block;width:100%;height:100%}
+.system-configurator #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.system-configurator .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none;background:color-mix(in srgb,var(--frame) 90%,transparent);color:var(--primary);border:1px solid var(--border)}
+.system-configurator .lbl.meas{color:var(--ring,var(--primary));border-color:var(--control)}
+.system-configurator .lbl.tag{font-size:11px;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
+.system-configurator .toolbar{position:absolute;left:14px;top:12px;right:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none;z-index:2}
+.system-configurator .toolbar>*{pointer-events:auto}
+.system-configurator .tg{display:flex;gap:0;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.system-configurator .tg [data-slot=button]{height:34px;border-radius:0;border-right:1px solid var(--border)}
+.system-configurator .tg [data-slot=button]:last-child{border-right:0}
+.system-configurator #hud{position:absolute;left:14px;bottom:12px;max-width:380px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:2}
+.system-configurator #hud>*{pointer-events:auto}
+.system-configurator .hudbox{background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 11px;font-size:13px;color:var(--muted-foreground)}
+.system-configurator .hudbox b{color:var(--teal-ink,var(--primary))}
+.system-configurator .mrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:3px 0}
+.system-configurator .stat{position:absolute;right:14px;bottom:12px;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 12px;font-size:12px;color:var(--muted-foreground);pointer-events:none;z-index:2}
+
+/* Summary + BOM */
+.system-configurator .sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--heading,var(--primary));display:flex;justify-content:space-between;align-items:center}
+.system-configurator .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.system-configurator .kpi{border:1px solid var(--border);border-radius:6px;background:var(--surface-soft);padding:8px 11px}
+.system-configurator .kpi small{display:block;color:var(--muted-foreground);font-size:11.5px}
+.system-configurator .kpi b{font-size:16px}
+.system-configurator .chk{display:flex;gap:9px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)}
+.system-configurator .chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px;background:var(--muted-foreground)}
+.system-configurator .chk .ok i{background:var(--teal)}
+.system-configurator .chk .warn i{background:var(--ring,var(--primary))}
+.system-configurator .chk .bad i{background:var(--destructive)}
+.system-configurator .bom [data-slot=table-cell]{padding:6px 4px;border-top:1px solid var(--border);vertical-align:top}
+.system-configurator .bom small{display:block;color:var(--muted-foreground);font-size:12px}
+.system-configurator .system-configurator-qty{text-align:right!important;font-weight:700;color:var(--teal-ink,var(--teal));white-space:nowrap}
+.system-configurator .bom .sec [data-slot=table-cell]{border-top:0;padding-top:14px;font:600 11px Montserrat;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
+.system-configurator .note{color:var(--muted-foreground);font-size:12px;margin-top:14px;line-height:1.5}
+.system-configurator .actions{display:flex;flex-wrap:wrap;gap:8px}
+.system-configurator .actions [data-slot=input]{flex:1;min-width:120px;height:34px}
+.system-configurator .system-configurator-preset{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--border)}
+
+/* Mobile panes */
+.system-configurator #mnav{display:none}
+@media(max-width:1280px){.system-configurator main{grid-template-columns:340px minmax(0,1fr) 320px}}
+@media(max-width:1100px) and (min-width:761px){
+  .system-configurator main{grid-template-columns:320px minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,38%)}
+  .system-configurator #config{grid-column:1;grid-row:1/3}
+  .system-configurator #stage{grid-column:2;grid-row:1}
+  .system-configurator #side{grid-column:2;grid-row:2;border-left:0;border-top:1px solid var(--border)}
+}
+@media(max-width:760px){
+  .system-configurator main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .system-configurator #config,.system-configurator #stage,.system-configurator #side{display:none;grid-column:1;grid-row:1;border:0;padding-left:16px;padding-right:16px}
+  .system-configurator.pane-config #config{display:block}
+  .system-configurator.pane-stage #stage{display:block;padding:0}
+  .system-configurator.pane-side #side{display:block}
+  .system-configurator #config,.system-configurator #side{padding-bottom:84px}
+  .system-configurator #mnav{display:flex;flex:none;border-top:1px solid var(--border);background:var(--surface-soft)}
+  .system-configurator #mnav [data-slot=button]{flex:1;height:52px;border-radius:0;border:0;border-top:3px solid transparent}
+  .system-configurator .toolbar{left:8px;right:8px;top:8px}
+  .system-configurator #hud{left:8px;bottom:8px;max-width:calc(100% - 16px)}
+  .system-configurator .stat{display:none}
+}
+@media(max-width:520px){.system-configurator .system-configurator-custom{grid-template-columns:1fr 1fr}}
+`;

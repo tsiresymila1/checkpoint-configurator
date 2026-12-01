@@ -1,12 +1,13 @@
 """The catalog's first content: the 23 starter templates and the example machines and rack, published once.
 
 A new installation (or one that was never filled) shows the Solution Browser with something in it: the templates and their
-scores, the machines that fit a rack, a 3D model. It runs once per installation (a marker file in the data folder): what a
-manager deletes or unpublishes afterwards does not come back. Everything is tagged for what it is (the templates "template",
-the examples "example") and an entry that exists already (same name) is left alone.
+scores, the machines that fit a rack, a 3D model. It runs once per marker version (a marker file in the data folder): a
+new version adds only the entries it introduces, and an entry that exists already (same name) is left alone. Everything is
+tagged for what it is (the templates "template", the examples "example").
 
-Later versions changed the example rack's model (STL to glTF with named parts) and added specifications (equipment type,
-compatible equipment, unit loads, speed). An installation that was seeded before only gets that (nothing is added again)."""
+Later versions changed the example rack's model (STL to glTF with named parts), added specifications (equipment type,
+compatible equipment, unit loads, speed) and added the Store organizer kit. An installation that was seeded before gets
+those new entries once; a product that is already there is left alone."""
 
 import logging
 from types import SimpleNamespace
@@ -18,7 +19,7 @@ from backend.features.catalog.models import CatalogProduct
 
 logger = logging.getLogger("checkpoint.catalog")
 FIRST = ".catalog-examples-v1"
-MARKER = ".catalog-examples-v4"
+MARKER = ".catalog-examples-v5"
 OLD_MODEL = "/examples/pallet-rack.stl"
 
 

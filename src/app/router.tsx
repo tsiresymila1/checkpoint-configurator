@@ -81,6 +81,7 @@ export const router = createBrowserRouter([
               { path: "manage/p/:slug", lazy: page("solutionEditor") },
             ],
           },
+          { path: "/budget-hub", lazy: page("soon") },
           { path: "/innovation-lab", lazy: page("soon") },
           { path: "/truck-loader", lazy: page("soon") },
           { path: "/engineering-calculator", lazy: page("soon") },

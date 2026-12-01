@@ -201,5 +201,12 @@ main{margin-left:0}
 .system-tabs small{font-size:10px;font-weight:500;color:var(--muted-foreground)}
 .system-note{margin:0 0 8px;font-size:13px}
 .system-frame{flex:1;width:100%;min-height:0;border:1px solid var(--border);border-radius:6px;background:var(--card,var(--background))}
-.system-configurator-page .page-heading p{max-width:70ch}
+.system-configurator-page > .system-configurator{flex:1;min-height:0;width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--card,var(--background))}
+.system-configurator-page .system-configurator-toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.system-configurator-heading-actions .system-configurator-config-picker{display:inline-flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap}
+.system-configurator-heading-actions .system-configurator-config-picker label{display:inline;margin:0;font-weight:600;font-size:13px}
+.system-configurator-heading-actions .system-configurator-config-picker [data-slot=trigger]{height:34px;min-height:34px;max-width:220px}
+.system-configurator-racking-select{margin:8px 0 14px}
+.system-configurator-racking-select label{display:block;font-weight:600;font-size:13px;margin-bottom:2px}
+.system-configurator-racking-select small{display:block;color:var(--muted-foreground);font-size:11px;margin-bottom:6px}
 @media(max-width:700px){.system-configurator-page{height:calc(100dvh - 56px);min-height:520px;padding-bottom:0}.system-configurator-page .page-heading p{display:none}.system-frame{border-radius:4px}}

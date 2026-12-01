@@ -1,0 +1,2771 @@
+// @ts-nocheck
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { chepWoodPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
+import { packagingTexture } from "../../packaging-textures.ts";
+
+export type FieldDescriptor = {
+  key?: string;
+  type: "seg" | "select" | "range" | "skus" | "levels" | "tunnels" | "custom";
+  label: string;
+  options?: Array<[string | number | boolean, string]>;
+  value?: any;
+  min?: number;
+  max?: number;
+  unit?: string;
+  hint?: string;
+  visible: boolean;
+  customKey?: string; // for type "custom": which key in config holds {w,d} or {w,h,lbin}
+  disabled?: boolean;
+};
+export type GroupDescriptor = { title: string; fields: FieldDescriptor[] };
+export type ConfiguratorSnapshot = {
+  config: any;
+  skus: any[];
+  derived: any;
+  bom: any[];
+  checks: Array<{ s: string; t: string }>;
+  groups: GroupDescriptor[];
+  summary: { positions: number; bayLoad: number; stat: string };
+  measure: {
+    active: boolean;
+    snap: boolean;
+    help: string;
+    list: Array<{ i: number; text: string; delta: string }>;
+  };
+  visibility: { loads: boolean; dims: boolean; tags: boolean };
+};
+export interface ConfiguratorEngine {
+  getSnapshot(): ConfiguratorSnapshot;
+  subscribe(fn: (s: ConfiguratorSnapshot) => void): () => void;
+  setConfig(c: any): void;
+  setField(key: string, value: any): void;
+  setCustomValue(key: string, value: any): void;
+  setLevelOpen(i: number, value: number | null): void;
+  setLevelDeck(i: number, value: string): void;
+  setLevelOrg(i: number, value: boolean): void;
+  setLevelSku(i: number, skuId: string): void;
+  setLevelSkuPositions(i: number, skuIds: string[]): void;
+  toggleSku(id: string): void;
+  addCustomSku(sku: any): void;
+  setSkus(skus: any[]): void;
+  toggleTunnel(i: number): void;
+  setTunnelRemove(v: string): void;
+  reset(): void;
+  setTheme(t: "light" | "dark"): void;
+  view(v: "iso" | "front" | "side" | "top" | "fit"): void;
+  setVisibility(k: "loads" | "dims" | "tags", on: boolean): void;
+  setMeasure(on: boolean): void;
+  setSnap(on: boolean): void;
+  clearMeasure(): void;
+  removeMeasure(i: number): void;
+  getExport(): any;
+  exportGLB(): void;
+  dispose(): void;
+}
+
+export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine {
+  /* =====================================================================
+   CATALOG  (all units: inches / lb)
+   ===================================================================== */
+  const STD_H = [];
+  for (let h = 72; h <= 432; h += 12) STD_H.push(h);
+  const STD_D = [24, 30, 36, 42, 44, 48, 54, 60, 66, 72, 84, 96];
+  const STD_L = [
+    72, 84, 90, 96, 102, 108, 114, 120, 126, 132, 138, 144, 156, 168, 180, 192,
+    204, 216,
+  ];
+
+  let SKUS = [
+    {
+      id: "SKU-1001",
+      name: "Ambient grocery – GMA pallet",
+      l: 48,
+      w: 40,
+      h: 60,
+      wt: 1800,
+    },
+    {
+      id: "SKU-1002",
+      name: "Beverage cases – tall load",
+      l: 48,
+      w: 40,
+      h: 72,
+      wt: 2200,
+    },
+    {
+      id: "SKU-1003",
+      name: "Euro pallet – light goods",
+      l: 47.2,
+      w: 31.5,
+      h: 54,
+      wt: 1100,
+    },
+    {
+      id: "SKU-1004",
+      name: "Drum pallet (4 drums)",
+      l: 48,
+      w: 48,
+      h: 48,
+      wt: 2800,
+    },
+    {
+      id: "SKU-1005",
+      name: "Display half-pallet",
+      l: 24,
+      w: 40,
+      h: 42,
+      wt: 700,
+    },
+  ];
+
+  const POST_PROFILES = {
+    roll: [
+      { id: "3x2", w: 3, d: 2 },
+      { id: "3x3", w: 3, d: 3, def: 1 },
+      { id: "3.5x3", w: 3.5, d: 3 },
+      { id: "4x3", w: 4, d: 3 },
+      { id: "4x4", w: 4, d: 4 },
+      { id: "5x3", w: 5, d: 3 },
+      { id: "6x3", w: 6, d: 3 },
+    ],
+    struct: [
+      { id: "3x3", w: 3, d: 3 },
+      { id: "4x3", w: 4, d: 3 },
+      { id: "4x4", w: 4, d: 4, def: 1 },
+      { id: "5x4", w: 5, d: 4 },
+      { id: "6x4", w: 6, d: 4 },
+      { id: "6x6", w: 6, d: 6 },
+      { id: "custom", w: 4, d: 4, custom: 1 },
+    ],
+  };
+  const GAUGES = {
+    roll: [
+      ["14", 0.0747],
+      ["13", 0.0897, 1],
+      ["12", 0.1046],
+      ["11", 0.1196],
+      ["10", 0.1345],
+      ["7", 0.1793],
+    ],
+    struct: [
+      ["0.125", 0.125],
+      ["0.1875", 0.1875, 1],
+      ["0.25", 0.25],
+      ["0.3125", 0.3125],
+    ],
+  };
+  const SLOTS = {
+    roll: [
+      ["teardrop", "Teardrop (2 in pitch)"],
+      ["readyrack", "Ready Rack style"],
+      ["keyhole", "Keyhole / slotted"],
+      ["double", "Double-slot"],
+    ],
+    struct: [
+      ["bolted", "Punched bolt holes (bolted)"],
+      ["teardrop", "Teardrop (2 in pitch)"],
+    ],
+  };
+  const BRACE_PAT = [
+    ["hd-zig", "Horizontal + diagonal – alternating (zig-zag)"],
+    ["hd-par", "Horizontal + diagonal – parallel"],
+    ["zig", "Diagonal only (continuous zig-zag)"],
+    ["x", "Double diagonal (X) + horizontals"],
+    ["ladder", "Horizontal only (ladder)"],
+  ];
+  const BRACE_SEC = {
+    channel: {
+      l: 'Roll-formed channel 1-5/8"',
+      w: 1.625,
+      h: 1.625,
+      lbin: 0.125,
+    },
+    angle: { l: "Structural angle L1.5×1.5×3/16", w: 1.5, h: 1.5, lbin: 0.17 },
+    tube: { l: 'Square tube 1"×1"×14ga', w: 1, h: 1, lbin: 0.1 },
+    round: { l: 'Round tube 1-1/4" × 14ga', w: 1.25, h: 1.25, lbin: 0.11 },
+    custom: { l: "Custom brace section", w: 1.625, h: 1.625, lbin: 0.125, custom: 1 },
+  };
+  const PLATES = {
+    A: { n: 2, l: "Type A – 2 anchor bolts", t: 0.375 },
+    B: { n: 4, l: "Type B – 4 anchor bolts", t: 0.5 },
+    C: { n: 4, l: "Type C – 4 bolts, heavy-duty gusseted", t: 0.625 },
+  };
+  const ANCHORS = {
+    w50: { d: 0.5, l: 'Wedge anchor 1/2" × 3-3/4"', emb: '2-1/4"' },
+    w63: { d: 0.625, l: 'Wedge anchor 5/8" × 4-1/2"', emb: '2-3/4"' },
+    w75: { d: 0.75, l: 'Wedge anchor 3/4" × 5-1/2"', emb: '3-1/4"' },
+    s50: { d: 0.5, l: 'Sleeve anchor 1/2" × 3-1/2"', emb: '2-1/4"' },
+    e63: { d: 0.625, l: 'Epoxy anchor 5/8" × 6" threaded rod', emb: '4"' },
+  };
+  const BEAMS = [
+    ["box", "Box beam (tube)"],
+    ["step", "Step beam"],
+    ["cchan", "Structural C-channel beam"],
+  ];
+  const BEAM_T = { 3: 0.105, 4: 0.105, 5: 0.1196, 6: 0.1345 };
+  const BEAM_CAP144 = { 3: 2800, 4: 4400, 5: 6400, 6: 8600 };
+  const CONNECTORS = [
+    ["pin2", "2-pin teardrop connector"],
+    ["pin3", "3-pin heavy-duty connector"],
+    ["pin4", "4-pin extra-heavy connector"],
+    ["bolted", "Bolted end plate (4 bolts) – structural"],
+    ["hook", "Hook-in clip connector"],
+  ];
+  const SAFETY = [
+    ["none", "None"],
+    ["drop", "Drop-in safety pin (1 per beam end)"],
+    ["lock", "Bolt-lock safety pin (1 per beam end)"],
+    ["hd", "Heavy-duty lock pin + retainer (2 per beam end)"],
+  ];
+  const SAFETY_N = { none: 0, drop: 1, lock: 1, hd: 2 };
+  const DECKS = [
+    ["none", "None"],
+    ["wire", "Wire mesh deck"],
+    ["bars", "Safety (pallet-support) bars"],
+  ];
+  const ORGS = [
+    ["none", "None"],
+    ["bins", "Store organizer – bin dividers kit"],
+    ["shelf", "Store organizer – slotted shelf kit"],
+  ];
+  const GUARDS = [
+    ["none", "None"],
+    ["angle", "Angle guard (bolt-on steel U)"],
+    ["wrap", "Wrap-around column protector"],
+    ["bumper", "Heavy-duty offset bumper guard"],
+  ];
+
+  /* =====================================================================
+   STATE
+   ===================================================================== */
+  const DEF = {
+    rowType: "single",
+    bays: 1,
+    flue: 6,
+    tie: "none",
+    aisle: 120,
+    skuIds: ["SKU-1001", "SKU-1002"],
+    pallets: 2,
+    orient: "long",
+    clr: 4,
+    levels: 2,
+    vClr: 6,
+    floorLoad: true,
+    levelOpen: [],
+    levelDeck: [],
+    levelOrg: [],
+    levelSkus: {},
+    tunnelBays: [],
+    tunnelRemove: "all",
+    frameH: "auto",
+    frameD: 42,
+    brace: "zig",
+    panel: "auto",
+    braceSec: "channel",
+    braceSecCustom: { w: 1.625, h: 1.625, lbin: 0.125 },
+    braceConn: "welded",
+    postType: "roll",
+    profile: "3x3",
+    profileCustom: { w: 4, d: 4 },
+    gauge: "13",
+    slot: "teardrop",
+    plate: "B",
+    shims: 2,
+    anchor: "w50",
+    beamType: "box",
+    beamSize: "auto",
+    beamLen: "auto",
+    connector: "pin2",
+    safety: "drop",
+    deck: "none",
+    organizer: "none",
+    guard: "none",
+    guardH: 18,
+    guardWhere: "ends",
+  };
+  let S = structuredClone(DEF);
+  const THEMES = {
+    dark: { bg: "#11171d", floor: "#171e24", g1: "#35424c", g2: "#303e48" },
+    light: { bg: "#f0f3f5", floor: "#ffffff", g1: "#e2e6e9", g2: "#e9edef" },
+  };
+  let THEME = "dark";
+  try {
+    const t = document.documentElement.dataset.theme;
+    if (t === "light" || t === "dark") THEME = t;
+  } catch (e) {}
+  root.dataset.theme = THEME;
+  function syncColors() {
+    try {
+      const ps = getComputedStyle(document.documentElement);
+      const get = (n) => (ps.getPropertyValue(n) || "").trim();
+      [
+        ["--bg", "--frame"],
+        ["--panel", "--background"],
+        ["--panel2", "--surface-soft"],
+        ["--box", "--background"],
+        ["--line", "--line"],
+        ["--line2", "--border"],
+        ["--txt", "--foreground"],
+        ["--mut", "--muted-foreground"],
+        ["--acc", "--teal"],
+        ["--acc2", "--teal-ink"],
+        ["--head", "--heading"],
+        ["--head2", "--muted-foreground"],
+        ["--stage", "--frame"],
+        ["--track", "--control"],
+        ["--scroll", "--muted-foreground"],
+        ["--hover", "--surface-soft"],
+        ["--hover2", "--line"],
+        ["--line3", "--line"],
+      ].forEach(([a, b]) => {
+        const v = get(b);
+        if (v) root.style.setProperty(a, v);
+      });
+    } catch (e) {}
+  }
+  syncColors();
+  const V = {
+    loads: true,
+    dims: true,
+    tags: true,
+    snap: true,
+    measure: false,
+    help: "Measure tool: click two points. Corners & edge mid-points snap (green). Orbit with the mouse as usual.",
+  };
+  let D = null;
+  let BOMROWS = [];
+  let CHECKS = [];
+  let SUMMARY = { positions: 0, bayLoad: 0, stat: "" };
+  let disposed = false;
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const prof = () => {
+    if (S.profile === "custom" && S.postType === "struct")
+      return {
+        id: "custom",
+        w: +S.profileCustom.w > 0 ? +S.profileCustom.w : 4,
+        d: +S.profileCustom.d > 0 ? +S.profileCustom.d : 4,
+        custom: 1,
+      };
+    return (
+      POST_PROFILES[S.postType].find((p) => p.id === S.profile) ||
+      POST_PROFILES[S.postType][0]
+    );
+  };
+  const defOf = (a) => (a.find((x) => x[2]) || a[0])[0];
+  const hasOpt = (a, v) => a.some((x) => x[0] === v);
+
+  function normalize() {
+    S.bays = 1;
+    delete S.bayMode;
+    S.levels = clamp(Math.round(+S.levels || 1), 1, 10);
+    S.pallets = clamp(Math.round(+S.pallets || 2), 1, 4);
+    S.clr = clamp(Math.round(+S.clr || 3), 3, 6);
+    S.vClr = Math.max(4, Math.round(+S.vClr || 4));
+    if (S.panel !== "auto") S.panel = Math.max(24, Math.round(+S.panel || 24));
+    if (!hasOpt(BRACE_PAT, S.brace)) S.brace = "zig";
+    if (!Object.keys(BRACE_SEC).includes(S.braceSec)) S.braceSec = "channel";
+    if (!Object.keys(PLATES).includes(S.plate)) S.plate = "B";
+    if (!hasOpt(DECKS, S.deck)) S.deck = "none";
+    if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
+    if (!hasOpt(GUARDS, S.guard)) S.guard = "none";
+    if (!["ends", "all", "both"].includes(S.guardWhere)) S.guardWhere = "ends";
+    if (!["single", "b2b"].includes(S.rowType)) S.rowType = "single";
+    if (!["none", "overhead"].includes(S.tie)) S.tie = "none";
+    if (!["long", "short"].includes(S.orient)) S.orient = "long";
+    if (!hasOpt(BEAMS, S.beamType)) S.beamType = "box";
+    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "pin2";
+    if (!hasOpt(SAFETY, S.safety)) S.safety = "drop";
+    if (!Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
+    if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
+    const g = GAUGES[S.postType];
+    if (!g.find((x) => x[0] === S.gauge)) S.gauge = defOf(g);
+    const pp = POST_PROFILES[S.postType];
+    if (
+      !pp.find((p) => p.id === S.profile) ||
+      (S.profile === "custom" && S.postType !== "struct")
+    )
+      S.profile = (pp.find((p) => p.def) || pp.find((p) => !p.custom) || pp[0]).id;
+    if (
+      S.beamLen !== "auto" &&
+      !(typeof S.beamLen === "number" && S.beamLen > 0) &&
+      !(STD_L.includes(+S.beamLen) && +S.beamLen > 0)
+    )
+      S.beamLen = "auto";
+    if (
+      S.beamSize !== "auto" &&
+      ![3, 4, 5, 6].includes(+S.beamSize)
+    )
+      S.beamSize = "auto";
+    if (S.frameH !== "auto" && !(Number(S.frameH) > 0)) S.frameH = "auto";
+    if (S.frameD !== "auto" && !(Number(S.frameD) > 0)) S.frameD = "auto";
+    S.shims = clamp(Math.round(+S.shims || 0), 0, 10);
+    S.guardH = Math.max(6, Math.round(+S.guardH || 18));
+    if (!["welded", "bolted"].includes(S.braceConn)) S.braceConn = "welded";
+    if (!["roll", "struct"].includes(S.postType)) S.postType = "roll";
+    const bc = S.braceSecCustom || {};
+    S.braceSecCustom = {
+      w: +bc.w > 0 ? +bc.w : 1.625,
+      h: +bc.h > 0 ? +bc.h : 1.625,
+      lbin: +bc.lbin > 0 ? +bc.lbin : 0.125,
+    };
+    const pc = S.profileCustom || {};
+    S.profileCustom = {
+      w: +pc.w > 0 ? +pc.w : 4,
+      d: +pc.d > 0 ? +pc.d : 4,
+    };
+    S.levelOpen = S.levelOpen || [];
+    for (let i = 0; i <= S.levels; i++) {
+      const v = S.levelOpen[i];
+      S.levelOpen[i] = v != null && +v > 0 ? Math.max(12, +v) : null;
+    }
+    S.levelDeck = (S.levelDeck || []).map((d) =>
+      d && d !== "def" && hasOpt(DECKS, d) ? d : "none",
+    );
+    S.levelOrg = S.levelOrg || [];
+    const defaultSkuId = SKUS[0]?.id || "";
+    const ls = { ...S.levelSkus };
+    for (let i = 0; i <= S.levels; i++) {
+      const v = ls[i];
+      if (Array.isArray(v)) {
+        const ids = v.filter((id) => !!id);
+        while (ids.length < S.pallets) ids.push(defaultSkuId);
+        ls[i] = ids.slice(0, S.pallets);
+      } else if (!v) {
+        ls[i] = defaultSkuId;
+      }
+    }
+    Object.keys(ls).forEach((k) => {
+      const i = +k;
+      if (!Number.isInteger(i) || i < 0 || i > S.levels) delete ls[i];
+    });
+    S.levelSkus = ls;
+    if (!Array.isArray(S.skuIds) || !S.skuIds.length) {
+      S.skuIds = Array.from(new Set(Object.values(ls).filter(Boolean)));
+    }
+    S.skuIds = S.skuIds.filter((id) => SKUS.some((k) => k.id === id));
+    if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
+    S.tunnelBays = (S.tunnelBays || []).filter(
+      (i, ix, a) =>
+        Number.isInteger(+i) && +i >= 0 && +i < S.bays && a.indexOf(i) === ix,
+    );
+    if (!S.floorLoad) S.tunnelBays = [];
+    S.tunnelRemove = S.tunnelRemove === "all" ? "all" : String(clamp(Math.round(+S.tunnelRemove || 1), 1, S.pallets));
+  }
+
+  /* =====================================================================
+   DERIVED MODEL + BOM + CHECKS
+   ===================================================================== */
+  function braceLayout(H, g, pat, sel) {
+    const y0 = 10,
+      y1 = H - 6,
+      span = y1 - y0;
+    const sp = sel === "auto" ? clamp(g * 1.1, 24, 60) : +sel;
+    const np = Math.max(1, Math.round(span / sp)),
+      ph = span / np;
+    const nodes = [];
+    for (let i = 0; i <= np; i++) nodes.push(y0 + i * ph);
+    const hs = [],
+      ds = [];
+    nodes.forEach((y, i) => {
+      if (pat !== "zig" || i === 0 || i === np) hs.push(y);
+    });
+    if (pat !== "ladder")
+      for (let i = 0; i < np; i++) {
+        if (pat === "x") {
+          ds.push({ y0: nodes[i], y1: nodes[i + 1], dir: 1 });
+          ds.push({ y0: nodes[i], y1: nodes[i + 1], dir: -1 });
+        } else
+          ds.push({
+            y0: nodes[i],
+            y1: nodes[i + 1],
+            dir: pat === "hd-par" ? 1 : i % 2 ? -1 : 1,
+          });
+      }
+    return { hs, ds, ph, np };
+  }
+  function beamCap(size, L) {
+    return (BEAM_CAP144[size] * 144) / L;
+  }
+  function derive() {
+    const fallbackSku = {
+      id: "(none)",
+      name: "No SKU selected",
+      l: 48,
+      w: 40,
+      h: 60,
+      wt: 1500,
+    };
+    const withDims = (k) => {
+      const a = Math.max(k.l, k.w),
+        b = Math.min(k.l, k.w);
+      return {
+        ...k,
+        pw: S.orient === "long" ? a : b,
+        pd: S.orient === "long" ? b : a,
+      };
+    };
+    const levelSkus = {};
+    const activeSkus = [];
+    for (let i = 0; i <= S.levels; i++) {
+      const value = S.levelSkus[i];
+      const ids = Array.isArray(value)
+        ? value
+        : Array.from({ length: S.pallets }, () => value || SKUS[0]?.id || "");
+      const list = ids.map((id) =>
+        withDims(SKUS.find((s) => s.id === id) || SKUS[0] || fallbackSku),
+      );
+      levelSkus[i] = list;
+      if (i > 0 || S.floorLoad) activeSkus.push(...list);
+    }
+    const skus = activeSkus.length
+      ? activeSkus.filter(
+          (k, ix, arr) => arr.findIndex((x) => x.id === k.id) === ix,
+        )
+      : [withDims(SKUS[0] || fallbackSku)];
+    const skusAt = (i) => levelSkus[i] || skus;
+    const pwMax = Math.max(...skus.map((k) => k.pw)),
+      pdMax = Math.max(...skus.map((k) => k.pd)),
+      hMax = Math.max(...skus.map((k) => k.h)),
+      wtMax = Math.max(...skus.map((k) => k.wt));
+    const p = prof(),
+      sx = p.w,
+      sz = p.d,
+      n = S.pallets,
+      c = +S.clr;
+    // Beam length is the clear opening between posts: n pallets + (n + 1) clearances.
+    const reqLen = n * pwMax + (n + 1) * c;
+    const autoLen = Math.round(reqLen * 10) / 10;
+    const beamLenRaw = S.beamLen === "auto" ? autoLen : +S.beamLen;
+    // A manual beam length shorter than required is silently enlarged; flag it.
+    const beamAdjusted = S.beamLen !== "auto" && beamLenRaw + 1e-6 < reqLen;
+    const beamLen = Math.max(beamLenRaw, reqLen);
+    const clearOpen = beamLen;
+    // Requested clearance is honoured when it fits; otherwise distribute equally.
+    const gapsFor = (widths) => {
+      const sum = widths.reduce((a, b) => a + b, 0);
+      const extra = clearOpen - (sum + (n + 1) * c);
+      if (extra >= -1e-9)
+        return { between: c, end: c + Math.max(0, extra) / 2 };
+      const between = Math.max(0, (clearOpen - sum) / (n + 1));
+      return { between, end: between };
+    };
+    const offsetsFor = (widths) => {
+      const { between, end } = gapsFor(widths);
+      const xs = [];
+      let at = end;
+      for (let q = 0; q < n; q++) {
+        xs.push(at + widths[q] / 2);
+        at += widths[q] + between;
+      }
+      return xs;
+    };
+    const gov = gapsFor(Array(n).fill(pwMax));
+    const slotGap = gov.between;
+    const slotEnd = gov.end;
+    const palletX = offsetsFor(
+      Array.from({ length: n }, (_, q) => skus[q % skus.length].pw),
+    );
+    const levelPalletX = {};
+    Object.keys(levelSkus).forEach((k) => {
+      const i = +k;
+      levelPalletX[i] = offsetsFor(
+        Array.from({ length: n }, (_, q) => levelSkus[i][q % levelSkus[i].length].pw),
+      );
+    });
+    const palletXAt = (i) => levelPalletX[i] || palletX;
+    const autoD = STD_D.find((v) => v >= pdMax - 2) || Math.ceil(pdMax);
+    const Dp = S.frameD === "auto" ? autoD : +S.frameD;
+    const beamLoad = n * wtMax;
+    let beamSize = S.beamSize;
+    if (beamSize === "auto") {
+      beamSize = [3, 4, 5, 6].find((s) => beamCap(s, beamLen) >= beamLoad) || 6;
+    }
+    beamSize = +beamSize;
+    const bType = S.beamType;
+    const beamH = beamSize,
+      beamW = bType === "cchan" ? 2.5 : 2;
+    const deckOf = (i) =>
+      S.levelDeck[i] && S.levelDeck[i] !== "def" ? S.levelDeck[i] : "none";
+    // Store organizer applies to the first beam level (L1) only.
+    const orgOf = (i) => i === 1 && S.organizer !== "none";
+    const B = S.levels,
+      openAuto = hMax + +S.vClr;
+    const lv = [];
+    let s2 = 0;
+    for (let i = 0; i <= B; i++) {
+      const levelOpenAuto =
+        Math.max(...(levelSkus[i] || []).map((k) => k.h), hMax) + +S.vClr;
+      const open = S.levelOpen[i] > 0 ? +S.levelOpen[i] : levelOpenAuto;
+      const L = {
+        i,
+        open,
+        openAuto: levelOpenAuto,
+        deck: i ? deckOf(i) : "none",
+        org: orgOf(i),
+        top: 0,
+        under: 0,
+        base: 0,
+      };
+      if (i > 0) {
+        const prev = lv[i - 1];
+        L.under = prev.nextUnder;
+        L.top = prev.nextTop;
+        const lift =
+          bType === "step"
+            ? -1.1
+            : L.deck === "wire"
+              ? 1.5
+              : L.deck === "bars"
+                ? 1.0
+                : 0;
+        L.base = L.top + lift;
+      }
+      if (i < B) {
+        L.nextUnder = s2 + open;
+        L.nextTop = L.nextUnder + beamH;
+        s2 = L.nextTop;
+      }
+      lv.push(L);
+    }
+    const reqH = s2 + lv[B].open;
+    const autoH =
+      STD_H.find((v) => v >= reqH - 1e-6) || Math.ceil(reqH / 12) * 12;
+    const H = S.frameH === "auto" ? autoH : +S.frameH;
+    const b2b = S.rowType === "b2b",
+      rows = b2b ? 2 : 1,
+      flue = +S.flue;
+    const gap = Dp - 2 * sz;
+    const bl = braceLayout(H, gap, S.brace, S.panel);
+    const tunnels = S.floorLoad ? S.tunnelBays.filter((i) => i < S.bays) : [];
+    const rem = S.tunnelRemove === "all" ? n : Math.min(+S.tunnelRemove, n);
+    const zmax = b2b ? Dp + flue / 2 : Dp / 2;
+    const bsec =
+      S.braceSec === "custom"
+        ? {
+            ...BRACE_SEC.custom,
+            ...S.braceSecCustom,
+            l: "Custom brace section",
+            custom: 1,
+          }
+        : BRACE_SEC[S.braceSec] || BRACE_SEC.channel;
+    return {
+      skus,
+      levelSkus,
+      skusAt,
+      pwMax,
+      pdMax,
+      hMax,
+      wtMax,
+      sx,
+      sz,
+      n,
+      c,
+      reqLen,
+      autoLen,
+      beamLenRaw,
+      beamLen,
+      beamAdjusted,
+      clearOpen,
+      slotGap,
+      slotEnd,
+      palletX,
+      levelPalletX,
+      palletXAt,
+      autoD,
+      Dp,
+      beamLoad,
+      beamSize,
+      beamH,
+      beamW,
+      bType,
+      lv,
+      B,
+      reqH,
+      autoH,
+      H,
+      b2b,
+      rows,
+      flue,
+      gap,
+      bl,
+      tunnels,
+      rem,
+      zmax,
+      openAuto,
+      length: S.bays * (beamLen + sx) + sx,
+      width: b2b ? 2 * Dp + flue : Dp,
+      frames: (S.bays + 1) * rows,
+      plate: PLATES[S.plate],
+      anchor: ANCHORS[S.anchor],
+      bsec,
+    };
+  }
+  function plateDims() {
+    const t = D.plate;
+    const sx = D.sx,
+      sz = D.sz;
+    return S.plate === "A"
+      ? { x: sx + 2, z: sz + 6, t: t.t, n: 2 }
+      : S.plate === "B"
+        ? { x: sx + 4.5, z: sz + 4.5, t: t.t, n: 4 }
+        : { x: sx + 6, z: sz + 6, t: t.t, n: 4 };
+  }
+  function posPerLevel(i) {
+    if (i === 0) {
+      if (!S.floorLoad) return 0;
+      return S.bays * D.n - D.tunnels.length * D.rem;
+    }
+    return S.bays * D.n;
+  }
+  function buildBOM() {
+    const rows = [],
+      add = (sec, item, qty, spec) => {
+        if (qty > 0) rows.push({ sec, item, qty, spec });
+      };
+    const R = D.rows,
+      bays = S.bays,
+      F = D.frames,
+      posts = F * 2,
+      H = D.H;
+    const gl = GAUGES[S.postType].find((g) => g[0] === S.gauge);
+    const postTxt = `${S.postType === "roll" ? "Roll-form" : "Structural"} ${D.sx}"×${D.sz}" · ${S.postType === "roll" ? gl[0] + " ga" : gl[0] + '" wall'} · ${SLOTS[S.postType].find((s) => s[0] === S.slot)[1]}`;
+    const bl = D.bl,
+      hN = bl.hs.length * F,
+      dN = bl.ds.length * F;
+    const diagL = Math.hypot(D.gap, bl.ph);
+    add(
+      "Upright frames",
+      `Upright frame assemblies (${S.braceConn === "welded" ? "welded" : "bolted"})`,
+      F,
+      `${H}" H × ${D.Dp}" D · ${BRACE_PAT.find((b) => b[0] === S.brace)[1]}`,
+    );
+    add("Upright frames", "Posts", posts, `${H}" long · ${postTxt}`);
+    add(
+      "Upright frames",
+      "Horizontal braces",
+      hN,
+      `${D.gap.toFixed(1)}" · ${D.bsec.l}`,
+    );
+    add(
+      "Upright frames",
+      "Diagonal braces",
+      dN,
+      `${diagL.toFixed(1)}" · ${D.bsec.l}`,
+    );
+    if (S.braceConn === "bolted")
+      add(
+        "Upright frames",
+        "Brace bolts + nuts",
+        (hN + dN) * 2,
+        '3/8" Gr.5 × 1" hex bolt, nut & washer (1 per brace end)',
+      );
+    else
+      add(
+        "Upright frames",
+        "Shop weld joints",
+        (hN + dN) * 2,
+        "Brace-to-post welds (2 per brace)",
+      );
+    const pd = plateDims();
+    add(
+      "Base plates & anchoring",
+      `Base plates – ${D.plate.l}`,
+      posts,
+      `${pd.x}" × ${pd.z}" × ${pd.t}" plate`,
+    );
+    add(
+      "Base plates & anchoring",
+      "Anchor bolts",
+      posts * pd.n,
+      `${D.anchor.l} · embed ${D.anchor.emb} (default)`,
+    );
+    add(
+      "Base plates & anchoring",
+      "Shims",
+      posts * S.shims,
+      '1/16" steel shim (per base plate: ' + S.shims + ")",
+    );
+    const beams = bays * D.B * 2 * R;
+    const bsz = `${D.beamSize}" ${BEAMS.find((b) => b[0] === D.bType)[1]}`;
+    add(
+      "Beams & connectors",
+      `Beams`,
+      beams,
+      `${bsz} × ${D.beamLen}" (c/c of posts)`,
+    );
+    const conn = CONNECTORS.find((c) => c[0] === S.connector)[1];
+    add(
+      "Beams & connectors",
+      "Beam end connectors",
+      beams * 2,
+      `${conn} (welded to beam)`,
+    );
+    if (S.connector === "bolted")
+      add(
+        "Beams & connectors",
+        "Connector bolts + nuts",
+        beams * 2 * 4,
+        '5/8" Gr.5 bolt, nut & washer',
+      );
+    add(
+      "Beams & connectors",
+      "Safety pins",
+      beams * 2 * SAFETY_N[S.safety],
+      SAFETY.find((s) => s[0] === S.safety)[1],
+    );
+    let wire = 0,
+      bars = 0,
+      orgK = 0;
+    const np = Math.ceil(D.clearOpen / 52);
+    for (let i = 1; i <= D.B; i++) {
+      const l = D.lv[i];
+      if (l.deck === "wire") wire += bays * R * np;
+      if (l.deck === "bars") bars += bays * R * D.n * 2;
+      if (i === 1 && l.org) orgK += bays * R; // first beam level only
+    }
+    add(
+      "Decking & accessories",
+      "Wire mesh deck panels",
+      wire,
+      `≈ ${(D.clearOpen / np).toFixed(1)}" W × ${D.Dp - D.sz + 1}" D (${np} per bay-level) · galvanized`,
+    );
+    add(
+      "Decking & accessories",
+      "Safety (pallet-support) bars",
+      bars,
+      `${D.Dp - D.sz + 2}" long (2 per pallet position)`,
+    );
+    add(
+      "Decking & accessories",
+      ORGS.find((o) => o[0] === S.organizer)[1],
+      orgK,
+      "1 kit per bay-level",
+    );
+    if (D.b2b) {
+      const per = H <= 192 ? 2 : H <= 288 ? 3 : 4;
+      add(
+        "Row & aisle accessories",
+        "Row spacers (back-to-back)",
+        (bays + 1) * per,
+        `${D.flue}" flue · ${per} per frame position`,
+      );
+    }
+    if (S.tie !== "none") {
+      add(
+        "Row & aisle accessories",
+        "Cross-aisle overhead ties",
+        bays + 1,
+        `${S.aisle}" aisle · 1 per frame position`,
+      );
+      add(
+        "Row & aisle accessories",
+        "Tie bolts + nuts",
+        (bays + 1) * 4,
+        '1/2" Gr.5',
+      );
+    }
+    if (S.guard !== "none") {
+      const fr = S.guardWhere === "ends" ? Math.min(2, bays + 1) : bays + 1,
+        pp = S.guardWhere === "both" ? 2 : 1;
+      add(
+        "Post protection",
+        GUARDS.find((g) => g[0] === S.guard)[1],
+        fr * pp * R,
+        `${S.guardH}" high (catalog synced from guard app)`,
+      );
+    }
+    const tPost = gl[1],
+      perim = 2 * (D.sx + D.sz);
+    let w = posts * H * perim * tPost * 0.2836;
+    w += (hN * D.gap + dN * diagL) * D.bsec.lbin;
+    w +=
+      beams * (D.beamLen * 2 * (D.beamH + 2) * BEAM_T[D.beamSize] * 0.2836 + 4);
+    w += posts * pd.x * pd.z * pd.t * 0.2836;
+    w += wire * 2.3 * (D.clearOpen / np / 12) * ((D.Dp - D.sz) / 12);
+    D.steel = w;
+    BOMROWS = rows;
+  }
+  const fmt = (v) => Math.round(v).toLocaleString("en-US");
+  function ftin(v) {
+    const f = Math.floor(v / 12),
+      i = v - f * 12;
+    return `${f}' ${i.toFixed(1)}"`;
+  }
+  function buildChecks() {
+    const c = [],
+      add = (s, t) => c.push({ s, t });
+    if (D.beamAdjusted)
+      add(
+        "warn",
+        `Manual beam length ${D.beamLenRaw.toFixed(1)}" is shorter than the ${D.reqLen.toFixed(1)}" required for ${D.n} pallets at ${D.c}" clearance; increased to ${D.beamLen.toFixed(1)}".`,
+      );
+    if (D.H < D.reqH - 0.01)
+      add(
+        "bad",
+        `Frame height ${D.H}" is less than the ${D.reqH.toFixed(1)}" required for the selected levels / openings.`,
+      );
+    else
+      add(
+        "ok",
+        `Frame height ${D.H}" covers all levels (required ${D.reqH.toFixed(1)}").`,
+      );
+    const hd = D.H / D.Dp;
+    add(
+      hd > 8 ? "bad" : hd > 6 ? "warn" : "ok",
+      `Height : depth = ${hd.toFixed(1)} : 1${hd > 6 ? " – above the 6:1 guideline; anchoring / engineering review needed." : "."}`,
+    );
+    const cap = beamCap(D.beamSize, D.beamLen);
+    add(
+      D.beamLoad > cap ? "bad" : D.beamLoad > cap * 0.85 ? "warn" : "ok",
+      `Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`,
+    );
+    const span = D.Dp - D.sz + D.beamW;
+    if (D.pdMax < D.Dp - D.sz + 1)
+      add(
+        "bad",
+        `Pallet depth ${D.pdMax}" does not bridge the beams (${(D.Dp - D.sz).toFixed(1)}" c/c) – use a shallower frame or add decking.`,
+      );
+    else if (D.pdMax > span + 6)
+      add(
+        "warn",
+        `Pallet overhang ${((D.pdMax - span) / 2).toFixed(1)}" each side – exceeds 3" typical limit.`,
+      );
+    else
+      add(
+        "ok",
+        `Pallet depth ${D.pdMax}" bears on both beams (${D.Dp}" deep frame).`,
+      );
+    if (D.slotGap < 3)
+      add(
+        "warn",
+        `Only ${D.slotGap.toFixed(1)}" clearance between pallets / posts – recommend ≥3".`,
+      );
+    if (
+      S.postType === "struct" &&
+      S.connector.startsWith("pin") &&
+      S.slot !== "teardrop"
+    )
+      add("warn", "Pin-type connectors require teardrop-punched posts.");
+    if (S.postType === "roll" && S.connector === "bolted")
+      add(
+        "warn",
+        "Bolted end-plate connectors are normally used with structural / punched posts.",
+      );
+    if (D.tunnels.length) {
+      const h = D.lv[1].under;
+      add(
+        h < 96 ? "warn" : "ok",
+        `Tunnel opening: ${D.clearOpen.toFixed(1)}" W × ${h.toFixed(1)}" H (bays ${D.tunnels.map((i) => i + 1).join(", ")}).`,
+      );
+    }
+    if (S.tie !== "none")
+      add(
+        "ok",
+        `Overhead ties across ${S.aisle}" aisle at frame tops (opposite row shown as ghost, not in BOM).`,
+      );
+    for (let i = 1; i <= D.B; i++) {
+      if (D.lv[i].top > D.H - 3) {
+        add(
+          "bad",
+          `Beam level ${i} (top ${D.lv[i].top.toFixed(1)}") exceeds frame height.`,
+        );
+        break;
+      }
+    }
+    return c;
+  }
+  function computeSummary() {
+    const positions =
+      [...Array(D.B + 1).keys()].reduce((a, i) => a + posPerLevel(i), 0) *
+      D.rows;
+    const bayLoad = [...Array(D.B + 1).keys()].reduce(
+      (a, i) => a + posPerLevel(i) * (D.skusAt(i)?.[0]?.wt ?? D.wtMax),
+      0,
+    );
+    return {
+      positions,
+      bayLoad,
+      stat: `${D.length.toFixed(0)}" L × ${D.width.toFixed(0)}" D × ${D.H}" H`,
+    };
+  }
+
+  /* =====================================================================
+   DESCRIPTORS (resolved schema consumed by React)
+   ===================================================================== */
+  const nums = (a, u) => a.map((v) => [v, v + (u || "")]);
+  const GROUPS = [
+    {
+      g: "Row layout",
+      f: [
+        {
+          k: "rowType",
+          t: "seg",
+          l: "Row configuration",
+          o: [
+            ["single", "Single row"],
+            ["b2b", "Back-to-back"],
+          ],
+        },
+        {
+          k: "flue",
+          t: "select",
+          l: "Flue space between rows",
+          o: nums([4, 6, 8, 10, 12], " in"),
+          show: () => S.rowType === "b2b",
+        },
+        {
+          k: "tie",
+          t: "select",
+          l: "Cross-aisle tie",
+          o: [
+            ["none", "No cross-aisle tie"],
+            ["overhead", "Overhead tie to opposite row"],
+          ],
+        },
+        {
+          k: "aisle",
+          t: "select",
+          l: "Aisle width (tie span)",
+          o: nums([72, 96, 108, 120, 132, 144, 168], " in"),
+          show: () => S.tie !== "none",
+        },
+      ],
+    },
+    {
+      g: "Load & SKUs",
+      f: [
+        { t: "skus", l: "SKUs" },
+        {
+          k: "pallets",
+          t: "seg",
+          l: "Pallet positions per bay level",
+          o: [
+            [1, "1"],
+            [2, "2"],
+            [3, "3"],
+            [4, "4"],
+          ],
+        },
+        {
+          k: "orient",
+          t: "select",
+          l: "Pallet orientation",
+          o: [
+            ["long", "Long side along beam (facing aisle)"],
+            ["short", "Short side along beam"],
+          ],
+        },
+        {
+          k: "clr",
+          t: "select",
+          l: "Clearance between pallets / posts",
+          o: nums([3, 4, 5, 6], " in"),
+          h: () =>
+            `Post-to-pallet ${D.slotEnd.toFixed(1)}" · pallet-to-pallet ${D.slotGap.toFixed(1)}" · beam width ${D.beamLen.toFixed(0)}".`,
+        },
+      ],
+    },
+    {
+      g: "Levels, openings & tunnels",
+      f: [
+        {
+          k: "floorLoad",
+          t: "seg",
+          l: "Pallet positions on floor (level 0)",
+          o: [
+            [true, "Yes"],
+            [false, "No"],
+          ],
+        },
+        {
+          k: "levels",
+          t: "range",
+          l: "Beam levels (above floor)",
+          min: 1,
+          max: 10,
+          u: "levels",
+          h: () =>
+            `Top beam at ${D.lv[D.B].top.toFixed(1)}" · frame needs ≥ ${D.reqH.toFixed(1)}".`,
+        },
+        {
+          k: "vClr",
+          t: "select",
+          l: "Clearance above load (auto openings)",
+          o: nums([4, 5, 6, 8, 10, 12], " in"),
+          h: () =>
+            `Auto opening = level load height + ${S.vClr}" clearance (max ${D.openAuto}").`,
+        },
+        {
+          t: "levels",
+          l: "Levels",
+          h: "Clear opening = height from the level surface to the underside of the next beam (minimum 12 in).",
+        },
+        { t: "tunnels", l: "Tunnel (remove floor pallet positions)" },
+      ],
+    },
+    {
+      g: "Upright frame",
+      f: [
+        {
+          k: "frameH",
+          t: "select",
+          l: "Frame height",
+          o: () => [
+            ["auto", `Auto-fit (${D.autoH} in)`],
+            ...STD_H.map((v) => [v, v + " in"]),
+          ],
+          h: () =>
+            D.H < D.reqH - 0.01
+              ? `⚠ Below required ${D.reqH.toFixed(1)}".`
+              : `Required ≥ ${D.reqH.toFixed(1)}".`,
+        },
+        {
+          k: "frameD",
+          t: "select",
+          l: "Frame depth",
+          o: () => [
+            ["auto", `Auto (${D.autoD} in)`],
+            ...STD_D.map((v) => [v, v + " in"]),
+          ],
+        },
+        {
+          k: "brace",
+          t: "select",
+          l: "Horizontal / diagonal brace pattern",
+          o: BRACE_PAT,
+          h: () =>
+            `${D.bl.hs.length} horizontals + ${D.bl.ds.length} diagonals per frame · ${D.bl.np} panels @ ${D.bl.ph.toFixed(1)}".`,
+        },
+        {
+          k: "panel",
+          t: "select",
+          l: "Brace panel spacing",
+          o: [["auto", "Auto"], ...nums([24, 30, 36, 42, 48, 60], " in")],
+        },
+        {
+          k: "braceSec",
+          t: "select",
+          l: "Brace section",
+          o: Object.entries(BRACE_SEC).map(([k, v]) => [
+            k,
+            k === "custom" ? "Custom…" : v.l,
+          ]),
+        },
+        {
+          t: "custom",
+          l: "Custom brace section (w × h × wall)",
+          customKey: "braceSecCustom",
+          h: "Inches: web width × flange height × wall thickness.",
+          show: () => S.braceSec === "custom",
+        },
+        {
+          k: "braceConn",
+          t: "seg",
+          l: "Brace connection",
+          o: [
+            ["welded", "Welded"],
+            ["bolted", "Bolted"],
+          ],
+        },
+      ],
+    },
+    {
+      g: "Posts",
+      f: [
+        {
+          k: "postType",
+          t: "select",
+          l: "Post type",
+          o: [
+            ["roll", "Roll form"],
+            ["struct", "Structural"],
+          ],
+        },
+        {
+          k: "profile",
+          t: "select",
+          l: "Post profile (width × depth)",
+          o: () =>
+            POST_PROFILES[S.postType].map((p) => [
+              p.id,
+              p.custom
+                ? "Custom…"
+                : `${p.w} in × ${p.d} in`,
+            ]),
+          h: () => "Width along beam direction × depth across the frame.",
+        },
+        {
+          t: "custom",
+          l: "Custom post profile (w × d)",
+          customKey: "profileCustom",
+          h: "Inches: width along the beam × depth across the frame.",
+          show: () => S.postType === "struct" && S.profile === "custom",
+        },
+        {
+          k: "gauge",
+          t: "select",
+          l: () =>
+            S.postType === "roll" ? "Post gauge" : "Post wall thickness",
+          o: () =>
+            GAUGES[S.postType].map((g) => [
+              g[0],
+              S.postType === "roll"
+                ? `${g[0]} gauge (${g[1]}")`
+                : `${g[1]}" wall`,
+            ]),
+        },
+        {
+          k: "slot",
+          t: "select",
+          l: "Post slot / hole type",
+          o: () => SLOTS[S.postType],
+        },
+      ],
+    },
+    {
+      g: "Base plate & anchors",
+      f: [
+        {
+          k: "plate",
+          t: "select",
+          l: "Base plate type",
+          o: Object.entries(PLATES).map(([k, v]) => [k, v.l]),
+        },
+        {
+          k: "shims",
+          t: "select",
+          l: "Shims per base plate",
+          o: nums([0, 1, 2, 3, 4, 5, 6, 8, 10]),
+        },
+        {
+          k: "anchor",
+          t: "select",
+          l: "Anchor (default suggestion)",
+          o: Object.entries(ANCHORS).map(([k, v]) => [k, v.l]),
+          h: () =>
+            `Min. embedment ${D.anchor.emb} · ${D.plate.n} anchors per plate · ${D.frames * 2 * D.plate.n} total.`,
+        },
+      ],
+    },
+    {
+      g: "Beams & connectors",
+      f: [
+        { k: "beamType", t: "select", l: "Beam type", o: BEAMS },
+        {
+          k: "beamSize",
+          t: "select",
+          l: "Beam face height",
+          o: () => [
+            ["auto", `Auto – size for load (${D.beamSize} in)`],
+            ...[3, 4, 5, 6].map((v) => [v, v + " in"]),
+          ],
+          h: () =>
+            `Pair load ${fmt(D.beamLoad)} lb · indicative capacity ${fmt(beamCap(D.beamSize, D.beamLen))} lb.`,
+        },
+        {
+          k: "beamLen",
+          t: "select",
+          l: "Beam length (c/c of posts)",
+          o: () => [
+            ["auto", `Auto (${D.autoLen} in)`],
+            ...STD_L.map((v) => [v, v + " in"]),
+          ],
+          h: () =>
+            `Required ≥ ${D.reqLen.toFixed(1)}"; shorter manual lengths are increased automatically.`,
+        },
+        {
+          k: "connector",
+          t: "select",
+          l: "Beam connector type",
+          o: CONNECTORS,
+        },
+        { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
+      ],
+    },
+    {
+      g: "Decking & accessories",
+      f: [
+        {
+          k: "organizer",
+          t: "select",
+          l: "Store organizer",
+          o: ORGS,
+          h: "Applies to the first beam level only",
+        },
+      ],
+    },
+    {
+      g: "Post protection",
+      f: [
+        { k: "guard", t: "select", l: "Post guard type", o: GUARDS },
+        {
+          k: "guardH",
+          t: "select",
+          l: "Guard height",
+          o: nums([12, 18, 24, 36, 42], " in"),
+          show: () => S.guard !== "none",
+        },
+        {
+          k: "guardWhere",
+          t: "select",
+          l: "Guard placement",
+          o: [
+            ["ends", "Row-end frames only (aisle side)"],
+            ["all", "All frames (aisle side)"],
+            ["both", "All frames, both posts"],
+          ],
+          show: () => S.guard !== "none",
+        },
+      ],
+    },
+  ];
+  const optsOf = (f) => (typeof f.o === "function" ? f.o() : f.o);
+  const labelOf = (f) => (typeof f.l === "function" ? f.l() : f.l);
+  function describeFields(): GroupDescriptor[] {
+    return GROUPS.map((grp) => ({
+      title: grp.g,
+      fields: grp.f.map((f) => {
+        const value = f.t === "custom" ? S[f.customKey] : f.k ? S[f.k] : undefined;
+        return {
+          key: f.k,
+          type: f.t,
+          label: labelOf(f) || "",
+          options: f.o ? optsOf(f) : undefined,
+          value,
+          min: f.min,
+          max: f.max,
+          unit: f.u,
+          hint: typeof f.h === "function" ? f.h() : f.h,
+          visible: f.show ? !!f.show() : true,
+          customKey: f.customKey,
+          disabled:
+            typeof f.disabled === "function" ? !!f.disabled() : !!f.disabled,
+        };
+      }),
+    }));
+  }
+  function derivedModel() {
+    const { skusAt, palletXAt, ...data } = D; // helpers are not snapshot data
+    return {
+      ...data,
+      overall: { length: D.length, depth: D.width, height: D.H },
+      beamLength: D.beamLen,
+      frameDepth: D.Dp,
+      beamSize: D.beamSize,
+      estSteelLb: Math.round(D.steel),
+      levels: D.lv.map((l) => ({
+        level: l.i,
+        i: l.i,
+        open: l.open,
+        openAuto: l.openAuto,
+        under: l.under,
+        top: l.top,
+        beamTop: l.top,
+        base: l.base,
+        deck: l.deck,
+        org: l.org,
+        organizer: l.org,
+      })),
+    };
+  }
+
+  /* =====================================================================
+   SNAPSHOT / SUBSCRIPTIONS
+   ===================================================================== */
+  const listeners = [];
+  function measureList() {
+    return meas.map((m, i) => {
+      const d = m.b.clone().sub(m.a);
+      const delta = `ΔX ${Math.abs(d.x).toFixed(1)} · ΔY ${Math.abs(d.y).toFixed(1)} · ΔZ ${Math.abs(d.z).toFixed(1)}`;
+      return {
+        i,
+        text: m.text || `<b>${m.a.distanceTo(m.b).toFixed(2)}"</b> &nbsp;${delta}`,
+        delta,
+      };
+    });
+  }
+  function snapshot(): ConfiguratorSnapshot {
+    return {
+      config: structuredClone(S),
+      skus: SKUS.map((k) => ({ ...k })),
+      derived: derivedModel(),
+      bom: BOMROWS.map((r) => ({ ...r })),
+      checks: CHECKS.map((c) => ({ ...c })),
+      groups: describeFields(),
+      summary: { ...SUMMARY },
+      measure: {
+        active: V.measure,
+        snap: V.snap,
+        help: V.help,
+        list: measureList(),
+      },
+      visibility: { loads: V.loads, dims: V.dims, tags: V.tags },
+    };
+  }
+  function notify() {
+    if (disposed) return;
+    const s = snapshot();
+    listeners.slice().forEach((f) => f(s));
+  }
+
+  /* =====================================================================
+   3D
+   ===================================================================== */
+  const vp = root.querySelector("#viewport");
+  const ovRoot = root.querySelector("#overlay");
+  if (!vp || !ovRoot)
+    throw new Error("Configurator engine requires #viewport and #overlay inside root");
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  vp.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(THEMES[THEME].bg);
+  const camera = new THREE.PerspectiveCamera(32, 1, 1, 20000);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.maxPolarAngle = Math.PI / 2 - 0.005;
+  scene.add(new THREE.HemisphereLight("#ffffff", "#44505c", 1.0));
+  const sun = new THREE.DirectionalLight("#ffffff", 1.7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  scene.add(sun, sun.target);
+  const env = new THREE.Group(),
+    content = new THREE.Group(),
+    measG = new THREE.Group();
+  scene.add(env, content, measG);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshStandardMaterial({
+      color: THEMES[THEME].floor,
+      roughness: 0.95,
+      metalness: 0,
+    }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  floor.userData.floor = true;
+  env.add(floor);
+  let grid = null;
+
+  const mat = (c, o = {}) =>
+    new THREE.MeshStandardMaterial({
+      color: c,
+      roughness: 0.55,
+      metalness: 0.35,
+      ...o,
+    });
+  const COL = {
+    post: "#1e5fb5",
+    brace: "#3a7fd1",
+    beam: "#ee7b1c",
+    conn: "#b95a0b",
+    plate: "#8d97a3",
+    shim: "#e0bb5c",
+    anchor: "#cfd5dc",
+    pallet: "#b98c52",
+    guard: "#f5c60d",
+    org: "#4db8ad",
+    pin: "#e2352c",
+    spacer: "#8a95a1",
+    tie: "#6b7784",
+    tunnel: "#4db8ad",
+    deck: "#cdd5dd",
+  };
+  const MS = {},
+    MG = {};
+  for (const k in COL) {
+    MS[k] = mat(COL[k]);
+    MG[k] = mat(COL[k], { transparent: true, opacity: 0.2, depthWrite: false });
+  }
+  MS.pallet.roughness = 0.9;
+  MS.pallet.metalness = 0;
+  MS.palletBlue = mat("#1f5fb4", { roughness: 0.6, metalness: 0.05 });
+  MS.palletWood = mat("#dcb87a", { roughness: 0.95, metalness: 0 });
+  MS.palletBlueDark = mat("#084c9e", { roughness: 0.6, metalness: 0.05 });
+  MS.orgFabric = mat("#46536b", { roughness: 0.95, metalness: 0 });
+  MS.orgLabel = mat("#d7dde3", { roughness: 0.9, metalness: 0 });
+  const loadMats = ["#c9a26b", "#9db8cc", "#cc9494", "#a8cc9a", "#dcc57b"].map(
+    (c) => mat(c, { roughness: 0.9, metalness: 0 }),
+  );
+  const cartonTex = packagingTexture("carton");
+  loadMats.forEach((m) => {
+    m.map = cartonTex;
+    m.color.set("#ffffff");
+    m.needsUpdate = true;
+  });
+  MS.palletWood.map = packagingTexture("wood");
+  MS.palletWood.color.set("#fff0d2");
+  MS.palletWood.needsUpdate = true;
+  const bagTex = packagingTexture("bag");
+  const loadMatsBag = loadMats.map((m) => {
+    const next = m.clone();
+    next.map = bagTex;
+    next.color.set("#ffffff");
+    next.needsUpdate = true;
+    return next;
+  });
+  function tex(draw, w = 64, h = 64) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    draw(c.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+  const SLOTTEX = {};
+  function slotMat(type) {
+    if (SLOTTEX[type]) return SLOTTEX[type];
+    const t = tex((g, w, h) => {
+      g.fillStyle = "#07162f";
+      const rr = (x, y, ww, hh, r) => {
+        g.beginPath();
+        g.roundRect(x, y, ww, hh, r);
+        g.fill();
+      };
+      if (type === "teardrop") {
+        g.beginPath();
+        g.arc(32, 18, 9, 0, 7);
+        g.fill();
+        rr(27, 22, 10, 22, 4);
+      } else if (type === "keyhole") {
+        g.beginPath();
+        g.arc(32, 16, 8, 0, 7);
+        g.fill();
+        rr(29, 20, 6, 32, 3);
+      } else if (type === "readyrack") {
+        rr(22, 14, 20, 34, 10);
+      } else if (type === "double") {
+        rr(17, 12, 10, 38, 4);
+        rr(37, 12, 10, 38, 4);
+      } else {
+        g.beginPath();
+        g.arc(32, 32, 8, 0, 7);
+        g.fill();
+      }
+    });
+    return (SLOTTEX[type] = new THREE.MeshStandardMaterial({
+      map: t,
+      transparent: true,
+      alphaTest: 0.08,
+      roughness: 0.8,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+  }
+  const meshTex = tex(
+    (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.strokeStyle = "#e5ebf1";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, 1.5);
+      g.lineTo(w, 1.5);
+      g.moveTo(1.5, 0);
+      g.lineTo(1.5, h);
+      g.stroke();
+    },
+    32,
+    32,
+  );
+  const deckMat = new THREE.MeshStandardMaterial({
+    map: meshTex,
+    transparent: true,
+    alphaTest: 0.3,
+    side: THREE.DoubleSide,
+    roughness: 0.4,
+    metalness: 0.6,
+  });
+
+  const GC = new Map();
+  const geo = (k, f) => {
+    let g = GC.get(k);
+    if (!g) {
+      g = f();
+      GC.set(k, g);
+    }
+    return g;
+  };
+  const BOX = (w, h, d) =>
+    geo(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d));
+  const CYL = (r, h, s = 10) =>
+    geo(`c${r}|${h}|${s}`, () => new THREE.CylinderGeometry(r, r, h, s));
+  const PLN = (w, h, vs) =>
+    geo(`p${w}|${h}|${vs}`, () => {
+      const g = new THREE.PlaneGeometry(w, h);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(
+          i,
+          uv.getX(i) * (vs ? 1 : w / 2),
+          uv.getY(i) * (vs ? h / 2 : h / 2),
+        );
+      }
+      return g;
+    });
+  let GHOST = false;
+  function M(parent, g, m, x, y, z, o) {
+    const me = new THREE.Mesh(g, m);
+    me.position.set(x, y, z);
+    if (o) {
+      if (o.ry) me.rotation.y = o.ry;
+      if (o.rx) me.rotation.x = o.rx;
+      if (o.rz) me.rotation.z = o.rz;
+    }
+    me.castShadow = !GHOST && !(o && o.ns);
+    me.receiveShadow = !GHOST;
+    if (GHOST || (o && o.nopick)) me.userData.noPick = true;
+    parent.add(me);
+    return me;
+  }
+
+  const autoLabels = [],
+    autoLines = new THREE.Group();
+  measG.add(autoLines);
+  function addLabel(store, pos, text, cls) {
+    const e = document.createElement("div");
+    e.className = "lbl " + cls;
+    e.textContent = text;
+    ovRoot.appendChild(e);
+    const o = { pos, el: e };
+    store.push(o);
+    return o;
+  }
+  function clearLabels(store) {
+    store.forEach((o) => o.el.remove());
+    store.length = 0;
+  }
+
+  function postObj(g, mt, x, z, H, y0, ghost, slotType) {
+    M(g, BOX(D.sx, H - y0, D.sz), mt.post, x, y0 + (H - y0) / 2, z);
+    if (ghost) return;
+    const sm = slotMat(slotType),
+      h = H - y0 - 4;
+    const faces = [
+      [D.sx / 2 + 0.02, 0, Math.PI / 2, D.sz],
+      [-D.sx / 2 - 0.02, 0, -Math.PI / 2, D.sz],
+      [0, D.sz / 2 + 0.02, 0, D.sx],
+      [0, -D.sz / 2 - 0.02, Math.PI, D.sx],
+    ];
+    for (const [dx, dz, ry, w] of faces) {
+      M(g, PLN(w, h, true), sm, x + dx, y0 + 2 + h / 2, z + dz, {
+        ry,
+        ns: 1,
+        nopick: 1,
+      });
+    }
+  }
+  function buildRow(ghost, ri) {
+    GHOST = ghost;
+    const mt = ghost ? MG : MS;
+    const g = new THREE.Group(),
+      bays = S.bays,
+      { sx, sz, Dp, H, beamLen, gap } = D;
+    const pd = plateDims();
+    const shimH = S.shims * 0.0625,
+      y0 = shimH + pd.t;
+    const pitch = beamLen + sx;
+    const xs = [];
+    for (let i = 0; i <= bays; i++) xs.push((i - bays / 2) * pitch);
+    const frameBolts =
+      !ghost &&
+      S.braceConn === "bolted" &&
+      D.frames * (D.bl.hs.length + D.bl.ds.length) < 500;
+    for (let i = 0; i <= bays; i++) {
+      const x = xs[i];
+      for (const s of [-1, 1]) {
+        const z = (s * (Dp - sz)) / 2;
+        postObj(g, mt, x, z, H, y0, ghost, S.slot);
+        M(g, BOX(pd.x, pd.t, pd.z), mt.plate, x, shimH + pd.t / 2, z);
+        if (S.shims > 0)
+          M(g, BOX(pd.x - 0.3, shimH, pd.z - 0.3), mt.shim, x, shimH / 2, z);
+        if (S.plate === "C" && !ghost) {
+          for (const sg of [-1, 1])
+            M(
+              g,
+              BOX(0.5, 3, pd.z * 0.7),
+              mt.plate,
+              x + sg * (sx / 2 + 0.25),
+              y0 + 1.5,
+              z,
+            );
+        }
+        if (!ghost) {
+          const ad = D.anchor.d,
+            pos =
+              pd.n === 2
+                ? [
+                    [0, -1],
+                    [0, 1],
+                  ]
+                : [
+                    [-1, -1],
+                    [1, -1],
+                    [-1, 1],
+                    [1, 1],
+                  ];
+          for (const [px, pz] of pos) {
+            const bx = x + px * (pd.x / 2 - 1.25),
+              bz = z + pz * (pd.z / 2 - 1.25);
+            M(g, CYL(ad / 2, 1.3, 8), mt.anchor, bx, y0 + 0.65, bz);
+            M(
+              g,
+              CYL(ad * 0.8, ad * 0.9, 6),
+              mt.anchor,
+              bx,
+              y0 + ad * 0.45 + 0.1,
+              bz,
+            );
+          }
+          const wantGuard =
+            S.guard !== "none" &&
+            (S.guardWhere === "all" ||
+              S.guardWhere === "both" ||
+              i === 0 ||
+              i === bays);
+          if (wantGuard && (s === 1 || S.guardWhere === "both"))
+            guard(g, x, z, s);
+        }
+      }
+      const bs = D.bsec,
+        gz = gap / 2;
+      for (const y of D.bl.hs) M(g, BOX(bs.w, bs.h, gap), mt.brace, x, y, 0);
+      for (const d of D.bl.ds) {
+        const a = new THREE.Vector3(0, d.y0, -gz * d.dir),
+          b = new THREE.Vector3(0, d.y1, gz * d.dir),
+          v = b.clone().sub(a),
+          L = v.length();
+        const m = M(g, BOX(bs.w, L, bs.h), mt.brace, x, (d.y0 + d.y1) / 2, 0);
+        m.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          v.normalize(),
+        );
+      }
+      if (frameBolts) {
+        for (const y of D.bl.hs)
+          for (const s of [-1, 1])
+            M(
+              g,
+              CYL(0.45, 0.5, 6),
+              mt.anchor,
+              x + sx / 2 + 0.05,
+              y,
+              s * (Dp / 2 - sz - 0.1),
+              { rz: Math.PI / 2, ns: 1 },
+            );
+        for (const d of D.bl.ds) {
+          M(
+            g,
+            CYL(0.45, 0.5, 6),
+            mt.anchor,
+            x + sx / 2 + 0.05,
+            d.y0,
+            -gz * d.dir,
+            { rz: Math.PI / 2, ns: 1 },
+          );
+          M(
+            g,
+            CYL(0.45, 0.5, 6),
+            mt.anchor,
+            x + sx / 2 + 0.05,
+            d.y1,
+            gz * d.dir,
+            { rz: Math.PI / 2, ns: 1 },
+          );
+        }
+      }
+    }
+    function guard(g, x, z, s) {
+      const h = S.guardH,
+        t = S.guard;
+      if (t === "wrap") {
+        M(g, BOX(sx + 2.4, h, sz + 2.4), mt.guard, x, h / 2, z);
+      } else if (t === "angle") {
+        M(g, BOX(sx + 3, h, 0.4), mt.guard, x, h / 2, z + s * (sz / 2 + 1.2));
+        for (const e of [-1, 1])
+          M(
+            g,
+            BOX(0.4, h, 4),
+            mt.guard,
+            x + e * (sx / 2 + 1.3),
+            h / 2,
+            z + s * (sz / 2 - 0.3),
+          );
+      } else {
+        for (const e of [-1, 1])
+          M(
+            g,
+            BOX(2, h, 2),
+            mt.guard,
+            x + e * (sx / 2 + 3),
+            h / 2,
+            z + s * (sz / 2 + 5),
+          );
+        M(g, BOX(sx + 8, 2, 2), mt.guard, x, h - 1, z + s * (sz / 2 + 5));
+        M(g, BOX(sx + 8, 2, 2), mt.guard, x, h * 0.5, z + s * (sz / 2 + 5));
+        for (const e of [-1, 1])
+          M(
+            g,
+            BOX(2, 2, 5),
+            mt.guard,
+            x + e * (sx / 2 + 3),
+            h - 1,
+            z + s * (sz / 2 + 2.5),
+          );
+      }
+    }
+    const bz = (Dp - sz) / 2,
+      np = Math.ceil(D.clearOpen / 52);
+    const pallets = !ghost;
+    const detail = D.rows * bays * D.n * (D.B + 1) < 350;
+    for (let b = 0; b < bays; b++) {
+      const xl = xs[b],
+        cx = xl + pitch / 2,
+        x0 = xl + sx / 2;
+      for (let k = 1; k <= D.B; k++) {
+        const L = D.lv[k];
+        for (const s of [-1, 1]) {
+          const z = s * bz;
+          M(
+            g,
+            BOX(D.clearOpen, D.beamH, D.beamW),
+            mt.beam,
+            cx,
+            L.top - D.beamH / 2,
+            z,
+          );
+          if (D.bType === "step")
+            M(
+              g,
+              BOX(D.clearOpen, 0.3, 1.5),
+              mt.beam,
+              cx,
+              L.top - 1.25,
+              z - s * (D.beamW / 2 + 0.7),
+            );
+          for (const e of [-1, 1]) {
+            M(
+              g,
+              BOX(0.3, D.beamH + 1.2, D.beamW + 0.6),
+              mt.conn,
+              cx + e * (D.clearOpen / 2 - 0.15),
+              L.top - D.beamH / 2,
+              z,
+            );
+            if (!ghost && SAFETY_N[S.safety] > 0)
+              for (let q = 0; q < SAFETY_N[S.safety]; q++)
+                M(
+                  g,
+                  CYL(0.16, 1.8, 6),
+                  mt.pin,
+                  cx + e * (D.clearOpen / 2 - 1.2),
+                  L.top + 0.5,
+                  z + (q ? 1 : 0) * 0.9 - (SAFETY_N[S.safety] > 1 ? 0.45 : 0),
+                  { ns: 1 },
+                );
+          }
+        }
+        const zspan = Dp - sz + 1;
+        if (L.deck === "wire") {
+          const w = (D.clearOpen - (np - 1) * 0.4) / np;
+          for (let p = 0; p < np; p++) {
+            const px = x0 + w / 2 + p * (w + 0.4);
+            const m = M(
+              g,
+              geo(`pw${w}|${zspan}`, () => {
+                const gg = new THREE.PlaneGeometry(w, zspan);
+                const uv = gg.attributes.uv;
+                for (let i = 0; i < uv.count; i++)
+                  uv.setXY(i, (uv.getX(i) * w) / 2, (uv.getY(i) * zspan) / 2);
+                return gg;
+              }),
+              ghost ? mt.deck : deckMat,
+              px,
+              D.bType === "step" ? L.base : L.top + 1.5,
+              0,
+              { rx: -Math.PI / 2, ns: 1 },
+            );
+            if (!ghost)
+              for (const s of [-1, 1])
+                M(
+                  g,
+                  BOX(w, 0.5, 0.6),
+                  mt.deck,
+                  px,
+                  D.bType === "step" ? L.base : L.top + 1.5,
+                  s * (zspan / 2 - 0.3),
+                  { ns: 1 },
+                );
+          }
+        }
+        if (L.deck === "bars") {
+          const px = D.palletXAt(k),
+            ss = D.skusAt(k);
+          for (let p = 0; p < D.n; p++) {
+            const pcx = x0 + px[p];
+            for (const e of [-1, 1])
+              M(
+                g,
+                BOX(1.5, 1, Dp - sz + 2),
+                mt.spacer,
+                pcx + e * (ss[p % ss.length].pw) * 0.33,
+                L.top + (D.bType === "step" ? -0.9 : 0.5),
+                0,
+              );
+          }
+        }
+        if (L.org && !ghost) {
+          const cols = Math.max(2, Math.round(D.clearOpen / 11));
+          const cw = D.clearOpen / cols;
+          const rows = 3;
+          const rh = Math.max(12, Math.min(30, L.open - 6)) / rows;
+          const depth = Dp - sz - 1;
+          // Back panels and hanging rails.
+          for (const sz of [-1, 1])
+            M(g, BOX(D.clearOpen, rh * rows, 0.5), MS.orgFabric, cx, L.base + (rh * rows) / 2, sz * (depth / 2 - 0.3), { ns: 1 });
+          for (let r = 0; r <= rows; r++)
+            M(g, BOX(D.clearOpen, 0.4, depth), MS.orgFabric, cx, L.base + r * rh, 0, { ns: 1 });
+          // Fabric bins with cartons and white labels.
+          for (let q = 0; q < cols; q++)
+            for (let r = 0; r < rows; r++) {
+              const bx = x0 + (q + 0.5) * cw;
+              const by = L.base + r * rh + rh / 2;
+              M(g, BOX(cw - 0.6, rh - 0.4, depth * 0.86), MS.orgFabric, bx, by, 0, { ns: 1 });
+              if ((q + r) % 3 !== 0)
+                M(g, BOX(cw - 1.8, Math.min(9, rh - 3), depth * 0.55), MS.orgLabel, bx, by, depth * 0.12, { ns: 1 });
+              M(g, BOX(cw - 2.4, 1.1, 0.15), MS.orgLabel, bx, by + rh * 0.24, depth * 0.45, { ns: 1 });
+            }
+        }
+        if (pallets) {
+          const px = D.palletXAt(k),
+            ss = D.skusAt(k);
+          for (let p = 0; p < D.n; p++)
+            pallet(g, x0 + px[p], L.base + (L.org ? 0.4 : 0), b + k + p, detail, ss[p % ss.length]);
+        }
+      }
+      if (pallets && S.floorLoad) {
+        const tun = D.tunnels.includes(b),
+          px = D.palletXAt(0),
+          ss = D.skusAt(0);
+        for (let p = 0; p < D.n; p++) {
+          if (tun && p < D.rem) continue;
+          pallet(g, x0 + px[p], 0, b + p, detail, ss[p % ss.length]);
+        }
+      }
+      if (!ghost && D.tunnels.includes(b)) {
+        const h = D.lv[1].under;
+        const m = M(
+          g,
+          BOX(D.clearOpen, h, Dp - sz),
+          new THREE.MeshBasicMaterial({
+            color: COL.tunnel,
+            transparent: true,
+            opacity: 0.14,
+            depthWrite: false,
+          }),
+          cx,
+          h / 2,
+          0,
+          { ns: 1, nopick: 1 },
+        );
+        const e = new THREE.LineSegments(
+          new THREE.EdgesGeometry(m.geometry),
+          new THREE.LineBasicMaterial({ color: COL.tunnel }),
+        );
+        e.position.copy(m.position);
+        e.userData.noPick = true;
+        g.add(e);
+      }
+    }
+    function pallet(g, x, y, seed, detail, sku) {
+      const k = sku || D.skus[seed % D.skus.length],
+        ph = k.palletH > 0 ? k.palletH : 5.5,
+        plen = k.palletL > 0 ? k.palletL : k.pw,
+        pdep = k.palletW > 0 ? k.palletW : k.pd,
+        pw = Math.min(k.pw, D.pwMax),
+        pd = k.pd;
+      const name = (k.name || "") + " " + (k.id || "");
+      const type =
+        k.palletType === "chep" || k.palletType === "chep-plastic"
+          ? k.palletType
+          : /plastic/i.test(name)
+            ? "chep-plastic"
+            : /chep/i.test(name)
+              ? "chep"
+              : "wood";
+      // Same pallet geometry as the SKU Wizard (pallet-load.ts).
+      const dims = {
+        palletLength: plen * 1000,
+        palletWidth: pdep * 1000,
+        palletHeight: ph * 1000,
+      };
+      const parts =
+        type === "chep" ? chepWoodPalletParts(dims) : palletBoards(dims, palletStyleOf(type));
+      for (const part of parts) {
+        const [w, h, d] = part.size,
+          [px, py, pz] = part.position;
+        M(g, BOX(w, h, d), part.tone === "wood" ? MS.palletWood : part.tone === "dark" ? MS.palletBlueDark : MS.palletBlue,
+          x + px, y + py, pz, { ns: 1 });
+      }
+      if (V.loads)
+        M(
+          g,
+          BOX(pw - 0.8, k.h - ph, pd - 0.8),
+        (k.packaging === "bag" ? loadMatsBag : loadMats)[
+          Math.max(0, SKUS.findIndex((s) => s.id === k.id)) % loadMats.length
+        ],
+        x,
+        y + ph + (k.h - ph) / 2,
+        0,
+      );
+    }
+    return { g, xs };
+  }
+  function buildAssembly(ghost) {
+    const g = new THREE.Group();
+    const zc = D.b2b ? [-(D.Dp + D.flue) / 2, (D.Dp + D.flue) / 2] : [0];
+    let xs;
+    zc.forEach((z, ri) => {
+      const r = buildRow(ghost, ri);
+      r.g.position.z = z;
+      if (D.b2b && ri === 0) r.g.scale.z = -1;
+      g.add(r.g);
+      xs = r.xs;
+    });
+    if (D.b2b) {
+      GHOST = ghost;
+      const mt = ghost ? MG : MS,
+        per = D.H <= 192 ? 2 : D.H <= 288 ? 3 : 4;
+      const ys = [];
+      for (let q = 0; q < per; q++)
+        ys.push(D.H - 4 - q * ((D.H - 30) / Math.max(1, per - 1)));
+      for (const x of xs)
+        for (const y of ys)
+          for (const s of [-1, 1])
+            M(g, BOX(2, 3, D.flue + 0.2), mt.spacer, x, y, 0, { ns: 1 });
+    }
+    return { g, xs };
+  }
+  function build() {
+    content.clear();
+    GC.forEach((x) => x.dispose());
+    GC.clear();
+    clearLabels(autoLabels);
+    autoLines.clear();
+    const sol = buildAssembly(false);
+    content.add(sol.g);
+    if (S.tie !== "none") {
+      const gh = buildAssembly(true);
+      gh.g.scale.z = -1;
+      gh.g.position.z = 2 * D.zmax + S.aisle;
+      content.add(gh.g);
+      GHOST = false;
+      const t = new THREE.Group();
+      for (const x of sol.xs)
+        M(
+          t,
+          BOX(2, 3.5, S.aisle + 2),
+          MS.tie,
+          x,
+          D.H - 3,
+          D.zmax + S.aisle / 2,
+        );
+      content.add(t);
+    }
+    if (grid) {
+      env.remove(grid);
+      grid.geometry.dispose();
+    }
+    const ext =
+      Math.ceil(
+        (Math.max(
+          D.length,
+          D.width + (S.tie !== "none" ? S.aisle + D.width : 0),
+        ) +
+          300) /
+          24,
+      ) * 24;
+    grid = new THREE.GridHelper(
+      ext * 2,
+      ext / 6,
+      THEMES[THEME].g1,
+      THEMES[THEME].g2,
+    );
+    grid.position.y = 0.02;
+    grid.userData.noPick = true;
+    env.add(grid);
+    const box = new THREE.Box3().setFromObject(content),
+      c = box.getCenter(new THREE.Vector3()),
+      r = box.getSize(new THREE.Vector3()).length();
+    sun.position.set(c.x + r * 0.5, r * 1.1, c.z + r * 0.7);
+    sun.target.position.copy(c);
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -r * 0.62;
+    sc.right = sc.top = r * 0.62;
+    sc.near = 1;
+    sc.far = r * 3;
+    sc.updateProjectionMatrix();
+    sun.target.updateMatrixWorld();
+    const L2 = D.length / 2,
+      zf = D.zmax;
+    if (V.dims) {
+      const dim = (a, b, t) => {
+        addDim(
+          autoLines,
+          autoLabels,
+          new THREE.Vector3(...a),
+          new THREE.Vector3(...b),
+          "#4db8ad",
+          "dim",
+          t,
+        );
+      };
+      dim([-L2, 0, zf + 16], [L2, 0, zf + 16], `Length ${D.length.toFixed(1)}"`);
+      dim(
+        [-L2 - D.sx / 2 - 16, 0, -zf],
+        [-L2 - D.sx / 2 - 16, 0, zf],
+        `Depth ${D.width.toFixed(1)}"`,
+      );
+      dim(
+        [-L2 - D.sx / 2 - 16, 0, zf],
+        [-L2 - D.sx / 2 - 16, D.H, zf],
+        `Height ${D.H}"`,
+      );
+      dim(
+        [-L2 + D.sx, 0, zf + 6],
+        [-L2 + D.sx + D.clearOpen, 0, zf + 6],
+        `Clear ${D.clearOpen.toFixed(1)}"`,
+      );
+    }
+    if (V.tags) {
+      const pitch = D.beamLen + D.sx;
+      const rowsZ = D.b2b
+        ? [
+            [-(D.Dp + D.flue) / 2 - D.Dp / 2 - 38],
+            [(D.Dp + D.flue) / 2 + D.Dp / 2 + 38],
+          ]
+        : [[D.Dp / 2 + 38]];
+      rowsZ.forEach(([z]) => {
+        for (let b = 0; b < S.bays; b++)
+          addLabel(
+            autoLabels,
+            new THREE.Vector3((b - S.bays / 2 + 0.5) * pitch, 0.5, z),
+            "Bay " + (b + 1),
+            "tag",
+          );
+      });
+    }
+  }
+  function addDim(group, store, a, b, color, cls, text, extra) {
+    const geoL = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const l = new THREE.Line(
+      geoL,
+      new THREE.LineBasicMaterial({
+        color,
+        depthTest: false,
+        transparent: true,
+      }),
+    );
+    l.renderOrder = 20;
+    l.userData.noPick = true;
+    const p = new THREE.Points(
+      new THREE.BufferGeometry().setFromPoints([a, b]),
+      new THREE.PointsMaterial({
+        color,
+        size: 8,
+        sizeAttenuation: false,
+        depthTest: false,
+        transparent: true,
+      }),
+    );
+    p.renderOrder = 21;
+    p.userData.noPick = true;
+    group.add(l, p);
+    const lab = addLabel(
+      store,
+      a.clone().add(b).multiplyScalar(0.5),
+      text,
+      cls,
+    );
+    return { l, p, lab };
+  }
+  let pending = 0;
+  function schedule3D() {
+    if (disposed || pending) return;
+    pending = requestAnimationFrame(() => {
+      pending = 0;
+      if (disposed) return;
+      build();
+    });
+  }
+
+  function view(v) {
+    if (disposed) return;
+    if (pending) {
+      cancelAnimationFrame(pending);
+      pending = 0;
+      build();
+    }
+    const box = new THREE.Box3().setFromObject(content);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3()),
+      s = box.getSize(new THREE.Vector3());
+    const r = s.length() / 2,
+      dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.95;
+    const dirs = {
+      iso: [1, 0.62, 1.15],
+      front: [0, 0.12, 1],
+      side: [1, 0.12, 0],
+      top: [0, 1, 0.0001],
+    };
+    if (v === "fit") {
+      const d = camera.position.clone().sub(controls.target).normalize();
+      camera.position.copy(c).add(d.multiplyScalar(dist));
+    } else
+      camera.position
+        .copy(c)
+        .add(new THREE.Vector3(...(dirs[v] || dirs.iso)).normalize().multiplyScalar(dist));
+    controls.target.copy(c);
+    camera.near = dist / 200;
+    camera.far = dist * 30;
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  /* resize + loop */
+  function resize() {
+    if (disposed) return;
+    const r = vp.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / r.height;
+    camera.updateProjectionMatrix();
+  }
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(vp);
+  resize();
+  const tmp = new THREE.Vector3();
+  function placeLabels(store) {
+    const r = vp.getBoundingClientRect();
+    for (const o of store) {
+      tmp.copy(o.pos).project(camera);
+      const vis =
+        tmp.z < 1 &&
+        tmp.z > -1 &&
+        Math.abs(tmp.x) < 1.1 &&
+        Math.abs(tmp.y) < 1.1;
+      o.el.style.display = vis ? "" : "none";
+      if (vis)
+        o.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * r.width}px,${(-tmp.y * 0.5 + 0.5) * r.height}px) translate(-50%,-50%)`;
+    }
+  }
+  let loopRAF = 0;
+  function loop() {
+    if (disposed) return;
+    controls.update();
+    renderer.render(scene, camera);
+    placeLabels(autoLabels);
+    placeLabels(measLabels);
+    placeLabels(liveLabels);
+    loopRAF = requestAnimationFrame(loop);
+  }
+
+  /* =====================================================================
+   MEASURE TOOL (inches, any point, corner / edge-mid snapping)
+   ===================================================================== */
+  const meas = [],
+    measLabels = [],
+    liveLabels = [];
+  const ray = new THREE.Raycaster(),
+    mouse = new THREE.Vector2();
+  const hover = new THREE.Points(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
+    new THREE.PointsMaterial({
+      color: "#ffc247",
+      size: 12,
+      sizeAttenuation: false,
+      depthTest: false,
+      transparent: true,
+    }),
+  );
+  hover.renderOrder = 30;
+  hover.visible = false;
+  hover.frustumCulled = false;
+  measG.add(hover);
+  let first = null,
+    live = null,
+    down = null;
+  const MCOL = "#ffc247";
+  const MEAS_START =
+    "Measure tool: click two points. Corners & edge mid-points snap (green). Orbit with the mouse as usual.";
+  function setHelp(html) {
+    if (V.help === html) return;
+    V.help = html;
+    notify();
+  }
+  function pick(ev) {
+    const r = renderer.domElement.getBoundingClientRect();
+    mouse.set(
+      ((ev.clientX - r.left) / r.width) * 2 - 1,
+      -((ev.clientY - r.top) / r.height) * 2 + 1,
+    );
+    ray.setFromCamera(mouse, camera);
+    const hits = ray
+      .intersectObjects([content, floor], true)
+      .filter(
+        (h) => h.object.visible && !h.object.userData.noPick && h.object.isMesh,
+      );
+    if (!hits.length) return null;
+    const h = hits[0];
+    let p = h.point.clone(),
+      snapped = false;
+    if (V.snap && h.face && h.object.geometry.attributes.position) {
+      const o = h.object;
+      o.updateWorldMatrix(true, false);
+      const pos = o.geometry.attributes.position;
+      const cand = [h.face.a, h.face.b, h.face.c].map((i) =>
+        new THREE.Vector3()
+          .fromBufferAttribute(pos, i)
+          .applyMatrix4(o.matrixWorld),
+      );
+      const all = [
+        ...cand,
+        ...[0, 1, 2].map((j) =>
+          cand[j]
+            .clone()
+            .add(cand[(j + 1) % 3])
+            .multiplyScalar(0.5),
+        ),
+      ];
+      let best = 14,
+        bp = null;
+      for (const q of all) {
+        const s = q.clone().project(camera);
+        const dx = ((s.x - mouse.x) * r.width) / 2,
+          dy = ((s.y - mouse.y) * r.height) / 2,
+          d = Math.hypot(dx, dy);
+        if (d < best) {
+          best = d;
+          bp = q;
+        }
+      }
+      if (bp) {
+        p = bp;
+        snapped = true;
+      }
+    }
+    return { p, snapped };
+  }
+  const cv = renderer.domElement;
+  const onPointerDown = (e) => {
+    down = { x: e.clientX, y: e.clientY };
+  };
+  const onPointerMove = (e) => {
+    if (!V.measure || disposed) return;
+    const h = pick(e);
+    if (!h) {
+      hover.visible = false;
+      return;
+    }
+    hover.visible = true;
+    hover.geometry.setFromPoints([h.p]);
+    hover.material.color.set(h.snapped ? "#5ccf8e" : MCOL);
+    if (first) updateLive(h.p);
+    setHelp(
+      `Pointer: X <b>${h.p.x.toFixed(1)}"</b> Y <b>${h.p.y.toFixed(1)}"</b> Z <b>${h.p.z.toFixed(1)}"</b>${h.snapped ? ' · <span style="color:#5ccf8e">snapped</span>' : ""}<br>${first ? "Click the second point (Esc cancels)" : "Click the first point"}`,
+    );
+  };
+  const onPointerUp = (e) => {
+    if (
+      !V.measure ||
+      disposed ||
+      !down ||
+      e.button !== 0 ||
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5
+    )
+      return;
+    const h = pick(e);
+    if (!h) return;
+    if (!first) {
+      first = h.p.clone();
+      updateLive(h.p);
+    } else {
+      addMeasure(first, h.p.clone());
+      first = null;
+      clearLive();
+    }
+  };
+  cv.addEventListener("pointerdown", onPointerDown);
+  cv.addEventListener("pointermove", onPointerMove);
+  cv.addEventListener("pointerup", onPointerUp);
+  function updateLive(p) {
+    clearLive();
+    live = addDim(measG, liveLabels, first, p, MCOL, "meas", txtOf(first, p));
+  }
+  function clearLive() {
+    if (live) {
+      measG.remove(live.l, live.p);
+      live.l.geometry.dispose();
+      live.p.geometry.dispose();
+      live = null;
+    }
+    clearLabels(liveLabels);
+  }
+  function txtOf(a, b) {
+    const d = a.distanceTo(b);
+    return `${d.toFixed(2)}"  (${ftin(d)})`;
+  }
+  function addMeasure(a, b) {
+    const m = addDim(measG, measLabels, a, b, MCOL, "meas", txtOf(a, b));
+    m.a = a;
+    m.b = b;
+    m.text = `<b>${txtOf(a, b)}</b>`;
+    meas.push(m);
+    notify();
+  }
+  function setMeasure(on) {
+    V.measure = !!on;
+    if (!V.measure) {
+      first = null;
+      clearLive();
+      hover.visible = false;
+      V.help = MEAS_START;
+    } else V.help = MEAS_START;
+    notify();
+  }
+  function setSnap(on) {
+    V.snap = !!on;
+    notify();
+  }
+  function clearMeasure() {
+    meas.splice(0).forEach((m) => {
+      measG.remove(m.l, m.p);
+      m.l.geometry.dispose();
+      m.p.geometry.dispose();
+    });
+    clearLabels(measLabels);
+    first = null;
+    clearLive();
+    hover.visible = false;
+    V.help = MEAS_START;
+    notify();
+  }
+  function removeMeasure(i) {
+    const m = meas[i];
+    if (!m) return;
+    meas.splice(i, 1);
+    measG.remove(m.l, m.p);
+    m.l.geometry.dispose();
+    m.p.geometry.dispose();
+    m.lab.el.remove();
+    const ix = measLabels.indexOf(m.lab);
+    if (ix >= 0) measLabels.splice(ix, 1);
+    notify();
+  }
+  const onKey = (e) => {
+    if (disposed) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
+    if (e.key === "m" || e.key === "M") setMeasure(!V.measure);
+    if (e.key === "Escape") clearMeasure();
+  };
+  addEventListener("keydown", onKey);
+
+  /* =====================================================================
+   THEME / VISIBILITY / EXPORT / UPDATE / PUBLIC API
+   ===================================================================== */
+  function setTheme(t) {
+    if ((t !== "light" && t !== "dark") || t === THEME) return;
+    THEME = t;
+    root.dataset.theme = t;
+    syncColors();
+    try {
+      const ps = getComputedStyle(document.documentElement);
+      const g = (n) => (ps.getPropertyValue(n) || "").trim();
+      THEMES[t] = {
+        bg: g("--frame") || THEMES[t].bg,
+        floor: g("--background") || THEMES[t].floor,
+        g1: g("--border") || THEMES[t].g1,
+        g2: g("--line") || THEMES[t].g2,
+      };
+    } catch (e) {}
+    const c = THEMES[t];
+    scene.background.set(c.bg);
+    floor.material.color.set(c.floor);
+    schedule3D();
+    notify();
+  }
+  function setVisibility(k, on) {
+    if (k !== "loads" && k !== "dims" && k !== "tags") return;
+    V[k] = !!on;
+    schedule3D();
+    notify();
+  }
+  function dl(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  function getExport() {
+    return {
+      system: "selective-racking",
+      version: 1,
+      units: "in/lb",
+      config: structuredClone(S),
+      skus: SKUS.filter((k) => S.skuIds.includes(k.id)),
+      derived: derivedModel(),
+      bom: BOMROWS.map((r) => ({ ...r })),
+    };
+  }
+  function exportGLB() {
+    new GLTFExporter().parse(
+      content,
+      (b) =>
+        dl(
+          new Blob([b], { type: "model/gltf-binary" }),
+          "selective-rack.glb",
+        ),
+      () => window.alert("GLB export failed"),
+      { binary: true },
+    );
+  }
+  function setSkus(skus) {
+    SKUS = (Array.isArray(skus) ? skus : [])
+      .map((k) => ({
+        id: String(k.id),
+        name: k.name || "",
+        l: +(k.l ?? k.length),
+        w: +(k.w ?? k.width),
+        h: +(k.h ?? k.height),
+        wt: +(k.wt ?? k.weight),
+        palletType: k.palletType,
+        packaging: k.packaging,
+        palletL: +(k.palletL ?? k.palletLength),
+        palletW: +(k.palletW ?? k.palletWidth),
+        palletH: +(k.palletH ?? k.palletHeight),
+      }))
+      .filter((k) => k.l > 0 && k.w > 0 && k.h > 0);
+    S.skuIds = S.skuIds.filter((i) => SKUS.some((k) => k.id === i));
+    if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
+    const validLevelSkus = {};
+    Object.entries(S.levelSkus || {}).forEach(([key, value]) => {
+      const ids = (Array.isArray(value) ? value : [value]).filter((id) => !!id);
+      if (ids.length) validLevelSkus[key] = Array.isArray(value) ? ids : ids[0];
+    });
+    S.levelSkus = validLevelSkus;
+    update();
+  }
+  function setConfig(c) {
+    S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
+    update();
+  }
+  function setField(key, value) {
+    if (!key) return;
+    if (key === "levelOrg1") {
+      setLevelOrg(1, value === true);
+      return;
+    }
+    S[key] = value;
+    update();
+  }
+  function setCustomValue(key, value) {
+    if (key !== "braceSecCustom" && key !== "profileCustom") return;
+    S[key] = structuredClone(value || {});
+    update();
+  }
+  function setLevelOpen(i, value) {
+    if (!Number.isInteger(i) || i < 0 || i > S.levels) return;
+    S.levelOpen[i] = value == null || +value <= 0 ? null : Math.max(12, +value);
+    update();
+  }
+  function setLevelDeck(i, value) {
+    if (!Number.isInteger(i) || i < 0) return;
+    S.levelDeck[i] = value;
+    update();
+  }
+  function setLevelOrg(i, value) {
+    if (!Number.isInteger(i) || i < 0) return;
+    S.levelOrg[i] = !!value;
+    update();
+  }
+  function setLevelSku(i, skuId) {
+    if (!Number.isInteger(i) || i < 0 || i > S.levels) return;
+    const id = String(skuId || "");
+    if (id && !SKUS.some((k) => k.id === id)) return;
+    if (id) {
+      S.levelSkus[i] = id;
+      if (!S.skuIds.includes(id)) S.skuIds.push(id);
+    } else delete S.levelSkus[i];
+    update();
+  }
+  function setLevelSkuPositions(i, ids) {
+    if (!Number.isInteger(i) || i < 0 || i > S.levels) return;
+    const valid = (Array.isArray(ids) ? ids : []).filter((id) =>
+      SKUS.some((k) => k.id === id),
+    );
+    S.levelSkus[i] = valid.length ? valid : SKUS[0]?.id || "";
+    valid.forEach((id) => {
+      if (!S.skuIds.includes(id)) S.skuIds.push(id);
+    });
+    update();
+  }
+  function toggleSku(id) {
+    S.skuIds = S.skuIds.includes(id)
+      ? S.skuIds.filter((x) => x !== id)
+      : [...S.skuIds, id];
+    update();
+  }
+  function addCustomSku(sku) {
+    const k = {
+      id: String(sku?.id || "SKU-" + (SKUS.length + 1)),
+      name: sku?.name || "Custom SKU",
+      l: +sku?.l,
+      w: +sku?.w,
+      h: +sku?.h,
+      wt: +sku?.wt,
+    };
+    if (!(k.l > 0 && k.w > 0 && k.h > 0 && k.wt > 0)) return;
+    SKUS.push(k);
+    if (!S.skuIds.includes(k.id)) S.skuIds.push(k.id);
+    update();
+  }
+  function toggleTunnel(i) {
+    if (!Number.isInteger(i) || i < 0 || i >= S.bays) return;
+    S.tunnelBays = S.tunnelBays.includes(i)
+      ? S.tunnelBays.filter((x) => x !== i)
+      : [...S.tunnelBays, i];
+    update();
+  }
+  function setTunnelRemove(v) {
+    S.tunnelRemove = v === "all" ? "all" : String(Math.max(1, Math.round(+v || 1)));
+    update();
+  }
+  function reset() {
+    S = structuredClone(DEF);
+    update();
+    view("iso");
+  }
+  let first3D = true;
+  function update() {
+    if (disposed) return;
+    normalize();
+    D = derive();
+    buildBOM();
+    CHECKS = buildChecks();
+    SUMMARY = computeSummary();
+    schedule3D();
+    if (first3D) {
+      first3D = false;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!disposed) view("iso");
+        }),
+      );
+    }
+    notify();
+  }
+
+  const api: ConfiguratorEngine = {
+    getSnapshot: () => snapshot(),
+    subscribe: (fn) => {
+      listeners.push(fn);
+      return () => {
+        const ix = listeners.indexOf(fn);
+        if (ix >= 0) listeners.splice(ix, 1);
+      };
+    },
+    setConfig,
+    setField,
+    setCustomValue,
+    setLevelOpen,
+    setLevelDeck,
+    setLevelOrg,
+    setLevelSku,
+    setLevelSkuPositions,
+    toggleSku,
+    addCustomSku,
+    setSkus,
+    toggleTunnel,
+    setTunnelRemove,
+    reset,
+    setTheme,
+    view,
+    setVisibility,
+    setMeasure,
+    setSnap,
+    clearMeasure,
+    removeMeasure,
+    getExport,
+    exportGLB,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (pending) cancelAnimationFrame(pending);
+      if (loopRAF) cancelAnimationFrame(loopRAF);
+      removeEventListener("keydown", onKey);
+      cv.removeEventListener("pointerdown", onPointerDown);
+      cv.removeEventListener("pointermove", onPointerMove);
+      cv.removeEventListener("pointerup", onPointerUp);
+      resizeObserver.disconnect();
+      clearLabels(autoLabels);
+      clearLabels(measLabels);
+      clearLabels(liveLabels);
+      listeners.length = 0;
+      controls.dispose();
+      const geos = new Set(),
+        mats = new Set();
+      scene.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+        if (o.material)
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) =>
+            mats.add(m),
+          );
+      });
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      });
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+  window.SystemConfigurator = {
+    getConfig: () => structuredClone(S),
+    setConfig,
+    getDerived: derivedModel,
+    getBOM: () => BOMROWS.map((r) => ({ ...r })),
+    getExport,
+    setSkus,
+    onChange: (f) => {
+      listeners.push(f);
+      return () => {
+        const ix = listeners.indexOf(f);
+        if (ix >= 0) listeners.splice(ix, 1);
+      };
+    },
+    view,
+    exportGLB,
+  };
+
+  normalize();
+  D = derive();
+  update();
+  loop();
+  return api;
+}

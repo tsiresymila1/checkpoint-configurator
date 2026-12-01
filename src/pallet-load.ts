@@ -7,8 +7,8 @@ export type LoadOrigin = {
 export type LoadPart = {
   position: [number, number, number];
   size: [number, number, number];
-  /** Natural wood, or the blue of a CHEP pallet (its stringers and blocks are painted). */
-  tone?: "wood" | "blue";
+  /** Natural wood, the blue of a CHEP pallet, or a darker blue for recessed details. */
+  tone?: "wood" | "blue" | "dark";
 };
 export const oneLoad: LoadOrigin[] = [{ position: [0, 0, 0], rotation: 0 }];
 /** How the pallet looks: a CHEP pallet has blue stringers and blocks and natural deck boards; the CHEP plastic pallet is
@@ -43,6 +43,28 @@ export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadP
   }
   // Three boards underneath, across the width, at the line of the blocks.
   for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom / 2, 0, bl, bottom, w, boards);
+  return parts;
+}
+export function chepWoodPalletParts(p: PalletInput): LoadPart[] {
+  const l = p.palletLength / 1000,
+    w = p.palletWidth / 1000,
+    h = p.palletHeight / 1000;
+  const IN = 0.0254;
+  const parts: LoadPart[] = [];
+  const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue" | "dark") =>
+    parts.push({ position: [x, y, z], size: [a, b, c], tone });
+  // Solid blue CHEP base: visible as a full band between the beam and the load.
+  add(0, h * 0.375, 0, l, h * 0.75, w, "blue");
+  // Two recessed windows on each long side.
+  for (const sz of [-1, 1])
+    for (const px of [-l * 0.26, l * 0.26])
+      add(px, h * 0.4, sz * (w / 2 + IN * 0.02), l * 0.3, h * 0.42, IN * 0.06, "dark");
+  // Light wooden deck boards on top, with a thin blue rim flush to the deck.
+  const boards = 11;
+  for (let i = 0; i < boards; i++)
+    add(0, h - IN * 0.4, -w / 2 + (w / boards) * (i + 0.5), l - IN * 1.6, IN * 0.8, (w / boards) * 0.88, "wood");
+  for (const sz of [-1, 1]) add(0, h - IN * 0.4, sz * (w / 2 - IN * 0.4), l, IN * 0.8, IN * 0.8, "blue");
+  for (const sx of [-1, 1]) add(sx * (l / 2 - IN * 0.4), h - IN * 0.4, 0, IN * 0.8, IN * 0.8, w - IN * 1.6, "blue");
   return parts;
 }
 export function packageParts(

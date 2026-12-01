@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 60 660 495" role="img" aria-label="Store organizer: bin dividers and slotted shelf kit">
+<defs><radialGradient id="g" cx="50%" cy="32%" r="80%"><stop offset="0" stop-color="#0f4a62"/><stop offset="0.7" stop-color="#003144"/><stop offset="1" stop-color="#04202b"/></radialGradient></defs>
+<rect x="-200" y="-200" width="1200" height="1000" rx="0" fill="url(#g)" />
+<rect x="-200" y="470" width="1200" height="300" rx="0" fill="#031a25" /><line x1="-200" y1="470" x2="1200" y2="470" stroke="#1d6682" stroke-width="2" stroke-linecap="round" />
+<rect x="120" y="478" width="560" height="10" rx="5" fill="#00000040" />
+<rect x="150" y="90" width="26" height="380" rx="2" fill="#34bab0" /><rect x="624" y="90" width="26" height="380" rx="2" fill="#34bab0" />
+<rect x="176" y="250" width="448" height="10" rx="2" fill="#e8772e" /><rect x="176" y="410" width="448" height="10" rx="2" fill="#e8772e" />
+<rect x="210" y="330" width="180" height="80" rx="6" fill="#6d8796" /><rect x="210" y="330" width="180" height="12" rx="6" fill="#e1ecee" />
+<rect x="252" y="342" width="8" height="68" fill="#f2c230" /><rect x="300" y="342" width="8" height="68" fill="#f2c230" /><rect x="348" y="342" width="8" height="68" fill="#f2c230" />
+<rect x="440" y="330" width="170" height="8" rx="2" fill="#e1ecee" /><rect x="440" y="378" width="170" height="8" rx="2" fill="#e1ecee" />
+<rect x="456" y="290" width="46" height="38" rx="3" fill="#f2c230" /><rect x="514" y="290" width="46" height="38" rx="3" fill="#f2c230" /><rect x="572" y="290" width="30" height="38" rx="3" fill="#f2c230" />
+<circle cx="330" cy="462" r="14" fill="#04202b" /><circle cx="490" cy="462" r="14" fill="#04202b" /><circle cx="330" cy="462" r="6.3" fill="#9fb4c0" /><circle cx="490" cy="462" r="6.3" fill="#9fb4c0" />
+</svg>

@@ -78,6 +78,7 @@ export default function WarehouseStudy({
   canBudget = false,
   initialBudget,
   onBudgetChange,
+  initialStep,
   productDefaults,
   skuProducts = [],
 }: {
@@ -87,6 +88,8 @@ export default function WarehouseStudy({
   canBudget?: boolean;
   initialBudget?: Budget;
   onBudgetChange?: (b: Budget) => void;
+  /** Step id to open on (e.g. "budget" from the Budget Hub deep link). */
+  initialStep?: string;
   productDefaults?: Partial<Product>;
   skuProducts?: SkuProduct[];
 }) {
@@ -123,7 +126,19 @@ export default function WarehouseStudy({
         : { ...s, products };
     });
   }, [skuProducts]);
-  const [step, setStep] = useState(0),
+  const stepIds = [
+    "building",
+    "product",
+    "operation",
+    "mhe",
+    "storage",
+    ...(canBudget ? ["budget"] : []),
+    "report",
+  ];
+  const [step, setStep] = useState(() => {
+      const index = initialStep ? stepIds.indexOf(initialStep) : -1;
+      return index >= 0 ? index : 0;
+    }),
     [plan, setPlan] = useState(false),
     [view, setView] = useState<View>("Isometric"),
     [reset, setReset] = useState(0),
@@ -139,6 +154,13 @@ export default function WarehouseStudy({
     [details, setDetails] = useState<"summary" | "storage" | "review">(
       "summary",
     );
+  // Follow a deep-linked step (Budget Hub -> ?step=budget) without resetting
+  // the study when the user later moves through the wizard themselves.
+  useEffect(() => {
+    if (!initialStep) return;
+    const index = stepIds.indexOf(initialStep);
+    if (index >= 0) setStep(index);
+  }, [initialStep, canBudget]);
   const summaryTrigger = useRef<HTMLButtonElement>(null);
   const panelScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -179,15 +201,6 @@ export default function WarehouseStudy({
     truck = trucks.find((t) => t.id === study.truck)!,
     handling = fleet(operations.peak, truck);
   useActiveToolInteraction((action) => {
-    const stepIds = [
-      "building",
-      "product",
-      "operation",
-      "mhe",
-      "storage",
-      ...(canBudget ? ["budget"] : []),
-      "report",
-    ];
     switch (action.action) {
       case "inspect":
         return {

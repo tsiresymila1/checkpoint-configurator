@@ -10,6 +10,7 @@ a maker's own photograph (which belongs to the maker): the real photographs of a
 EQUIPMENT = "Material Handling Equipment"
 ROBOTS = "Automation – Vehicles and Robots"
 STORAGE = "Storage Systems"
+SHELVING = "Shelving and Mezzanine"
 AUTOMATED = "Automated Solutions"
 CONVEYOR = "Conveyor and Sortation Solutions"
 PACKAGING = "Packaging and Palletizing Systems"
@@ -308,7 +309,33 @@ PRODUCTS = [
         [("Ennat Roller Barrier (page)", "https://www.ennatgroup.com/products/roller-barrier")],
         "rollerbarrier",
     ),
+    (
+        "store-organizer",
+        SHELVING,
+        "Storage accessory",
+        "Store organizer",
+        "Bin dividers and slotted shelves that bring order to stored totes and cartons",
+        "A kit of parts that fits on racking and shelving to divide bins and carry slotted shelves. The bin dividers kit "
+        "splits a bin into compartments for small parts; the slotted shelf kit carries totes on a rack level. The kit "
+        "sheet linked here is a placeholder: the shop checks the kit against the rack before ordering.",
+        ["Two kits: bin dividers and slotted shelf", "Fits the levels of pallet racking and shelving", "Manual: no power or controls"],
+        [("Product type", "Tote / bin", ""), ("Automation level", "Manual", ""), ("Kit options", "Bin dividers kit, Slotted shelf kit", "")],
+        [("Store organizer kit sheet (placeholder)", "https://example.com/store-organizer-kit-sheet.pdf")],
+        "store-organizer",
+    ),
 ]
+
+# Variants and placeholder media that do not fit the fixed PRODUCTS tuple. The model ids are the option values used by
+# the System Configurator for this kit, so the two names are the ones sales and the configurator both see.
+KITS = {
+    "store-organizer": {
+        "models": [
+            {"id": "bins", "name": "Store organizer – bin dividers kit", "summary": "Dividers that split a bin into compartments for small parts."},
+            {"id": "shelf", "name": "Store organizer – slotted shelf kit", "summary": "Slotted shelves that hold totes and cartons on a rack level."},
+        ],
+        "video": ("Store organizer – kit overview (placeholder)", "https://www.youtube.com/watch?v=aqz-KE-bpKQ"),
+    },
+}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -341,7 +368,8 @@ def picture(image: str, index: int) -> tuple[str, str]:
 def install(session, author: str, unique_slug, publish: bool, max_products: int = 2000) -> dict:
     """Put the real products in the catalog: the invented examples of the first version leave, the specification "Equipment
     type" learns the new kind of machine, and each product that is not there yet (same name) is added with its figures, its
-    picture, its data sheets and, for the selective rack, a 3D model."""
+    picture, its data sheets and, for the selective rack, a 3D model. A product in KITS also gets its variants (models) and
+    its placeholder video."""
     from sqlmodel import delete, select
 
     from backend.features.catalog import examples
@@ -380,12 +408,17 @@ def install(session, author: str, unique_slug, publish: bool, max_products: int 
             category = CatalogCategory(name=family, position=len(session.exec(select(CatalogCategory.id)).all()))
             session.add(category)
             session.flush()
+        kit = KITS.get(key, {})
         path, credit = picture(image, used.get(image, 0))
         used[image] = used.get(image, 0) + 1
         media = [{"id": uuid4().hex[:12], "kind": "image", "title": credit or f"{name} (drawing)", **media_links.parse("image", path)}]
         if key == "mecalux-selective":
             media.append({"id": uuid4().hex[:12], "kind": "model3d", "title": THREE_D[1], **media_links.parse("model3d", THREE_D[0])})
         media += [{"id": uuid4().hex[:12], "kind": "document", "title": title, **media_links.parse("document", url)} for title, url in documents]
+        if kit.get("video"):
+            video_title, video_link = kit["video"]
+            media.append({"id": uuid4().hex[:12], "kind": "video", "title": video_title, **media_links.parse("video", video_link)})
+        models = [{**model, "image": media[0]["id"]} for model in kit.get("models", [])]
         overview = description + (f"\nPhoto: {credit}" if credit else "\nDrawing: illustrative, not a photograph of this model.")
         session.add(
             CatalogProduct(
@@ -399,6 +432,7 @@ def install(session, author: str, unique_slug, publish: bool, max_products: int 
                 highlights=highlights,
                 tags=[maker],
                 attributes=[{"label": a, "value": v, "unit": u} for a, v, u in specs],
+                models=models,
                 media=media,
                 status="published" if publish else "draft",
                 updated_by=author,

@@ -1,4 +1,5 @@
 import {
+  chepWoodPalletParts,
   palletBoards,
   palletStyleOf,
   packageParts,
@@ -104,11 +105,16 @@ export function WoodenPallet({
       geometry: new BoxGeometry(1, 1, 1),
       material: new MeshStandardMaterial({ map, roughness: 0.9 }),
       blue: new MeshStandardMaterial({ color: "#1f5fb4", roughness: 0.6 }),
+      dark: new MeshStandardMaterial({ color: "#0b3f80", roughness: 0.7 }),
     };
   }, []);
   const parts = useMemo(() => {
-    const all = palletBoards(p, palletStyleOf(palletType));
-    return { wood: all.filter((x) => x.tone !== "blue"), blue: all.filter((x) => x.tone === "blue") };
+    const all = palletType === "chep" ? chepWoodPalletParts(p) : palletBoards(p, palletStyleOf(palletType));
+    return {
+      wood: all.filter((x) => x.tone === "wood"),
+      blue: all.filter((x) => x.tone === "blue"),
+      dark: all.filter((x) => x.tone === "dark"),
+    };
   }, [p, palletType]);
   useEffect(
     () => () => {
@@ -116,6 +122,7 @@ export function WoodenPallet({
       resources.geometry.dispose();
       resources.material.dispose();
       resources.blue.dispose();
+      resources.dark.dispose();
     },
     [resources],
   );
@@ -123,6 +130,7 @@ export function WoodenPallet({
     <>
       <LoadBatch geometry={resources.geometry} materials={resources.material} parts={parts.wood} origins={origins} />
       <LoadBatch geometry={resources.geometry} materials={resources.blue} parts={parts.blue} origins={origins} />
+      <LoadBatch geometry={resources.geometry} materials={resources.dark} parts={parts.dark} origins={origins} />
     </>
   );
 }

@@ -196,13 +196,39 @@ def validate_system_configurator(settings):
     """The configuration the System Configurator sends back, with its summary and bill of materials."""
     import json
 
-    if (
-        not isinstance(settings, dict)
-        or set(settings) - {"system", "version", "units", "config", "summary"}
-        or settings.get("system") != "selective-racking"
-        or settings.get("version") != 1
-        or not isinstance(settings.get("config"), dict)
-        or not isinstance(settings.get("summary", {}), dict)
+    if not isinstance(settings, dict):
+        raise ServiceError(422, "Invalid system configuration.")
+    if settings.get("version") == 2:
+        items = settings.get("configs")
+        if (
+            set(settings) - {"version", "system", "units", "activeConfigId", "configs"}
+            or not isinstance(items, list)
+            or not 1 <= len(items) <= 20
+            or not isinstance(settings.get("activeConfigId"), str)
+        ):
+            raise ServiceError(422, "Invalid system configuration.")
+        ids = []
+        for item in items:
+            if (
+                not isinstance(item, dict)
+                or set(item) - {"id", "name", "config", "summary"}
+                or not isinstance(item.get("id"), str)
+                or not item["id"].strip()
+                or not isinstance(item.get("name"), str)
+                or not item["name"].strip()
+                or (item.get("config") is not None and not isinstance(item.get("config"), dict))
+                or not isinstance(item.get("summary", {}), dict)
+            ):
+                raise ServiceError(422, "Invalid racking configuration.")
+            ids.append(item["id"])
+        if len(set(ids)) != len(ids) or settings["activeConfigId"] not in ids:
+            raise ServiceError(422, "Invalid active racking configuration.")
+    elif not (
+        set(settings) <= {"system", "version", "units", "config", "summary"}
+        and settings.get("system") == "selective-racking"
+        and settings.get("version") == 1
+        and isinstance(settings.get("config"), dict)
+        and isinstance(settings.get("summary", {}), dict)
     ):
         raise ServiceError(422, "Invalid system configuration.")
     if len(json.dumps(settings)) > 200_000:

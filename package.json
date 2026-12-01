@@ -13,6 +13,7 @@
     "@react-three/fiber": "^9.0.0",
     "class-variance-authority": "latest",
     "clsx": "latest",
+    "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "radix-ui": "latest",

@@ -40,7 +40,7 @@ type Props = {
   admin: boolean;
 };
 export default function ToolsSidebar(p: Props) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { project } = useProject();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -52,6 +52,9 @@ export default function ToolsSidebar(p: Props) {
   } | null>(null);
   const inSolutions = pathname.startsWith("/solution-browser");
   const managingCatalog = pathname.startsWith("/solution-browser/manage");
+  const onConfigurator = pathname.endsWith("/configurator");
+  const budgetStepActive =
+    new URLSearchParams(search).get("step") === "budget";
   const insideProject =
     /^\/workspaces\/[^/]+\/(?:configurator|system-configurator|pallet-calculator|data-analysis)$/.test(pathname);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
@@ -64,13 +67,23 @@ export default function ToolsSidebar(p: Props) {
       needsProject?: { zohoOnly?: boolean },
       soon = false,
       extra: { active?: boolean; className?: string } = {},
-    ) =>
-      needsProject && !insideProject ? (
+    ) => {
+      // Links may carry a query string (e.g. Budget Hub opens the Budget step).
+      // Match and prefix only the path part; keep the query when switching to a workspace URL.
+      const [toPath, toSearch] = to.split("?");
+      const suffix = toSearch ? `?${toSearch}` : "";
+      const target =
+        project &&
+        ["/configurator", "/system-configurator", "/pallet-calculator", "/data-analysis"].includes(toPath)
+          ? `/workspaces/${project.id}${toPath}${suffix}`
+          : to;
+      const isActive = pathname === toPath || pathname.endsWith(toPath);
+      return needsProject && !insideProject ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
-              className={`tool-nav-item ${pathname.endsWith(to) ? "is-active" : ""}`}
+              className={`tool-nav-item ${extra.active ?? isActive ? "is-active" : ""}`}
               onClick={() => {
                 p.onMobileOpenChange(false);
                 setPicking({ label, to, zohoOnly: !!needsProject.zohoOnly });
@@ -83,25 +96,22 @@ export default function ToolsSidebar(p: Props) {
           {compact && <TooltipContent side="right">{label}</TooltipContent>}
         </Tooltip>
       ) : (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <NavLink
-            to={
-              project && ["/configurator", "/system-configurator", "/pallet-calculator", "/data-analysis"].includes(to)
-                ? `/workspaces/${project.id}${to}`
-                : to
-            }
-            className={`tool-nav-item ${extra.className ?? ""} ${extra.active ?? (pathname === to || pathname.endsWith(to)) ? "is-active" : ""}`}
-            onClick={() => p.onMobileOpenChange(false)}
-          >
-            {icon}
-            <span className="tool-nav-label">{label}</span>
-            {soon && <small className="tool-nav-soon tool-nav-label">Soon</small>}
-          </NavLink>
-        </TooltipTrigger>
-        {compact && <TooltipContent side="right">{label}</TooltipContent>}
-      </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <NavLink
+              to={target}
+              className={`tool-nav-item ${extra.className ?? ""} ${extra.active ?? isActive ? "is-active" : ""}`}
+              onClick={() => p.onMobileOpenChange(false)}
+            >
+              {icon}
+              <span className="tool-nav-label">{label}</span>
+              {soon && <small className="tool-nav-soon tool-nav-label">Soon</small>}
+            </NavLink>
+          </TooltipTrigger>
+          {compact && <TooltipContent side="right">{label}</TooltipContent>}
+        </Tooltip>
       );
+    };
     return (
       <TooltipProvider delayDuration={200}>
         <Link
@@ -143,15 +153,15 @@ export default function ToolsSidebar(p: Props) {
         {/* The tools are all at the same level: the ones of a project open it. */}
         <nav className="tool-nav-group" aria-label="Tools">
           <p className="tool-nav-section tool-nav-label">Tools</p>
+          {item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
           {allowed("pallet") &&
             item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />, {})}
           {allowed("configurator") &&
             item("System Configurator", "/system-configurator", <Blocks size={18} />, {})}
           {allowed("configurator") &&
-            item("WH Wizard", "/configurator", <Warehouse size={18} />, {})}
-          {(insideProject ? project?.zoho_link : true) &&
-            allowed("analysis") &&
-            item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
+            item("WH Wizard", "/configurator", <Warehouse size={18} />, {}, false, {
+              active: onConfigurator && !budgetStepActive,
+            })}
           {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />, undefined, false, {
             active: false,
             className: inSolutions ? "is-parent" : "",

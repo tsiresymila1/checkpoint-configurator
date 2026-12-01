@@ -1,9 +1,15 @@
-import { Calculator, FlaskConical, Truck, type LucideIcon } from "lucide-react";
+import { Calculator, FlaskConical, Truck, Wallet, type LucideIcon } from "lucide-react";
 
 /** Tools announced in the sidebar whose page is not built yet: each opens a "coming soon" page. */
 export type SoonTool = { path: string; label: string; icon: LucideIcon; blurb: string };
 
 export const SOON_TOOLS: SoonTool[] = [
+  {
+    path: "/budget-hub",
+    label: "Budget Hub",
+    icon: Wallet,
+    blurb: "Supplier costs, budgets and final pricing for warehouse solutions.",
+  },
   {
     path: "/innovation-lab",
     label: "CPG Innovation Lab",

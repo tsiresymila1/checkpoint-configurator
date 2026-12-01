@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AutomationConfigurator from "@/AutomationConfigurator";
 import { skuCatalog } from "@/features/projects/sku-products";
 import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
-import { Link } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import WarehouseStudy from "@/WarehouseStudy";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
@@ -11,6 +11,15 @@ import FloatingToolChat from "@/features/chat/floating-tool-chat";
 import WorkspaceLoader from "@/components/workspace-loader";
 export default function ConfiguratorPage() {
   const [mode, setMode] = useState<"study" | "automation">("study");
+  // Budget Hub deep links here with ?step=budget so the study opens on that step.
+  // Without a step parameter the wizard starts at its first step.
+  const [searchParams] = useSearchParams();
+  const { key } = useLocation();
+  const stepParam = searchParams.get("step");
+  const initialStep = stepParam ?? "building";
+  useEffect(() => {
+    if (stepParam) setMode("study");
+  }, [stepParam, key]);
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
   const catalog = useMemo(
@@ -37,6 +46,7 @@ export default function ConfiguratorPage() {
       {mode === "study" ? (
         <WarehouseStudy
           key={`${project.id}:${toolEpoch}`}
+          initialStep={initialStep}
           name={project.name}
           initialSettings={project.tool_settings.warehouse}
           skuProducts={catalog.products}

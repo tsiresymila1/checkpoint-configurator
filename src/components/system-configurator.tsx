@@ -1,0 +1,810 @@
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogBody,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  createConfiguratorEngine,
+  type ConfiguratorEngine,
+  type ConfiguratorSnapshot,
+  type FieldDescriptor,
+} from "@/features/system-configurator/configurator";
+import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
+import { downloadElevationPdf } from "@/features/system-configurator/pdf-elevation";
+
+type Props = {
+  skus?: any[];
+  savedConfig?: any;
+  configPanelHeader?: React.ReactNode;
+  onUpdate?: (payload: any) => void;
+};
+
+const encode = (value: any) => JSON.stringify(value);
+const decode = (value: string) => JSON.parse(value);
+const num = (value: any) => Math.round(Number(value) || 0);
+
+function download(filename: string, contents: string, type: string) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+type FieldProps = {
+  field: FieldDescriptor;
+  engine: ConfiguratorEngine;
+};
+
+function Field({ field, engine }: FieldProps) {
+  const value = field.value;
+  if (!field.visible) return null;
+
+  if (field.type === "seg") {
+    return (
+      <div className="system-configurator-field">
+        <label>{field.label}</label>
+        <div className="system-configurator-seg">
+          {(field.options ?? []).map(([option, label], i) => (
+            <Button
+              key={i}
+              type="button"
+              size="sm"
+              variant={option === value ? "default" : "outline"}
+              disabled={field.disabled}
+              onClick={() => field.key && engine.setField(field.key, option)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {field.hint && <p className="hint">{field.hint}</p>}
+      </div>
+    );
+  }
+
+  if (field.type === "range") {
+    const min = field.min ?? 0;
+    const max = field.max ?? 100;
+    return (
+      <div className="system-configurator-field">
+        <div className="rowl">
+          <label>{field.label}</label>
+          <div className="nb">
+            <Input
+              type="number"
+              min={min}
+              max={max}
+              value={num(value)}
+              disabled={field.disabled}
+              onChange={(e) =>
+                field.key && engine.setField(field.key, num(e.target.value))
+              }
+              aria-label={field.label}
+            />
+            <span>{field.unit ?? ""}</span>
+          </div>
+        </div>
+        <Slider
+          value={num(value)}
+          min={min}
+          max={max}
+          disabled={field.disabled}
+          onValueChange={(v) => field.key && engine.setField(field.key, v)}
+          aria-label={field.label}
+        />
+        {field.hint && <p className="hint">{field.hint}</p>}
+      </div>
+    );
+  }
+
+  if (field.type === "custom") {
+    const custom = value ?? {};
+    const names =
+      field.customKey === "braceSecCustom"
+        ? (["w", "h", "lbin"] as const)
+        : (["w", "d"] as const);
+    return (
+      <div className="system-configurator-field">
+        <label>{field.label}</label>
+        <div className="system-configurator-custom">
+          {names.map((name) => (
+            <label key={name}>
+              {name === "lbin" ? "Wall" : name.toUpperCase()} (in)
+              <Input
+                type="number"
+                min={0}
+                step={name === "lbin" ? 0.001 : 0.125}
+                value={custom[name] ?? ""}
+                onChange={(e) =>
+                  field.customKey &&
+                  engine.setCustomValue(field.customKey, {
+                    ...custom,
+                    [name]: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+        {field.hint && <p className="hint">{field.hint}</p>}
+      </div>
+    );
+  }
+
+  if (field.type === "select") {
+    return (
+      <div className="system-configurator-field">
+        <label>{field.label}</label>
+        <Select
+          value={encode(value)}
+          onValueChange={(v) => field.key && engine.setField(field.key, decode(v))}
+          options={(field.options ?? []).map(([option, label]) => ({
+            value: encode(option),
+            label,
+          }))}
+          disabled={field.disabled}
+          aria-label={field.label}
+        />
+        {field.hint && <p className="hint">{field.hint}</p>}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ id: "", l: "", w: "", h: "", wt: "" });
+  const fileRef = useRef<HTMLInputElement>(null);
+  const selected: string[] = snapshot.config.skuIds ?? [];
+
+  return (
+    <div className="system-configurator-field">
+      <label>SKUs for this bay</label>
+      <div className="skus">
+        {snapshot.skus.map((sku) => (
+          <label className="sku" key={sku.id}>
+            <Checkbox
+              checked={selected.includes(sku.id)}
+              onCheckedChange={() => engine.toggleSku(sku.id)}
+              aria-label={`Select ${sku.id}`}
+            />
+            <div>
+              <b>{sku.id}</b> – {sku.name}
+              <small>
+                {sku.l} × {sku.w} × {sku.h} in · {Math.round(sku.wt).toLocaleString("en-US")} lb
+              </small>
+            </div>
+          </label>
+        ))}
+      </div>
+      <p className="skusum">
+        Governing load:{" "}
+        <b>
+          {snapshot.derived.pwMax} × {snapshot.derived.pdMax} × {snapshot.derived.hMax} in
+        </b>{" "}
+        · <b>{Math.round(snapshot.derived.wtMax).toLocaleString("en-US")} lb</b> ·{" "}
+        {snapshot.derived.skus.length} SKU{snapshot.derived.skus.length > 1 ? "s" : ""}
+      </p>
+      <div className="btnrow">
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen((v) => !v)}>
+          + Custom SKU
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+          Import JSON
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json"
+          hidden
+          onChange={async (e) => {
+            try {
+              const json = JSON.parse(await e.target.files![0].text());
+              engine.setSkus?.(Array.isArray(json) ? json : json.skus);
+            } catch {
+              window.alert("Invalid SKU JSON");
+            }
+          }}
+        />
+      </div>
+      {open && (
+        <div className="addsku open">
+          {(["id", "l", "w", "h", "wt"] as const).map((key) => (
+            <Input
+              key={key}
+              type={key === "id" ? "text" : "number"}
+              placeholder={key === "id" ? "SKU id" : key === "wt" ? "lb" : `${key.toUpperCase()} in`}
+              value={draft[key]}
+              onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+              aria-label={key}
+            />
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              const l = Number(draft.l), w = Number(draft.w), h = Number(draft.h), wt = Number(draft.wt);
+              if (!(l > 0 && w > 0 && h > 0 && wt > 0)) {
+                window.alert("Enter L, W, H and weight.");
+                return;
+              }
+              engine.addCustomSku({ id: draft.id || `SKU-${snapshot.skus.length + 1}`, name: "Custom SKU", l, w, h, wt });
+              setDraft({ id: "", l: "", w: "", h: "", wt: "" });
+              setOpen(false);
+            }}
+          >
+            Add SKU
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DECK_OPTIONS = [
+  ["none", "None"],
+  ["wire", "Wire mesh deck"],
+  ["bars", "Safety bars"],
+] as const;
+
+function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const [invalid, setInvalid] = useState<number | null>(null);
+  const [skuLevel, setSkuLevel] = useState<number | null>(null);
+  const [draftSkus, setDraftSkus] = useState<string[]>([]);
+  const levels: any[] = snapshot.derived.levels ?? [];
+  const orgEnabled = snapshot.config.organizer !== "none";
+  const levelSkus: Record<string, any> = snapshot.config.levelSkus ?? {};
+  const nPositions = snapshot.config.pallets ?? 2;
+  const skuIdsAt = (i: number): string[] => {
+    const v = levelSkus[i];
+    if (Array.isArray(v)) return v;
+    return Array.from({ length: nPositions }, () => v || snapshot.skus[0]?.id || "");
+  };
+  const skuLabel = (i: number) => {
+    const counts = new Map<string, number>();
+    skuIdsAt(i).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+    if (!counts.size) return "Select products";
+    return Array.from(counts)
+      .map(([id, qty]) => id + " ×" + qty)
+      .join(", ");
+  };
+
+  return (
+    <div className="system-configurator-field">
+      <label>Levels</label>
+      <p className="hint" style={{ margin: "0 0 6px" }}>
+        Clear opening = height from the level surface to the underside of the next beam. Minimum 12 in.
+      </p>
+      <Table className="lv">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Level</TableHead>
+            <TableHead>Opening</TableHead>
+            <TableHead>Deck</TableHead>
+            <TableHead>SKU on level</TableHead>
+            {orgEnabled && <TableHead>Org.</TableHead>}
+            <TableHead>Beam top</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {levels.map((level, i) => {
+            const opening = snapshot.config.levelOpen?.[i] ?? "";
+            return (
+              <TableRow key={i}>
+                <TableCell>{i === 0 ? "Floor" : `L${i}`}</TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={12}
+                    step={1}
+                    value={opening}
+                    placeholder={String(snapshot.derived.openAuto ?? "")}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        engine.setLevelOpen(i, null);
+                        setInvalid(null);
+                      } else if (Number(raw) >= 12) {
+                        engine.setLevelOpen(i, Number(raw));
+                        setInvalid(null);
+                      } else {
+                        setInvalid(i);
+                      }
+                    }}
+                    aria-label={`Opening for level ${i}`}
+                  />
+                  {invalid === i && <small className="system-configurator-invalid">Min. 12 in</small>}
+                </TableCell>
+                <TableCell>
+                  {i === 0 ? (
+                    "–"
+                  ) : (
+                    <Select
+                      value={snapshot.config.levelDeck?.[i] || "none"}
+                      onValueChange={(v) => engine.setLevelDeck(i, v)}
+                      options={DECK_OPTIONS.map(([value, label]) => ({ value, label }))}
+                      aria-label={`Deck for level ${i}`}
+                    />
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSkuLevel(i);
+                      setDraftSkus(skuIdsAt(i));
+                    }}
+                  >
+                    {skuLabel(i)}
+                  </Button>
+                </TableCell>
+                {orgEnabled && (
+                  <TableCell>
+                    {i === 1 ? (
+                      <Checkbox
+                        checked={snapshot.config.levelOrg?.[i] === true}
+                        onCheckedChange={(v) => engine.setLevelOrg(i, v === true)}
+                        aria-label="Organizer on first beam level"
+                      />
+                    ) : (
+                      "–"
+                    )}
+                  </TableCell>
+                )}
+                <TableCell>{i === 0 ? '0"' : `${Number(level.beamTop).toFixed(1)}"`}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <Dialog open={skuLevel !== null} onOpenChange={(v) => { if (!v) setSkuLevel(null); }}>
+        <DialogContent className="modal">
+          <DialogHeader>
+            <DialogTitle>Products for {skuLevel === 0 ? "floor" : "level L" + skuLevel}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <p>Choose the product type for each of the {nPositions} pallet positions on this level.</p>
+            {Array.from({ length: nPositions }, (_, p) => (
+              <label key={p}>
+                Position {p + 1}
+                <Select
+                  value={draftSkus[p] ?? ""}
+                  onValueChange={(v) => {
+                    const next = [...draftSkus];
+                    next[p] = v;
+                    setDraftSkus(next);
+                  }}
+                  options={snapshot.skus.map((sku) => ({ value: sku.id, label: sku.id + " – " + sku.name }))}
+                  aria-label={"Product for position " + (p + 1)}
+                />
+              </label>
+            ))}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSkuLevel(null)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (skuLevel !== null) engine.setLevelSkuPositions(skuLevel, draftSkus);
+                setSkuLevel(null);
+              }}
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function TunnelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const tunnels: number[] = snapshot.config.tunnelBays ?? [];
+  const n = snapshot.config.pallets ?? 2;
+  const hint = tunnels.length
+    ? `Tunnel opening ${snapshot.derived.clearOpen?.toFixed?.(1) ?? ""}" wide × ${snapshot.derived.levels?.[1]?.under?.toFixed?.(1) ?? ""}" high in bay ${tunnels.map((i) => i + 1).sort((a, b) => a - b).join(", ")}.`
+    : "Click a bay number to create a tunnel under the first beam level.";
+  return (
+    <div className="system-configurator-field">
+      <label>Tunnel (remove floor pallet positions)</label>
+      <div className="chips">
+        {Array.from({ length: snapshot.config.bays ?? 1 }, (_, i) => (
+          <Button
+            key={i}
+            type="button"
+            size="sm"
+            variant={tunnels.includes(i) ? "default" : "outline"}
+            className="chip"
+            onClick={() => engine.toggleTunnel(i)}
+          >
+            {i + 1}
+          </Button>
+        ))}
+      </div>
+      <Select
+        value={String(snapshot.config.tunnelRemove ?? "all")}
+        onValueChange={(v) => engine.setTunnelRemove(v)}
+        options={[
+          { value: "all", label: `Remove all ${n} floor positions in bay` },
+          ...Array.from({ length: Math.max(0, n - 1) }, (_, k) => ({
+            value: String(k + 1),
+            label: `Remove ${k + 1} floor position${k ? "s" : ""} (from left)`,
+          })),
+        ]}
+        aria-label="Tunnel floor positions to remove"
+      />
+      <p className="hint">{hint}</p>
+    </div>
+  );
+}
+
+function SidePanel({
+  snapshot,
+  engine,
+}: {
+  snapshot: ConfiguratorSnapshot;
+  engine: ConfiguratorEngine;
+}) {
+  const [presetName, setPresetName] = useState("");
+  const [presets, setPresets] = useState<Array<{ name: string; config: any }>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("sysconf.presets.v1") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const derived = snapshot.derived;
+  const exportPayload = useCallback(() => engine.getExport(), [engine]);
+
+  const savePresets = (next: typeof presets) => {
+    setPresets(next);
+    localStorage.setItem("sysconf.presets.v1", JSON.stringify(next));
+  };
+
+  return (
+    <>
+      <div className="sh">Summary</div>
+      <div className="kpis">
+        <div className="kpi"><small>Overall length</small><b>{Math.round(derived.length)}"</b></div>
+        <div className="kpi"><small>Overall depth</small><b>{Math.round(derived.width)}"</b></div>
+        <div className="kpi"><small>Frame height</small><b>{derived.H}"</b></div>
+        <div className="kpi"><small>Pallet positions</small><b>{snapshot.summary.positions}</b></div>
+        <div className="kpi"><small>Max load per bay</small><b>{snapshot.summary.bayLoad.toLocaleString("en-US")} lb</b></div>
+        <div className="kpi"><small>Steel (est.)</small><b>{Math.round(derived.steel).toLocaleString("en-US")} lb</b></div>
+      </div>
+      <div className="sh">Checks</div>
+      {snapshot.checks.map((check, i) => (
+        <div className="chk" key={i}>
+          <i className={check.s} />
+          <span>{check.t}</span>
+        </div>
+      ))}
+      <div className="sh">Export / integrate</div>
+      <div className="actions">
+        <Button type="button" size="sm" onClick={() => download("selective-rack-config.json", JSON.stringify(exportPayload(), null, 2), "application/json")}>
+          Config JSON
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(JSON.stringify(exportPayload(), null, 2))}>
+          Copy JSON
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            download(
+              "selective-rack-bom.csv",
+              ["Section,Item,Qty,Spec", ...snapshot.bom.map((r) => [r.sec, r.item, r.qty, r.spec].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\n"),
+              "text/csv",
+            )
+          }
+        >
+          BOM CSV
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => engine.exportGLB()}>
+          3D model (GLB)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            downloadElevationPdf({
+              config: snapshot.config,
+              derived: {
+                ...derived,
+                overall: { length: derived.length, depth: derived.width, height: derived.H },
+                beamLength: derived.beamLen,
+                frameDepth: derived.Dp,
+                beamSize: derived.beamSize,
+                estSteelLb: Math.round(derived.steel),
+              },
+              bom: snapshot.bom,
+              skus: snapshot.skus,
+            })
+          }
+        >
+          PDF elevation
+        </Button>
+      </div>
+      <div className="sh">Configurations (multi-config)</div>
+      <div className="actions">
+        <Input
+          placeholder="Configuration name"
+          value={presetName}
+          onChange={(e) => setPresetName(e.target.value)}
+          aria-label="Configuration name"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const name = presetName.trim() || `Configuration ${presets.length + 1}`;
+            savePresets([...presets, { name, config: structuredClone(snapshot.config) }]);
+            setPresetName("");
+          }}
+        >
+          Save current
+        </Button>
+      </div>
+      {presets.map((preset, i) => (
+        <div className="system-configurator-preset" key={i}>
+          <Badge variant="secondary">{preset.name}</Badge>
+          <Button type="button" size="xs" variant="ghost" onClick={() => engine.setConfig(structuredClone(preset.config))}>
+            Apply
+          </Button>
+          <Button type="button" size="xs" variant="ghost" onClick={() => savePresets(presets.filter((_, j) => j !== i))}>
+            Delete
+          </Button>
+        </div>
+      ))}
+      <p className="note">
+        Quantities are computed from the selected configuration. Beam capacities, steel weights and the checks are indicative only – not an engineered design. Verify against manufacturer load tables / RMI MH16.1 before issuing.
+      </p>
+      <div className="sh">Bill of materials</div>
+      <Table className="bom">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Item</TableHead>
+            <TableHead className="system-configurator-qty">Qty</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {snapshot.bom.map((row, i) =>
+            row.sec && snapshot.bom.findIndex((r) => r.sec === row.sec) === i ? (
+              <TableRow key={`sec-${i}`} className="sec">
+                <TableCell colSpan={2}>{row.sec}</TableCell>
+              </TableRow>
+            ) : (
+              <TableRow key={i}>
+                <TableCell>
+                  {row.item}
+                  <small>{row.spec}</small>
+                </TableCell>
+                <TableCell className="system-configurator-qty">{row.qty}</TableCell>
+              </TableRow>
+            ),
+          )}
+        </TableBody>
+      </Table>
+    </>
+  );
+}
+
+export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<ConfiguratorEngine | null>(null);
+  const [snapshot, setSnapshot] = useState<ConfiguratorSnapshot | null>(null);
+  const [error, setError] = useState("");
+  const [pane, setPane] = useState("config");
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const initialConfigRef = useRef(savedConfig);
+  const savedConfigRef = useRef(savedConfig);
+  savedConfigRef.current = savedConfig;
+  const appliedConfigRef = useRef<string | null>(null);
+  const readyToPersistRef = useRef(false);
+
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    try {
+      const engine = createConfiguratorEngine(root);
+      engineRef.current = engine;
+      const applyTheme = () =>
+        engine.setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+      applyTheme();
+      const observer = new MutationObserver(applyTheme);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      const unsubscribe = engine.subscribe(setSnapshot);
+      setSnapshot(engine.getSnapshot());
+      if (initialConfigRef.current) {
+        engine.setConfig(initialConfigRef.current);
+        appliedConfigRef.current = JSON.stringify(initialConfigRef.current);
+        readyToPersistRef.current = true;
+      }
+      return () => {
+        unsubscribe();
+        observer.disconnect();
+        engine.dispose();
+        engineRef.current = null;
+      };
+    } catch (e) {
+      console.error("SystemConfigurator init failed", e);
+      setError(String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const engine = engineRef.current;
+    if (!engine || !savedConfig) return;
+    const key = JSON.stringify(savedConfig);
+    if (appliedConfigRef.current === key) return;
+    appliedConfigRef.current = key;
+    engine.setConfig(savedConfig);
+    readyToPersistRef.current = true;
+  }, [savedConfig, snapshot]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !skus?.length) return;
+    engine.setSkus(skus);
+    // Re-apply the saved config once the project SKUs are known: level assignments
+    // reference those SKU ids and would be discarded before this point.
+    const saved = savedConfigRef.current;
+    if (saved) {
+      engine.setConfig(saved);
+      appliedConfigRef.current = JSON.stringify(saved);
+      readyToPersistRef.current = true;
+    }
+  }, [skus]);
+
+  useEffect(() => {
+    if (!snapshot || !readyToPersistRef.current) return;
+    const payload = engineRef.current?.getExport();
+    if (payload) onUpdateRef.current?.(payload);
+  }, [snapshot]);
+
+  const groups = useMemo(() => snapshot?.groups ?? [], [snapshot]);
+  const setVisibility = (key: "loads" | "dims" | "tags") => {
+    const engine = engineRef.current;
+    if (engine && snapshot) engine.setVisibility(key, !snapshot.visibility[key]);
+  };
+
+  return (
+    <div
+      className={`system-configurator pane-${pane}`}
+      ref={containerRef}
+      data-theme={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
+    >
+      <style>{configuratorStyles}</style>
+      {error && <div className="system-configurator-error">Configurator error: {error}</div>}
+      <main>
+        <aside id="config">
+          {configPanelHeader}
+          {groups.map((group) => (
+            <Fragment key={group.title}>
+              <details className="grp" open>
+                <summary>{group.title}</summary>
+                <div className="gb">
+                  {group.fields.map((field, i) => {
+                    if (field.type === "skus")
+                      return snapshot ? <SkuPanel key={i} snapshot={snapshot} engine={engineRef.current!} /> : null;
+                    if (field.type === "levels")
+                      return snapshot ? <LevelsPanel key={i} snapshot={snapshot} engine={engineRef.current!} /> : null;
+                    if (field.type === "tunnels")
+                      return snapshot ? <TunnelsPanel key={i} snapshot={snapshot} engine={engineRef.current!} /> : null;
+                    return <Field key={`${field.key ?? field.label}-${i}`} field={field} engine={engineRef.current!} />;
+                  })}
+                </div>
+              </details>
+            </Fragment>
+          ))}
+        </aside>
+        <section id="stage">
+          <div id="viewport" />
+          <div id="overlay" />
+          <div className="toolbar">
+            <div className="tg" id="views">
+              {(["iso", "front", "side", "top", "fit"] as const).map((view) => (
+                <Button key={view} type="button" size="xs" variant="outline" onClick={() => engineRef.current?.view(view)}>
+                  {view === "iso" ? "Iso" : view === "front" ? "Front" : view === "side" ? "Side" : view === "top" ? "Top" : "Fit"}
+                </Button>
+              ))}
+            </div>
+            <div className="tg">
+              <Button
+                type="button"
+                size="xs"
+                variant={snapshot?.measure.active ? "default" : "outline"}
+                onClick={() => engineRef.current?.setMeasure(!snapshot?.measure.active)}
+              >
+                Measure
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={snapshot?.measure.snap ? "default" : "outline"}
+                onClick={() => engineRef.current?.setSnap(!snapshot?.measure.snap)}
+              >
+                Snap
+              </Button>
+              <Button type="button" size="xs" variant="outline" onClick={() => engineRef.current?.clearMeasure()}>
+                Clear
+              </Button>
+            </div>
+            <div className="tg">
+              {(["loads", "dims", "tags"] as const).map((key) => (
+                <Button
+                  key={key}
+                  type="button"
+                  size="xs"
+                  variant={snapshot?.visibility[key] ? "default" : "outline"}
+                  onClick={() => setVisibility(key)}
+                >
+                  {key === "loads" ? "Loads" : key === "dims" ? "Dimensions" : "Bay tags"}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div id="hud">
+            {snapshot?.measure.active && (
+              <div className="hudbox" dangerouslySetInnerHTML={{ __html: snapshot.measure.help }} />
+            )}
+            {snapshot?.measure.list.length ? (
+              <div className="hudbox">
+                {snapshot.measure.list.map((item) => (
+                  <div className="mrow" key={item.i}>
+                    <span dangerouslySetInnerHTML={{ __html: item.text }} />
+                    <Button type="button" size="xs" variant="ghost" onClick={() => engineRef.current?.removeMeasure(item.i)}>
+                      ✕
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="stat" id="stat">{snapshot?.summary.stat}</div>
+        </section>
+        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} />}</aside>
+      </main>
+      <nav id="mnav" aria-label="Panels">
+        {(["config", "stage", "side"] as const).map((name) => (
+          <Button
+            key={name}
+            type="button"
+            variant={pane === name ? "default" : "ghost"}
+            onClick={() => setPane(name)}
+          >
+            {name === "config" ? "Configure" : name === "stage" ? "3D view" : "Summary & BOM"}
+          </Button>
+        ))}
+      </nav>
+    </div>
+  );
+}

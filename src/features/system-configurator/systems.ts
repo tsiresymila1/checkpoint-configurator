@@ -2,6 +2,19 @@
  *  products can be configured, so the two never drift apart. Only the systems marked `ready` have a configurator yet. */
 export type StorageSystem = { id: string; label: string; ready: boolean; match: RegExp };
 
+export type SystemConfiguratorConfigEntry = { id: string; name: string; config: any; summary?: any };
+export type SystemConfiguratorCatalog = { version: 2; activeConfigId: string; configs: SystemConfiguratorConfigEntry[] };
+
+export function systemConfiguratorCatalog(saved: any): SystemConfiguratorCatalog {
+  if (saved?.version === 2 && Array.isArray(saved.configs) && saved.configs.length) return saved;
+  if (saved?.config) {
+    const id = crypto.randomUUID();
+    return { version: 2, activeConfigId: id, configs: [{ id, name: "Configuration 1", config: saved.config, summary: saved.summary }] };
+  }
+  const id = crypto.randomUUID();
+  return { version: 2, activeConfigId: id, configs: [{ id, name: "Configuration 1", config: null }] };
+}
+
 export const STORAGE_SYSTEMS: StorageSystem[] = [
   { id: "selective", label: "Selective racking", ready: true, match: /selective/i },
   { id: "drive-in", label: "Drive-in", ready: false, match: /drive[- ]?in/i },

@@ -3,6 +3,7 @@
 export const TOOL_VERSIONS = {
   "SKU Wizard": "1.0",
   "WH Wizard": "1.0",
+  "Budget Hub": "1.0",
   "System Configurator": "1.0",
   "Data & Operation Analysis": "1.0",
   "Solution Browser": "1.0",

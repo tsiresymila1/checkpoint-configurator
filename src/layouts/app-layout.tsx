@@ -116,7 +116,9 @@ function AppLayout() {
         : location.pathname.endsWith("/system-configurator")
           ? "System Configurator"
           : location.pathname.endsWith("/configurator")
-          ? "WH Wizard"
+          ? new URLSearchParams(location.search).get("step") === "budget"
+            ? "Budget Hub"
+            : "WH Wizard"
           : location.pathname.endsWith("/data-analysis")
             ? "Data & Operation Analysis"
             : location.pathname === "/users"
