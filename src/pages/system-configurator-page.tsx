@@ -56,7 +56,6 @@ export default function SystemConfiguratorPage() {
   const persistCatalog = (next: SystemConfiguratorCatalog) => {
     if (!latest.current.project) return;
     updateTool("system_configurator", {
-      ...latest.current.project.tool_settings.system_configurator,
       version: 2,
       system,
       units: "in/lb",
