@@ -40,6 +40,14 @@ type Props = {
 const encode = (value: any) => JSON.stringify(value);
 const decode = (value: string) => JSON.parse(value);
 const num = (value: any) => Math.round(Number(value) || 0);
+const CUSTOM = "__custom__";
+const UNIT = /^s*-?[d.]+s*(in|ft|kg|lb|lbs|mm|cm|m)/i;
+
+/** The unit of a select whose choices are measures (inches, feet, kg…): then a value of one's own can be typed. */
+function measureUnit(options: [any, string][] | undefined): string | null {
+  const measures = (options ?? []).filter(([v, label]) => typeof v === "number" && UNIT.test(label));
+  return measures.length >= 2 ? (UNIT.exec(measures[0][1])![1] ?? null) : null;
+}
 
 function download(filename: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
@@ -57,6 +65,7 @@ type FieldProps = {
 
 function Field({ field, engine }: FieldProps) {
   const value = field.value;
+  const [customOpen, setCustomOpen] = useState(false);
   if (!field.visible) return null;
 
   if (field.type === "seg") {
@@ -152,19 +161,46 @@ function Field({ field, engine }: FieldProps) {
   }
 
   if (field.type === "select") {
+    const unit = measureUnit(field.options as [any, string][]);
+    const listed = (field.options ?? []).some(([option]) => option === value);
+    // A value that is not in the list is a custom one (typed here, or saved earlier).
+    const custom = !!unit && (!listed || customOpen);
+    const numbers = (field.options ?? []).filter(([option]) => typeof option === "number").map(([option]) => option as number);
     return (
       <div className="system-configurator-field">
         <label>{field.label}</label>
         <Select
-          value={encode(value)}
-          onValueChange={(v) => field.key && engine.setField(field.key, decode(v))}
-          options={(field.options ?? []).map(([option, label]) => ({
-            value: encode(option),
-            label,
-          }))}
+          value={custom ? CUSTOM : encode(value)}
+          onValueChange={(v) => {
+            if (!field.key) return;
+            if (v === CUSTOM) {
+              setCustomOpen(true);
+              if (typeof value !== "number") engine.setField(field.key, numbers[Math.floor(numbers.length / 2)]);
+              return;
+            }
+            setCustomOpen(false);
+            engine.setField(field.key, decode(v));
+          }}
+          options={[
+            ...(field.options ?? []).map(([option, label]) => ({ value: encode(option), label })),
+            ...(unit ? [{ value: CUSTOM, label: "Custom…" }] : []),
+          ]}
           disabled={field.disabled}
           aria-label={field.label}
         />
+        {custom && (
+          <div className="system-configurator-custom-value">
+            <Input
+              type="number"
+              min={0}
+              step="any"
+              value={typeof value === "number" ? value : ""}
+              onChange={(e) => field.key && e.target.value !== "" && engine.setField(field.key, Number(e.target.value))}
+              aria-label={`${field.label}, your own value in ${unit}`}
+            />
+            <span>{unit}</span>
+          </div>
+        )}
         {field.hint && <p className="hint">{field.hint}</p>}
       </div>
     );

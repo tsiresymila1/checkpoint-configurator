@@ -37,6 +37,7 @@ export const configuratorStyles = `
 .system-configurator .system-configurator-invalid{color:var(--destructive);font-size:11px}
 .system-configurator .system-configurator-seg{display:flex;gap:6px;flex-wrap:wrap}
 .system-configurator .system-configurator-custom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.system-configurator .system-configurator-custom-value{display:flex;align-items:center;gap:8px;margin-top:8px}.system-configurator .system-configurator-custom-value input{flex:1;min-width:0}.system-configurator .system-configurator-custom-value span{font-size:12px;color:var(--muted-foreground)}
 .system-configurator .system-configurator-custom label{font-size:11px;color:var(--muted-foreground)}
 .system-configurator .system-configurator-field [data-slot=input]{height:36px}
 
