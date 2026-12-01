@@ -45,20 +45,23 @@ export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadP
   for (const x of [-1, 0, 1]) add(x * (l / 2 - bl / 2), bottom / 2, 0, bl, bottom, w, boards);
   return parts;
 }
-export function chepWoodPalletParts(p: PalletInput): LoadPart[] {
+/** `unit` is the length of one inch in the units of the result (metres by default; 1 when the result is in inches). */
+export function chepWoodPalletParts(p: PalletInput, unit = 0.0254): LoadPart[] {
   const l = p.palletLength / 1000,
     w = p.palletWidth / 1000,
     h = p.palletHeight / 1000;
-  const IN = 0.0254;
+  const IN = unit;
   const parts: LoadPart[] = [];
   const add = (x: number, y: number, z: number, a: number, b: number, c: number, tone: "wood" | "blue" | "dark") =>
     parts.push({ position: [x, y, z], size: [a, b, c], tone });
   // Solid blue CHEP base: visible as a full band between the beam and the load.
-  add(0, h * 0.375, 0, l, h * 0.75, w, "blue");
+  // The base reaches up to the deck boards: no gap under the load.
+  const base = h - IN * 0.8;
+  add(0, base / 2, 0, l, base, w, "blue");
   // Two recessed windows on each long side.
   for (const sz of [-1, 1])
     for (const px of [-l * 0.26, l * 0.26])
-      add(px, h * 0.4, sz * (w / 2 + IN * 0.02), l * 0.3, h * 0.42, IN * 0.06, "dark");
+      add(px, h * 0.4, sz * (w / 2 + IN * 0.02), l * 0.3, base * 0.55, IN * 0.06, "dark");
   // Light wooden deck boards on top, with a thin blue rim flush to the deck.
   const boards = 11;
   for (let i = 0; i < boards; i++)

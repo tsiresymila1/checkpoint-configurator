@@ -2054,7 +2054,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         palletHeight: ph * 1000,
       };
       const parts =
-        type === "chep" ? chepWoodPalletParts(dims) : palletBoards(dims, palletStyleOf(type));
+        type === "chep" ? chepWoodPalletParts(dims, 1) : palletBoards(dims, palletStyleOf(type));
       for (const part of parts) {
         const [w, h, d] = part.size,
           [px, py, pz] = part.position;
