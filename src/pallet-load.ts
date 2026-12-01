@@ -78,7 +78,7 @@ export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] 
   }
   return parts;
 }
-/** The CHEP plastic pallet: three skids along the length, a slotted deck (solid rim, a solid band down the middle, and
+/** The CHEP plastic pallet: nine feet in three rows with fork windows between them, a slotted deck (solid rim, a solid band down the middle, and
  *  cross slots on each side). All one light blue plastic. */
 export function chepPlasticPalletParts(p: PalletInput): LoadPart[] {
   const l = p.palletLength / 1000,
@@ -90,8 +90,10 @@ export function chepPlasticPalletParts(p: PalletInput): LoadPart[] {
   const skid = h * 0.62,
     deck = h - skid,
     rw = w * 0.17;
-  // Three skids along the length, as the feet of the pallet.
-  for (const v of [-1, 0, 1]) add(0, skid / 2, v * (w / 2 - rw / 2), l, skid, rw);
+  // Nine feet (three rows of three) with open windows between them for the forks.
+  const foot = l * 0.22;
+  for (const v of [-1, 0, 1])
+    for (const u of [-1, 0, 1]) add(u * (l / 2 - foot / 2), skid / 2, v * (w / 2 - rw / 2), foot, skid, rw);
   const top = h - deck / 2;
   const rim = w * 0.07, // solid edge and middle band
     end = l * 0.05;
