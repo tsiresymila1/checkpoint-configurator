@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { PALETTE, rgb } from "./palette.ts";
 
 /**
  * Client-side, dimensioned FRONT ELEVATION export for the selective racking
@@ -25,10 +26,10 @@ const PAGE_W = 297; // A4 landscape, mm
 const PAGE_H = 210;
 const MM_PER_IN = 25.4;
 
-const INK: RGB = [31, 45, 61];
-const STEEL: RGB = [30, 95, 181];
-const BEAM: RGB = [238, 123, 28];
-const DIM: RGB = [14, 116, 144];
+const INK: RGB = rgb(PALETTE.ink);
+const STEEL: RGB = rgb(PALETTE.frame);
+const BEAM: RGB = rgb(PALETTE.beam);
+const DIM: RGB = rgb(PALETTE.dimension);
 const GRID: RGB = [196, 205, 214];
 const PALLET: RGB = [185, 140, 82];
 const PALE: RGB = [234, 240, 245];
@@ -208,13 +209,13 @@ function titleBlock(
 /* front elevation                                                     */
 /* ------------------------------------------------------------------ */
 
-const LOAD: RGB = [242, 194, 48];
-const PALLET_BLUE: RGB = [127, 176, 232];
-const PALLET_EDGE: RGB = [47, 111, 181];
-const RED: RGB = [182, 28, 36];
-const FRAME_BLUE: RGB = [18, 38, 168];
-const BEAM_ORANGE: RGB = [246, 126, 32];
-const NUM_BLUE: RGB = [26, 82, 190];
+const LOAD: RGB = rgb(PALETTE.load);
+const PALLET_BLUE: RGB = rgb(PALETTE.palletPlastic);
+const PALLET_EDGE: RGB = rgb(PALETTE.palletEdge);
+const RED: RGB = rgb(PALETTE.title);
+const FRAME_BLUE: RGB = rgb(PALETTE.frame);
+const BEAM_ORANGE: RGB = rgb(PALETTE.beam);
+const NUM_BLUE: RGB = rgb(PALETTE.dimension);
 
 /** A typical bay seen from the front, drawn like a rack sales elevation: blue uprights, orange beams with their decking,
  *  light-blue pallets under yellow loads marked with their height and maximum weight, the height of each beam on the right,
@@ -232,8 +233,8 @@ function frontElevation(
 
   const AX0 = 28,
     AX1 = 262,
-    TOP = 24,
-    FLOOR = 168;
+    TOP = 38, // room above the rack for the bay dimensions
+    FLOOR = 160;
   const k = Math.min((AX1 - AX0 - 50) / (bayW * MM_PER_IN), (FLOOR - TOP) / (H * MM_PER_IN));
   const wMm = bayW * MM_PER_IN * k;
   const x0 = AX0 + (AX1 - AX0 - 50 - wMm) / 2 + 12;
@@ -329,6 +330,17 @@ function frontElevation(
     }
   });
 
+  // dimensions: frame height and the clear height of each level (left), bay and clear opening (above)
+  vDim(doc, Y(H), FLOOR, X(0), x0 - 22, `${inch(H)} (${ftIn(H)}) frame height`, "left", 7.2);
+  v.levels.forEach((l) => {
+    if (!(l.opening > 0)) return;
+    const base = l.level === 0 ? 0 : l.beamTop;
+    if (S(l.opening) < 6) return;
+    vDim(doc, Y(base + l.opening), Y(base), X(0), x0 - 9, `${inch(l.opening)} clear`, "left", 6);
+  });
+  hDim(doc, X(0), X(bayW), Y(H), Y(H) - 7, `${inch(bayW)} bay (outside to outside)`, 7.2);
+  hDim(doc, X(v.postW), X(bayW - v.postW), Y(H), Y(H) - 14, `${inch(clear)} clear opening`, 7.2);
+
   // red title bar
   const label = `Elevation - ${v.bays} bay${v.bays === 1 ? "" : "s"}, beams ${fmt(v.beamLenIn)}" c/c`;
   doc.setFillColor(...RED);
@@ -337,13 +349,20 @@ function frontElevation(
   doc.setFontSize(14);
   doc.setTextColor(...WHITE);
   doc.text(label, x0 - 6 + (wMm + 12 + 36) / 2, FLOOR + 18, { align: "center" });
-  doc.setFontSize(7);
+  doc.setFontSize(7.4);
+  doc.setTextColor(...INK);
+  const first = loads.find((q) => q);
+  const facts = [
+    `Frame ${fmt(H)}" high x ${fmt(d.frameDepth ?? 0)}" deep`,
+    `${n} pallet${n === 1 ? "" : "s"} per bay level`,
+    first ? `Pallet height ${inch(num(first.palletH, 0))}` : "",
+    Number.isFinite(num(d.palletToPost, NaN)) ? `Product to post ${inch(num(d.palletToPost, 0))}` : "",
+    Number.isFinite(num(d.palletGap, NaN)) ? `Product to product ${inch(num(d.palletGap, 0))}` : "",
+  ].filter(Boolean);
+  doc.text(facts.join("   |   "), x0 - 6, FLOOR + 27);
+  doc.setFontSize(6.6);
   doc.setTextColor(110, 122, 134);
-  doc.text(
-    `Frame ${fmt(H)}" high, ${fmt(d.frameDepth ?? 0)}" deep. All dimensions in inches. Not an engineered design.`,
-    x0 - 6,
-    FLOOR + 27,
-  );
+  doc.text("All dimensions in inches (feet and inches for the frame). Not an engineered design.", x0 - 6, FLOOR + 32);
 }
 
 /** The part of a beam level between the beam top and the pallet: nothing (the pallet sits on the beam). */
@@ -387,8 +406,8 @@ function sideElevation(
   doc.line(x0 - 14, yFloor, x0 + wMm + 14, yFloor);
   // the two posts, with their bracing
   doc.setLineWidth(0.4);
-  doc.setDrawColor(...STEEL);
-  doc.setFillColor(...PALE);
+  doc.setDrawColor(10, 24, 120);
+  doc.setFillColor(...FRAME_BLUE);
   const pw = Math.max(1.2, postD * MM_PER_IN * k);
   doc.rect(X(0), Y(H), pw, hMm, "FD");
   doc.rect(X(depth) - pw, Y(H), pw, hMm, "FD");
@@ -410,8 +429,8 @@ function sideElevation(
     const load = loads.find((q) => q && q.level === l.level);
     if (l.level > 0 || l.beamTop > 0) {
       for (const bx of [X(0), X(depth) - Math.max(1.2, 2 * MM_PER_IN * k)]) {
-        doc.setFillColor(...BEAM);
-        doc.setDrawColor(170, 80, 12);
+        doc.setFillColor(...BEAM_ORANGE);
+        doc.setDrawColor(...rgb(PALETTE.beamEdge));
         doc.setLineWidth(0.2);
         doc.rect(bx, Y(l.beamTop), Math.max(1.2, 2 * MM_PER_IN * k), beamH, "FD");
       }
@@ -425,10 +444,10 @@ function sideElevation(
     const cx = depth / 2;
     // pallet, then the load
     doc.setLineWidth(0.14);
-    doc.setDrawColor(140, 98, 54);
-    doc.setFillColor(...PALLET);
+    doc.setDrawColor(...PALLET_EDGE);
+    doc.setFillColor(...PALLET_BLUE);
     doc.rect(X(cx - pd / 2), Y(base + ph), pd * MM_PER_IN * k, ph * MM_PER_IN * k, "FD");
-    doc.setFillColor(212, 178, 130);
+    doc.setFillColor(...LOAD);
     doc.rect(X(cx - ld / 2), Y(base + lh), ld * MM_PER_IN * k, (lh - ph) * MM_PER_IN * k, "FD");
     const clear = l.opening;
     rows.push({ label: l.level === 0 ? "Floor" : `L${l.level}`, pallet: inch(ph), clear: inch(clear) });

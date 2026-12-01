@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { chepWoodPalletParts, chepPlasticPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
 import { packagingTexture } from "../../packaging-textures.ts";
+import { PALETTE } from "./palette.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
 export type FieldDescriptor = {
@@ -1488,10 +1489,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       ...o,
     });
   const COL = {
-    post: "#1e5fb5",
-    brace: "#3a7fd1",
-    beam: "#ee7b1c",
-    conn: "#b95a0b",
+    post: PALETTE.frame,
+    brace: PALETTE.brace,
+    beam: PALETTE.beam,
+    conn: PALETTE.beamEdge,
     plate: "#8d97a3",
     shim: "#e0bb5c",
     anchor: "#cfd5dc",
@@ -1513,7 +1514,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   MS.pallet.roughness = 0.9;
   MS.pallet.metalness = 0;
   MS.palletBlue = mat("#1c6fe0", { roughness: 0.55, metalness: 0.02 });
-  MS.palletPlastic = mat("#3f9fe3", { roughness: 0.4, metalness: 0.02 });
+  MS.palletPlastic = mat(PALETTE.palletPlastic, { roughness: 0.4, metalness: 0.02 });
   MS.palletWood = mat("#dcb87a", { roughness: 0.95, metalness: 0 });
   MS.palletBlueDark = mat("#084c9e", { roughness: 0.6, metalness: 0.05 });
   MS.orgFabric = mat("#8a9199", { roughness: 0.95, metalness: 0 });
