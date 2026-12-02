@@ -20,12 +20,12 @@ export function SkuHint({ specs, state, onChange }: { specs: Spec[]; state: Filt
     <aside className="catalog-sku-hint" aria-label="From the SKU Wizard">
       <PackageCheck size={20} strokeWidth={1.5} />
       <p>
-        <strong>From the SKU Wizard of “{project.name}”</strong>
-        <span>
-          {products} {products === 1 ? "product" : "products"} on {loads.map((l) => LOAD_LABEL[l]).join(", ")}.
-          {suggestion.unmatched.length > 0 &&
-            ` The matrix has no “${suggestion.unmatched.map((l) => LOAD_LABEL[l]).join("”, “")}” option yet.`}
-        </span>
+        <strong>
+          Your SKUs: {products} {products === 1 ? "product" : "products"} on {loads.map((l) => LOAD_LABEL[l]).join(", ")}
+        </strong>
+        {suggestion.unmatched.length > 0 && (
+          <span>The matrix has no “{suggestion.unmatched.map((l) => LOAD_LABEL[l]).join("”, “")}” option yet.</span>
+        )}
       </p>
       {applied ? (
         <Button variant="ghost" size="sm" onClick={() => onChange({ ...state, choices: { ...state.choices, [suggestion.spec.name]: [] } })}>

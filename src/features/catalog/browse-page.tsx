@@ -238,7 +238,6 @@ export default function BrowsePage() {
       .sort(([a], [b]) => Number(a === "") - Number(b === "") || order.indexOf(a) - order.indexOf(b))
       .map(([id, items]) => ({ id, name: (id && categoryName(id)) || "Other", items }));
   }, [shown, categories]);
-  const families = categories.filter((c) => c.count > 0);
   const active = activeCount(state);
   // The questions are asked on the first visit even when no product is published yet.
   const dialogs = (
@@ -349,11 +348,6 @@ export default function BrowsePage() {
         <header className="catalog-intro">
           <span className="catalog-eyebrow">The range</span>
           <h2>Browse by category</h2>
-          <p>
-            {families.length
-              ? `Our full range in ${families.length} ${families.length === 1 ? "family" : "families"}: ${families.map((c) => c.name).join(", ")}.`
-              : `${products.length} ${products.length === 1 ? "product" : "products"} and services.`}
-          </p>
         </header>
         <div className="catalog-toolbar">
           <label className="catalog-search">
@@ -383,23 +377,19 @@ export default function BrowsePage() {
         </div>
         <p className="catalog-count-line" role="status">
           {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
+          {loads.length > 0 && (
+            <span>
+              {" · "}Unit loads: <b>{loads.join(", ")}</b>
+              {hiddenByLoads > 0 ? ` (${hiddenByLoads} hidden)` : ""}
+            </span>
+          )}
+          {picked.length > 0 && (
+            <span>
+              {" · "}Equipment for: <b>{picked.map((s) => s.name).join(", ")}</b>
+              {!shown.some((p) => machine(p)) ? " (no machine of the catalog works with it for now)" : ""}
+            </span>
+          )}
         </p>
-        {(loads.length > 0 || picked.length > 0) && (
-          <p className="catalog-drivers" role="status">
-            {loads.length > 0 && (
-              <span>
-                Unit loads: <b>{loads.join(", ")}</b>
-                {hiddenByLoads > 0 ? ` · ${hiddenByLoads} hidden that handle other loads` : ""}
-              </span>
-            )}
-            {picked.length > 0 && (
-              <span>
-                Equipment for: <b>{picked.map((s) => s.name).join(", ")}</b>
-                {!shown.some((p) => machine(p)) ? " · no machine of the catalog works with it for now" : ""}
-              </span>
-            )}
-          </p>
-        )}
         <div className="catalog-results-options">
           {fitById.size > 0 && (
             <label className="catalog-check">
@@ -414,7 +404,7 @@ export default function BrowsePage() {
             </label>
           )}
         </div>
-        {entry && <OperationBar entry={entry} answers={engaged ? answers : null} onEdit={() => setAsking(true)} skuNames={skuNames} />}
+        {entry && !engaged && <OperationBar entry={entry} answers={null} onEdit={() => setAsking(true)} skuNames={skuNames} />}
         {result && fitRows && <RecommendedPanel result={result} answers={answers} rows={fitRows} />}
         <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />

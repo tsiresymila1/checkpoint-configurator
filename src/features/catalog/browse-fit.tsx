@@ -113,12 +113,15 @@ export function OperationFilters({
           {hasData && (
             <div className="catalog-sku-hint" role="status">
               <PackageCheck size={20} strokeWidth={1.5} />
-              <p>
-                <strong>From the project “{project!.name}”</strong>
-                {fromProject.lines.map((l) => (
-                  <span key={l}>{l}</span>
-                ))}
-              </p>
+              <div className="catalog-sku-text">
+                <strong>Answers from the project</strong>
+                <details>
+                  <summary>What was read ({fromProject.lines.length})</summary>
+                  {fromProject.lines.map((l) => (
+                    <span key={l}>{l}</span>
+                  ))}
+                </details>
+              </div>
               {applied ? (
                 <small>Applied</small>
               ) : (
