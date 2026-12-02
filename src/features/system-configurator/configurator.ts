@@ -444,7 +444,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         while (ids.length < S.pallets) ids.push(defaultSkuId);
         ls[i] = ids.slice(0, S.pallets);
       } else if (!v) {
-        ls[i] = defaultSkuId;
+        // A level added later continues the turn of the selected products (level 1 the first, level 2 the second...).
+        const turn = (Array.isArray(S.skuIds) ? S.skuIds : []).filter((id) => SKUS.some((k) => k.id === id));
+        const at = Math.max(0, i - (S.floorLoad ? 0 : 1));
+        ls[i] = turn.length ? turn[at % turn.length] : defaultSkuId;
       }
     }
     Object.keys(ls).forEach((k) => {
