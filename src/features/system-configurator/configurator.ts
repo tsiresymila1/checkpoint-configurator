@@ -2172,12 +2172,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 // Wire fingers (about every 4 in), not a plate: the beam stays visible between them.
                 const drop = D.bType === "step" ? 1.6 : S.deckMount === "inside" ? 2.2 : 2.6;
                 const zf =
-                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + 0.2);
+                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + 0.1);
                 const nf = Math.max(2, Math.round(w / 4));
                 for (let q = 0; q < nf; q++) {
                   const fx = px - w / 2 + ((q + 0.5) * w) / nf;
-                  M(g, BOX(0.32, drop, 0.32), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
-                  M(g, BOX(0.32, 0.32, 0.9), mt.deck, fx, yd - drop + 0.16, zf - s * 0.45, { ns: 1 });
+                  // A wire of the mesh bent down against the face of the beam, with a small return at the end.
+                  M(g, BOX(0.18, drop, 0.18), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
+                  M(g, BOX(0.18, 0.18, 0.5), mt.deck, fx, yd - drop + 0.09, zf - s * 0.25, { ns: 1 });
                 }
               }
               // The channels under the wire that carry the pallet across the two beams.
