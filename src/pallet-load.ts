@@ -75,6 +75,10 @@ export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] 
   }
   // Stringers under the deck along the long sides (they leave the 90 mm opening).
   for (const z of [zs[0], zs[2]]) add(0, h - deck - stringer / 2, z, l, stringer, bw);
+  // The same on the short sides, so that the four faces are alike: a base board under each row of blocks across the
+  // pallet (the floor of every opening) and a stringer under the deck at both ends.
+  for (const x of xs) add(x, base / 2, 0, bl, base, w);
+  for (const x of [xs[0], xs[2]]) add(x, h - deck - stringer / 2, 0, bl, stringer, w);
   return parts;
 }
 /** The CHEP plastic pallet: nine feet in three rows with fork windows between them, a slotted deck (solid rim, a solid band down the middle, and
