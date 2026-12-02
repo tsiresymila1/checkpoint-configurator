@@ -2116,7 +2116,28 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             const plateH = S.connector === "bolted" ? D.beamH + 4 : D.beamH * 2.2 + 1;
             const plateTop = L.top + 0.5;
             const plateY = plateTop - plateH / 2;
-            M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
+            if (S.connector === "bolted") M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
+            else {
+              // Pinned end bracket (as the real part): an angle with a corner. One face covers the inner face of the post
+              // (the beam is welded to it; its lower part tapers to a point), the other face is bent at 90 degrees round
+              // the corner of the post and lies on the slotted front face, where the hooks are.
+              const bracket = geo(`brk${sz}|${plateH.toFixed(2)}`, () => {
+                const w = sz / 2;
+                const sh = new THREE.Shape();
+                sh.moveTo(-w, 0);
+                sh.lineTo(w, 0);
+                sh.lineTo(w, -plateH * 0.62);
+                sh.lineTo(0, -plateH);
+                sh.lineTo(-w, -plateH * 0.62);
+                sh.closePath();
+                const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.35, bevelEnabled: false });
+                gg.translate(0, 0, -0.175);
+                gg.rotateY(Math.PI / 2);
+                return gg;
+              });
+              M(g, bracket, mt.beam, xe - e * 0.18, plateTop, z, { ns: 1 });
+              M(g, BOX(1.8, plateH, 0.35), mt.beam, xe + e * 0.9, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
+            }
             if (!ghost) {
               // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
               // bolts of an end plate or the clips of a hook-in connector.
@@ -2125,9 +2146,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               // Fixings along the plate, from just under the top to near the bottom.
               const rows = (n) => Array.from({ length: n }, (_, q) => plateTop - 1.2 - (q * (plateH - 2.4)) / Math.max(n - 1, 1));
               if (pinsN) {
-                // Teardrop pins (rivet heads) and the small hook plate between them.
-                for (const yq of rows(pinsN)) M(g, CYL(0.32, 0.4, 10), mt.hw, xe - e * 0.5, yq, z, { rz: Math.PI / 2, ns: 1 });
-                M(g, BOX(0.15, Math.min(3.2, plateH * 0.35), Math.min(1.2, sz * 0.4)), mt.hw, xe - e * 0.45, plateY - plateH * 0.08, z, { ns: 1 });
+                // The hooks of the bracket: a slot in the plate with a hook that goes through it into the post.
+                for (const yq of rows(pinsN)) {
+                  M(g, BOX(1.0, 1.5, 0.1), mt.guardDark, xe + e * 0.9, yq, z + s * (sz / 2 + 0.38), { ns: 1 });
+                  M(g, BOX(0.6, 1.1, 0.5), mt.beam, xe + e * 0.9, yq, z + s * (sz / 2 + 0.55), { ns: 1 });
+                }
+                // Two holes in the lower part of the plate.
+                for (const hy of [plateTop - plateH * 0.5, plateTop - plateH * 0.78])
+                  M(g, CYL(0.22, 0.12, 8), mt.guardDark, xe - e * 0.37, hy, z, { rz: Math.PI / 2, ns: 1 });
               } else if (conn === "bolted") {
                 // C beam: four hex bolts in a column on the end plate.
                 for (const yq of rows(4)) M(g, CYL(0.55, 0.55, 6), mt.hw, xe - e * 0.62, yq, z, { rz: Math.PI / 2, ns: 1 });
