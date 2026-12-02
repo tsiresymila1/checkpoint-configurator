@@ -417,7 +417,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!["none", "overhead"].includes(S.tie)) S.tie = "none";
     if (!["long", "short"].includes(S.orient)) S.orient = "long";
     if (!hasOpt(BEAMS, S.beamType)) S.beamType = "box";
-    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "pin2";
+    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "pin3";
+    // The beam type decides how it joins the frame: a C beam is bolted with a 4-bolt end plate; the continuous and
+    // the step beam have an end plate with pins that go into the teardrop slots of the post (only the plate height
+    // changes with the beam height).
+    if (S.beamType === "cchan") S.connector = "bolted";
+    else if (S.connector === "bolted") S.connector = "pin3";
     if (!hasOpt(SAFETY, S.safety)) S.safety = "drop";
     if (!Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
     if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
@@ -1409,7 +1414,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           k: "connector",
           t: "select",
           l: "Beam connector type",
-          o: CONNECTORS,
+          o: () => (S.beamType === "cchan" ? CONNECTORS.filter((c) => c[0] === "bolted") : CONNECTORS.filter((c) => c[0] !== "bolted")),
+          h: () =>
+            S.beamType === "cchan"
+              ? "A C beam is bolted to the frame with a 4-bolt end plate."
+              : `The end plate is ${(D.beamH + 3).toFixed(1)} in high (beam height + 3 in); its pins go into the teardrop slots of the post.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2101,25 +2110,26 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(D.clearOpen, D.beamH * 0.55, 0.3), mt.beam, cx, L.top - D.beamH * 0.275, z - s * (D.beamW / 2 + 1.65));
           }
           for (const e of [-1, 1]) {
-            M(
-              g,
-              BOX(0.3, D.beamH + 1.2, D.beamW + 0.6),
-              mt.conn,
-              cx + e * (D.clearOpen / 2 - 0.15),
-              L.top - D.beamH / 2,
-              z,
-            );
+            if (D.bType !== "cchan")
+              M(
+                g,
+                BOX(0.3, D.beamH + 3, D.beamW + 0.8),
+                mt.conn,
+                cx + e * (D.clearOpen / 2 - 0.15),
+                L.top - D.beamH / 2,
+                z,
+              );
             if (!ghost) {
               // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
               // bolts of an end plate or the clips of a hook-in connector.
               const xe = cx + e * (D.clearOpen / 2),
                 yb = L.top - D.beamH / 2,
                 zo = z + s * (D.beamW / 2 + 0.35);
-              const conn = D.bType === "cchan" ? "bolted" : S.connector;
+              const conn = S.connector;
               const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[conn] || 0;
               if (pinsN) {
                 for (let q = 0; q < pinsN; q++) {
-                  const yq = yb + (q - (pinsN - 1) / 2) * ((D.beamH + 0.4) / pinsN);
+                  const yq = yb + (q - (pinsN - 1) / 2) * ((D.beamH + 1.6) / Math.max(pinsN - 1, 1)) * (pinsN > 1 ? 0.9 : 0);
                   M(g, CYL(0.32, 0.5, 8), mt.hw, xe - e * 0.9, yq, zo, { rx: Math.PI / 2, ns: 1 });
                 }
               } else if (conn === "bolted") {
