@@ -2113,7 +2113,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             // The bracket that fixes the beam to the frame: a plate that covers the inner face of the post (as wide as the
             // post is deep), starting at the top of the beam and going down well below it.
             const xe = cx + e * (D.clearOpen / 2);
-            const plateH = S.connector === "bolted" ? D.beamH + 4 : D.beamH * 2.2 + 1;
+            // The bolted bracket goes down below the beam: its bolts are on the slotted face, under the beam.
+            const plateH = S.connector === "bolted" ? D.beamH + 9 : D.beamH * 2.2 + 1;
             const plateTop = L.top + 0.5;
             const plateY = plateTop - plateH / 2;
             if (S.connector === "bolted") M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
@@ -2158,19 +2159,20 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 for (const hy of [plateTop - plateH * 0.5, plateTop - plateH * 0.78])
                   M(g, CYL(0.22, 0.12, 8), mt.guardDark, xe - e * 0.37, hy, z, { rz: Math.PI / 2, ns: 1 });
               } else if (conn === "bolted") {
-                // C beam: four hex bolts in a column on the end plate.
-                for (const yq of rows(4)) M(g, CYL(0.55, 0.55, 6), mt.hw, xe - e * 0.62, yq, z, { rz: Math.PI / 2, ns: 1 });
+                // C beam: four hex bolts in a column on the second face of the angle (the face of the frame with the
+                // slots), under the beam.
+                for (let q = 0; q < 4; q++)
+                  M(g, CYL(0.55, 0.5, 6), mt.hw, xe + e * 0.9, L.top - D.beamH - 1.5 - q * 1.9, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
               } else if (conn === "hook") {
                 for (const yq of rows(2)) M(g, BOX(0.9, 0.7, sz * 0.7), mt.hw, xe - e * 0.6, yq, z, { ns: 1 });
               }
-              // Safety pin(s) through the top of the connector, at the post face.
+              // Safety pin(s): through the second face of the angle, low on the bracket (not on the top of the beam).
               const pinN = SAFETY_N[S.safety];
               for (let q = 0; q < pinN; q++) {
-                const zp = z + (q - (pinN - 1) / 2) * (D.beamW * 0.55);
-                const head = S.safety === "drop" ? 0.6 : 0.85;
-                M(g, CYL(0.17, 2.4, 6), mt.hw, xe - e * 1.1, L.top + 0.2, zp, { ns: 1 });
-                M(g, BOX(head, 0.3, head), mt.hw, xe - e * 1.1, L.top + 1.5, zp, { ns: 1 });
-                if (S.safety === "hd") M(g, BOX(0.3, 0.9, 0.3), mt.hw, xe - e * 0.8, L.top + 0.9, zp, { ns: 1 });
+                const yp = plateTop - plateH + 1.4 + q * 1.5;
+                const zf = z + s * (sz / 2 + 0.35);
+                M(g, CYL(0.17, 1.2, 6), mt.hw, xe + e * 0.9, yp, zf + s * 0.5, { rx: Math.PI / 2, ns: 1 });
+                M(g, CYL(S.safety === "drop" ? 0.4 : 0.55, 0.18, 10), mt.hw, xe + e * 0.9, yp, zf + s * 1.15, { rx: Math.PI / 2, ns: 1 });
               }
             }
           }
