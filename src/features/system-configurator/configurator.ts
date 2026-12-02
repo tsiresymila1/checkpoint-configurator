@@ -2136,8 +2136,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 return gg;
               });
               M(g, bracket, mt.beam, xe - e * 0.18, plateTop, z, { ns: 1 });
-              M(g, BOX(1.8, plateH, 0.35), mt.beam, xe + e * 0.9, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
             }
+            // The corner of the angle: the second face is bent at 90 degrees round the post and reaches the other (slotted)
+            // face of the frame. Every connector has it, the bolted one of the C beam too.
+            M(g, BOX(1.8, plateH, 0.35), mt.beam, xe + e * 0.9, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
+            M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
             if (!ghost) {
               // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
               // bolts of an end plate or the clips of a hook-in connector.
