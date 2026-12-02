@@ -2143,8 +2143,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             }
           }
         }
-        // On a step beam the mesh rests on the two ledges, between the tubes; otherwise it covers the beams.
-        const zspan = D.bType === "step" ? 2 * bz - D.beamW + 3.4 : D.deckDepth;
+        // Waterfall: the mesh covers the beams and its wires bend down over the outside of each beam. Drop-in: the
+        // mesh lies between the beams, its wires bend down along the inside. On a step beam it rests on the two
+        // ledges, between the tubes.
+        const zspan =
+          D.bType === "step" ? 2 * bz - D.beamW + 3.4 : S.deckMount === "inside" ? 2 * bz - D.beamW - 0.2 : D.deckDepth;
         if (L.deck === "wire") {
           const w = (D.clearOpen - (np - 1) * 0.4) / np;
           for (let p = 0; p < np; p++) {
@@ -2168,11 +2171,16 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               const yd = L.top + 0.1;
               for (const s of [-1, 1]) {
                 // The front and back lips of the panel: over the outside of the beam (waterfall) or inside it (drop-in).
-                if (D.bType === "step")
-                  M(g, BOX(w, 1.6, 0.25), mt.deck, px, yd - 0.8, s * (zspan / 2 - 0.1), { ns: 1 });
-                else if (S.deckMount === "inside")
-                  M(g, BOX(w, 2.2, 0.25), mt.deck, px, yd - 1.1, s * (bz - D.beamW / 2 - 0.2), { ns: 1 });
-                else M(g, BOX(w, 2.6, 0.25), mt.deck, px, yd - 1.3, s * (bz + D.beamW / 2 + 0.2), { ns: 1 });
+                // Wire fingers (about every 4 in), not a plate: the beam stays visible between them.
+                const drop = D.bType === "step" ? 1.6 : S.deckMount === "inside" ? 2.2 : 2.6;
+                const zf =
+                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + 0.2);
+                const nf = Math.max(2, Math.round(w / 4));
+                for (let q = 0; q < nf; q++) {
+                  const fx = px - w / 2 + ((q + 0.5) * w) / nf;
+                  M(g, BOX(0.32, drop, 0.32), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
+                  M(g, BOX(0.32, 0.32, 0.9), mt.deck, fx, yd - drop + 0.16, zf - s * 0.45, { ns: 1 });
+                }
               }
               // The channels under the wire that carry the pallet across the two beams.
               for (const ex of [-1, 1]) M(g, BOX(1.4, 0.6, zspan - 2), mt.deck, px + ex * (w / 2 - 6), yd - 0.4, 0, { ns: 1 });
