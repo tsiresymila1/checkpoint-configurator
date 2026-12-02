@@ -602,7 +602,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     });
     const palletXAt = (i) => levelPalletX[i] || palletX;
     const autoD = STD_D.find((v) => v >= pdMax - 2) || Math.ceil(pdMax);
-    const Dp = S.frameD === "auto" ? autoD : +S.frameD;
+    // A pallet must rest on both beams: the distance between the beams (frame depth minus the posts) can never be
+    // greater than the depth of the shallowest pallet. A deeper frame is not allowed: it is brought back to the limit.
+    const palletDepthMin = Math.min(...skus.map((k) => k.palB ?? k.pd));
+    const maxDp = Math.max(2 * sz + 4, palletDepthMin + sz - 1);
+    const DpRequested = S.frameD === "auto" ? autoD : +S.frameD;
+    const Dp = Math.min(DpRequested, maxDp);
+    const frameDAdjusted = DpRequested > maxDp + 1e-6;
     const beamLoad = n * wtMax;
     let beamSize = S.beamSize;
     if (beamSize === "auto") {
@@ -709,6 +715,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       palletXAt,
       autoD,
       Dp,
+      DpRequested,
+      maxDp,
+      palletDepthMin,
+      frameDAdjusted,
       beamLoad,
       beamSize,
       beamH,
@@ -959,6 +969,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       D.beamLoad > cap ? "bad" : D.beamLoad > cap * 0.85 ? "warn" : "ok",
       `Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`,
     );
+    if (D.frameDAdjusted)
+      add(
+        "bad",
+        `Frame depth ${D.DpRequested}" is too deep for a ${D.palletDepthMin}" pallet: it would fall between the beams. The frame is limited to ${D.maxDp}" so that the pallet rests on both beams.`,
+      );
     const span = D.Dp - D.sz + D.beamW;
     if (D.pdMax < D.Dp - D.sz + 1)
       add(
@@ -1197,6 +1212,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             ["auto", `Auto (${D.autoD} in)`],
             ...STD_D.map((v) => [v, v + " in"]),
           ],
+          h: () =>
+            `At most ${D.maxDp.toFixed(0)} in for the shallowest pallet (${D.palletDepthMin} in): it must rest on both beams.`,
         },
         {
           k: "brace",
