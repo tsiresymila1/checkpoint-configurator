@@ -62,7 +62,7 @@ export function skuSummary(item: SkuProduct) {
     quantity: s.quantityMode === "manual" ? s.quantity : undefined,
     overhang: s.overhang ? s.allowance : 0,
   });
-  const pattern = patterns[Math.min(s.selected ?? 0, patterns.length - 1)];
+  const pattern = patterns[s.fullLoad ? 0 : Math.min(s.selected ?? 0, patterns.length - 1)];
   if (!pattern) return;
   return {
     ...palletTotals(s.p, pattern),
@@ -103,7 +103,7 @@ export function skuLoadPreviews(study: Study, items: SkuProduct[]) {
       overhang: settings.overhang ? settings.allowance : 0,
     });
     const pattern =
-      patterns[Math.min(settings.selected ?? 0, patterns.length - 1)];
+      patterns[settings.fullLoad ? 0 : Math.min(settings.selected ?? 0, patterns.length - 1)];
     return pattern ? [{ id: p.id, position, settings, pattern }] : [];
   });
   const length = Math.max(

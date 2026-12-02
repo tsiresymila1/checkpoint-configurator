@@ -35,7 +35,7 @@ export function reportSections(entry: ReportEntry, metric: boolean) {
     quantity: s.quantityMode === "manual" ? s.quantity : undefined,
     overhang: s.overhang ? (s.allowance ?? 0) : 0,
   });
-  const pattern = patterns[Math.min(s.selected ?? 0, patterns.length - 1)];
+  const pattern = patterns[s.fullLoad ? 0 : Math.min(s.selected ?? 0, patterns.length - 1)];
   if (!pattern) return null;
   const totals = palletTotals(p, pattern);
   const len = (mm: number) => `${num(mm / MM_PER_INCH, 2)} in`;

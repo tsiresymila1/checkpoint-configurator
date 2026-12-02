@@ -189,7 +189,8 @@ export default function PalletCalculator({
       }),
     [p, quantityMode, quantity, overhang, allowance],
   );
-  const pattern = patterns[Math.min(selected, patterns.length - 1)],
+  // A full load is one block: it always takes the pattern that fits the pallet best (the first).
+  const pattern = patterns[fullLoad ? 0 : Math.min(selected, patterns.length - 1)],
     totals = palletTotals(p, pattern),
     error = validatePallet(p);
   useActiveToolInteraction((action) => {

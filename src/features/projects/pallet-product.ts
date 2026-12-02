@@ -17,7 +17,7 @@ export function palletProductDefaults(
     overhang: settings.overhang ? settings.allowance : 0,
   });
   const pattern =
-    patterns[Math.min(settings.selected ?? 0, patterns.length - 1)];
+    patterns[settings.fullLoad ? 0 : Math.min(settings.selected ?? 0, patterns.length - 1)];
   if (!pattern) return;
   const totals = palletTotals(p, pattern);
   const inches = (mm: number) => Math.round((mm / 25.4) * 100) / 100;

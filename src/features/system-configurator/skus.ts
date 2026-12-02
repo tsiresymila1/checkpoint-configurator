@@ -42,7 +42,7 @@ function unitsOf(item: SkuProduct) {
   const st: any = item.settings;
   if (!st?.p) return undefined;
   const patterns = palletPatterns(st.p, { quantity: st.quantityMode === "manual" ? st.quantity : undefined, overhang: st.overhang ? st.allowance : 0 });
-  const pattern = patterns[Math.min(st.selected ?? 0, patterns.length - 1)];
+  const pattern = patterns[st.fullLoad ? 0 : Math.min(st.selected ?? 0, patterns.length - 1)];
   if (!pattern) return undefined;
   const parts = packageParts(st.p, pattern, st.p.layers, st.alignment ?? "parallel", !!st.fullLoad && false);
   if (parts.length > 600) return undefined;

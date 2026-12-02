@@ -102,9 +102,17 @@ export function palletPatterns(
       }
     }
   }
+  // Between patterns with as many boxes, the one that stays on the pallet comes first (a block that fits the
+  // pallet must not be offered turned by 90 degrees and overhanging).
+  const outside = (q: Pattern) =>
+    q.boxes.reduce((sum, b) => {
+      const w = Math.max(0, Math.min(b.x + b.length, p.palletLength) - Math.max(b.x, 0)),
+        h = Math.max(0, Math.min(b.y + b.width, p.palletWidth) - Math.max(b.y, 0));
+      return sum + b.length * b.width - w * h;
+    }, 0);
   const seen = new Set<string>();
   return candidates
-    .sort((a, b) => b.boxes.length - a.boxes.length)
+    .sort((a, b) => b.boxes.length - a.boxes.length || outside(a) - outside(b))
     .filter((p) => {
       const key = p.boxes
         .map((b) => `${b.x},${b.y},${b.length},${b.width}`)
