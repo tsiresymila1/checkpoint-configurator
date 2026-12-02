@@ -206,9 +206,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     e63: { d: 0.625, l: 'Epoxy anchor 5/8" × 6" threaded rod', emb: '4"' },
   };
   const BEAMS = [
-    ["box", "Box beam (tube)"],
-    ["step", "Step beam"],
-    ["cchan", "Structural C-channel beam"],
+    ["box", "Continuous beam (box tube)"],
+    ["step", "Step beam (box with a ledge for the deck)"],
+    ["cchan", "C beam (structural channel, bolted)"],
   ];
   const BEAM_T = { 3: 0.105, 4: 0.105, 5: 0.1196, 6: 0.1345 };
   const BEAM_CAP144 = { 3: 2800, 4: 4400, 5: 6400, 6: 8600 };
@@ -244,6 +244,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     { id: "PR120", upright: 5, w: 5.8 },
   ];
   const ennatModel = (upright) => (upright <= 3.5 ? ENNAT[0] : upright <= 4.5 ? ENNAT[1] : ENNAT[2]);
+  // Published wire mesh deck sizes: panel depth (across the frame) and the widths (along the beam) made for it.
+  const DECK_WIDTHS = { 24: [46, 52], 30: [46], 32: [46], 36: [34, 46, 52, 58], 42: [34, 46, 52, 58], 44: [46, 52], 48: [34, 46, 52, 58], 54: [46], 60: [46] };
+  const DECK_DEPTHS = Object.keys(DECK_WIDTHS).map(Number);
   const ORG_COLORS = { grey: "#8a9199", blue: "#3f6fb5", green: "#4a9a6a", red: "#c0463d", yellow: "#e0b93a", black: "#2f3338" };
   const GUARDS = [
     ["none", "None"],
@@ -296,6 +299,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     connector: "pin2",
     safety: "drop",
     deck: "wire",
+    deckMount: "waterfall",
+    deckW: "auto",
     deckVer: 2,
     organizer: "none",
     orgCols: "auto",
@@ -393,6 +398,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!Object.keys(BRACE_SEC).includes(S.braceSec)) S.braceSec = "channel";
     if (!Object.keys(PLATES).includes(S.plate)) S.plate = "B";
     if (!hasOpt(DECKS, S.deck)) S.deck = "none";
+    if (!["waterfall", "inside"].includes(S.deckMount)) S.deckMount = "waterfall";
+    if (S.deckW !== "auto") S.deckW = Number(S.deckW) > 0 ? Number(S.deckW) : "auto";
     if (S.organizer === "bins" || S.organizer === "shelf") S.organizer = "hanging"; // the two older kits
     if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
     if (S.orgCols !== "auto") S.orgCols = Number(S.orgCols) >= 1 ? Math.round(Number(S.orgCols)) : "auto";
@@ -630,6 +637,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const DpRequested = S.frameD === "auto" ? autoD : +S.frameD;
     const Dp = Math.min(DpRequested, maxDp);
     const frameDAdjusted = DpRequested > maxDp + 1e-6;
+    // Wire mesh panels: the published depth closest to the frame depth; the width that needs the fewest panels
+    // (then the least waste) unless one is chosen. A width that is not published for this depth is flagged.
+    const deckDepth = DECK_DEPTHS.reduce((best, d) => (Math.abs(d - Dp) < Math.abs(best - Dp) ? d : best), DECK_DEPTHS[0]);
+    const deckSizes = DECK_WIDTHS[deckDepth];
+    const deckBest = [...deckSizes].sort((a, b) => Math.ceil(clearOpen / a) - Math.ceil(clearOpen / b) || Math.ceil(clearOpen / a) * a - Math.ceil(clearOpen / b) * b || b - a)[0];
+    const deckW = S.deckW === "auto" ? deckBest : +S.deckW;
+    const deckN = Math.max(1, Math.ceil(clearOpen / deckW));
+    const deckPublished = deckSizes.includes(deckW);
     const beamLoad = n * wtMax;
     let beamSize = S.beamSize;
     if (beamSize === "auto") {
@@ -735,6 +750,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       levelPalletX,
       palletXAt,
       guardModel: ennatModel(sx),
+      deckDepth,
+      deckW,
+      deckN,
+      deckPublished,
       autoD,
       Dp,
       DpRequested,
@@ -888,7 +907,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     let wire = 0,
       bars = 0,
       orgK = 0;
-    const np = Math.ceil(D.clearOpen / 52);
+    const np = D.deckN;
     for (let i = 1; i <= D.B; i++) {
       const l = D.lv[i];
       if (l.deck === "wire") wire += bays * R * np;
@@ -898,7 +917,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       "Decking & accessories",
       "Wire mesh deck panels",
       wire,
-      `≈ ${(D.clearOpen / np).toFixed(1)}" W × ${D.Dp - D.sz + 1}" D (${np} per bay-level) · galvanized`,
+      `${D.deckDepth}" D × ${D.deckW}" W (${np} per bay-level), ${S.deckMount === "inside" ? "drop-in (lip inside the beam)" : "waterfall (lip over the outside of the beam)"} · galvanized`,
     );
     add(
       "Decking & accessories",
@@ -993,6 +1012,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       D.beamLoad > cap ? "bad" : D.beamLoad > cap * 0.85 ? "warn" : "ok",
       `Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`,
     );
+    if (!D.deckPublished && D.lv.some((l) => l.deck === "wire"))
+      add("warn", `Wire mesh deck ${D.deckDepth}" × ${D.deckW}" is not a published size (${DECK_WIDTHS[D.deckDepth].join(", ")}" widths exist for ${D.deckDepth}" deep).`);
     if (S.guard === "ennat" && D.sx > 5.2)
       add("warn", `No ENNAT Rack Protector for a ${D.sx}" wide upright (PR80, PR100 and PR120 fit 3, 4 and 5 in uprights).`);
     if (D.frameDAdjusted)
@@ -1402,6 +1423,23 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     {
       g: "Decking & accessories",
       f: [
+        {
+          k: "deckMount",
+          t: "select",
+          l: "Wire deck mounting",
+          o: [
+            ["waterfall", "Waterfall – lip over the outside of the beam"],
+            ["inside", "Drop-in – lip inside the beam"],
+          ],
+        },
+        {
+          k: "deckW",
+          t: "select",
+          l: "Wire panel width",
+          o: () => [["auto", `Auto (${D.deckW} in)`], ...nums([34, 46, 52, 58], " in")],
+          u: "in",
+          h: () => `Panels ${D.deckDepth}" deep × ${D.deckW}" wide, ${D.deckN} per bay level${D.deckPublished ? "" : " – not a published size"}.`,
+        },
         {
           k: "organizer",
           t: "select",
@@ -2044,7 +2082,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       }
     }
     const bz = (Dp - sz) / 2,
-      np = Math.ceil(D.clearOpen / 52);
+      np = D.deckN;
     const pallets = !ghost;
     const detail = D.rows * bays * D.n * (D.B + 1) < 350;
     for (let b = 0; b < bays; b++) {
@@ -2055,23 +2093,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         const L = D.lv[k];
         for (const s of [-1, 1]) {
           const z = s * bz;
-          M(
-            g,
-            BOX(D.clearOpen, D.beamH, D.beamW),
-            mt.beam,
-            cx,
-            L.top - D.beamH / 2,
-            z,
-          );
-          if (D.bType === "step")
-            M(
-              g,
-              BOX(D.clearOpen, 0.3, 1.5),
-              mt.beam,
-              cx,
-              L.top - 1.25,
-              z - s * (D.beamW / 2 + 0.7),
-            );
+          if (D.bType === "cchan") {
+            // C beam: a web on the outside and a top and a bottom flange opening towards the bay.
+            M(g, BOX(D.clearOpen, D.beamH, 0.3), mt.beam, cx, L.top - D.beamH / 2, z + s * (D.beamW / 2 - 0.15));
+            for (const fy of [0.15, D.beamH - 0.15])
+              M(g, BOX(D.clearOpen, 0.3, D.beamW), mt.beam, cx, L.top - fy, z);
+          } else {
+            // Continuous (box) beam, or step beam: the box with a lower ledge on the inside that carries the deck.
+            M(g, BOX(D.clearOpen, D.beamH, D.beamW), mt.beam, cx, L.top - D.beamH / 2, z);
+          }
+          if (D.bType === "step") {
+            M(g, BOX(D.clearOpen, 0.3, 1.8), mt.beam, cx, L.top - D.beamH * 0.55, z - s * (D.beamW / 2 + 0.9));
+            M(g, BOX(D.clearOpen, D.beamH * 0.55, 0.3), mt.beam, cx, L.top - D.beamH * 0.275, z - s * (D.beamW / 2 + 1.65));
+          }
           for (const e of [-1, 1]) {
             M(
               g,
@@ -2087,18 +2121,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               const xe = cx + e * (D.clearOpen / 2),
                 yb = L.top - D.beamH / 2,
                 zo = z + s * (D.beamW / 2 + 0.35);
-              const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 0;
+              const conn = D.bType === "cchan" ? "bolted" : S.connector;
+              const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[conn] || 0;
               if (pinsN) {
                 for (let q = 0; q < pinsN; q++) {
                   const yq = yb + (q - (pinsN - 1) / 2) * ((D.beamH + 0.4) / pinsN);
                   M(g, CYL(0.32, 0.5, 8), mt.hw, xe - e * 0.9, yq, zo, { rx: Math.PI / 2, ns: 1 });
                 }
-              } else if (S.connector === "bolted") {
+              } else if (conn === "bolted") {
                 M(g, BOX(0.5, D.beamH + 3.2, D.beamW + 3), mt.conn, xe - e * 0.45, yb, z, { ns: 1 });
                 for (const dy of [-1, 1])
                   for (const dz of [-1, 1])
                     M(g, CYL(0.45, 0.5, 6), mt.hw, xe - e * 0.95, yb + dy * (D.beamH / 2 + 0.9), z + dz * (D.beamW / 2 + 0.9), { rz: Math.PI / 2, ns: 1 });
-              } else if (S.connector === "hook") {
+              } else if (conn === "hook") {
                 for (const dy of [-1, 1])
                   M(g, BOX(0.9, 0.7, D.beamW + 0.5), mt.hw, xe - e * 0.7, yb + dy * (D.beamH / 2 + 0.2), z, { ns: 1 });
               }
@@ -2114,7 +2149,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             }
           }
         }
-        const zspan = Dp - sz + 1;
+        const zspan = D.deckDepth;
         if (L.deck === "wire") {
           const w = (D.clearOpen - (np - 1) * 0.4) / np;
           for (let p = 0; p < np; p++) {
@@ -2134,17 +2169,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               0,
               { rx: -Math.PI / 2, ns: 1 },
             );
-            if (!ghost)
-              for (const s of [-1, 1])
-                M(
-                  g,
-                  BOX(w, 0.5, 0.6),
-                  mt.deck,
-                  px,
-                  D.bType === "step" ? L.base : L.top + 1.5,
-                  s * (zspan / 2 - 0.3),
-                  { ns: 1 },
-                );
+            if (!ghost) {
+              const yd = D.bType === "step" ? L.base : L.top + 1.5;
+              for (const s of [-1, 1]) {
+                // The front and back lips of the panel: over the outside of the beam (waterfall) or inside it (drop-in).
+                if (S.deckMount === "inside")
+                  M(g, BOX(w, 2.2, 0.25), mt.deck, px, yd - 1.1, s * (bz - D.beamW / 2 - 0.2), { ns: 1 });
+                else M(g, BOX(w, 2.6, 0.25), mt.deck, px, yd - 1.3, s * (bz + D.beamW / 2 + 0.2), { ns: 1 });
+              }
+              // The channels under the wire that carry the pallet across the two beams.
+              for (const ex of [-1, 1]) M(g, BOX(1.4, 0.6, zspan - 2), mt.deck, px + ex * (w / 2 - 6), yd - 0.4, 0, { ns: 1 });
+            }
           }
         }
         if (L.deck === "bars") {
