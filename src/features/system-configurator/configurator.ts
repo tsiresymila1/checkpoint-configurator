@@ -2192,7 +2192,15 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               });
               M(g, panel, mt.deck, px, yd, 0, { ns: 1 });
               // The channels under the wire that carry the pallet across the two beams.
-              for (const ex of [-1, 1]) M(g, BOX(1.4, 0.6, zspan - 2), mt.deck, px + ex * (w / 2 - 6), yd - 0.4, 0, { ns: 1 });
+              // They are flat bars; their ends bend down over the beam like the wires do, with an L at the bottom.
+              for (const ex of [-1, 1]) {
+                const cxp = px + ex * (w / 2 - 6);
+                M(g, BOX(1.4, 0.5, 2 * zo), mt.deck, cxp, yd - 0.3, 0, { ns: 1 });
+                for (const sg of [-1, 1]) {
+                  M(g, BOX(1.4, drop, 0.25), mt.deck, cxp, yd - drop / 2 - 0.05, sg * (zo + 0.1), { ns: 1 });
+                  M(g, BOX(1.4, 0.25, off + 0.2), mt.deck, cxp, yd - drop + 0.1, sg * (zo - (off + 0.2) / 2 + 0.2), { ns: 1 });
+                }
+              }
             }
           }
         }
