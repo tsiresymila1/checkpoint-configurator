@@ -256,8 +256,23 @@ function frontElevation(
   doc.setFillColor(...FRAME_BLUE);
   doc.setDrawColor(10, 24, 120);
   doc.setLineWidth(0.2);
-  doc.rect(X(0), Y(H), pw, S(H), "FD");
-  doc.rect(X(bayW) - pw, Y(H), pw, S(H), "FD");
+  // The row-end frame of a left or right bay goes up to the top of the product; the other frame has the middle-bay rule.
+  const bayType = String(v.config.bayType || "middle");
+  const hEnd = num(d.Hend, H),
+    hMid = num(d.Hmid, H);
+  const hLeft = bayType === "left" ? hEnd : bayType === "right" ? hMid : H,
+    hRight = bayType === "right" ? hEnd : bayType === "left" ? hMid : H;
+  doc.rect(X(0), Y(hLeft), pw, S(hLeft), "FD");
+  doc.rect(X(bayW) - pw, Y(hRight), pw, S(hRight), "FD");
+  // the teardrop slots of the posts (every 2 in when the scale allows it) and the base plates
+  doc.setFillColor(8, 20, 90);
+  const slotStep = S(2) >= 1.3 ? 2 : 4;
+  for (const [px0, hh] of [[X(0), hLeft], [X(bayW) - pw, hRight]] as Array<[number, number]>)
+    for (let sy = 6; sy < hh - 3; sy += slotStep) doc.ellipse(px0 + pw / 2, Y(sy), Math.min(0.35, pw / 6), Math.min(0.55, S(0.5)), "F");
+  doc.setFillColor(150, 158, 166);
+  doc.setDrawColor(90, 98, 108);
+  doc.setLineWidth(0.15);
+  for (const px0 of [X(0), X(bayW) - pw]) doc.rect(px0 - S(1), FLOOR - S(0.5), pw + S(2), S(0.5), "FD");
 
   // levels: beam with decking, then the pallets with their loads
   const clear = bayW - 2 * v.postW;
@@ -269,10 +284,30 @@ function frontElevation(
     doc.setDrawColor(190, 90, 10);
     doc.setLineWidth(0.2);
     doc.rect(X(v.postW) - 0.8, top, S(clear) + 1.6, beamH, "FD");
-    // the decking (a fine mesh)
-    doc.setDrawColor(255, 196, 140);
-    doc.setLineWidth(0.1);
-    for (let mx = X(v.postW); mx < X(v.postW) + S(clear); mx += 1.1) doc.line(mx, top - 0.5, mx, top);
+    // C beam: the flanges show as two lines on the face
+    if (String(d.bType) === "cchan") {
+      doc.setDrawColor(190, 90, 10);
+      doc.setLineWidth(0.12);
+      doc.line(X(v.postW), top + 0.45, X(v.postW) + S(clear), top + 0.45);
+      doc.line(X(v.postW), top + beamH - 0.45, X(v.postW) + S(clear), top + beamH - 0.45);
+    }
+    const lvl = v.levels.find((q) => q.beamTop === l.beamTop);
+    if (lvl && lvl.deck === "wire") {
+      // the wire mesh deck: the mesh on the top of the beam and, waterfall mounting, one wire every 4 in going down the
+      // front face of the beam and bending back in an L (drop-in: the wires are inside, not seen from the front)
+      doc.setDrawColor(168, 176, 184);
+      doc.setLineWidth(0.25);
+      doc.line(X(v.postW), top - 0.25, X(v.postW) + S(clear), top - 0.25);
+      if (String(v.config.deckMount || "waterfall") !== "inside") {
+        const drop = Math.min(beamH * 0.85, S(2.6));
+        doc.setLineWidth(0.15);
+        for (let wx = 2; wx < clear; wx += 4) {
+          const xx = X(v.postW) + S(wx);
+          doc.line(xx, top - 0.25, xx, top + drop);
+          doc.line(xx, top + drop, xx + 0.5, top + drop);
+        }
+      }
+    }
     // the beam height, to the right of the rack
     const y = top;
     doc.setDrawColor(...NUM_BLUE);
@@ -286,7 +321,7 @@ function frontElevation(
 
   v.levels.forEach((l) => {
     if (l.level === 0 && v.config.floorLoad === false) return;
-    if (l.organizer) return;
+    if (l.organizer) return; // drawn as the hanging bins of the organizer, below
     const load = loads.find((q) => q && q.level === l.level);
     if (!load) return;
     const base = l.level === 0 ? 0 : l.beamTop;
@@ -301,12 +336,7 @@ function frontElevation(
       const by = base + (l.level === 0 ? 0 : beamLevelHeight(v.beamSizeIn));
       const px = X(left),
         pwid = S(pl);
-      doc.setFillColor(...PALLET_BLUE);
-      doc.setDrawColor(...PALLET_EDGE);
-      doc.setLineWidth(0.2);
-      doc.rect(px, Y(by + ph), pwid, S(ph) * 0.3, "FD");
-      doc.rect(px, Y(by + ph * 0.55), pwid, S(ph) * 0.18, "FD");
-      doc.rect(px + pwid * 0.46, Y(by + ph), pwid * 0.08, S(ph), "FD");
+      drawPallet(doc, String(load.palletType || "wood"), px, Y(by), pwid, S(ph));
       // the load, yellow, with its height and weight
       const lx = X(left - (lw - pl) / 2),
         lwid = S(lw),
@@ -329,6 +359,71 @@ function frontElevation(
       }
     }
   });
+
+  // The store organizer: bins hanging under the first beam, in the fabric colour chosen.
+  const lvl1 = v.levels.find((q) => q.level === 1);
+  if (lvl1 && v.levels.some((q) => q.level === 0 && q.organizer)) {
+    const binH = num(v.config.orgBinH, 12);
+    const open0 = v.levels.find((q) => q.level === 0)?.opening ?? 0;
+    const rowsN = v.config.orgRows === "auto" || !v.config.orgRows ? Math.max(1, Math.min(6, Math.floor((open0 - 8) / binH))) : Math.min(num(v.config.orgRows, 3), Math.max(1, Math.floor((open0 - 8) / binH)));
+    const colsN = v.config.orgCols === "auto" || !v.config.orgCols ? Math.max(2, Math.round(clear / 12)) : Math.max(1, num(v.config.orgCols, 4));
+    const colors: Record<string, RGB> = { grey: [138, 145, 153], blue: [63, 111, 181], green: [74, 154, 106], red: [192, 70, 61], yellow: [224, 185, 58], black: [47, 51, 56] };
+    const c = colors[String(v.config.orgColor || "grey")] || colors.grey;
+    const ox = X(v.postW),
+      oy = Y(lvl1.beamTop - num(d.beamH, v.beamSizeIn)),
+      ow = S(clear),
+      oh = S(rowsN * binH);
+    doc.setFillColor(...c);
+    doc.setDrawColor(40, 44, 50);
+    doc.setLineWidth(0.15);
+    doc.rect(ox, oy, ow, oh, "FD");
+    doc.setDrawColor(235, 238, 240);
+    doc.setLineWidth(0.18);
+    for (let ci = 1; ci < colsN; ci++) doc.line(ox + (ow * ci) / colsN, oy, ox + (ow * ci) / colsN, oy + oh);
+    for (let ri = 1; ri < rowsN; ri++) doc.line(ox, oy + (oh * ri) / rowsN, ox + ow, oy + (oh * ri) / rowsN);
+  }
+
+  // The brackets that fix every beam to the frame, as in 3D: the face that covers the slotted face of the post, with its
+  // bolt holes (2 for the beams, 4 for a C beam) and what the safety pin puts in them.
+  const br = d.bracket || { holes: 2, height: num(d.beamH, v.beamSizeIn), over: 0 };
+  for (const l of beamLevels) {
+    const bTop = l.beamTop + num(br.over, 0) + (num(br.over, 0) ? 0 : 0);
+    for (const bx of [X(0), X(bayW) - pw]) {
+      doc.setFillColor(...BEAM_ORANGE);
+      doc.setDrawColor(150, 70, 8);
+      doc.setLineWidth(0.2);
+      doc.rect(bx, Y(bTop), pw, S(num(br.height, 3)), "FD");
+      const nh = int(num(br.holes, 2), 1, 6);
+      const rr = Math.min(0.7, pw / 4, S(num(br.height, 3)) / (nh * 2.6));
+      for (let q = 0; q < nh; q++) {
+        const cy = Y(bTop) + (S(num(br.height, 3)) * (q + 0.5)) / nh;
+        const safety = String(v.config.safety || "none");
+        if (safety === "none") {
+          doc.setFillColor(60, 40, 20);
+          doc.circle(bx + pw / 2, cy, rr * 0.8, "F");
+        } else {
+          doc.setFillColor(safety === "drop" ? 200 : 168, safety === "drop" ? 206 : 176, safety === "drop" ? 212 : 184);
+          doc.setDrawColor(90, 98, 108);
+          doc.setLineWidth(0.12);
+          doc.circle(bx + pw / 2, cy, rr, "FD");
+          if (safety === "hd") doc.circle(bx + pw / 2, cy, rr * 1.35, "D");
+        }
+      }
+    }
+  }
+
+  // The ENNAT end-of-row protector on the end frame of a left or right bay.
+  if (String(v.config.guard) === "ennat" && bayType !== "middle" && d.guardModel) {
+    const gw = Math.max(pw, S(num(d.guardModel.w, 4.1))),
+      gh = S(19.7),
+      gx = (bayType === "left" ? X(0) + pw / 2 : X(bayW) - pw / 2) - gw / 2;
+    doc.setFillColor(43, 46, 51);
+    doc.setDrawColor(20, 22, 25);
+    doc.setLineWidth(0.2);
+    doc.rect(gx, FLOOR - gh, gw, gh, "FD");
+    doc.setFillColor(245, 198, 13);
+    for (let gi = 0; gi < 5; gi++) doc.rect(gx + gw * 0.12, FLOOR - gh + (gh * (gi + 0.35)) / 5, gw * 0.76, gh / 14, "F");
+  }
 
   // dimensions: frame height and the clear height of each level (left), bay and clear opening (above)
   vDim(doc, Y(H), FLOOR, X(0), x0 - 22, `${inch(H)} (${ftIn(H)}) frame height`, "left", 7.2);
@@ -366,6 +461,31 @@ function frontElevation(
 }
 
 /** The part of a beam level between the beam top and the pallet: nothing (the pallet sits on the beam). */
+/** A pallet seen from the front, as it is built in 3D: a wooden block pallet (top deck, three blocks, base board, the
+ *  fork openings open) or a CHEP plastic pallet (deck, three feet, floor rail). `yBase` is the floor of the pallet, `w` and
+ *  `h` are in mm. */
+function drawPallet(doc: jsPDF, type: string, x: number, yBase: number, w: number, h: number): void {
+  doc.setLineWidth(0.18);
+  if (type === "chep-plastic") {
+    doc.setFillColor(...PALLET_BLUE);
+    doc.setDrawColor(...PALLET_EDGE);
+    const deck = h * 0.34,
+      floor = h * 0.1,
+      foot = w * 0.22;
+    doc.rect(x, yBase - h, w, deck, "FD");
+    for (const fx of [x, x + (w - foot) / 2, x + w - foot]) doc.rect(fx, yBase - h + deck, foot, h - deck, "FD");
+    doc.rect(x, yBase - floor, w, floor, "FD");
+    return;
+  }
+  doc.setFillColor(201, 160, 98);
+  doc.setDrawColor(120, 84, 40);
+  const deck = Math.max(0.5, h * 0.13),
+    base = Math.max(0.5, h * 0.13),
+    bw = w * 0.15;
+  doc.rect(x, yBase - h, w, deck, "FD");
+  doc.rect(x, yBase - base, w, base, "FD");
+  for (const bx of [x, x + (w - bw) / 2, x + w - bw]) doc.rect(bx, yBase - h + deck, bw, h - deck - base, "FD");
+}
 function beamLevelHeight(_beamSizeIn: number): number {
   return 0;
 }

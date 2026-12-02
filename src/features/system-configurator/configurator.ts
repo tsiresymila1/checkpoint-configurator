@@ -1565,6 +1565,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               loadDepth: k.pd,
               loadWidth: k.pw,
               palletLength: k.palA,
+              palletType:
+                k.palletType === "chep" || k.palletType === "chep-plastic"
+                  ? k.palletType
+                  : /plastic/i.test((k.name || "") + " " + (k.id || ""))
+                    ? "chep-plastic"
+                    : /chep/i.test((k.name || "") + " " + (k.id || ""))
+                      ? "chep"
+                      : "wood",
               wt: k.wt,
               loadH: k.h,
             }
@@ -1572,6 +1580,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       }),
       postDepth: D.sz,
       postWidth: D.sx,
+      // The bracket that fixes the beam to the frame, as in the 3D view: the C beam has 4 bolt holes and a bracket twice
+      // the height of the beam, the other beams 2 holes and a bracket as high as the beam.
+      bracket: { holes: D.bType === "cchan" ? 4 : 2, height: D.bType === "cchan" ? D.beamH * 2 : D.beamH, over: D.bType === "cchan" ? 0.25 : 0 },
       palletGap: D.slotGap,
       palletToPost: D.slotEnd,
       levels: D.lv.map((l) => ({
