@@ -2177,7 +2177,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 for (let q = 0; q < nf; q++) {
                   const fx = px - w / 2 + ((q + 0.5) * w) / nf;
                   // A wire of the mesh bent down against the face of the beam, with a small return at the end.
-                  M(g, BOX(0.18, drop, 0.18), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
+                  M(g, BOX(0.18, drop + 0.19, 0.18), mt.deck, fx, yd + 0.19 - (drop + 0.19) / 2, zf, { ns: 1 });
+                  // Waterfall: the same wire goes over the top of the beam, from the mesh to the outer edge, without a break.
+                  if (D.bType !== "step" && S.deckMount !== "inside")
+                    M(g, BOX(0.18, 0.18, D.beamW + 2.2), mt.deck, fx, yd + 0.19, zf - (s * (D.beamW + 2.2)) / 2 + s * 0.09, { ns: 1 });
                   M(g, BOX(0.18, 0.18, 0.5), mt.deck, fx, yd - drop + 0.09, zf - s * 0.25, { ns: 1 });
                 }
               }
