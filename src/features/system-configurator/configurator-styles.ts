@@ -65,15 +65,19 @@ export const configuratorStyles = `
 
 /* Tables */
 .system-configurator .lv,.system-configurator .bom{width:100%;border-collapse:collapse;font-size:13px}
-.system-configurator .lv{min-width:760px}
+.system-configurator .lv{min-width:0;width:100%;font-size:12.5px}
+.system-configurator .lv [data-slot=table-head]{padding:2px 3px 4px;white-space:nowrap}
+.system-configurator .lv [data-slot=table-cell]{padding:3px 3px;white-space:nowrap}
+.system-configurator .lv [data-slot=table-cell]:first-child{width:1%;font-weight:600}
+.system-configurator .lv [data-slot=button]{height:30px;padding:0 8px;font-size:12px;max-width:100%}
 html .system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;padding-bottom:4px;scrollbar-width:auto!important;scrollbar-color:#8b98a5 rgba(140,150,160,.3)!important}
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar{height:12px!important;display:block}
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:rgba(140,150,160,.3)!important;border-radius:6px}
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:#8b98a5!important;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
 .system-configurator [data-slot=table-head]{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
 .system-configurator [data-slot=table-cell]{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
-.system-configurator .lv [data-slot=input]{height:32px;width:92px;font-size:13px;text-align:right}
-.system-configurator .lv [data-slot=trigger]{height:32px;font-size:12.5px;min-height:32px}
+.system-configurator .lv [data-slot=input]{height:30px;width:54px;padding:0 6px;font-size:12.5px;text-align:right}
+.system-configurator .lv [data-slot=trigger]{height:30px;font-size:12px;min-height:30px;min-width:0;width:100%;padding:0 6px;gap:4px}
 .system-configurator .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .system-configurator .chip{min-width:40px;height:34px}
 

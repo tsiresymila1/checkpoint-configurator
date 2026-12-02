@@ -284,6 +284,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     connector: "pin2",
     safety: "drop",
     deck: "wire",
+    deckVer: 2,
     organizer: "none",
     bayType: "middle",
     topExt: 12,
@@ -1416,9 +1417,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     }));
   }
   function derivedModel() {
-    const { skusAt, palletXAt, ...data } = D; // helpers are not snapshot data
+    const { skusAt, palletXAt, skus: allSkus, levelSkus: perLevel, ...data } = D; // helpers are not snapshot data
+    // The snapshot is saved with the project (20,000 characters at most): the products are kept as identifiers,
+    // never with the drawing of their units.
+    const slim = (k) => ({ id: k.id, name: k.name, l: k.l, w: k.w, h: k.h, wt: k.wt });
     return {
       ...data,
+      skus: allSkus.map(slim),
+      levelSkus: Object.fromEntries(Object.entries(perLevel).map(([i, list]) => [i, list.map((k) => k.id)])),
       overall: { length: D.length, depth: D.width, height: D.H },
       beamLength: D.beamLen,
       frameDepth: D.Dp,
@@ -2720,7 +2726,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     update();
   }
   function setConfig(c) {
+    const old = !!c && c.deckVer !== 2;
     S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
+    // Configurations saved before wire mesh became the default deck of every level: they come to it.
+    if (old) {
+      S.levelDeck = [];
+      S.deck = "wire";
+    }
+    S.deckVer = 2;
     update();
   }
   function setField(key, value) {
@@ -2784,6 +2797,20 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S.skuIds = S.skuIds.includes(id)
       ? S.skuIds.filter((x) => x !== id)
       : [...S.skuIds, id];
+    // The products go to the levels in turn: level 1 gets the first, level 2 the second, and so on, starting
+    // again with the first when there are more levels than products. The floor takes its place in the turn
+    // when it holds pallets.
+    if (S.skuIds.length) {
+      let k = 0;
+      for (let i = 0; i <= S.levels; i++) {
+        if (i === 0 && !S.floorLoad) {
+          S.levelSkus[0] = S.skuIds[0];
+          continue;
+        }
+        S.levelSkus[i] = S.skuIds[k % S.skuIds.length];
+        k++;
+      }
+    }
     update();
   }
   function addCustomSku(sku) {

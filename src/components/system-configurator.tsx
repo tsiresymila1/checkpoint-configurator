@@ -300,7 +300,7 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
 
 const DECK_OPTIONS = [
   ["none", "None"],
-  ["wire", "Wire mesh deck"],
+  ["wire", "Wire mesh"],
   ["bars", "Safety bars"],
 ] as const;
 
@@ -308,6 +308,8 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
   const [invalid, setInvalid] = useState<number | null>(null);
   const [skuLevel, setSkuLevel] = useState<number | null>(null);
   const [draftSkus, setDraftSkus] = useState<string[]>([]);
+  // Linked positions: the product chosen for one position goes to all the positions of the level.
+  const [linked, setLinked] = useState(true);
   const levels: any[] = snapshot.derived.levels ?? [];
   const orgEnabled = snapshot.config.organizer !== "none";
   const levelSkus: Record<string, any> = snapshot.config.levelSkus ?? {};
@@ -318,12 +320,10 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
     return Array.from({ length: nPositions }, () => v || snapshot.skus[0]?.id || "");
   };
   const skuLabel = (i: number) => {
-    const counts = new Map<string, number>();
-    skuIdsAt(i).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
-    if (!counts.size) return "Select products";
-    return Array.from(counts)
-      .map(([id, qty]) => id + " ×" + qty)
-      .join(", ");
+    // The same product on every position is the usual case: show it once.
+    const ids = skuIdsAt(i);
+    if (!ids.length) return "Select";
+    return Array.from(new Set(ids)).join(" / ");
   };
 
   return (
@@ -336,11 +336,11 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
         <TableHeader>
           <TableRow>
             <TableHead>Level</TableHead>
-            <TableHead>Opening</TableHead>
+            <TableHead>Open</TableHead>
             <TableHead>Deck</TableHead>
-            <TableHead>SKU on level</TableHead>
+            <TableHead>SKU</TableHead>
             {orgEnabled && <TableHead>Org.</TableHead>}
-            <TableHead>Beam top</TableHead>
+            <TableHead>Top</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -392,6 +392,7 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
                     onClick={() => {
                       setSkuLevel(i);
                       setDraftSkus(skuIdsAt(i));
+                      setLinked(new Set(skuIdsAt(i)).size <= 1);
                     }}
                   >
                     {skuLabel(i)}
@@ -422,14 +423,25 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
             <DialogTitle>Products for {skuLevel === 0 ? "floor" : "level L" + skuLevel}</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <p>Choose the product type for each of the {nPositions} pallet positions on this level.</p>
+            <p>Choose the product of the {nPositions} pallet positions on this level.</p>
+            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Checkbox
+                checked={linked}
+                onCheckedChange={(v) => {
+                  setLinked(v === true);
+                  if (v === true) setDraftSkus(Array.from({ length: nPositions }, () => draftSkus[0] ?? ""));
+                }}
+                aria-label="Same product on every position"
+              />
+              Same product on every position (changing one changes all)
+            </label>
             {Array.from({ length: nPositions }, (_, p) => (
               <label key={p}>
                 Position {p + 1}
                 <Select
                   value={draftSkus[p] ?? ""}
                   onValueChange={(v) => {
-                    const next = [...draftSkus];
+                    const next = linked ? Array.from({ length: nPositions }, () => v) : [...draftSkus];
                     next[p] = v;
                     setDraftSkus(next);
                   }}
