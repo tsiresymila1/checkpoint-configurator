@@ -153,7 +153,7 @@ export default function ToolsSidebar(p: Props) {
         {/* The tools are all at the same level: the ones of a project open it. */}
         <nav className="tool-nav-group" aria-label="Tools">
           <p className="tool-nav-section tool-nav-label">Tools</p>
-          {item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />)}
+          {item("Data & Operation Analysis", "/data-analysis", <ChartColumn size={18} />, { zohoOnly: true })}
           {allowed("pallet") &&
             item("SKU Wizard", "/pallet-calculator", <Boxes size={18} />, {})}
           {allowed("configurator") &&
