@@ -1418,7 +1418,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           h: () =>
             S.beamType === "cchan"
               ? "A C beam is bolted to the frame: its bracket covers the slotted face of the post, goes down below the beam and carries 2 bolts."
-              : `The bracket covers the slotted face of the post and has the height of the beam (${D.beamH} in); it is fixed with hex bolts. A C beam bracket goes down 8.5 in under the beam.`,
+              : `The bracket covers the slotted face of the post and has the height of the beam (${D.beamH} in); it is fixed with hex bolts. A C beam bracket is twice the height of the beam.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2113,14 +2113,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             // The bracket that fixes the beam to the frame is the same for every beam type: an angle with a corner. One
             // face covers the inner face of the post (the beam is fixed to it), the other is bent at 90 degrees round the
             // post and covers its slotted face, with hex bolts in the part that goes down along the frame under the beam.
-            // Only the height changes: the C beam bracket goes down 8.5 in under the beam; for the other beams it has the
-            // height of the beam.
+            // Only the height changes: the C beam bracket is twice the height of the beam (it goes down under it); for the
+            // other beams it has the height of the beam.
             const xe = cx + e * (D.clearOpen / 2);
             const nb = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2;
             const isC = D.bType === "cchan";
-            const lower = isC ? 8.5 : 0;
-            const plateH = isC ? D.beamH + 9 : D.beamH;
-            const plateTop = isC ? L.top + 0.5 : L.top;
+            const plateH = isC ? D.beamH * 2 : D.beamH;
+            const plateTop = isC ? L.top + 0.25 : L.top;
+            const lower = isC ? plateH - (D.beamH + 0.25) : 0;
             const plateY = plateTop - plateH / 2;
             const zB = z + s * (sz / 2 + 0.175);
             M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
@@ -2129,13 +2129,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             if (!ghost) {
               const yUnder = L.top - D.beamH;
               if (isC) {
-                for (let q = 0; q < nb; q++) {
-                  const f = nb === 1 ? 0.5 : 0.2 + (0.6 * q) / (nb - 1);
-                  M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
-                }
-                // Two small holes in the plate, between the bolts.
-                for (const hf of [0.5, 0.95])
-                  M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), yUnder - lower * hf, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
+                // Two bolts in the part that goes down under the beam.
+                const rc = Math.min(0.65, lower * 0.22);
+                for (const f of [0.28, 0.75])
+                  M(g, CYL(rc, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
               } else {
                 // The bolts fit in the height of the beam.
                 const rb = Math.min(0.65, plateH / (nb * 2.4));
