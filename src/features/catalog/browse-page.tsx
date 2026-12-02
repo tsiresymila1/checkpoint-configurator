@@ -375,38 +375,35 @@ export default function BrowsePage() {
             ]}
           />
         </div>
-        <p className="catalog-count-line" role="status">
-          {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
-          {loads.length > 0 && (
-            <span>
-              {" · "}Unit loads: <b>{loads.join(", ")}</b>
-              {hiddenByLoads > 0 ? ` (${hiddenByLoads} hidden)` : ""}
-            </span>
-          )}
-          {picked.length > 0 && (
-            <span>
-              {" · "}Equipment for: <b>{picked.map((s) => s.name).join(", ")}</b>
-              {!shown.some((p) => machine(p)) ? " (no machine of the catalog works with it for now)" : ""}
-            </span>
-          )}
-        </p>
-        <div className="catalog-results-options">
-          {fitById.size > 0 && (
-            <label className="catalog-check">
-              <Checkbox checked={hideOut} onCheckedChange={(v) => setHideOut(v === true)} />
-              <span>Hide the templates that do not suit my operation</span>
-            </label>
-          )}
-          {catalog?.can_manage && (
-            <label className="catalog-check">
-              <Checkbox checked={withDrafts} onCheckedChange={(v) => setWithDrafts(v === true)} />
-              <span>Include drafts (managers only)</span>
-            </label>
-          )}
+        <div className="catalog-results-meta">
+          <p className="catalog-count-line" role="status">
+            {shown.length} of {products.length} {products.length === 1 ? "product" : "products"}
+            {hiddenByLoads > 0 ? ` (${hiddenByLoads} hidden: other unit loads)` : ""}
+            {picked.length > 0 && (
+              <span>
+                {" · "}Equipment for: <b>{picked.map((s) => s.name).join(", ")}</b>
+                {!shown.some((p) => machine(p)) ? " (no machine of the catalog works with it for now)" : ""}
+              </span>
+            )}
+          </p>
+          <div className="catalog-results-options">
+            {fitById.size > 0 && (
+              <label className="catalog-check">
+                <Checkbox checked={hideOut} onCheckedChange={(v) => setHideOut(v === true)} />
+                <span>Hide templates that do not suit me</span>
+              </label>
+            )}
+            {catalog?.can_manage && (
+              <label className="catalog-check">
+                <Checkbox checked={withDrafts} onCheckedChange={(v) => setWithDrafts(v === true)} />
+                <span>Include drafts</span>
+              </label>
+            )}
+            <SkuHint compact specs={catalog?.specs ?? []} state={state} onChange={setState} />
+          </div>
         </div>
         {entry && !engaged && <OperationBar entry={entry} answers={null} onEdit={() => setAsking(true)} skuNames={skuNames} />}
         {result && fitRows && <RecommendedPanel result={result} answers={answers} rows={fitRows} />}
-        <SkuHint specs={catalog?.specs ?? []} state={state} onChange={setState} />
         <Chips state={state} categories={categories} onChange={setState} />
         {shown.length && groups.length > 1 ? (
           groups.map((g) => (

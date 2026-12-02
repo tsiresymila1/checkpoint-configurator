@@ -641,7 +641,10 @@
 .catalog-card-fit.is-lo,.catalog-card-fit.is-out{color:var(--cat-bad);border-color:var(--cat-bad)}
 .catalog-card.is-out{opacity:.6}
 .catalog-card.is-out:hover{opacity:1}
-.catalog-results-options{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:12.5px}
+.catalog-results-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0;font-size:12px}
+.catalog-results-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;margin:8px 0 10px}
+.catalog-results-meta .catalog-count-line{margin:0}
+.catalog-sku-inline{height:26px;padding:0 10px;font-size:12px}
 .catalog-operation-filters .catalog-filter-body{padding-top:4px}
 .catalog-sidebar .catalog-find-numrow{flex-wrap:wrap;gap:6px}
 .catalog-sidebar .catalog-find-box{width:118px}
