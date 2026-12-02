@@ -213,11 +213,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   const BEAM_T = { 3: 0.105, 4: 0.105, 5: 0.1196, 6: 0.1345 };
   const BEAM_CAP144 = { 3: 2800, 4: 4400, 5: 6400, 6: 8600 };
   const CONNECTORS = [
-    ["pin2", "2-pin teardrop connector"],
-    ["pin3", "3-pin heavy-duty connector"],
-    ["pin4", "4-pin extra-heavy connector"],
+    ["pin2", "2-bolt bracket"],
+    ["pin3", "3-bolt bracket"],
+    ["pin4", "4-bolt bracket"],
     ["bolted", "Bolted bracket (2 bolts) – C beam"],
-    ["hook", "Hook-in clip connector"],
+    ["hook", "Hook-in bracket (2 bolts)"],
   ];
   const SAFETY = [
     ["none", "None"],
@@ -1418,7 +1418,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           h: () =>
             S.beamType === "cchan"
               ? "A C beam is bolted to the frame: its bracket covers the slotted face of the post, goes down below the beam and carries 2 bolts."
-              : `The plate covers the inner face of the post and is ${(D.beamH * 2.2 + 1).toFixed(1)} in high (2.2 × the beam height + 1 in); its pins go into the teardrop slots.`,
+              : `The bracket covers the slotted face of the post and goes down ${Math.max(4, ({ pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2) * 1.7).toFixed(1)} in under the beam (8.5 in for a C beam); it is fixed with hex bolts.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2110,73 +2110,36 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(D.clearOpen, D.beamH * 0.55, 0.3), mt.beam, cx, L.top - D.beamH * 0.275, z - s * (D.beamW / 2 + 1.65));
           }
           for (const e of [-1, 1]) {
-            // The bracket that fixes the beam to the frame: a plate that covers the inner face of the post (as wide as the
-            // post is deep), starting at the top of the beam and going down well below it.
+            // The bracket that fixes the beam to the frame is the same for every beam type: an angle with a corner. One
+            // face covers the inner face of the post (the beam is fixed to it), the other is bent at 90 degrees round the
+            // post and covers its slotted face, with hex bolts in the part that goes down along the frame under the beam.
+            // Only the height of that lower part changes: it is longer for the C beam.
             const xe = cx + e * (D.clearOpen / 2);
-            // The bolted bracket goes down below the beam: its bolts are on the slotted face, under the beam.
-            const plateH = S.connector === "bolted" ? D.beamH + 9 : D.beamH * 2.2 + 1;
+            const nb = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2;
+            const lower = D.bType === "cchan" ? 8.5 : Math.max(4, nb * 1.7);
+            const plateH = D.beamH + 0.5 + lower;
             const plateTop = L.top + 0.5;
             const plateY = plateTop - plateH / 2;
-            if (S.connector === "bolted") M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
-            else {
-              // Pinned end bracket (as the real part): an angle with a corner. One face covers the inner face of the post
-              // (the beam is welded to it; its lower part tapers to a point), the other face is bent at 90 degrees round
-              // the corner of the post and lies on the slotted front face, where the hooks are.
-              const bracket = geo(`brk${sz}|${plateH.toFixed(2)}`, () => {
-                const w = sz / 2;
-                const sh = new THREE.Shape();
-                sh.moveTo(-w, 0);
-                sh.lineTo(w, 0);
-                sh.lineTo(w, -plateH * 0.62);
-                sh.lineTo(0, -plateH);
-                sh.lineTo(-w, -plateH * 0.62);
-                sh.closePath();
-                const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.35, bevelEnabled: false });
-                gg.translate(0, 0, -0.175);
-                gg.rotateY(Math.PI / 2);
-                return gg;
-              });
-              M(g, bracket, mt.beam, xe - e * 0.18, plateTop, z, { ns: 1 });
-            }
-            // The corner of the angle: the second face is bent at 90 degrees round the post and reaches the other (slotted)
-            // face of the frame. Every connector has it, the bolted one of the C beam too.
-            // The C beam bracket covers the whole slotted face of the post; the other brackets only a strip of it.
-            const fw = S.connector === "bolted" ? sx : 1.8;
-            M(g, BOX(fw, plateH, 0.35), mt.beam, xe + e * (fw / 2), plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
-            M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
+            const zB = z + s * (sz / 2 + 0.175);
+            M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
+            M(g, BOX(sx, plateH, 0.35), mt.beam, xe + e * (sx / 2), plateY, zB, { ns: 1 });
+            M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
             if (!ghost) {
-              // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
-              // bolts of an end plate or the clips of a hook-in connector.
-              const conn = S.connector;
-              const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[conn] || 0;
-              // Fixings along the plate, from just under the top to near the bottom.
-              const rows = (n) => Array.from({ length: n }, (_, q) => plateTop - 1.2 - (q * (plateH - 2.4)) / Math.max(n - 1, 1));
-              if (pinsN) {
-                // The hooks of the bracket: a slot in the plate with a hook that goes through it into the post.
-                for (const yq of rows(pinsN)) {
-                  M(g, BOX(1.0, 1.5, 0.1), mt.guardDark, xe + e * 0.9, yq, z + s * (sz / 2 + 0.38), { ns: 1 });
-                  M(g, BOX(0.6, 1.1, 0.5), mt.beam, xe + e * 0.9, yq, z + s * (sz / 2 + 0.55), { ns: 1 });
-                }
-                // Two holes in the lower part of the plate.
-                for (const hy of [plateTop - plateH * 0.5, plateTop - plateH * 0.78])
-                  M(g, CYL(0.22, 0.12, 8), mt.guardDark, xe - e * 0.37, hy, z, { rz: Math.PI / 2, ns: 1 });
-              } else if (conn === "bolted") {
-                // C beam: two big hex bolts on the face of the bracket that covers the slotted face of the frame, in the
-                // lower part that goes down below the beam, and two small holes between them.
-                for (const fr of [0.45, 0.8])
-                  M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), plateTop - plateH * fr, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
-                for (const fr of [0.62, 0.93])
-                  M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), plateTop - plateH * fr, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
-              } else if (conn === "hook") {
-                for (const yq of rows(2)) M(g, BOX(0.9, 0.7, sz * 0.7), mt.hw, xe - e * 0.6, yq, z, { ns: 1 });
+              const yUnder = L.top - D.beamH;
+              for (let q = 0; q < nb; q++) {
+                const f = nb === 1 ? 0.5 : 0.2 + (0.6 * q) / (nb - 1);
+                M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
               }
+              // Two small holes in the plate, between the bolts.
+              for (const hf of [0.5, 0.95])
+                M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), yUnder - lower * hf, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
               // Safety pin(s): through the second face of the angle, low on the bracket (not on the top of the beam).
               const pinN = SAFETY_N[S.safety];
               for (let q = 0; q < pinN; q++) {
                 const yp = plateTop - plateH + 1.4 + q * 1.5;
                 const zf = z + s * (sz / 2 + 0.35);
-                M(g, CYL(0.17, 1.2, 6), mt.hw, xe + e * 0.9, yp, zf + s * 0.5, { rx: Math.PI / 2, ns: 1 });
-                M(g, CYL(S.safety === "drop" ? 0.4 : 0.55, 0.18, 10), mt.hw, xe + e * 0.9, yp, zf + s * 1.15, { rx: Math.PI / 2, ns: 1 });
+                M(g, CYL(0.17, 1.2, 6), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 0.5, { rx: Math.PI / 2, ns: 1 });
+                M(g, CYL(S.safety === "drop" ? 0.4 : 0.55, 0.18, 10), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 1.15, { rx: Math.PI / 2, ns: 1 });
               }
             }
           }
