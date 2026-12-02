@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, PackageSearch, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import CreateProjectDialog from "@/features/projects/create-project-dialog";
 import { useProject } from "@/features/projects/project-provider";
@@ -356,7 +358,7 @@ export default function BrowsePage() {
         <div className="catalog-toolbar">
           <label className="catalog-search">
             <Search size={16} />
-            <input
+            <Input
               type="search"
               placeholder="Search products, models, specifications…"
               aria-label="Search the catalog"
@@ -401,13 +403,13 @@ export default function BrowsePage() {
         <div className="catalog-results-options">
           {fitById.size > 0 && (
             <label className="catalog-check">
-              <input type="checkbox" checked={hideOut} onChange={(e) => setHideOut(e.target.checked)} />
+              <Checkbox checked={hideOut} onCheckedChange={(v) => setHideOut(v === true)} />
               <span>Hide the templates that do not suit my operation</span>
             </label>
           )}
           {catalog?.can_manage && (
             <label className="catalog-check">
-              <input type="checkbox" checked={withDrafts} onChange={(e) => setWithDrafts(e.target.checked)} />
+              <Checkbox checked={withDrafts} onCheckedChange={(v) => setWithDrafts(v === true)} />
               <span>Include drafts (managers only)</span>
             </label>
           )}

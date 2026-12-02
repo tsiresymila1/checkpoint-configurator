@@ -4,6 +4,8 @@ import { Eye, EyeOff, FolderTree, Grid3x3, Layers, Pencil, Plus, Search, Trash2,
 import { api, json } from "@/api";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
   Dialog,
@@ -98,7 +100,7 @@ function CategoriesDialog({
               });
             }}
           >
-            <input aria-label="New category" placeholder="New category" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input aria-label="New category" placeholder="New category" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
             <Button type="submit" variant="outline" size="sm" disabled={busy || !name.trim()}>
               <Plus size={14} /> Add
             </Button>
@@ -119,6 +121,8 @@ export default function ManagePage() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
+  // "all", "none" (products without a family) or the id of a category.
+  const [category, setCategory] = useState("all");
   const [cats, setCats] = useState(false);
   const [removing, setRemoving] = useState<ProductCard | null>(null);
   // The products ticked in the list, to delete several at once.
@@ -134,9 +138,10 @@ export default function ManagePage() {
       products.filter(
         (p) =>
           (status === "all" || p.status === status) &&
+          (category === "all" || (category === "none" ? !p.category_id : p.category_id === category)) &&
           (!q.trim() || `${p.name} ${p.eyebrow} ${p.tags.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())),
       ),
-    [products, q, status],
+    [products, q, status, category],
   );
   if (!manager)
     return (
@@ -241,7 +246,7 @@ export default function ManagePage() {
       <div className="catalog-manage-bar">
         <label className="catalog-search">
           <Search size={16} />
-          <input placeholder="Search the catalog" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input placeholder="Search the catalog" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <Select
           aria-label="Status"
@@ -252,6 +257,17 @@ export default function ManagePage() {
             { value: "all", label: "All products" },
             { value: "published", label: "Published" },
             { value: "draft", label: "Drafts" },
+          ]}
+        />
+        <Select
+          aria-label="Category"
+          className="catalog-sort"
+          value={category}
+          onValueChange={setCategory}
+          options={[
+            { value: "all", label: "All categories" },
+            ...categories.map((c) => ({ value: c.id, label: `${c.name} (${products.filter((p) => p.category_id === c.id).length})` })),
+            { value: "none", label: `No category (${products.filter((p) => !p.category_id).length})` },
           ]}
         />
         <Button variant="outline" onClick={() => setCats(true)}>
@@ -293,14 +309,10 @@ export default function ManagePage() {
             <thead>
               <tr>
                 <th scope="col" className="is-check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label="Select every product shown"
-                    checked={shown.length > 0 && shown.every((p) => picked.has(p.id))}
-                    ref={(el) => {
-                      if (el) el.indeterminate = shown.some((p) => picked.has(p.id)) && !shown.every((p) => picked.has(p.id));
-                    }}
-                    onChange={(e) => setPicked(e.target.checked ? new Set([...picked, ...shown.map((p) => p.id)]) : new Set([...picked].filter((id) => !shown.some((p) => p.id === id))))}
+                    checked={shown.length > 0 && shown.every((p) => picked.has(p.id)) ? true : shown.some((p) => picked.has(p.id)) ? "indeterminate" : false}
+                    onCheckedChange={(v) => setPicked(v === true ? new Set([...picked, ...shown.map((p) => p.id)]) : new Set([...picked].filter((id) => !shown.some((p) => p.id === id))))}
                   />
                 </th>
                 <th scope="col">Product</th>
@@ -318,11 +330,10 @@ export default function ManagePage() {
               {shown.map((p) => (
                 <tr key={p.id} className={picked.has(p.id) ? "is-picked" : ""}>
                   <td className="is-check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`Select ${p.name}`}
                       checked={picked.has(p.id)}
-                      onChange={(e) => setPicked((now) => { const next = new Set(now); if (e.target.checked) next.add(p.id); else next.delete(p.id); return next; })}
+                      onCheckedChange={(v) => setPicked((now) => { const next = new Set(now); if (v === true) next.add(p.id); else next.delete(p.id); return next; })}
                     />
                   </td>
                   <td>

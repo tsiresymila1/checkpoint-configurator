@@ -2,7 +2,7 @@
 :root{--cat-good:#157347;--cat-bad:#b02e22;--cat-warn:#8a5a00}
 :root[data-theme="dark"]{--cat-good:#4cd08d;--cat-bad:#ff8a7a;--cat-warn:#f0c050}
 /* Solution Browser: the shop and the catalog editor. Colors come from the app tokens (light and dark). */
-.catalog{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--teal-ink,#176b67);--cat-head:var(--heading,var(--navy,#003144));display:block}
+.catalog{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--primary,#003144);--cat-head:var(--heading,var(--navy,#003144));display:block}
 :root[data-theme="dark"] .catalog,:root[data-theme="dark"] .catalog-entry{--cat-accent:var(--teal,#34bab0)}
 .catalog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
 .catalog-head h1{color:var(--cat-head)}
@@ -553,7 +553,7 @@
 .catalog-inner{width:100%}
 
 /* Entry questions of the shop (a dialog, so it carries the catalog colours itself) */
-.catalog-entry{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--teal-ink,#176b67);--cat-head:var(--heading,var(--navy,#003144));width:min(580px,calc(100vw - 24px))}
+.catalog-entry{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--primary,#003144);--cat-head:var(--heading,var(--navy,#003144));width:min(580px,calc(100vw - 24px))}
 .catalog-entry-choices{display:grid;gap:10px}
 .catalog-entry-choices button{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--cat-line);border-radius:8px;background:var(--background);color:var(--foreground);font:inherit;text-align:left;cursor:pointer}
 .catalog-entry-choices button:hover{border-color:var(--cat-accent);background:color-mix(in srgb,var(--cat-accent) 6%,var(--background))}
@@ -621,7 +621,7 @@
 @media (max-width:600px){.catalog-equipment-list>li{grid-template-columns:56px minmax(0,1fr)}.catalog-equipment-thumb{width:56px;height:44px}.catalog-equipment-price{grid-column:2}}
 
 /* The 3D model viewer */
-.catalog-model{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--teal-ink,#176b67);width:min(1180px,calc(100vw - 24px));max-width:min(1180px,calc(100vw - 24px))!important;max-height:94vh}
+.catalog-model{--cat-line:var(--border,#e2e6e9);--cat-soft:var(--surface-soft,#f5f7f8);--cat-muted:var(--muted-foreground,#606d77);--cat-accent:var(--primary,#003144);width:min(1180px,calc(100vw - 24px));max-width:min(1180px,calc(100vw - 24px))!important;max-height:94vh}
 :root[data-theme="dark"] .catalog-model{--cat-accent:var(--teal,#34bab0)}
 .catalog-stl{display:grid;gap:8px}
 .catalog-stl-stage{position:relative;height:min(70vh,760px);min-height:300px;border:1px solid #14566d;border-radius:8px;background:radial-gradient(circle at 50% 28%,#0f4a62,#032434 70%,#021a26);overflow:hidden}

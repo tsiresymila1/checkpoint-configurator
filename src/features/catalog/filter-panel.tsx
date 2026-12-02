@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   buildFacets,
   countCategories,
@@ -60,7 +62,7 @@ export function FilterPanel({
             ] as const
           ).map(([value, label, count]) => (
             <label key={value || "all"} className="catalog-check">
-              <input type="radio" name="catalog-kind" checked={state.kind === value} onChange={() => onChange({ ...state, kind: value })} />
+              <Checkbox checked={state.kind === value} onCheckedChange={() => onChange({ ...state, kind: value })} aria-label={label} />
               <span>{label}</span>
               <small>{count}</small>
             </label>
@@ -70,17 +72,16 @@ export function FilterPanel({
       {categories.length > 0 && (
         <Group title="Category">
           <label className="catalog-check">
-            <input type="checkbox" checked={!state.categories.length} onChange={() => onChange({ ...state, categories: [] })} />
+            <Checkbox checked={!state.categories.length} onCheckedChange={() => onChange({ ...state, categories: [] })} />
             <span>All categories</span>
           </label>
           {categories
             .map((c) => (
               <label key={c.id} className="catalog-check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={state.categories.includes(c.id)}
                   disabled={!perCategory.get(c.id) && !state.categories.includes(c.id)}
-                  onChange={() => onChange({ ...state, categories: toggle(state.categories, c.id) })}
+                  onCheckedChange={() => onChange({ ...state, categories: toggle(state.categories, c.id) })}
                 />
                 <span>{c.name}</span>
                 <small>{perCategory.get(c.id) ?? 0}</small>
@@ -92,11 +93,10 @@ export function FilterPanel({
         <Group title="Tags">
           {shownTags.map((t) => (
             <label key={t.value} className="catalog-check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={state.tags.includes(t.value)}
                 disabled={!t.count && !state.tags.includes(t.value)}
-                onChange={() => onChange({ ...state, tags: toggle(state.tags, t.value) })}
+                onCheckedChange={() => onChange({ ...state, tags: toggle(state.tags, t.value) })}
               />
               <span>{t.value}</span>
               <small>{t.count}</small>
@@ -116,7 +116,7 @@ export function FilterPanel({
           <Group title={facet.unit ? `${facet.label} (${facet.unit})` : facet.label}>
             <div className="catalog-range">
               {([0, 1] as const).map((i) => (
-                <input
+                <Input
                   key={i}
                   type="number"
                   inputMode="decimal"
@@ -140,11 +140,10 @@ export function FilterPanel({
               const chosen = state.choices[facet.label] ?? [];
               return (
                 <label key={o.value} className="catalog-check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={chosen.includes(o.value)}
                     disabled={!o.count && !chosen.includes(o.value)}
-                    onChange={() => onChange({ ...state, choices: { ...state.choices, [facet.label]: toggle(chosen, o.value) } })}
+                    onCheckedChange={() => onChange({ ...state, choices: { ...state.choices, [facet.label]: toggle(chosen, o.value) } })}
                   />
                   <span>{o.value}</span>
                   <small>{o.count}</small>

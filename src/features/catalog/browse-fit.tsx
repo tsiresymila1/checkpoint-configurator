@@ -4,6 +4,7 @@ import { systemOfProduct } from "@/features/system-configurator/systems";
 import { ChevronDown, PackageCheck, RotateCcw } from "lucide-react";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { fitWord, LAYERS, startAnswers, type Answers, type Fit, type Result, type Scored, type Template } from "./fit/engine";
 import { answersFromProject } from "./find-project";
 import type { SkuLoad } from "./find-loads";
@@ -196,7 +197,7 @@ export function StoragePicker({
           <p className="catalog-filter-hint">Tick a system: the handling equipment shown is the one that works with it.</p>
           {list.map((s) => (
             <label key={s.id} className="catalog-check">
-              <input type="checkbox" checked={picked.includes(s.id)} onChange={() => onToggle(s.id)} />
+              <Checkbox checked={picked.includes(s.id)} onCheckedChange={() => onToggle(s.id)} />
               <span>{s.name}</span>
               {systemOfProduct(s.name)?.ready && (
                 <Link className="catalog-configure-link" to="/system-configurator" title="Build this system bay by bay in the System Configurator">

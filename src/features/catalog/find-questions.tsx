@@ -1,4 +1,9 @@
 import { useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CRITERIA, type Criterion } from "./fit/criteria";
 import { derive, holds, type Answers } from "./fit/engine";
 import { note } from "./fit/notes";
@@ -32,7 +37,7 @@ export function Questions({
     if (c.type === "toggle")
       return (
         <label key={c.id} className={`catalog-find-toggle ${answers[c.id] ? "is-on" : ""}`}>
-          <input type="checkbox" checked={!!answers[c.id]} onChange={(e) => onChange({ [c.id]: e.target.checked })} />
+          <Checkbox checked={!!answers[c.id]} onCheckedChange={(v) => onChange({ [c.id]: v === true })} />
           <span>{c.label}</span>
         </label>
       );
@@ -47,43 +52,45 @@ export function Questions({
             {mark(c)}
           </span>
           {options.length <= 3 ? (
-            <div className="catalog-find-seg" role="radiogroup" aria-label={c.label}>
+            <ToggleGroup
+              type="single"
+              aria-label={c.label}
+              value={options.map(([value]) => String(value)).find((value) => same(value)) ?? ""}
+              onValueChange={(v) => v && pick(v)}
+            >
               {options.map(([value, label]) => (
-                <button key={String(value)} type="button" role="radio" aria-checked={same(value)} title={label} onClick={() => pick(String(value))}>
+                <ToggleGroupItem key={String(value)} value={String(value)} title={label}>
                   {short(label)}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           ) : (
-            <select aria-label={c.label} value={String(answers[c.id])} onChange={(e) => pick(e.target.value)}>
-              {options.map(([value, label]) => (
-                <option key={String(value)} value={String(value)}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <Select
+              aria-label={c.label}
+              className="w-full"
+              value={String(answers[c.id])}
+              onValueChange={pick}
+              options={options.map(([value, label]) => ({ value: String(value), label }))}
+            />
           )}
         </div>
       );
     }
     const value = Number(answers[c.id]) || 0;
     const slider = c.range && (
-      <input
-        type="range"
-        className="catalog-find-range"
+      <Slider
         min={0}
         max={1000}
         aria-label={`${c.label} slider`}
         value={sliderPosition(c, value)}
-        style={{ ["--pct" as string]: `${sliderPosition(c, value) / 10}%` }}
-        onChange={(e) => onChange({ [c.id]: sliderValue(c, +e.target.value) })}
+        onValueChange={(v) => onChange({ [c.id]: sliderValue(c, v) })}
       />
     );
     // A length is typed and shown in feet (large) or inches (small); the answer is kept in metres for the rules.
     const factor = c.shown === "ft" ? FEET_PER_METER : c.shown === "in" ? INCHES_PER_METER : 1;
     const shownValue = c.shown ? Math.round((answers[c.id] as number) * factor * (c.shown === "ft" ? 10 : 1)) / (c.shown === "ft" ? 10 : 1) : (answers[c.id] as number);
     const input = (
-      <input
+      <Input
         type="number"
         min={0}
         step={c.shown ? 1 : c.step || 1}

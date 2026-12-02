@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Compass, FolderOpen, Link2, Package, Pencil, Play, Search, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogBody,
@@ -249,7 +251,7 @@ export function EntryDialog({
               {projects.length > 6 && (
                 <label className="catalog-entry-search">
                   <Search size={14} />
-                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your projects" aria-label="Search your projects" />
+                  <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your projects" aria-label="Search your projects" />
                 </label>
               )}
               {working && mode === "project" && <p role="status" className="catalog-entry-wait">Opening the project…</p>}
@@ -308,7 +310,7 @@ export function EntryDialog({
                   return (
                     <li key={s.id}>
                       <label className={on ? "is-on" : ""}>
-                        <input type="checkbox" checked={on} onChange={(e) => setSkuPick(e.target.checked ? [...skuPick, s.id] : skuPick.filter((id) => id !== s.id))} />
+                        <Checkbox checked={on} onCheckedChange={(v) => setSkuPick(v === true ? [...skuPick, s.id] : skuPick.filter((id) => id !== s.id))} />
                         <Package size={18} strokeWidth={1.5} />
                         <span>
                           <strong>{s.name}</strong>
