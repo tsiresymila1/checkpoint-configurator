@@ -1418,7 +1418,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           h: () =>
             S.beamType === "cchan"
               ? "A C beam is bolted to the frame: its bracket covers the slotted face of the post, goes down below the beam and carries 2 bolts."
-              : `The bracket covers the slotted face of the post and goes down ${Math.max(4, ({ pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2) * 1.7).toFixed(1)} in under the beam (8.5 in for a C beam); it is fixed with hex bolts.`,
+              : `The bracket covers the slotted face of the post and has the height of the beam (${D.beamH} in); it is fixed with hex bolts. A C beam bracket goes down 8.5 in under the beam.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2113,12 +2113,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             // The bracket that fixes the beam to the frame is the same for every beam type: an angle with a corner. One
             // face covers the inner face of the post (the beam is fixed to it), the other is bent at 90 degrees round the
             // post and covers its slotted face, with hex bolts in the part that goes down along the frame under the beam.
-            // Only the height of that lower part changes: it is longer for the C beam.
+            // Only the height changes: the C beam bracket goes down 8.5 in under the beam; for the other beams it has the
+            // height of the beam.
             const xe = cx + e * (D.clearOpen / 2);
             const nb = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2;
-            const lower = D.bType === "cchan" ? 8.5 : Math.max(4, nb * 1.7);
-            const plateH = D.beamH + 0.5 + lower;
-            const plateTop = L.top + 0.5;
+            const isC = D.bType === "cchan";
+            const lower = isC ? 8.5 : 0;
+            const plateH = isC ? D.beamH + 9 : D.beamH;
+            const plateTop = isC ? L.top + 0.5 : L.top;
             const plateY = plateTop - plateH / 2;
             const zB = z + s * (sz / 2 + 0.175);
             M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
@@ -2126,17 +2128,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
             if (!ghost) {
               const yUnder = L.top - D.beamH;
-              for (let q = 0; q < nb; q++) {
-                const f = nb === 1 ? 0.5 : 0.2 + (0.6 * q) / (nb - 1);
-                M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
+              if (isC) {
+                for (let q = 0; q < nb; q++) {
+                  const f = nb === 1 ? 0.5 : 0.2 + (0.6 * q) / (nb - 1);
+                  M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
+                }
+                // Two small holes in the plate, between the bolts.
+                for (const hf of [0.5, 0.95])
+                  M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), yUnder - lower * hf, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
+              } else {
+                // The bolts fit in the height of the beam.
+                const rb = Math.min(0.65, plateH / (nb * 2.4));
+                for (let q = 0; q < nb; q++)
+                  M(g, CYL(rb, 0.5, 6), mt.hw, xe + e * (sx / 2), plateTop - (plateH * (q + 0.5)) / nb, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
               }
-              // Two small holes in the plate, between the bolts.
-              for (const hf of [0.5, 0.95])
-                M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), yUnder - lower * hf, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
               // Safety pin(s): through the second face of the angle, low on the bracket (not on the top of the beam).
               const pinN = SAFETY_N[S.safety];
               for (let q = 0; q < pinN; q++) {
-                const yp = plateTop - plateH + 1.4 + q * 1.5;
+                const yp = isC ? plateTop - plateH + 1.4 + q * 1.5 : plateTop - plateH / 2 + (q - (pinN - 1) / 2) * 1.2;
                 const zf = z + s * (sz / 2 + 0.35);
                 M(g, CYL(0.17, 1.2, 6), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 0.5, { rx: Math.PI / 2, ns: 1 });
                 M(g, CYL(S.safety === "drop" ? 0.4 : 0.55, 0.18, 10), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 1.15, { rx: Math.PI / 2, ns: 1 });
