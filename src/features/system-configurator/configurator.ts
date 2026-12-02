@@ -1,5 +1,6 @@
 // @ts-nocheck
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { chepWoodPalletParts, chepPlasticPalletParts, palletBoards, palletStyleOf } from "../../pallet-load.ts";
@@ -2150,47 +2151,46 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           const w = (D.clearOpen - (np - 1) * 0.4) / np;
           for (let p = 0; p < np; p++) {
             const px = x0 + w / 2 + p * (w + 0.4);
-            const m = M(
-              g,
-              geo(`pw${w}|${zspan}`, () => {
-                const gg = new THREE.PlaneGeometry(w, zspan);
-                const uv = gg.attributes.uv;
-                for (let i = 0; i < uv.count; i++)
-                  uv.setXY(i, (uv.getX(i) * w) / 2, (uv.getY(i) * zspan) / 2);
-                return gg;
-              }),
-              ghost ? mt.deck : deckMat,
-              px,
-              L.top + 0.1,
-              0,
-              { rx: -Math.PI / 2, ns: 1 },
-            );
-            if (!ghost) {
+            if (ghost) {
+              M(g, geo(`pg${w}|${zspan}`, () => new THREE.PlaneGeometry(w, zspan)), mt.deck, px, L.top + 0.1, 0, { rx: -Math.PI / 2, ns: 1 });
+            } else {
               const yd = L.top + 0.1;
-              for (const s of [-1, 1]) {
-                // The front and back lips of the panel: over the outside of the beam (waterfall) or inside it (drop-in).
-                // Wire fingers (about every 4 in), not a plate: the beam stays visible between them. Waterfall: one wire goes
-                // over the top of the beam (lying on it, level with the mesh), out past the outer face, down the face and
-                // bends back in an L at the bottom. Drop-in and step beam: the wire goes down the inside face.
-                const waterfall = D.bType !== "step" && S.deckMount !== "inside";
-                const drop = D.bType === "step" ? 1.6 : S.deckMount === "inside" ? 2.2 : 2.6;
-                const off = waterfall ? 0.6 : 0.1; // how far the vertical wire stands off the face of the beam
-                const zf =
-                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + off);
-                const nf = Math.max(2, Math.round(w / 4));
-                for (let q = 0; q < nf; q++) {
-                  const fx = px - w / 2 + ((q + 0.5) * w) / nf;
-                  // The vertical part, from the level of the mesh down.
-                  M(g, BOX(0.18, drop, 0.18), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
-                  // The part over the top of the beam, from the mesh to the corner.
-                  if (waterfall) {
-                    const run = D.beamW + off + 2.2;
-                    M(g, BOX(0.18, 0.18, run), mt.deck, fx, yd, zf - (s * run) / 2 + s * 0.09, { ns: 1 });
+              // The wire mesh deck is made of real wires: the cross wires (across the beams) are one piece each: they lie
+              // on the top of the beam, go out past the outer face (waterfall) or stop at the inner face (drop-in), bend
+              // down with a rounded corner and bend back in an L at the bottom. So there are as many wires going down as
+              // there are cross wires. The long wires lie just under them.
+              const waterfall = D.bType !== "step" && S.deckMount !== "inside";
+              const drop = D.bType === "step" ? 1.6 : S.deckMount === "inside" ? 2.2 : 2.6;
+              const off = waterfall ? 0.6 : 0.1; // how far the vertical wire stands off the face of the beam
+              const zo = waterfall ? bz + D.beamW / 2 + off : D.bType === "step" ? zspan / 2 - 0.1 : zspan / 2 - 0.2;
+              const nf = Math.max(2, Math.round(w / 4));
+              const panelKey = `wp${w.toFixed(2)}|${zo.toFixed(2)}|${drop}|${off}|${waterfall ? 1 : 0}|${nf}`;
+              const panel = geo(panelKey, () => {
+                const t = 0.18,
+                  r = 0.45,
+                  parts = [];
+                const seg = (xx, p, q) => {
+                  const dz = q[0] - p[0],
+                    dy = q[1] - p[1];
+                  const bg = new THREE.BoxGeometry(t, Math.hypot(dz, dy) + t, t);
+                  bg.rotateX(Math.atan2(dz, dy));
+                  bg.translate(xx, (p[1] + q[1]) / 2, (p[0] + q[0]) / 2);
+                  return bg;
+                };
+                const end = waterfall ? zo - off - 0.05 : zo - 0.9; // where the L at the bottom stops
+                for (let i = 0; i < nf; i++) {
+                  const xx = -w / 2 + ((i + 0.5) * w) / nf;
+                  parts.push(seg(xx, [-(zo - r), 0], [zo - r, 0]));
+                  for (const sg of [-1, 1]) {
+                    // the rounded corner is a short diagonal, then the drop, then the same at the bottom (the L)
+                    const pts = [[sg * (zo - r), 0], [sg * zo, -r], [sg * zo, -drop + r], [sg * (zo - r), -drop], [sg * end, -drop]];
+                    for (let k = 0; k < pts.length - 1; k++) parts.push(seg(xx, pts[k], pts[k + 1]));
                   }
-                  // The L at the bottom: the wire bends back towards the face of the beam.
-                  M(g, BOX(0.18, 0.18, off + 0.1), mt.deck, fx, yd - drop + 0.09, zf - (s * (off + 0.1)) / 2 + s * 0.09, { ns: 1 });
                 }
-              }
+                for (let z = -(zo - 1); z <= zo - 1 + 1e-6; z += 2) parts.push(new THREE.BoxGeometry(w, t, t).translate(0, -t, z));
+                return mergeGeometries(parts);
+              });
+              M(g, panel, mt.deck, px, yd, 0, { ns: 1 });
               // The channels under the wire that carry the pallet across the two beams.
               for (const ex of [-1, 1]) M(g, BOX(1.4, 0.6, zspan - 2), mt.deck, px + ex * (w / 2 - 6), yd - 0.4, 0, { ns: 1 });
             }
