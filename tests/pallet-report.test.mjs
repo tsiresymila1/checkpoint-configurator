@@ -6,11 +6,11 @@ import { PALLET_TYPES, palletTypeOf } from '../src/pallet-types.ts'
 
 const settings = (extra = {}) => ({ p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight: 127 }, packaging: 'box', alignment: 'parallel', quantityMode: 'auto', quantity: 10, overhang: false, allowance: 25, selected: 0, ...extra })
 
-test('CHEP pallets are 48 x 40 and 5 inches high, with a 4 to 6 inch choice', () => {
+test('CHEP pallets are 40 x 48 and 5 inches high, with a 4 to 6 inch choice', () => {
   const chep = PALLET_TYPES.find((t) => t.id === 'chep')
   assert.equal(chep.l, 1219.2); assert.equal(chep.w, 1016); assert.equal(chep.height, 141); assert.deepEqual(chep.heights, [4, 5, 5.55, 6])
   assert.ok(PALLET_TYPES.some((t) => t.id === 'chep-plastic'))
-  assert.deepEqual(PALLET_TYPES.filter((t) => t.name === 'Block Pallet').map((t) => t.label), ['48 × 40 inch', '54 × 40 inch'])
+  assert.deepEqual(PALLET_TYPES.filter((t) => t.name === 'Block Pallet').map((t) => t.label), ['40 × 48 inch', '40 × 54 inch'])
   assert.ok(PALLET_TYPES.some((t) => t.id === 'industrial') && PALLET_TYPES.some((t) => t.id === 'european'))
 })
 
@@ -36,7 +36,7 @@ test('the report shows the logo, the figures in pounds by default, and the discl
   assert.match(html, /Acme \/ SKU 1/)
   assert.match(html, /\d lb/)
   assert.doesNotMatch(html, /\d kg</)
-  assert.match(html, /CHEP pallet \(48 × 40 inch\)/)
+  assert.match(html, /CHEP pallet \(40 × 48 inch\)/)
 })
 
 test('the report of all the SKUs has one sheet per SKU', () => {

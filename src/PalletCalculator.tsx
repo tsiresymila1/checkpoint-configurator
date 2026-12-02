@@ -48,9 +48,9 @@ const MAX_OVERHANG_MM = 150;
 const inchValue = (mm: number) =>
   Number.isFinite(mm) ? Number((mm / MM_PER_INCH).toFixed(4)) : "";
 export const palletDefaults = {
-  // A CHEP pallet (48 × 40 inch, 5 inch high) is the usual one: it is the default.
-  // 40 in wide x 48 in deep, load about 50 in high, about 1,500 lb: the pallet of most clients.
-  p: { ...example, weight: 15, maxHeight: 1524, palletLength: 1219.2, palletWidth: 1016, palletHeight: 141 },
+  // A CHEP pallet (40 × 48 inch, 5 inch high) is the usual one: it is the default.
+  // The default of every SKU, full load or not: 40 in wide x 48 in deep x 60 in high, about 1,500 lb, on a 40 x 48 pallet.
+  p: { ...example, length: 1219.2, width: 1016, height: 1524, weight: 680, layers: 1, maxHeight: 1829, palletLength: 1219.2, palletWidth: 1016, palletHeight: 141 },
   palletType: "chep",
   /** The client only knows the size and weight of the whole pallet load: it is one large block, without layers. */
   fullLoad: false,
