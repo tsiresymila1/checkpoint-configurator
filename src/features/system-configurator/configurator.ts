@@ -16,6 +16,7 @@ export type FieldDescriptor = {
   min?: number;
   max?: number;
   unit?: string;
+  customSeed?: number;
   hint?: string;
   visible: boolean;
   customKey?: string; // for type "custom": which key in config holds {w,d} or {w,h,lbin}
@@ -132,6 +133,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       { id: "4x4", w: 4, d: 4 },
       { id: "5x3", w: 5, d: 3 },
       { id: "6x3", w: 6, d: 3 },
+      { id: "custom", w: 4, d: 4, custom: 1 },
     ],
     struct: [
       { id: "3x3", w: 3, d: 3 },
@@ -242,6 +244,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     { id: "PR120", upright: 5, w: 5.8 },
   ];
   const ennatModel = (upright) => (upright <= 3.5 ? ENNAT[0] : upright <= 4.5 ? ENNAT[1] : ENNAT[2]);
+  const ORG_COLORS = { grey: "#8a9199", blue: "#3f6fb5", green: "#4a9a6a", red: "#c0463d", yellow: "#e0b93a", black: "#2f3338" };
   const GUARDS = [
     ["none", "None"],
     ["ennat", "ENNAT Rack Protector (PR80 / PR100 / PR120)"],
@@ -295,6 +298,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     deck: "wire",
     deckVer: 2,
     organizer: "none",
+    orgCols: "auto",
+    orgRows: "auto",
+    orgBinH: 12,
+    orgColor: "grey",
     bayType: "middle",
     topExt: 12,
     guard: "none",
@@ -358,7 +365,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const prof = () => {
-    if (S.profile === "custom" && S.postType === "struct")
+    if (S.profile === "custom")
       return {
         id: "custom",
         w: +S.profileCustom.w > 0 ? +S.profileCustom.w : 4,
@@ -388,6 +395,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!hasOpt(DECKS, S.deck)) S.deck = "none";
     if (S.organizer === "bins" || S.organizer === "shelf") S.organizer = "hanging"; // the two older kits
     if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
+    if (S.orgCols !== "auto") S.orgCols = Number(S.orgCols) >= 1 ? Math.round(Number(S.orgCols)) : "auto";
+    if (S.orgRows !== "auto") S.orgRows = Number(S.orgRows) >= 1 ? Math.round(Number(S.orgRows)) : "auto";
+    S.orgBinH = Number(S.orgBinH) >= 4 ? Number(S.orgBinH) : 12;
+    if (!ORG_COLORS[S.orgColor]) S.orgColor = "grey";
     if (!["middle", "left", "right"].includes(S.bayType)) S.bayType = "middle";
     S.topExt = Number.isFinite(+S.topExt) && S.topExt !== "" && +S.topExt >= 0 ? +S.topExt : 12;
     if (S.guard === "inat") S.guard = "ennat"; // the first name of the end-of-row protector
@@ -404,12 +415,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
     if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
     const g = GAUGES[S.postType];
-    if (!g.find((x) => x[0] === S.gauge)) S.gauge = defOf(g);
+    // A wall thickness of one's own (inches) is kept as a number; otherwise the gauge is one of the list.
+    if (typeof S.gauge === "number" && S.gauge > 0) {
+      // custom thickness
+    } else if (!g.find((x) => x[0] === S.gauge)) S.gauge = defOf(g);
     const pp = POST_PROFILES[S.postType];
-    if (
-      !pp.find((p) => p.id === S.profile) ||
-      (S.profile === "custom" && S.postType !== "struct")
-    )
+    if (!pp.find((p) => p.id === S.profile))
       S.profile = (pp.find((p) => p.def) || pp.find((p) => !p.custom) || pp[0]).id;
     // Any beam length can be typed (a number or text such as "100"); it is kept as a number.
     if (S.beamLen !== "auto") S.beamLen = Number(S.beamLen) > 0 ? Number(S.beamLen) : "auto";
@@ -420,7 +431,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       S.beamSize = "auto";
     if (S.frameH !== "auto" && !(Number(S.frameH) > 0)) S.frameH = "auto";
     if (S.frameD !== "auto" && !(Number(S.frameD) > 0)) S.frameD = "auto";
-    S.shims = clamp(Math.round(+S.shims || 0), 0, 10);
+    S.shims = Math.max(0, Math.round(+S.shims || 0));
     S.guardH = Math.max(6, Math.round(+S.guardH || 18));
     if (!["welded", "bolted"].includes(S.braceConn)) S.braceConn = "welded";
     if (!["roll", "struct"].includes(S.postType)) S.postType = "roll";
@@ -788,8 +799,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       F = D.frames,
       posts = F * 2,
       H = D.H;
-    const gl = GAUGES[S.postType].find((g) => g[0] === S.gauge);
-    const postTxt = `${S.postType === "roll" ? "Roll-form" : "Structural"} ${D.sx}"×${D.sz}" · ${S.postType === "roll" ? gl[0] + " ga" : gl[0] + '" wall'} · ${SLOTS[S.postType].find((s) => s[0] === S.slot)[1]}`;
+    const gl = GAUGES[S.postType].find((g) => g[0] === S.gauge) || [String(S.gauge), Number(S.gauge)];
+    const postTxt = `${S.postType === "roll" ? "Roll-form" : "Structural"} ${D.sx}"×${D.sz}" · ${S.postType === "roll" && typeof S.gauge !== "number" ? gl[0] + " ga" : gl[0] + '" wall'} · ${SLOTS[S.postType].find((s) => s[0] === S.slot)[1]}`;
     const bl = D.bl,
       hN = bl.hs.length * F,
       dN = bl.ds.length * F;
@@ -900,7 +911,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       "Decking & accessories",
       ORGS.find((o) => o[0] === S.organizer)[1],
       orgK,
-      "1 per bay-level · columns of bins on rails and trolleys",
+      `1 per bay-level · ${S.orgCols === "auto" ? "auto" : S.orgCols} columns × ${S.orgRows === "auto" ? "auto" : S.orgRows} rows of ${S.orgBinH}" bins, ${S.orgColor} fabric, on rails and trolleys`,
     );
     if (D.b2b) {
       const per = H <= 192 ? 2 : H <= 288 ? 3 : 4;
@@ -1301,7 +1312,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           l: "Custom post profile (w × d)",
           customKey: "profileCustom",
           h: "Inches: width along the beam × depth across the frame.",
-          show: () => S.postType === "struct" && S.profile === "custom",
+          show: () => S.profile === "custom",
         },
         {
           k: "gauge",
@@ -1315,6 +1326,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 ? `${g[0]} gauge (${g[1]}")`
                 : `${g[1]}" wall`,
             ]),
+          u: "in",
+          seed: 0.09,
+          h: "Custom: the wall thickness in inches.",
         },
         {
           k: "slot",
@@ -1338,6 +1352,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           t: "select",
           l: "Shims per base plate",
           o: nums([0, 1, 2, 3, 4, 5, 6, 8, 10]),
+          u: "shims",
         },
         {
           k: "anchor",
@@ -1394,6 +1409,37 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           o: ORGS,
           h: "Applies to the first beam level only",
         },
+        {
+          k: "orgCols",
+          t: "select",
+          l: "Organizer columns per bay",
+          o: [["auto", "Auto (about one per 12 in)"], ...nums([4, 6, 8, 10, 12, 14, 16], "")],
+          u: "columns",
+          show: () => S.organizer !== "none",
+        },
+        {
+          k: "orgRows",
+          t: "select",
+          l: "Organizer rows of bins",
+          o: [["auto", "Auto (as many as fit)"], ...nums([2, 3, 4, 5, 6], "")],
+          u: "rows",
+          h: () => `Up to ${Math.max(1, Math.floor((D.lv[0].open - 8) / S.orgBinH))} rows fit under the first beam.`,
+          show: () => S.organizer !== "none",
+        },
+        {
+          k: "orgBinH",
+          t: "select",
+          l: "Organizer bin height",
+          o: nums([8, 10, 12, 14, 16, 18], " in"),
+          show: () => S.organizer !== "none",
+        },
+        {
+          k: "orgColor",
+          t: "select",
+          l: "Organizer fabric colour",
+          o: Object.keys(ORG_COLORS).map((c) => [c, c[0].toUpperCase() + c.slice(1)]),
+          show: () => S.organizer !== "none",
+        },
       ],
     },
     {
@@ -1446,6 +1492,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           min: f.min,
           max: f.max,
           unit: f.u,
+          customSeed: f.seed,
           hint: typeof f.h === "function" ? f.h() : f.h,
           visible: f.show ? !!f.show() : true,
           customKey: f.customKey,
@@ -1609,6 +1656,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     pallet: "#b98c52",
     guard: "#f5c60d",
     guardDark: "#2b2e33",
+    hw: "#b8c0c8",
     org: "#4db8ad",
     pin: "#e2352c",
     spacer: "#8a95a1",
@@ -2033,7 +2081,37 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               L.top - D.beamH / 2,
               z,
             );
-            // The safety pins are counted in the bill of materials, not drawn (the red marks were an artifact).
+            if (!ghost) {
+              // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
+              // bolts of an end plate or the clips of a hook-in connector.
+              const xe = cx + e * (D.clearOpen / 2),
+                yb = L.top - D.beamH / 2,
+                zo = z + s * (D.beamW / 2 + 0.35);
+              const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 0;
+              if (pinsN) {
+                for (let q = 0; q < pinsN; q++) {
+                  const yq = yb + (q - (pinsN - 1) / 2) * ((D.beamH + 0.4) / pinsN);
+                  M(g, CYL(0.32, 0.5, 8), mt.hw, xe - e * 0.9, yq, zo, { rx: Math.PI / 2, ns: 1 });
+                }
+              } else if (S.connector === "bolted") {
+                M(g, BOX(0.5, D.beamH + 3.2, D.beamW + 3), mt.conn, xe - e * 0.45, yb, z, { ns: 1 });
+                for (const dy of [-1, 1])
+                  for (const dz of [-1, 1])
+                    M(g, CYL(0.45, 0.5, 6), mt.hw, xe - e * 0.95, yb + dy * (D.beamH / 2 + 0.9), z + dz * (D.beamW / 2 + 0.9), { rz: Math.PI / 2, ns: 1 });
+              } else if (S.connector === "hook") {
+                for (const dy of [-1, 1])
+                  M(g, BOX(0.9, 0.7, D.beamW + 0.5), mt.hw, xe - e * 0.7, yb + dy * (D.beamH / 2 + 0.2), z, { ns: 1 });
+              }
+              // Safety pin(s) through the top of the connector, at the post face.
+              const pinN = SAFETY_N[S.safety];
+              for (let q = 0; q < pinN; q++) {
+                const zp = z + (q - (pinN - 1) / 2) * (D.beamW * 0.55);
+                const head = S.safety === "drop" ? 0.6 : 0.85;
+                M(g, CYL(0.17, 2.4, 6), mt.hw, xe - e * 1.1, L.top + 0.2, zp, { ns: 1 });
+                M(g, BOX(head, 0.3, head), mt.hw, xe - e * 1.1, L.top + 1.5, zp, { ns: 1 });
+                if (S.safety === "hd") M(g, BOX(0.3, 0.9, 0.3), mt.hw, xe - e * 0.8, L.top + 0.9, zp, { ns: 1 });
+              }
+            }
           }
         }
         const zspan = Dp - sz + 1;
@@ -2096,10 +2174,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       if (L0.org && !ghost) {
         const L = L0;
         // Hanging store organizer: columns of open fabric bins hang under the beam above on aluminium rails.
-        const cols = Math.max(2, Math.round(D.clearOpen / 12));
+        const cols = S.orgCols === "auto" ? Math.max(2, Math.round(D.clearOpen / 12)) : Math.max(1, +S.orgCols);
         const cw = D.clearOpen / cols;
-        const rh = 12;
-        const rows = Math.max(2, Math.min(6, Math.floor((L.open - 8) / rh)));
+        const rh = S.orgBinH;
+        const fit = Math.max(1, Math.floor((L.open - 8) / rh));
+        const rows = S.orgRows === "auto" ? Math.max(1, Math.min(6, fit)) : Math.min(+S.orgRows, fit);
+        MS.orgFabric.color.set(ORG_COLORS[S.orgColor]);
         const topY = L.base + L.open - 3; // just under the beam above
         const depth = Dp - sz - 4;
         const hh = rows * rh;

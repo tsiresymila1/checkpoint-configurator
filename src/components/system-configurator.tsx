@@ -161,7 +161,7 @@ function Field({ field, engine }: FieldProps) {
   }
 
   if (field.type === "select") {
-    const unit = measureUnit(field.options as [any, string][]);
+    const unit = field.unit || measureUnit(field.options as [any, string][]);
     const listed = (field.options ?? []).some(([option]) => option === value);
     // A value that is not in the list is a custom one (typed here, or saved earlier).
     const custom = !!unit && (!listed || customOpen);
@@ -175,7 +175,7 @@ function Field({ field, engine }: FieldProps) {
             if (!field.key) return;
             if (v === CUSTOM) {
               setCustomOpen(true);
-              if (typeof value !== "number") engine.setField(field.key, numbers[Math.floor(numbers.length / 2)]);
+              if (typeof value !== "number") engine.setField(field.key, numbers.length ? numbers[Math.floor(numbers.length / 2)] : (field.customSeed ?? 1));
               return;
             }
             setCustomOpen(false);
