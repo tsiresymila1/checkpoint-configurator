@@ -46,8 +46,8 @@ export function palletBoards(p: PalletInput, style: PalletStyle = "wood"): LoadP
   return parts;
 }
 /** The CHEP wooden block pallet (North America, 48 × 40 in), from CHEP's published data sheet: 1219 × 1016 × 141 mm, nine
- *  blocks, a full perimeter base, deck boards on top, and 4-way fork entry: openings 370 × 90 mm on the long side and
- *  318 × 106 mm on the short one. The proportions of the boards are those of the sheet (19 mm deck and base boards, 13 mm
+ *  blocks, a full perimeter base, deck boards on top, and 4-way fork entry: the same openings (about 345 × 90 mm) on
+ *  the four faces. The proportions of the boards are those of the sheet (19 mm deck and base boards, 13 mm
  *  stringers); the colour is the natural wood. */
 export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] {
   const l = p.palletLength / 1000,
@@ -61,8 +61,11 @@ export function chepWoodPalletParts(p: PalletInput, _unit = 0.0254): LoadPart[] 
     base = 19 * k,
     stringer = 13 * k,
     block = h - deck - base - stringer + stringer; // blocks run from the base board to the deck
-  const bl = l * (160 / 1219), // 3 blocks leave 370 mm openings on the long side
-    bw = w * (127 / 1016); // and 318 mm on the short side
+  // The fork openings are the same size on the four faces: the same width (about 345 mm on a 40 x 48 in pallet) and the
+  // same height, so the blocks are sized from the opening.
+  const open = w * 0.34;
+  const bl = (l - 2 * open) / 3,
+    bw = (w - 2 * open) / 3;
   const xs = [-1, 0, 1].map((v) => v * (l / 2 - bl / 2));
   const zs = [-1, 0, 1].map((v) => v * (w / 2 - bw / 2));
   // Top deck: seven boards along the length.
