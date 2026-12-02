@@ -66,10 +66,10 @@ export const configuratorStyles = `
 /* Tables */
 .system-configurator .lv,.system-configurator .bom{width:100%;border-collapse:collapse;font-size:13px}
 .system-configurator .lv{min-width:760px}
-.system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;padding-bottom:4px;scrollbar-width:auto;scrollbar-color:#8b98a5 rgba(140,150,160,.3)}
-.system-configurator [data-slot=table-container]::-webkit-scrollbar{height:12px;display:block}
-.system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:rgba(140,150,160,.3);border-radius:6px}
-.system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:#8b98a5;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
+html .system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;padding-bottom:4px;scrollbar-width:auto!important;scrollbar-color:#8b98a5 rgba(140,150,160,.3)!important}
+html .system-configurator [data-slot=table-container]::-webkit-scrollbar{height:12px!important;display:block}
+html .system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:rgba(140,150,160,.3)!important;border-radius:6px}
+html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:#8b98a5!important;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
 .system-configurator [data-slot=table-head]{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
 .system-configurator [data-slot=table-cell]{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
 .system-configurator .lv [data-slot=input]{height:32px;width:92px;font-size:13px;text-align:right}
@@ -90,6 +90,8 @@ export const configuratorStyles = `
 .system-configurator .tg{display:flex;gap:0;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;overflow:hidden}
 .system-configurator .tg [data-slot=button]{height:34px;border-radius:0;border-right:1px solid var(--border)}
 .system-configurator .tg [data-slot=button]:last-child{border-right:0}
+.system-configurator .tg [data-slot=button]:not(.bg-primary){background:transparent;color:var(--foreground)}
+.system-configurator .tg [data-slot=button]:not(.bg-primary):hover{background:var(--surface-soft);color:var(--foreground)}
 .system-configurator #hud{position:absolute;left:14px;bottom:12px;max-width:380px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:2}
 .system-configurator #hud>*{pointer-events:auto}
 .system-configurator .hudbox{background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 11px;font-size:13px;color:var(--muted-foreground)}

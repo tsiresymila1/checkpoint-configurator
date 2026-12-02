@@ -557,7 +557,7 @@ export function buildElevationPdf(input: ElevationInput): { doc: jsPDF; filename
     .filter((l: any): boolean => !!l && typeof l === "object")
     .map((l: any, i: number): Level => ({
       level: int(num(l.level, i), 0, 99),
-      opening: Math.max(0, num(l.opening, 0)),
+      opening: Math.max(0, num(l.opening ?? l.open, 0)),
       beamTop: Math.max(0, num(l.beamTop, 0)),
       deck: typeof l.deck === "string" ? l.deck : "",
       organizer: !!l.organizer,
