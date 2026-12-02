@@ -1417,8 +1417,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           o: () => (S.beamType === "cchan" ? CONNECTORS.filter((c) => c[0] === "bolted") : CONNECTORS.filter((c) => c[0] !== "bolted")),
           h: () =>
             S.beamType === "cchan"
-              ? "A C beam is bolted to the frame with a 4-bolt end plate."
-              : `The end plate is ${(D.beamH + 3).toFixed(1)} in high (beam height + 3 in); its pins go into the teardrop slots of the post.`,
+              ? "A C beam is bolted to the frame: its end plate covers the inner face of the post and carries 4 bolts."
+              : `The plate covers the inner face of the post and is ${(D.beamH * 2.2 + 1).toFixed(1)} in high (2.2 × the beam height + 1 in); its pins go into the teardrop slots.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2110,36 +2110,29 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(D.clearOpen, D.beamH * 0.55, 0.3), mt.beam, cx, L.top - D.beamH * 0.275, z - s * (D.beamW / 2 + 1.65));
           }
           for (const e of [-1, 1]) {
-            if (D.bType !== "cchan")
-              M(
-                g,
-                BOX(0.3, D.beamH + 3, D.beamW + 0.8),
-                mt.conn,
-                cx + e * (D.clearOpen / 2 - 0.15),
-                L.top - D.beamH / 2,
-                z,
-              );
+            // The bracket that fixes the beam to the frame: a plate that covers the inner face of the post (as wide as the
+            // post is deep), starting at the top of the beam and going down well below it.
+            const xe = cx + e * (D.clearOpen / 2);
+            const plateH = S.connector === "bolted" ? D.beamH + 4 : D.beamH * 2.2 + 1;
+            const plateTop = L.top + 0.5;
+            const plateY = plateTop - plateH / 2;
+            M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
             if (!ghost) {
               // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
               // bolts of an end plate or the clips of a hook-in connector.
-              const xe = cx + e * (D.clearOpen / 2),
-                yb = L.top - D.beamH / 2,
-                zo = z + s * (D.beamW / 2 + 0.35);
               const conn = S.connector;
               const pinsN = { pin2: 2, pin3: 3, pin4: 4 }[conn] || 0;
+              // Fixings along the plate, from just under the top to near the bottom.
+              const rows = (n) => Array.from({ length: n }, (_, q) => plateTop - 1.2 - (q * (plateH - 2.4)) / Math.max(n - 1, 1));
               if (pinsN) {
-                for (let q = 0; q < pinsN; q++) {
-                  const yq = yb + (q - (pinsN - 1) / 2) * ((D.beamH + 1.6) / Math.max(pinsN - 1, 1)) * (pinsN > 1 ? 0.9 : 0);
-                  M(g, CYL(0.32, 0.5, 8), mt.hw, xe - e * 0.9, yq, zo, { rx: Math.PI / 2, ns: 1 });
-                }
+                // Teardrop pins (rivet heads) and the small hook plate between them.
+                for (const yq of rows(pinsN)) M(g, CYL(0.32, 0.4, 10), mt.hw, xe - e * 0.5, yq, z, { rz: Math.PI / 2, ns: 1 });
+                M(g, BOX(0.15, Math.min(3.2, plateH * 0.35), Math.min(1.2, sz * 0.4)), mt.hw, xe - e * 0.45, plateY - plateH * 0.08, z, { ns: 1 });
               } else if (conn === "bolted") {
-                M(g, BOX(0.5, D.beamH + 3.2, D.beamW + 3), mt.conn, xe - e * 0.45, yb, z, { ns: 1 });
-                for (const dy of [-1, 1])
-                  for (const dz of [-1, 1])
-                    M(g, CYL(0.45, 0.5, 6), mt.hw, xe - e * 0.95, yb + dy * (D.beamH / 2 + 0.9), z + dz * (D.beamW / 2 + 0.9), { rz: Math.PI / 2, ns: 1 });
+                // C beam: four hex bolts in a column on the end plate.
+                for (const yq of rows(4)) M(g, CYL(0.55, 0.55, 6), mt.hw, xe - e * 0.62, yq, z, { rz: Math.PI / 2, ns: 1 });
               } else if (conn === "hook") {
-                for (const dy of [-1, 1])
-                  M(g, BOX(0.9, 0.7, D.beamW + 0.5), mt.hw, xe - e * 0.7, yb + dy * (D.beamH / 2 + 0.2), z, { ns: 1 });
+                for (const yq of rows(2)) M(g, BOX(0.9, 0.7, sz * 0.7), mt.hw, xe - e * 0.6, yq, z, { ns: 1 });
               }
               // Safety pin(s) through the top of the connector, at the post face.
               const pinN = SAFETY_N[S.safety];
