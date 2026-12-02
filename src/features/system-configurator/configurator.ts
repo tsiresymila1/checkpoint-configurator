@@ -216,7 +216,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     ["pin2", "2-pin teardrop connector"],
     ["pin3", "3-pin heavy-duty connector"],
     ["pin4", "4-pin extra-heavy connector"],
-    ["bolted", "Bolted end plate (4 bolts) – structural"],
+    ["bolted", "Bolted bracket (2 bolts) – C beam"],
     ["hook", "Hook-in clip connector"],
   ];
   const SAFETY = [
@@ -1417,7 +1417,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           o: () => (S.beamType === "cchan" ? CONNECTORS.filter((c) => c[0] === "bolted") : CONNECTORS.filter((c) => c[0] !== "bolted")),
           h: () =>
             S.beamType === "cchan"
-              ? "A C beam is bolted to the frame: its end plate covers the inner face of the post and carries 4 bolts."
+              ? "A C beam is bolted to the frame: its bracket covers the slotted face of the post, goes down below the beam and carries 2 bolts."
               : `The plate covers the inner face of the post and is ${(D.beamH * 2.2 + 1).toFixed(1)} in high (2.2 × the beam height + 1 in); its pins go into the teardrop slots.`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
@@ -2140,7 +2140,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             }
             // The corner of the angle: the second face is bent at 90 degrees round the post and reaches the other (slotted)
             // face of the frame. Every connector has it, the bolted one of the C beam too.
-            M(g, BOX(1.8, plateH, 0.35), mt.beam, xe + e * 0.9, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
+            // The C beam bracket covers the whole slotted face of the post; the other brackets only a strip of it.
+            const fw = S.connector === "bolted" ? sx : 1.8;
+            M(g, BOX(fw, plateH, 0.35), mt.beam, xe + e * (fw / 2), plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, z + s * (sz / 2 + 0.175), { ns: 1 });
             if (!ghost) {
               // Connector hardware at the beam end (post face on the side of e): the pins of a teardrop connector, the
@@ -2159,10 +2161,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 for (const hy of [plateTop - plateH * 0.5, plateTop - plateH * 0.78])
                   M(g, CYL(0.22, 0.12, 8), mt.guardDark, xe - e * 0.37, hy, z, { rz: Math.PI / 2, ns: 1 });
               } else if (conn === "bolted") {
-                // C beam: four hex bolts in a column on the second face of the angle (the face of the frame with the
-                // slots), under the beam.
-                for (let q = 0; q < 4; q++)
-                  M(g, CYL(0.55, 0.5, 6), mt.hw, xe + e * 0.9, L.top - D.beamH - 1.5 - q * 1.9, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
+                // C beam: two big hex bolts on the face of the bracket that covers the slotted face of the frame, in the
+                // lower part that goes down below the beam, and two small holes between them.
+                for (const fr of [0.45, 0.8])
+                  M(g, CYL(0.65, 0.5, 6), mt.hw, xe + e * (sx / 2), plateTop - plateH * fr, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
+                for (const fr of [0.62, 0.93])
+                  M(g, CYL(0.25, 0.1, 8), mt.guardDark, xe + e * (sx / 2), plateTop - plateH * fr, z + s * (sz / 2 + 0.38), { rx: Math.PI / 2, ns: 1 });
               } else if (conn === "hook") {
                 for (const yq of rows(2)) M(g, BOX(0.9, 0.7, sz * 0.7), mt.hw, xe - e * 0.6, yq, z, { ns: 1 });
               }
