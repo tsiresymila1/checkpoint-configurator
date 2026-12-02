@@ -2169,19 +2169,26 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               const yd = L.top + 0.1;
               for (const s of [-1, 1]) {
                 // The front and back lips of the panel: over the outside of the beam (waterfall) or inside it (drop-in).
-                // Wire fingers (about every 4 in), not a plate: the beam stays visible between them.
+                // Wire fingers (about every 4 in), not a plate: the beam stays visible between them. Waterfall: one wire goes
+                // over the top of the beam (lying on it, level with the mesh), out past the outer face, down the face and
+                // bends back in an L at the bottom. Drop-in and step beam: the wire goes down the inside face.
+                const waterfall = D.bType !== "step" && S.deckMount !== "inside";
                 const drop = D.bType === "step" ? 1.6 : S.deckMount === "inside" ? 2.2 : 2.6;
+                const off = waterfall ? 0.6 : 0.1; // how far the vertical wire stands off the face of the beam
                 const zf =
-                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + 0.1);
+                  D.bType === "step" ? s * (zspan / 2 - 0.1) : S.deckMount === "inside" ? s * (zspan / 2 - 0.2) : s * (bz + D.beamW / 2 + off);
                 const nf = Math.max(2, Math.round(w / 4));
                 for (let q = 0; q < nf; q++) {
                   const fx = px - w / 2 + ((q + 0.5) * w) / nf;
-                  // A wire of the mesh bent down against the face of the beam, with a small return at the end.
-                  M(g, BOX(0.18, drop + 0.19, 0.18), mt.deck, fx, yd + 0.19 - (drop + 0.19) / 2, zf, { ns: 1 });
-                  // Waterfall: the same wire goes over the top of the beam, from the mesh to the outer edge, without a break.
-                  if (D.bType !== "step" && S.deckMount !== "inside")
-                    M(g, BOX(0.18, 0.18, D.beamW + 2.2), mt.deck, fx, yd + 0.19, zf - (s * (D.beamW + 2.2)) / 2 + s * 0.09, { ns: 1 });
-                  M(g, BOX(0.18, 0.18, 0.5), mt.deck, fx, yd - drop + 0.09, zf - s * 0.25, { ns: 1 });
+                  // The vertical part, from the level of the mesh down.
+                  M(g, BOX(0.18, drop, 0.18), mt.deck, fx, yd - drop / 2, zf, { ns: 1 });
+                  // The part over the top of the beam, from the mesh to the corner.
+                  if (waterfall) {
+                    const run = D.beamW + off + 2.2;
+                    M(g, BOX(0.18, 0.18, run), mt.deck, fx, yd, zf - (s * run) / 2 + s * 0.09, { ns: 1 });
+                  }
+                  // The L at the bottom: the wire bends back towards the face of the beam.
+                  M(g, BOX(0.18, 0.18, off + 0.1), mt.deck, fx, yd - drop + 0.09, zf - (s * (off + 0.1)) / 2 + s * 0.09, { ns: 1 });
                 }
               }
               // The channels under the wire that carry the pallet across the two beams.
