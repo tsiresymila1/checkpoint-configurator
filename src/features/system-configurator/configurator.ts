@@ -213,17 +213,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   const BEAM_T = { 3: 0.105, 4: 0.105, 5: 0.1196, 6: 0.1345 };
   const BEAM_CAP144 = { 3: 2800, 4: 4400, 5: 6400, 6: 8600 };
   const CONNECTORS = [
-    ["pin2", "2-bolt bracket"],
-    ["pin3", "3-bolt bracket"],
-    ["pin4", "4-bolt bracket"],
-    ["bolted", "Bolted bracket (2 bolts) – C beam"],
-    ["hook", "Hook-in bracket (2 bolts)"],
+    ["bracket", "Beam end bracket (2 bolt holes)"],
+    ["bolted", "C beam bracket (4 bolt holes)"],
   ];
   const SAFETY = [
     ["none", "None"],
-    ["drop", "Drop-in safety pin (1 per beam end)"],
-    ["lock", "Bolt-lock safety pin (1 per beam end)"],
-    ["hd", "Heavy-duty lock pin + retainer (2 per beam end)"],
+    ["drop", "Drop-in safety pin (one in each bolt hole)"],
+    ["lock", "Bolt-lock safety pin (one in each bolt hole)"],
+    ["hd", "Heavy-duty lock pin + retainer (one in each bolt hole)"],
   ];
   const SAFETY_N = { none: 0, drop: 1, lock: 1, hd: 2 };
   const DECKS = [
@@ -296,7 +293,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     beamType: "box",
     beamSize: "auto",
     beamLen: "auto",
-    connector: "pin2",
+    connector: "bracket",
     safety: "drop",
     deck: "wire",
     deckMount: "waterfall",
@@ -417,12 +414,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!["none", "overhead"].includes(S.tie)) S.tie = "none";
     if (!["long", "short"].includes(S.orient)) S.orient = "long";
     if (!hasOpt(BEAMS, S.beamType)) S.beamType = "box";
-    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "pin3";
+    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "bracket"; // older saves: pin2, pin3, pin4, hook
     // The beam type decides how it joins the frame: a C beam is bolted with a 4-bolt end plate; the continuous and
     // the step beam have an end plate with pins that go into the teardrop slots of the post (only the plate height
     // changes with the beam height).
     if (S.beamType === "cchan") S.connector = "bolted";
-    else if (S.connector === "bolted") S.connector = "pin3";
+    else if (S.connector === "bolted") S.connector = "bracket";
     if (!hasOpt(SAFETY, S.safety)) S.safety = "drop";
     if (!Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
     if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
@@ -890,19 +887,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       beams * 2,
       `${conn} (welded to beam)`,
     );
-    if (S.connector === "bolted")
-      add(
-        "Beams & connectors",
-        "Connector bolts + nuts",
-        beams * 2 * 4,
-        '5/8" Gr.5 bolt, nut & washer',
-      );
+    // The holes of the bracket (4 for a C beam, 2 for the others) take the fastener that the safety pin choice names.
+    const holes = S.beamType === "cchan" ? 4 : 2;
     add(
       "Beams & connectors",
-      "Safety pins",
-      beams * 2 * SAFETY_N[S.safety],
-      SAFETY.find((s) => s[0] === S.safety)[1],
+      "Bracket fasteners",
+      beams * 2 * holes,
+      S.safety === "none"
+        ? `${holes} holes per bracket, left open`
+        : `${SAFETY.find((x) => x[0] === S.safety)[1]} – ${holes} per bracket`,
     );
+
     let wire = 0,
       bars = 0,
       orgK = 0;
@@ -1053,10 +1048,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       );
     if (
       S.postType === "struct" &&
-      S.connector.startsWith("pin") &&
+      S.connector === "bracket" &&
       S.slot !== "teardrop"
     )
-      add("warn", "Pin-type connectors require teardrop-punched posts.");
+      add("warn", "The bracket is made for teardrop-punched posts.");
     if (S.postType === "roll" && S.connector === "bolted")
       add(
         "warn",
@@ -1417,8 +1412,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           o: () => (S.beamType === "cchan" ? CONNECTORS.filter((c) => c[0] === "bolted") : CONNECTORS.filter((c) => c[0] !== "bolted")),
           h: () =>
             S.beamType === "cchan"
-              ? "A C beam is bolted to the frame: its bracket covers the slotted face of the post, goes down below the beam and carries 2 bolts."
-              : `The bracket covers the slotted face of the post and has the height of the beam (${D.beamH} in); it is fixed with hex bolts. A C beam bracket is twice the height of the beam.`,
+              ? "C beam bracket: twice the height of the beam, 4 bolt holes. What goes in the holes depends on the safety pin."
+              : `Bracket the height of the beam (${D.beamH} in), 2 bolt holes. What goes in the holes depends on the safety pin. (The C beam bracket is twice the beam height with 4 holes.)`,
         },
         { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
       ],
@@ -2116,7 +2111,6 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             // Only the height changes: the C beam bracket is twice the height of the beam (it goes down under it); for the
             // other beams it has the height of the beam.
             const xe = cx + e * (D.clearOpen / 2);
-            const nb = { pin2: 2, pin3: 3, pin4: 4 }[S.connector] || 2;
             const isC = D.bType === "cchan";
             const plateH = isC ? D.beamH * 2 : D.beamH;
             const plateTop = isC ? L.top + 0.25 : L.top;
@@ -2127,25 +2121,22 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(sx, plateH, 0.35), mt.beam, xe + e * (sx / 2), plateY, zB, { ns: 1 });
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
             if (!ghost) {
-              const yUnder = L.top - D.beamH;
-              if (isC) {
-                // Two bolts in the part that goes down under the beam.
-                const rc = Math.min(0.65, lower * 0.22);
-                for (const f of [0.28, 0.75])
-                  M(g, CYL(rc, 0.5, 6), mt.hw, xe + e * (sx / 2), yUnder - lower * f, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
-              } else {
-                // The bolts fit in the height of the beam.
-                const rb = Math.min(0.65, plateH / (nb * 2.4));
-                for (let q = 0; q < nb; q++)
-                  M(g, CYL(rb, 0.5, 6), mt.hw, xe + e * (sx / 2), plateTop - (plateH * (q + 0.5)) / nb, z + s * (sz / 2 + 0.6), { rx: Math.PI / 2, ns: 1 });
-              }
-              // Safety pin(s): through the second face of the angle, low on the bracket (not on the top of the beam).
-              const pinN = SAFETY_N[S.safety];
-              for (let q = 0; q < pinN; q++) {
-                const yp = isC ? plateTop - plateH + 1.4 + q * 1.5 : plateTop - plateH / 2 + (q - (pinN - 1) / 2) * 1.2;
-                const zf = z + s * (sz / 2 + 0.35);
-                M(g, CYL(0.17, 1.2, 6), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 0.5, { rx: Math.PI / 2, ns: 1 });
-                M(g, CYL(S.safety === "drop" ? 0.4 : 0.55, 0.18, 10), mt.hw, xe + e * (sx - 0.7), yp, zf + s * 1.15, { rx: Math.PI / 2, ns: 1 });
+              // The bolt holes on the slotted face: 4 for a C beam, 2 for the other beams. What sits in each hole depends
+              // on the safety pin: nothing, a drop-in pin, a bolt of the bolt-lock pin, or a heavy-duty pin with its retainer.
+              const nH = isC ? 4 : 2;
+              const rh = Math.min(0.6, plateH / (nH * 2.6));
+              const xh = xe + e * (sx / 2);
+              const zh = z + s * (sz / 2 + 0.35);
+              for (let q = 0; q < nH; q++) {
+                const yh = plateTop - (plateH * (q + 0.5)) / nH;
+                M(g, CYL(rh * 0.85, 0.05, 12), mt.guardDark, xh, yh, zh + s * 0.03, { rx: Math.PI / 2, ns: 1 });
+                if (S.safety === "drop") {
+                  M(g, CYL(0.16, 1.2, 6), mt.hw, xh, yh, zh + s * 0.6, { rx: Math.PI / 2, ns: 1 });
+                  M(g, CYL(rh, 0.14, 12), mt.hw, xh, yh, zh + s * 1.25, { rx: Math.PI / 2, ns: 1 });
+                } else if (S.safety === "lock" || S.safety === "hd") {
+                  M(g, CYL(rh, 0.5, 6), mt.hw, xh, yh, zh + s * 0.3, { rx: Math.PI / 2, ns: 1 });
+                  if (S.safety === "hd") M(g, CYL(rh * 1.3, 0.12, 12), mt.hw, xh, yh, zh + s * 0.62, { rx: Math.PI / 2, ns: 1 });
+                }
               }
             }
           }
