@@ -188,6 +188,7 @@ PALLET_TYPES = {
     "block-54",
     "industrial",
     "european",
+    "none",
     "custom",
 }
 

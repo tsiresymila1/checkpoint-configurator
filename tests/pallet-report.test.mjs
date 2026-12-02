@@ -52,3 +52,13 @@ test('a full load report talks of the full load, not of layers', () => {
   assert.ok(sections.unit.some(([k]) => k === 'Full load weight'))
   assert.ok(!sections.load.some(([k]) => k === 'Number of layers'))
 })
+
+test('a SKU can have no pallet: the type exists, weighs nothing and the report says so', () => {
+  const none = PALLET_TYPES.find((t) => t.id === 'none')
+  assert.ok(none && none.weight < 0.01 && none.height < 5)
+  const sections = reportSections({ name: 'Drums', sku: 'D-1', settings: settings({ palletType: 'none', p: { ...settings().p, palletHeight: 1, palletWeight: 0.001 } }) }, false)
+  assert.ok(sections)
+  const rows = Object.fromEntries(sections.pallet)
+  assert.equal(rows['Pallet type'], 'No pallet')
+  assert.ok(sections.totals.height < settings().p.palletHeight + settings().p.layers * settings().p.height)
+})

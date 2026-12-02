@@ -561,6 +561,7 @@ export default function PalletCalculator({
                           palletLength: t.l,
                           palletWidth: t.w,
                           palletHeight: t.height,
+                          palletWeight: t.weight ?? (p.palletWeight <= 0.01 ? 25 : p.palletWeight),
                           ...(fullLoad ? { height: Math.max(1, p.height + p.palletHeight - t.height) } : {}),
                         },
                         palletType: t.id,
@@ -592,7 +593,18 @@ export default function PalletCalculator({
                   {dimension("palletLength", "Pallet depth")}
                 </div>
               )}
-              {!custom && currentType?.heights ? (
+              {!custom && currentType?.id === "none" && (
+                <>
+                  <p>
+                    No pallet: the load stands on its own (on the floor or on the beams). Give the area the units are laid on.
+                  </p>
+                  <div className="pallet-dimensions-grid">
+                    {dimension("palletWidth", "Load area width")}
+                    {dimension("palletLength", "Load area depth")}
+                  </div>
+                </>
+              )}
+              {!custom && currentType?.id === "none" ? null : !custom && currentType?.heights ? (
                 <label className="pallet-field">
                   <span>Pallet height</span>
                   <div className="pallet-unit-input">
@@ -610,7 +622,7 @@ export default function PalletCalculator({
               )}
               <details className="pallet-constraints">
                 <summary>Load limits & pallet weight</summary>
-                {dimension("palletWeight", "Empty pallet weight", true)}
+                {currentType?.id === "none" ? null : dimension("palletWeight", "Empty pallet weight", true)}
                 {dimension("maxHeight", "Maximum total height")}
                 {dimension("maxWeight", "Maximum gross weight", true)}
               </details>

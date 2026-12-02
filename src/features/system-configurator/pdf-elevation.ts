@@ -465,6 +465,7 @@ function frontElevation(
  *  fork openings open) or a CHEP plastic pallet (deck, three feet, floor rail). `yBase` is the floor of the pallet, `w` and
  *  `h` are in mm. */
 function drawPallet(doc: jsPDF, type: string, x: number, yBase: number, w: number, h: number): void {
+  if (type === "none") return; // no pallet under the load
   doc.setLineWidth(0.18);
   if (type === "chep-plastic") {
     doc.setFillColor(...PALLET_BLUE);

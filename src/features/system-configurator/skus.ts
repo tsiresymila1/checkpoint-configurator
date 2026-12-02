@@ -28,7 +28,8 @@ export function configuratorSkus(items: SkuProduct[]): { id: string; name: strin
         packaging: (item.settings as any)?.packaging,
         palletL: round(s.unit.palletLength / MM_PER_INCH),
         palletW: round(s.unit.palletWidth / MM_PER_INCH),
-        palletH: round(s.unit.palletHeight / MM_PER_INCH),
+        // A load without a pallet has no pallet height: it stands on the beams.
+        palletH: (item.settings as any)?.palletType === "none" ? 0 : round(s.unit.palletHeight / MM_PER_INCH),
         // The units of the load exactly as the SKU Wizard lays them (boxes, totes or bags), in inches: x along the pallet length,
         // y up from the pallet base, z across its width, centred on the pallet.
         units: unitsOf(item),

@@ -1560,13 +1560,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           ? {
               level: l.i,
               name: k.name,
-              palletH: k.palletH > 0 ? k.palletH : 5.5,
+              palletH: k.palletType === "none" ? 0 : k.palletH > 0 ? k.palletH : 5.5,
               palletDepth: k.palB,
               loadDepth: k.pd,
               loadWidth: k.pw,
               palletLength: k.palA,
               palletType:
-                k.palletType === "chep" || k.palletType === "chep-plastic"
+                k.palletType === "none" || k.palletType === "chep" || k.palletType === "chep-plastic"
                   ? k.palletType
                   : /plastic/i.test((k.name || "") + " " + (k.id || ""))
                     ? "chep-plastic"
@@ -2323,7 +2323,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       // The pallet and its load are one unit: when the loads are hidden, the pallet goes with them.
       if (!V.loads) return;
       const k = sku || D.skus[seed % D.skus.length],
-        ph = k.palletH > 0 ? k.palletH : 5.5,
+        ph = k.palletType === "none" ? 0 : k.palletH > 0 ? k.palletH : 5.5,
         plen = k.palletL > 0 ? k.palletL : k.l,
         pdep = k.palletW > 0 ? k.palletW : k.w;
       // The unit keeps the orientation of the SKU Wizard and is turned by 90 degrees when the chosen
@@ -2351,8 +2351,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         palletWidth: pdep * 1000,
         palletHeight: ph * 1000,
       };
+      // A SKU without a pallet: nothing is drawn under the load.
       const parts =
-        type === "chep"
+        k.palletType === "none"
+          ? []
+          : type === "chep"
           ? chepWoodPalletParts(dims, 1)
           : type === "chep-plastic"
             ? chepPlasticPalletParts(dims)

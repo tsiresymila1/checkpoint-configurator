@@ -52,7 +52,12 @@ export function reportSections(entry: ReportEntry, metric: boolean) {
         ["Unit dimensions", `${len(p.length)} × ${len(p.width)} × ${len(p.height)}`],
         ["Unit weight", wt(p.weight)],
       ];
-  const pallet: [string, string][] = [
+  const pallet: [string, string][] = s.palletType === "none"
+    ? [
+        ["Pallet type", "No pallet"],
+        ["Load area (W × D)", `${len(p.palletWidth)} × ${len(p.palletLength)}`],
+      ]
+    : [
     ["Pallet type", (() => { const t = palletTypeOf({ palletType: s.palletType, p }); return t ? `${t.name} (${t.label})` : "Custom"; })()],
     ["Pallet dimensions (W × D × H)", `${len(p.palletWidth)} × ${len(p.palletLength)} × ${len(p.palletHeight)}`],
     ["Empty pallet weight", wt(p.palletWeight)],

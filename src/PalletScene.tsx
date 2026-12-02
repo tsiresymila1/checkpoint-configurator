@@ -116,6 +116,8 @@ export function WoodenPallet({
         : palletType === "chep-plastic"
           ? chepPlasticPalletParts(p)
           : palletBoards(p, palletStyleOf(palletType));
+    // A load without a pallet: nothing to draw.
+    if (palletType === "none") return { wood: [], blue: [], dark: [] };
     return {
       wood: all.filter((x) => x.tone === "wood"),
       blue: all.filter((x) => x.tone === "blue"),

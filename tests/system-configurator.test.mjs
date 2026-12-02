@@ -33,3 +33,14 @@ test('the storage systems are one list: the configurator tabs and the shop use i
   assert.equal(systemOfProduct('Drive-In Pallet Racking')?.id, 'drive-in')
   assert.equal(systemOfProduct('Crown RR 5700 reach truck'), undefined)
 })
+
+test('a SKU without a pallet reaches the configurator with no pallet height', async () => {
+  const { configuratorSkus } = await import('../src/features/system-configurator/skus.ts')
+  const { example } = await import('../src/pallet-engine.ts')
+  const make = (palletType, palletHeight) => ({ id: 'p1', name: 'Drums', sku: 'D-1', settings: { p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight, palletWeight: palletType === 'none' ? 0.001 : 25 }, packaging: 'box', alignment: 'parallel', quantityMode: 'auto', quantity: 10, overhang: false, allowance: 25, selected: 0, palletType } })
+  const [withPallet] = configuratorSkus([make('chep', 141)])
+  const [without] = configuratorSkus([make('none', 1)])
+  assert.ok(withPallet.palletH > 5)
+  assert.equal(without.palletType, 'none')
+  assert.equal(without.palletH, 0)
+})
