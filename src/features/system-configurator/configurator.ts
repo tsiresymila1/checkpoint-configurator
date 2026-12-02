@@ -680,14 +680,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         const prev = lv[i - 1];
         L.under = prev.nextUnder;
         L.top = prev.nextTop;
-        const lift =
-          bType === "step"
-            ? -1.1
-            : L.deck === "wire"
-              ? 1.5
-              : L.deck === "bars"
-                ? 1.0
-                : 0;
+        // The pallet is always on top of the beam (a step beam too). The wire mesh has the same top level as the beam.
+        const lift = L.deck === "wire" ? 0.1 : L.deck === "bars" ? 1.0 : 0;
         L.base = L.top + lift;
       }
       if (i < B) {
@@ -2149,7 +2143,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             }
           }
         }
-        const zspan = D.deckDepth;
+        // On a step beam the mesh rests on the two ledges, between the tubes; otherwise it covers the beams.
+        const zspan = D.bType === "step" ? 2 * bz - D.beamW + 3.4 : D.deckDepth;
         if (L.deck === "wire") {
           const w = (D.clearOpen - (np - 1) * 0.4) / np;
           for (let p = 0; p < np; p++) {
@@ -2165,15 +2160,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               }),
               ghost ? mt.deck : deckMat,
               px,
-              D.bType === "step" ? L.base : L.top + 1.5,
+              L.top + 0.1,
               0,
               { rx: -Math.PI / 2, ns: 1 },
             );
             if (!ghost) {
-              const yd = D.bType === "step" ? L.base : L.top + 1.5;
+              const yd = L.top + 0.1;
               for (const s of [-1, 1]) {
                 // The front and back lips of the panel: over the outside of the beam (waterfall) or inside it (drop-in).
-                if (S.deckMount === "inside")
+                if (D.bType === "step")
+                  M(g, BOX(w, 1.6, 0.25), mt.deck, px, yd - 0.8, s * (zspan / 2 - 0.1), { ns: 1 });
+                else if (S.deckMount === "inside")
                   M(g, BOX(w, 2.2, 0.25), mt.deck, px, yd - 1.1, s * (bz - D.beamW / 2 - 0.2), { ns: 1 });
                 else M(g, BOX(w, 2.6, 0.25), mt.deck, px, yd - 1.3, s * (bz + D.beamW / 2 + 0.2), { ns: 1 });
               }
@@ -2193,7 +2190,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 BOX(1.5, 1, Dp - sz + 2),
                 mt.spacer,
                 pcx + e * (ss[p % ss.length].pw) * 0.33,
-                L.top + (D.bType === "step" ? -0.9 : 0.5),
+                L.top + 0.5,
                 0,
               );
           }
