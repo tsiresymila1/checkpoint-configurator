@@ -286,6 +286,18 @@ PRODUCTS = [
         "barrier",
     ),
     (
+        "ennat-rack-protector",
+        SAFETY,
+        "ENNAT",
+        "ENNAT Rack Protector",
+        "Rubber upright guard that absorbs forklift and pallet-handling impacts",
+        "Guards the uprights of selective, drive-in and push-back racking from forklift and pallet-handling impacts. Made from high-resilience vulcanized NR rubber with a patented controlled-deformation design, it installs in minutes around standard uprights with a wrap-around band or self-drilling screws and does not reduce the usable storage space. Three models fit 3, 4 and 5 inch uprights: PR80, PR100 and PR120.",
+        ["PR80 for 3 in uprights (4.1 in wide), PR100 for 4 in uprights (4.9 in wide), PR120 for 5 in uprights (5.8 in wide)", "Protection height 19.7 in; reference forklift impact 6,000 lb", "Wrap-around fins; the fin can be trimmed where a beam crosses", "Black with yellow stripes (or red stripes); operating temperature 0 to 160 °F; a sub-zero version exists for cold storage", "Fixing: wrap-around band or #12-14 self-drilling screws; US Patent D942,051"],
+        [("Protection height", "19.7", "in"), ("Reference forklift impact", "6000", "lb")],
+        [("ENNAT Group", "https://ennatgroup.com")],
+        "barrier",
+    ),
+    (
         "asafe-pedestrian",
         SAFETY,
         "A-SAFE",

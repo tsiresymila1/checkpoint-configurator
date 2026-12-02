@@ -233,9 +233,18 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     ["none", "None"],
     ["hanging", "Hanging store organizer (fabric bins on rails)"],
   ];
+  // ENNAT Rack Protector (product sheet): NR rubber, 19.7 in high, 6,000 lb reference forklift impact, wrap-around
+  // band or #12-14 self-drilling screws, black with yellow stripes. One model per upright width.
+  const ENNAT_H = 19.7;
+  const ENNAT = [
+    { id: "PR80", upright: 3, w: 4.1 },
+    { id: "PR100", upright: 4, w: 4.9 },
+    { id: "PR120", upright: 5, w: 5.8 },
+  ];
+  const ennatModel = (upright) => (upright <= 3.5 ? ENNAT[0] : upright <= 4.5 ? ENNAT[1] : ENNAT[2]);
   const GUARDS = [
     ["none", "None"],
-    ["inat", "Inat post guard (end-of-row protector)"],
+    ["ennat", "ENNAT Rack Protector (PR80 / PR100 / PR120)"],
     ["angle", "Angle guard (bolt-on steel U)"],
     ["wrap", "Wrap-around column protector"],
     ["bumper", "Heavy-duty offset bumper guard"],
@@ -381,6 +390,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
     if (!["middle", "left", "right"].includes(S.bayType)) S.bayType = "middle";
     S.topExt = Number.isFinite(+S.topExt) && S.topExt !== "" && +S.topExt >= 0 ? +S.topExt : 12;
+    if (S.guard === "inat") S.guard = "ennat"; // the first name of the end-of-row protector
     if (!hasOpt(GUARDS, S.guard)) S.guard = "none";
     // End-of-row protectors only exist on a left or right bay.
     if (S.bayType === "middle") S.guard = "none";
@@ -713,6 +723,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       palletX,
       levelPalletX,
       palletXAt,
+      guardModel: ennatModel(sx),
       autoD,
       Dp,
       DpRequested,
@@ -919,9 +930,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         pp = S.guardWhere === "both" ? 2 : 1;
       add(
         "Post protection",
-        GUARDS.find((g) => g[0] === S.guard)[1],
+        S.guard === "ennat" ? `ENNAT Rack Protector ${D.guardModel.id}` : GUARDS.find((g) => g[0] === S.guard)[1],
         fr * pp * R,
-        `${S.guardH}" high (catalog synced from guard app)`,
+        S.guard === "ennat"
+          ? `${ENNAT_H}" high, ${D.guardModel.w}" wide, for ${D.guardModel.upright}" uprights, 6,000 lb reference impact; wrap-around band or #12-14 self-drilling screws`
+          : `${S.guardH}" high`,
       );
     }
     const tPost = gl[1],
@@ -969,6 +982,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       D.beamLoad > cap ? "bad" : D.beamLoad > cap * 0.85 ? "warn" : "ok",
       `Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`,
     );
+    if (S.guard === "ennat" && D.sx > 5.2)
+      add("warn", `No ENNAT Rack Protector for a ${D.sx}" wide upright (PR80, PR100 and PR120 fit 3, 4 and 5 in uprights).`);
     if (D.frameDAdjusted)
       add(
         "bad",
@@ -1390,13 +1405,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           l: "End-of-row post guard (left or right bay only)",
           o: GUARDS,
           show: () => S.bayType !== "middle",
+          h: () =>
+            S.guard === "ennat"
+              ? `${D.guardModel.id} for a ${D.guardModel.upright} in upright: ${ENNAT_H} in high, ${D.guardModel.w} in wide, 6,000 lb reference impact.`
+              : "",
         },
         {
           k: "guardH",
           t: "select",
           l: "Guard height",
           o: nums([12, 18, 24, 36, 42], " in"),
-          show: () => S.guard !== "none",
+          show: () => S.guard !== "none" && S.guard !== "ennat",
         },
         {
           k: "guardWhere",
@@ -1928,17 +1947,20 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       }
     }
     function guard(g, x, z, s) {
-      const h = S.guardH,
-        t = S.guard;
+      const t = S.guard,
+        h = t === "ennat" ? ENNAT_H : S.guardH;
       if (t === "wrap") {
         M(g, BOX(sx + 2.4, h, sz + 2.4), mt.guard, x, h / 2, z);
-      } else if (t === "inat") {
-        // Inat post guard: dark moulded body on the aisle side with yellow chevron bands.
-        const zc = z + s * (sz / 2 + 2.4);
-        M(g, BOX(sx + 5, h, 4.8), mt.guardDark, x, h / 2, zc);
-        const nb = Math.max(2, Math.min(6, Math.round(h / 8)));
-        for (let q = 0; q < nb; q++)
-          M(g, BOX(sx + 5.3, Math.min(2.2, h / (nb * 2.2)), 5.1), mt.guard, x, ((q + 0.5) * h) / nb, zc);
+      } else if (t === "ennat") {
+        // ENNAT Rack Protector: moulded black rubber body wrapping the aisle face and the two sides of the upright,
+        // with yellow chevron bands on the face.
+        const m = D.guardModel,
+          zf = z + s * (sz / 2 + 0.9);
+        M(g, BOX(m.w, h, 1.8), mt.guardDark, x, h / 2, zf);
+        for (const e of [-1, 1])
+          M(g, BOX(0.9, h, sz + 1.4), mt.guardDark, x + e * (m.w / 2 - 0.45), h / 2, z + s * 0.3);
+        for (let q = 0; q < 5; q++)
+          M(g, BOX(m.w - 1.2, 1.5, 0.4), mt.guard, x, ((q + 0.5) * h) / 5, zf + s * 0.95);
       } else if (t === "angle") {
         M(g, BOX(sx + 3, h, 0.4), mt.guard, x, h / 2, z + s * (sz / 2 + 1.2));
         for (const e of [-1, 1])

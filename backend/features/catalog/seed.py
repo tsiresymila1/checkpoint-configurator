@@ -19,7 +19,7 @@ from backend.features.catalog.models import CatalogProduct
 
 logger = logging.getLogger("checkpoint.catalog")
 FIRST = ".catalog-examples-v1"
-MARKER = ".catalog-examples-v5"
+MARKER = ".catalog-examples-v6"
 OLD_MODEL = "/examples/pallet-rack.stl"
 
 
