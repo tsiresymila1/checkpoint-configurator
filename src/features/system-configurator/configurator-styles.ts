@@ -66,10 +66,10 @@ export const configuratorStyles = `
 /* Tables */
 .system-configurator .lv,.system-configurator .bom{width:100%;border-collapse:collapse;font-size:13px}
 .system-configurator .lv{min-width:760px}
-.system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;padding-bottom:4px;scrollbar-width:auto;scrollbar-color:var(--muted-foreground) var(--border)}
+.system-configurator [data-slot=table-container]{max-width:100%;overflow-x:scroll;padding-bottom:4px;scrollbar-width:auto;scrollbar-color:#8b98a5 rgba(140,150,160,.3)}
 .system-configurator [data-slot=table-container]::-webkit-scrollbar{height:12px;display:block}
-.system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:var(--border);border-radius:6px}
-.system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:var(--muted-foreground);border-radius:6px;border:2px solid var(--border)}
+.system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:rgba(140,150,160,.3);border-radius:6px}
+.system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:#8b98a5;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
 .system-configurator [data-slot=table-head]{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
 .system-configurator [data-slot=table-cell]{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
 .system-configurator .lv [data-slot=input]{height:32px;width:92px;font-size:13px;text-align:right}

@@ -54,12 +54,12 @@ export function reportSections(entry: ReportEntry, metric: boolean) {
       ];
   const pallet: [string, string][] = [
     ["Pallet type", (() => { const t = palletTypeOf({ palletType: s.palletType, p }); return t ? `${t.name} (${t.label})` : "Custom"; })()],
-    ["Pallet dimensions", `${len(p.palletLength)} × ${len(p.palletWidth)} × ${len(p.palletHeight)}`],
+    ["Pallet dimensions (W × D × H)", `${len(p.palletWidth)} × ${len(p.palletLength)} × ${len(p.palletHeight)}`],
     ["Empty pallet weight", wt(p.palletWeight)],
   ];
   const load: [string, string][] = [
     ["Load dimensions", `${len(totals.loadLength)} × ${len(totals.loadWidth)} × ${len(p.layers * p.height)}`],
-    ["Total dimensions", `${len(Math.max(p.palletLength, totals.loadLength))} × ${len(Math.max(p.palletWidth, totals.loadWidth))} × ${len(totals.height)}`],
+    ["Total dimensions", `${len(Math.max(p.palletWidth, totals.loadWidth))} × ${len(Math.max(p.palletLength, totals.loadLength))} × ${len(totals.height)}`],
     ["Total height", len(totals.height)],
     ["Total weight (including pallet)", wt(totals.weight)],
     ...(s.fullLoad

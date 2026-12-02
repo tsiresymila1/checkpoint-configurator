@@ -377,7 +377,7 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
                     "–"
                   ) : (
                     <Select
-                      value={snapshot.config.levelDeck?.[i] || "none"}
+                      value={level.deck || "none"}
                       onValueChange={(v) => engine.setLevelDeck(i, v)}
                       options={DECK_OPTIONS.map(([value, label]) => ({ value, label }))}
                       aria-label={`Deck for level ${i}`}

@@ -49,7 +49,8 @@ const inchValue = (mm: number) =>
   Number.isFinite(mm) ? Number((mm / MM_PER_INCH).toFixed(4)) : "";
 export const palletDefaults = {
   // A CHEP pallet (48 × 40 inch, 5 inch high) is the usual one: it is the default.
-  p: { ...example, palletLength: 1219.2, palletWidth: 1016, palletHeight: 141 },
+  // 40 in wide x 48 in deep, load about 50 in high, about 1,500 lb: the pallet of most clients.
+  p: { ...example, weight: 15, maxHeight: 1524, palletLength: 1219.2, palletWidth: 1016, palletHeight: 141 },
   palletType: "chep",
   /** The client only knows the size and weight of the whole pallet load: it is one large block, without layers. */
   fullLoad: false,
@@ -361,7 +362,7 @@ export default function PalletCalculator({
     [fullLoad ? "Full load weight" : "Unit weight", wt(p.weight)],
     [
       "Pallet dimensions",
-      `${len(p.palletLength)} × ${len(p.palletWidth)} × ${len(p.palletHeight)}`,
+      `${len(p.palletWidth)} × ${len(p.palletLength)} × ${len(p.palletHeight)}`,
     ],
     [
       "Load dimensions",
@@ -369,7 +370,7 @@ export default function PalletCalculator({
     ],
     [
       "Total dimensions",
-      `${len(Math.max(p.palletLength, totals.loadLength))} × ${len(Math.max(p.palletWidth, totals.loadWidth))} × ${len(totals.height)}`,
+      `${len(Math.max(p.palletWidth, totals.loadWidth))} × ${len(Math.max(p.palletLength, totals.loadLength))} × ${len(totals.height)}`,
     ],
     ["Total weight (including pallet)", wt(totals.weight)],
     ["Total height", len(totals.height)],
@@ -587,7 +588,7 @@ export default function PalletCalculator({
               {(custom || !currentType) && (
                 <div className="pallet-dimensions-grid">
                   {dimension("palletWidth", "Pallet width")}
-                  {dimension("palletLength", "Pallet length")}
+                  {dimension("palletLength", "Pallet depth")}
                 </div>
               )}
               {!custom && currentType?.heights ? (

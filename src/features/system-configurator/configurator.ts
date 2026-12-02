@@ -125,7 +125,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   const POST_PROFILES = {
     roll: [
       { id: "3x2", w: 3, d: 2 },
-      { id: "3x3", w: 3, d: 3, def: 1 },
+      { id: "3x3", w: 3, d: 3 },
+      { id: "3.25x3", w: 3.25, d: 3, def: 1, brand: "Ready Rack" },
       { id: "3.5x3", w: 3.5, d: 3 },
       { id: "4x3", w: 4, d: 3 },
       { id: "4x4", w: 4, d: 4 },
@@ -144,8 +145,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   };
   const GAUGES = {
     roll: [
-      ["14", 0.0747],
-      ["13", 0.0897, 1],
+      ["15", 0.0673],
+      ["14", 0.0747, 1],
+      ["13", 0.0897],
       ["12", 0.1046],
       ["11", 0.1196],
       ["10", 0.1345],
@@ -160,8 +162,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   };
   const SLOTS = {
     roll: [
+      ["readyrack", "Ready Rack style (2 in pitch)"],
       ["teardrop", "Teardrop (2 in pitch)"],
-      ["readyrack", "Ready Rack style"],
       ["keyhole", "Keyhole / slotted"],
       ["double", "Double-slot"],
     ],
@@ -233,6 +235,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   ];
   const GUARDS = [
     ["none", "None"],
+    ["inat", "Inat post guard (end-of-row protector)"],
     ["angle", "Angle guard (bolt-on steel U)"],
     ["wrap", "Wrap-around column protector"],
     ["bumper", "Heavy-duty offset bumper guard"],
@@ -249,7 +252,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     aisle: 120,
     skuIds: ["SKU-1001", "SKU-1002"],
     pallets: 2,
-    orient: "long",
+    orient: "short",
     clr: 4,
     levels: 2,
     vClr: 6,
@@ -268,10 +271,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     braceSecCustom: { w: 1.625, h: 1.625, lbin: 0.125 },
     braceConn: "welded",
     postType: "roll",
-    profile: "3x3",
+    profile: "3.25x3",
     profileCustom: { w: 4, d: 4 },
-    gauge: "13",
-    slot: "teardrop",
+    gauge: "14",
+    slot: "readyrack",
     plate: "B",
     shims: 2,
     anchor: "w50",
@@ -280,8 +283,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     beamLen: "auto",
     connector: "pin2",
     safety: "drop",
-    deck: "none",
+    deck: "wire",
     organizer: "none",
+    bayType: "middle",
+    topExt: 12,
     guard: "none",
     guardH: 18,
     guardWhere: "ends",
@@ -373,7 +378,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!hasOpt(DECKS, S.deck)) S.deck = "none";
     if (S.organizer === "bins" || S.organizer === "shelf") S.organizer = "hanging"; // the two older kits
     if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
+    if (!["middle", "left", "right"].includes(S.bayType)) S.bayType = "middle";
+    S.topExt = Number.isFinite(+S.topExt) && S.topExt !== "" && +S.topExt >= 0 ? +S.topExt : 12;
     if (!hasOpt(GUARDS, S.guard)) S.guard = "none";
+    // End-of-row protectors only exist on a left or right bay.
+    if (S.bayType === "middle") S.guard = "none";
     if (!["ends", "all", "both"].includes(S.guardWhere)) S.guardWhere = "ends";
     if (!["single", "b2b"].includes(S.rowType)) S.rowType = "single";
     if (!["none", "overhead"].includes(S.tie)) S.tie = "none";
@@ -391,12 +400,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       (S.profile === "custom" && S.postType !== "struct")
     )
       S.profile = (pp.find((p) => p.def) || pp.find((p) => !p.custom) || pp[0]).id;
-    if (
-      S.beamLen !== "auto" &&
-      !(typeof S.beamLen === "number" && S.beamLen > 0) &&
-      !(STD_L.includes(+S.beamLen) && +S.beamLen > 0)
-    )
-      S.beamLen = "auto";
+    // Any beam length can be typed (a number or text such as "100"); it is kept as a number.
+    if (S.beamLen !== "auto") S.beamLen = Number(S.beamLen) > 0 ? Number(S.beamLen) : "auto";
     if (
       S.beamSize !== "auto" &&
       ![3, 4, 5, 6].includes(+S.beamSize)
@@ -424,8 +429,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       const v = S.levelOpen[i];
       S.levelOpen[i] = v != null && +v > 0 ? Math.max(12, +v) : null;
     }
+    // Wire mesh is the default deck of every level; a level set to another deck keeps it.
     S.levelDeck = (S.levelDeck || []).map((d) =>
-      d && d !== "def" && hasOpt(DECKS, d) ? d : "none",
+      d && d !== "def" && hasOpt(DECKS, d) ? d : null,
     );
     S.levelOrg = S.levelOrg || [];
     const defaultSkuId = SKUS[0]?.id || "";
@@ -502,12 +508,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       wt: 1500,
     };
     const withDims = (k) => {
-      const a = Math.max(k.l, k.w),
-        b = Math.min(k.l, k.w);
+      // The pallet and its load are one unit: both are turned so that the chosen side faces the aisle
+      // (short side = standard in Canada). The footprint is the larger of the load and the pallet.
+      const pl = k.palletL > 0 ? k.palletL : k.l,
+        pwd = k.palletW > 0 ? k.palletW : k.w;
+      const long = S.orient === "long";
+      const loadA = long ? Math.max(k.l, k.w) : Math.min(k.l, k.w),
+        loadB = long ? Math.min(k.l, k.w) : Math.max(k.l, k.w),
+        palA = long ? Math.max(pl, pwd) : Math.min(pl, pwd),
+        palB = long ? Math.min(pl, pwd) : Math.max(pl, pwd);
       return {
         ...k,
-        pw: S.orient === "long" ? a : b,
-        pd: S.orient === "long" ? b : a,
+        pw: Math.max(loadA, palA),
+        pd: Math.max(loadB, palB),
+        // The pallet alone, turned like the unit: along the beams and in depth.
+        palA,
+        palB,
+        // The unit is drawn in the orientation of the SKU Wizard and turned by 90 degrees when needed.
+        turn: pl >= pwd !== long,
       };
     };
     const levelSkus = {};
@@ -591,7 +609,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const beamH = beamSize,
       beamW = bType === "cchan" ? 2.5 : 2;
     const deckOf = (i) =>
-      S.levelDeck[i] && S.levelDeck[i] !== "def" ? S.levelDeck[i] : "none";
+      S.levelDeck[i] && S.levelDeck[i] !== "def" ? S.levelDeck[i] : S.deck;
     // The store organizer hangs from the first beam, in the floor level (level 0) under it.
     const orgOf = (i) => i === 0 && S.organizer !== "none";
     const B = S.levels,
@@ -633,10 +651,18 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       }
       lv.push(L);
     }
-    const reqH = s2 + lv[B].open;
-    const autoH =
-      STD_H.find((v) => v >= reqH - 1e-6) || Math.ceil(reqH / 12) * 12;
+    // Frame height by bay type: a middle bay's frames end topExt above the top beam (12 in by default);
+    // the row-end frame of a left or right bay goes up to the top of the product.
+    const fit = (r) => STD_H.find((v) => v >= r - 1e-6) || Math.ceil(r / 12) * 12;
+    const topProduct = Math.max(...(levelSkus[B] || []).map((k) => k.h), 0);
+    const reqMid = s2 + +S.topExt;
+    const reqEnd = s2 + (S.levelOpen[B] > 0 ? lv[B].open : topProduct);
+    const endBay = S.bayType === "left" || S.bayType === "right";
+    const reqH = endBay ? Math.max(reqMid, reqEnd) : reqMid;
+    const autoH = fit(reqH);
     const H = S.frameH === "auto" ? autoH : +S.frameH;
+    const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
+    const Hend = S.frameH === "auto" ? fit(reqEnd) : H;
     const b2b = S.rowType === "b2b",
       rows = b2b ? 2 : 1,
       flue = +S.flue;
@@ -689,6 +715,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       reqH,
       autoH,
       H,
+      Hmid,
+      Hend,
+      endBay,
+      topProduct,
       b2b,
       rows,
       flue,
@@ -871,7 +901,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       );
     }
     if (S.guard !== "none") {
-      const fr = S.guardWhere === "ends" ? Math.min(2, bays + 1) : bays + 1,
+      const fr = 1,
         pp = S.guardWhere === "both" ? 2 : 1;
       add(
         "Post protection",
@@ -902,8 +932,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       add = (s, t) => c.push({ s, t });
     if (D.beamAdjusted)
       add(
-        "warn",
-        `Manual beam length ${D.beamLenRaw.toFixed(1)}" is shorter than the ${D.reqLen.toFixed(1)}" required for ${D.n} pallets at ${D.c}" clearance; increased to ${D.beamLen.toFixed(1)}".`,
+        "bad",
+        `Pallets do not fit: ${D.n} pallet(s) of ${D.pwMax}" with ${D.c}" clearance need a ${D.reqLen.toFixed(1)}" beam; ${D.beamLenRaw.toFixed(1)}" is too short (calculated with ${D.beamLen.toFixed(1)}").`,
       );
     if (D.H < D.reqH - 0.01)
       add(
@@ -941,10 +971,20 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         "ok",
         `Pallet depth ${D.pdMax}" bears on both beams (${D.Dp}" deep frame).`,
       );
-    if (D.slotGap < 3)
+    if (D.slotGap < 3 || D.slotEnd < 3)
       add(
-        "warn",
-        `Only ${D.slotGap.toFixed(1)}" clearance between pallets / posts – recommend ≥3".`,
+        "bad",
+        `Only ${Math.min(D.slotGap, D.slotEnd).toFixed(1)}" clearance between pallets or between a pallet and a post – at least 3" is required.`,
+      );
+    if (D.pdMax > D.Dp)
+      add(
+        "bad",
+        `Pallet depth ${D.pdMax}" is greater than the ${D.Dp}" frame depth.`,
+      );
+    else if (D.Dp - D.pdMax > 6)
+      add(
+        "bad",
+        `Frame depth ${D.Dp}" does not match the ${D.pdMax}" pallet depth (${(D.Dp - D.pdMax).toFixed(0)}" too deep): the pallet would not sit on both beams.`,
       );
     if (
       S.postType === "struct" &&
@@ -1057,8 +1097,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           t: "select",
           l: "Pallet orientation",
           o: [
-            ["long", "Long side along beam (facing aisle)"],
-            ["short", "Short side along beam"],
+            ["short", "Short side facing the aisle (standard in Canada)"],
+            ["long", "Long side facing the aisle"],
           ],
         },
         {
@@ -1112,6 +1152,26 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     {
       g: "Upright frame",
       f: [
+        {
+          k: "bayType",
+          t: "select",
+          l: "Bay type",
+          o: [
+            ["middle", "Middle bay"],
+            ["left", "Left end bay"],
+            ["right", "Right end bay"],
+          ],
+          h: () =>
+            S.bayType === "middle"
+              ? `Frames end ${S.topExt} in above the top beam.`
+              : `Row-end frame goes up to the top of the product (${D.topProduct} in); end-of-row protectors are available.`,
+        },
+        {
+          k: "topExt",
+          t: "select",
+          l: "Frame above the top beam",
+          o: nums([6, 12, 18, 24], " in"),
+        },
         {
           k: "frameH",
           t: "select",
@@ -1303,7 +1363,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     {
       g: "Post protection",
       f: [
-        { k: "guard", t: "select", l: "Post guard type", o: GUARDS },
+        {
+          k: "guard",
+          t: "select",
+          l: "End-of-row post guard (left or right bay only)",
+          o: GUARDS,
+          show: () => S.bayType !== "middle",
+        },
         {
           k: "guardH",
           t: "select",
@@ -1316,9 +1382,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           t: "select",
           l: "Guard placement",
           o: [
-            ["ends", "Row-end frames only (aisle side)"],
-            ["all", "All frames (aisle side)"],
-            ["both", "All frames, both posts"],
+            ["ends", "Row-end frame, aisle-side post"],
+            ["both", "Row-end frame, both posts"],
           ],
           show: () => S.guard !== "none",
         },
@@ -1367,10 +1432,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               level: l.i,
               name: k.name,
               palletH: k.palletH > 0 ? k.palletH : 5.5,
-              palletDepth: k.palletW > 0 ? k.palletW : k.pd,
+              palletDepth: k.palB,
               loadDepth: k.pd,
               loadWidth: k.pw,
-              palletLength: k.palletL > 0 ? k.palletL : k.pw,
+              palletLength: k.palA,
               wt: k.wt,
               loadH: k.h,
             }
@@ -1498,6 +1563,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     anchor: "#cfd5dc",
     pallet: "#b98c52",
     guard: "#f5c60d",
+    guardDark: "#2b2e33",
     org: "#4db8ad",
     pin: "#e2352c",
     spacer: "#8a95a1",
@@ -1734,9 +1800,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       D.frames * (D.bl.hs.length + D.bl.ds.length) < 500;
     for (let i = 0; i <= bays; i++) {
       const x = xs[i];
+      // Height of this frame: the row-end frame of a left/right bay follows the product, the others the middle rule.
+      const isEnd = (S.bayType === "left" && i === 0) || (S.bayType === "right" && i === bays);
+      const Hi = isEnd ? D.Hend : D.endBay ? D.Hmid : H;
+      const blI = Hi === H ? D.bl : braceLayout(Hi, gap, S.brace, S.panel);
       for (const s of [-1, 1]) {
         const z = (s * (Dp - sz)) / 2;
-        postObj(g, mt, x, z, H, y0, ghost, S.slot);
+        postObj(g, mt, x, z, Hi, y0, ghost, S.slot);
         M(g, BOX(pd.x, pd.t, pd.z), mt.plate, x, shimH + pd.t / 2, z);
         if (S.shims > 0)
           M(g, BOX(pd.x - 0.3, shimH, pd.z - 0.3), mt.shim, x, shimH / 2, z);
@@ -1778,20 +1848,15 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               bz,
             );
           }
-          const wantGuard =
-            S.guard !== "none" &&
-            (S.guardWhere === "all" ||
-              S.guardWhere === "both" ||
-              i === 0 ||
-              i === bays);
+          const wantGuard = S.guard !== "none" && isEnd;
           if (wantGuard && (s === 1 || S.guardWhere === "both"))
             guard(g, x, z, s);
         }
       }
       const bs = D.bsec,
         gz = gap / 2;
-      for (const y of D.bl.hs) M(g, BOX(bs.w, bs.h, gap), mt.brace, x, y, 0);
-      for (const d of D.bl.ds) {
+      for (const y of blI.hs) M(g, BOX(bs.w, bs.h, gap), mt.brace, x, y, 0);
+      for (const d of blI.ds) {
         const a = new THREE.Vector3(0, d.y0, -gz * d.dir),
           b = new THREE.Vector3(0, d.y1, gz * d.dir),
           v = b.clone().sub(a),
@@ -1803,7 +1868,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         );
       }
       if (frameBolts) {
-        for (const y of D.bl.hs)
+        for (const y of blI.hs)
           for (const s of [-1, 1])
             M(
               g,
@@ -1814,7 +1879,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               s * (Dp / 2 - sz - 0.1),
               { rz: Math.PI / 2, ns: 1 },
             );
-        for (const d of D.bl.ds) {
+        for (const d of blI.ds) {
           M(
             g,
             CYL(0.45, 0.5, 6),
@@ -1841,6 +1906,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         t = S.guard;
       if (t === "wrap") {
         M(g, BOX(sx + 2.4, h, sz + 2.4), mt.guard, x, h / 2, z);
+      } else if (t === "inat") {
+        // Inat post guard: dark moulded body on the aisle side with yellow chevron bands.
+        const zc = z + s * (sz / 2 + 2.4);
+        M(g, BOX(sx + 5, h, 4.8), mt.guardDark, x, h / 2, zc);
+        const nb = Math.max(2, Math.min(6, Math.round(h / 8)));
+        for (let q = 0; q < nb; q++)
+          M(g, BOX(sx + 5.3, Math.min(2.2, h / (nb * 2.2)), 5.1), mt.guard, x, ((q + 0.5) * h) / nb, zc);
       } else if (t === "angle") {
         M(g, BOX(sx + 3, h, 0.4), mt.guard, x, h / 2, z + s * (sz / 2 + 1.2));
         for (const e of [-1, 1])
@@ -1913,17 +1985,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
               L.top - D.beamH / 2,
               z,
             );
-            if (!ghost && SAFETY_N[S.safety] > 0)
-              for (let q = 0; q < SAFETY_N[S.safety]; q++)
-                M(
-                  g,
-                  CYL(0.16, 1.8, 6),
-                  mt.pin,
-                  cx + e * (D.clearOpen / 2 - 1.2),
-                  L.top + 0.5,
-                  z + (q ? 1 : 0) * 0.9 - (SAFETY_N[S.safety] > 1 ? 0.45 : 0),
-                  { ns: 1 },
-                );
+            // The safety pins are counted in the bill of materials, not drawn (the red marks were an artifact).
           }
         }
         const zspan = Dp - sz + 1;
@@ -2061,13 +2123,23 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       mesh.receiveShadow = true;
       g.add(mesh);
     }
-    function pallet(g, x, y, seed, detail, sku) {
+    function pallet(g0, x, y, seed, detail, sku) {
+      // The pallet and its load are one unit: when the loads are hidden, the pallet goes with them.
+      if (!V.loads) return;
       const k = sku || D.skus[seed % D.skus.length],
         ph = k.palletH > 0 ? k.palletH : 5.5,
-        plen = k.palletL > 0 ? k.palletL : k.pw,
-        pdep = k.palletW > 0 ? k.palletW : k.pd,
-        pw = Math.min(k.pw, D.pwMax),
-        pd = k.pd;
+        plen = k.palletL > 0 ? k.palletL : k.l,
+        pdep = k.palletW > 0 ? k.palletW : k.w;
+      // The unit keeps the orientation of the SKU Wizard and is turned by 90 degrees when the chosen
+      // side (short side = standard) must face the aisle.
+      const g = new THREE.Group();
+      g.position.set(x, y, 0);
+      g.rotation.y = k.turn ? Math.PI / 2 : 0;
+      g0.add(g);
+      x = 0;
+      y = 0;
+      const pw = k.turn ? k.pd : k.pw,
+        pd = k.turn ? k.pw : k.pd;
       const name = (k.name || "") + " " + (k.id || "");
       const type =
         k.palletType === "chep" || k.palletType === "chep-plastic"
@@ -2095,9 +2167,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         M(g, BOX(w, h, d), part.tone === "wood" ? MS.palletWood : part.tone === "dark" ? MS.palletBlueDark : type === "chep-plastic" ? MS.palletPlastic : MS.palletBlue,
           x + px, y + py, pz, { ns: 1 });
       }
-      if (V.loads && k.units && !ghost)
+      if (k.units && !ghost)
         units(g, k, x, y + 0);
-      else if (V.loads)
+      else
         M(
           g,
           BOX(pw - 0.8, k.h - ph, pd - 0.8),
@@ -2680,12 +2752,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S.levelOrg[i] = !!value;
     update();
   }
+  /** A product chosen on a level goes to every level that had the same one (levels set apart keep theirs). */
+  function spreadSkus(i, value) {
+    const before = JSON.stringify(S.levelSkus[i] ?? null);
+    for (let j = 0; j <= S.levels; j++)
+      if (j === i || JSON.stringify(S.levelSkus[j] ?? null) === before)
+        S.levelSkus[j] = Array.isArray(value) ? [...value] : value;
+  }
   function setLevelSku(i, skuId) {
     if (!Number.isInteger(i) || i < 0 || i > S.levels) return;
     const id = String(skuId || "");
     if (id && !SKUS.some((k) => k.id === id)) return;
     if (id) {
-      S.levelSkus[i] = id;
+      spreadSkus(i, id);
       if (!S.skuIds.includes(id)) S.skuIds.push(id);
     } else delete S.levelSkus[i];
     update();
@@ -2695,7 +2774,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const valid = (Array.isArray(ids) ? ids : []).filter((id) =>
       SKUS.some((k) => k.id === id),
     );
-    S.levelSkus[i] = valid.length ? valid : SKUS[0]?.id || "";
+    spreadSkus(i, valid.length ? valid : SKUS[0]?.id || "");
     valid.forEach((id) => {
       if (!S.skuIds.includes(id)) S.skuIds.push(id);
     });
