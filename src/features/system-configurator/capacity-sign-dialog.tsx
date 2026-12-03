@@ -135,12 +135,12 @@ export default function CapacitySignButton({
   return (
     <>
       <Button type="button" size="sm" onClick={open}>
-        Capacity sign PDF
+        PDF elevation
       </Button>
       <Dialog open={list !== null} onOpenChange={(v) => { if (!v) setList(null); }}>
         <DialogContent className="modal">
           <DialogHeader>
-            <DialogTitle>Capacity sign for all configurations</DialogTitle>
+            <DialogTitle>PDF elevation of all configurations</DialogTitle>
             <DialogDescription>
               One PDF (44 × 24 in) with the elevation of {list?.length === 1 ? "the configuration" : `the ${list?.length ?? 0} configurations`}:{" "}
               {list?.map((e) => e.name).join(", ")}.{left > 0 ? ` ${left} never designed and left out.` : ""}

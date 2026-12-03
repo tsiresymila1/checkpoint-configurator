@@ -19,6 +19,7 @@ export default function SystemConfiguratorPage() {
   const { project, updateTool, busy } = useProject();
   const { catalog: catalogData } = useCatalog();
   const [system, setSystem] = useState("selective");
+  const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
   const skus = useMemo(
     () => configuratorSkus(skuCatalog(project?.tool_settings.pallet).products),
     [project?.tool_settings.pallet],
@@ -92,11 +93,10 @@ export default function SystemConfiguratorPage() {
               : "Build a storage system bay by bay. Open a project to load its SKU Wizard products and keep the configuration."}
           </p>
         </div>
-        {project && (
-          <div className="system-configurator-heading-actions">
-            <SystemConfiguratorConfigEditor catalog={catalog} onChange={persistCatalog} />
-          </div>
-        )}
+        <div className="system-configurator-heading-actions">
+          {project && <SystemConfiguratorConfigEditor catalog={catalog} onChange={persistCatalog} />}
+          <span ref={setExportSlot} />
+        </div>
       </div>
       {!project && (
         <p className="system-note">
@@ -120,6 +120,7 @@ export default function SystemConfiguratorPage() {
           </div>
         }
         onUpdate={onUpdate}
+        exportSlot={exportSlot}
         sign={
           project && active
             ? {

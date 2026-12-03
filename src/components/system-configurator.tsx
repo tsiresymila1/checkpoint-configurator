@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,6 @@ import {
   type FieldDescriptor,
 } from "@/features/system-configurator/configurator";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
-import { downloadElevationPdf } from "@/features/system-configurator/pdf-elevation";
 import { signPrefill } from "@/features/system-configurator/capacity-sign-prefill";
 import CapacitySignButton, { type CapacitySignSource } from "@/features/system-configurator/capacity-sign-dialog";
 
@@ -37,8 +37,10 @@ type Props = {
   savedConfig?: any;
   configPanelHeader?: React.ReactNode;
   onUpdate?: (payload: any) => void;
-  /** The configurations of the open project, for the capacity sign that gathers them all. */
+  /** The configurations of the open project, for the PDF elevation that gathers them all. */
   sign?: CapacitySignSource;
+  /** Where the "PDF elevation" button goes: the top of the page, beside the configuration picker. */
+  exportSlot?: HTMLElement | null;
 };
 
 const encode = (value: any) => JSON.stringify(value);
@@ -515,9 +517,7 @@ function TunnelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; en
 function SidePanel({
   snapshot,
   engine,
-  sign,
 }: {
-  sign?: CapacitySignSource;
   snapshot: ConfiguratorSnapshot;
   engine: ConfiguratorEngine;
 }) {
@@ -580,36 +580,6 @@ function SidePanel({
         <Button type="button" size="sm" variant="outline" onClick={() => engine.exportGLB()}>
           3D model (GLB)
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            downloadElevationPdf({
-              config: snapshot.config,
-              derived: {
-                ...derived,
-                overall: { length: derived.length, depth: derived.width, height: derived.H },
-                beamLength: derived.beamLen,
-                frameDepth: derived.Dp,
-                beamSize: derived.beamSize,
-                estSteelLb: Math.round(derived.steel),
-              },
-              bom: snapshot.bom,
-              skus: snapshot.skus,
-            })
-          }
-        >
-          PDF elevation
-        </Button>
-        <CapacitySignButton
-          source={sign ?? { projectId: "", prefill: signPrefill(null), activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
-          describe={(entry) => {
-            // The configuration on screen is taken as it is; the others are worked out from what was saved.
-            const config = !sign || entry.id === sign.activeId ? snapshot.config : entry.config;
-            return config ? { name: entry.name, ...engine.describeConfig(config) } : null;
-          }}
-        />
       </div>
       <div className="sh">Configurations (multi-config)</div>
       <div className="actions">
@@ -676,7 +646,7 @@ function SidePanel({
   );
 }
 
-export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate, sign }: Props) {
+export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate, sign, exportSlot }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ConfiguratorEngine | null>(null);
   const [snapshot, setSnapshot] = useState<ConfiguratorSnapshot | null>(null);
@@ -764,6 +734,19 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       data-theme={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
     >
       <style>{configuratorStyles}</style>
+      {exportSlot &&
+        snapshot &&
+        createPortal(
+          <CapacitySignButton
+            source={sign ?? { projectId: "", prefill: signPrefill(null), activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
+            describe={(entry) => {
+              // The configuration on screen is taken as it is; the others are worked out from what was saved.
+              const config = !sign || entry.id === sign.activeId ? snapshot.config : entry.config;
+              return config ? { name: entry.name, ...engineRef.current!.describeConfig(config) } : null;
+            }}
+          />,
+          exportSlot,
+        )}
       {error && <div className="system-configurator-error">Configurator error: {error}</div>}
       <main>
         <aside id="config">
@@ -852,7 +835,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
           </div>
           <div className="stat" id="stat">{snapshot?.summary.stat}</div>
         </section>
-        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} sign={sign} />}</aside>
+        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} />}</aside>
       </main>
       <nav id="mnav" aria-label="Panels">
         {(["config", "stage", "side"] as const).map((name) => (
