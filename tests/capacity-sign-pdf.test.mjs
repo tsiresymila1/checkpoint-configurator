@@ -55,3 +55,16 @@ test('the sign takes the client, the project ID, the drawing and the clear heigh
   assert.equal(accountAddress([{ name: 'Dura Pak', address: '1 Road, ON' }, { name: 'Dura Pak West', address: '2' }], 'dura pak'), '1 Road, ON')
   assert.equal(accountAddress([{ name: 'A', address: '1' }, { name: 'A', address: '2' }], 'A'), '')
 })
+
+test('the elevations give the beam height, the gaps across the bay, the clearance under the beam and the store organizer', async () => {
+  const { gapsAcross, clearanceOver } = await import('../src/features/system-configurator/capacity-sign-pdf.ts')
+  assert.deepEqual(gapsAcross(96, [{ left: 6, width: 40 }, { left: 50, width: 40 }]), [6, 4, 6])
+  const derived = { beamSize: 4, levels: [{ level: 0 }, { level: 1, beamTop: 68, base: 68, under: 64 }] }
+  assert.equal(clearanceOver(derived, derived.levels[0], 58), 6)
+  assert.equal(clearanceOver(derived, derived.levels[1], 58), null)
+  const bins = elevation('ORG', 96, [68, 136])
+  bins.config = { pallets: 2, floorLoad: false, orgBinH: 12 }
+  bins.derived.levels[0].organizer = true
+  const all = buildCapacitySignPdf([bins], info).doc.output()
+  for (const word of ['STORE ORGANIZER', '(Beam)', '(4")', '(5.3")']) assert.ok(all.includes(word), word)
+})

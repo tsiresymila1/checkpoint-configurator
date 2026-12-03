@@ -2944,7 +2944,21 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       normalize();
       D = derive();
       D.steel = 0; // the weight of steel comes with the bill of materials, which is not needed here
-      return structuredClone({ config: S, derived: derivedModel() });
+      // every position of every level, for the measures of the capacity sign (not saved with the project)
+      const positions = Object.fromEntries(
+        D.lv.map((l) => {
+          const list = D.skusAt(l.i),
+            xs = D.palletXAt(l.i);
+          return [
+            l.i,
+            xs.map((x, q) => {
+              const k = list[q % list.length];
+              return { x, width: k.pw, palletLength: k.palA, total: k.h };
+            }),
+          ];
+        }),
+      );
+      return structuredClone({ config: S, derived: { ...derivedModel(), positions } });
     } finally {
       S = shownS;
       D = shownD;
