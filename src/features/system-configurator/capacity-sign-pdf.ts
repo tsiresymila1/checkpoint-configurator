@@ -224,12 +224,37 @@ function dimensionBelow(d: jsPDF, x1: number, x2: number, value: number): void {
   text(d, `${fmt(value)}"`, mid, dy + 4, 10.5, DIM, { align: "center", max: 28 });
 }
 
-function title(d: jsPDF, name: string, mid: number, slot: number): void {
+/** The bay type of a configuration, with the two frame heights: the end frame of a left or right end bay goes up to the
+ *  top of the product, the other follows the middle-bay rule. */
+export function bayOf(e: SignElevation): { label: string; left: number; right: number; end: "left" | "right" | null } {
+  const H = Math.max(12, num(e.derived?.overall?.height, 96));
+  const type = String(e.config?.bayType || "middle");
+  const end = type === "left" || type === "right" ? type : null;
+  const hEnd = num(e.derived?.Hend, H),
+    hMid = num(e.derived?.Hmid, H);
+  return {
+    label: end ? `${end.toUpperCase()} END BAY` : "MIDDLE BAY",
+    left: end === "left" ? hEnd : end === "right" ? hMid : H,
+    right: end === "right" ? hEnd : end === "left" ? hMid : H,
+    end,
+  };
+}
+
+/** The ENNAT end-of-row protector at the foot of the end frame. */
+function guard(d: jsPDF, middle: number, w: number, k: number): void {
+  const h = 19.7 * k,
+    x = middle - w / 2;
+  box(d, x, AREA.floor - h, w, h, [43, 46, 51], [20, 22, 25], 0.4);
+  for (let i = 0; i < 5; i++) box(d, x + w * 0.12, AREA.floor - h + (h * (i + 0.35)) / 5, w * 0.76, h / 14, [245, 198, 13]);
+}
+
+function title(d: jsPDF, name: string, mid: number, slot: number, note = ""): void {
   d.setFont("helvetica", "normal");
   d.setFontSize(13 * U);
   const tw = Math.min(slot, Math.max(d.getTextWidth(name) / U + 22, slot * 0.8));
-  box(d, mid - tw / 2, 539, tw, 23, CRIMSON);
-  text(d, name, mid, 555.5, 13, WHITE, { bold: false, align: "center", max: tw - 8 });
+  box(d, mid - tw / 2, 539, tw, note ? 29 : 23, CRIMSON);
+  text(d, name, mid, note ? 553 : 555.5, 13, WHITE, { bold: false, align: "center", max: tw - 8 });
+  if (note) text(d, note, mid, 564, 8, WHITE, { align: "center", max: tw - 8 });
 }
 
 const loadAt = (derived: any, level: number) => (derived.levelLoads ?? []).find((q: any) => q && q.level === level);
@@ -331,7 +356,9 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number, maxLoad: number): v
   const Y = (v: number) => AREA.floor - v * k;
   const pw = Math.max(4, s.post * k);
   const right = X(s.outer);
-  for (const px of [X(0), right - pw]) post(d, px, pw, s.H, k);
+  const bay = bayOf(s.e);
+  post(d, X(0), pw, bay.left, k);
+  post(d, right - pw, pw, bay.right, k);
   const clearX = X(0) + pw,
     clear = right - pw - clearX;
   const levels: any[] = derived.levels ?? [];
@@ -399,11 +426,14 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number, maxLoad: number): v
       gaps.forEach((g, i) => tag(d, `${fmt(g)}"`, clearX + (((cuts[2 * i] + cuts[2 * i + 1]) / 2) * clear) / s.beam, y, 7, DIM));
     }
   }
+  if (bay.end && String(config.guard) === "ennat" && derived.guardModel)
+    guard(d, bay.end === "left" ? X(0) + pw / 2 : right - pw / 2, Math.max(pw * 1.5, num(derived.guardModel.w, 4.1) * k), k);
   if (s.dim) vDimension(d, x - 24, Y(s.H), AREA.floor, s.H);
   // bay width (the beam length) and the name of the elevation
   dimensionBelow(d, X(0), right, s.beam);
   const mid = (X(0) + right) / 2;
-  title(d, /^elevation\b/i.test(s.e.name) ? s.e.name : `Elevation ${s.e.name}`, mid, s.outer * k + GAP + 8);
+  const frames = bay.left === bay.right ? "" : `  - frames ${fmt(bay.left)}" | ${fmt(bay.right)}"`;
+  title(d, /^elevation\b/i.test(s.e.name) ? s.e.name : `Elevation ${s.e.name}`, mid, s.outer * k + GAP + 8, bay.label + frames);
 }
 
 /** The frames seen from the end of the row: uprights and bracing, the ends of the beams, the loads across the depth. */

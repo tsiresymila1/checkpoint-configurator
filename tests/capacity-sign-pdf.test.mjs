@@ -68,3 +68,18 @@ test('the elevations give the beam height, the gaps across the bay, the clearanc
   const all = buildCapacitySignPdf([bins], info).doc.output()
   for (const word of ['STORE ORGANIZER', '(Beam)', '(4")', '(5.3")']) assert.ok(all.includes(word), word)
 })
+
+test('left end, middle and right end bays are named, with the frame heights of the end bays', async () => {
+  const { bayOf } = await import('../src/features/system-configurator/capacity-sign-pdf.ts')
+  const bay = (type) => {
+    const e = elevation(type, 96, [68, 136])
+    e.config.bayType = type
+    Object.assign(e.derived, { Hmid: 156, Hend: 204, overall: { height: type === 'middle' ? 156 : 204 } })
+    return e
+  }
+  assert.deepEqual(bayOf(bay('left')), { label: 'LEFT END BAY', left: 204, right: 156, end: 'left' })
+  assert.deepEqual(bayOf(bay('right')), { label: 'RIGHT END BAY', left: 156, right: 204, end: 'right' })
+  assert.deepEqual(bayOf(bay('middle')), { label: 'MIDDLE BAY', left: 156, right: 156, end: null })
+  const all = buildCapacitySignPdf(['left', 'middle', 'right'].map(bay), info).doc.output()
+  for (const word of ['LEFT END BAY', 'MIDDLE BAY', 'RIGHT END BAY']) assert.ok(all.includes(word), word)
+})
