@@ -78,7 +78,11 @@ export default function ToolsSidebar(p: Props) {
           ? `/workspaces/${project.id}${toPath}${suffix}`
           : to;
       const isActive = pathname === toPath || pathname.endsWith(toPath);
-      return needsProject && !insideProject ? (
+      // A tool asks for a project outside of one, and when the open one cannot be used by it.
+      const mustPick =
+        needsProject &&
+        (!insideProject || (needsProject.zohoOnly && !project?.zoho_link));
+      return mustPick ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
