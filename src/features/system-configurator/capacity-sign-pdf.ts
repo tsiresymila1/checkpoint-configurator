@@ -1,12 +1,19 @@
 import { jsPDF } from "jspdf";
 import { PALETTE, rgb } from "./palette.ts";
+import { SIGN_MARKS } from "./sign-marks.ts";
 
 /**
  * The capacity sign of a project (Checkpoint Group template, 44 x 24 in): the elevation of every racking configuration
  * side by side with the maximum allowable load, the safety instructions and the project block. One document for all the
  * configurations; a new sheet only when they do not fit on one.
  */
-export type SignElevation = { name: string; config: any; derived: any };
+export type SignElevation = {
+  name: string;
+  config: any;
+  derived: any;
+  /** Optional clear height of the building above this rack, in inches: draws the roof joist. */
+  ceilingIn?: number;
+};
 export type SignInfo = {
   maxLoadLb: number;
   clientName: string;
@@ -17,8 +24,6 @@ export type SignInfo = {
   projectId: string;
   drawingRef: string;
   approvalDate: string;
-  /** Optional clear height of the building, in inches: draws the roof joist above the racks. */
-  ceilingIn?: number;
 };
 
 type RGB = [number, number, number];
@@ -87,8 +92,11 @@ function arrow(d: jsPDF, x: number, y: number, dx: number, dy: number): void {
   d.setFillColor(...INK);
   d.triangle(x * U, y * U, (x - dx * L - dy * W) * U, (y - dy * L - dx * W) * U, (x - dx * L + dy * W) * U, (y - dy * L + dx * W) * U, "F");
 }
-function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: number): void {
-  line(d, x, top, x, bottom, INK, 0.6);
+function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: number, broken = false): void {
+  // A dimension that is not to scale (a roof higher than the drawing) has its upper part dashed.
+  const cut = broken ? top + (bottom - top) * 0.6 : top;
+  for (let y = top; y < cut; y += 16) line(d, x, y, x, Math.min(cut, y + 9), INK, 0.6);
+  line(d, x, cut, x, bottom, INK, 0.6);
   line(d, x - 5, top, x + 5, top, INK, 0.5);
   arrow(d, x, top, 0, -1);
   arrow(d, x, bottom, 0, 1);
@@ -98,19 +106,24 @@ function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: num
   text(d, feet(value), x, mid + 10, 9.5, DIM, { align: "center", max: 42 });
 }
 
-/** A roof joist (the clear height of the building). */
+/** A roof joist (the underside is the clear height of the building). */
 function joist(d: jsPDF, x1: number, x2: number, y: number): void {
   line(d, x1, y - 18, x2, y - 18, INK, 1.2);
   line(d, x1 + 22, y, x2 - 22, y, INK, 1.2);
-  for (let x = x1; x < x2 - 22; x += 30) {
-    line(d, x, y - 18, x + 22, y, INK, 0.8);
-    line(d, x + 22, y, x + Math.min(44, x2 - x), y - 18, INK, 0.8);
+  const panels = Math.max(1, Math.round((x2 - x1 - 22) / 30)),
+    step = (x2 - x1 - 22) / panels;
+  for (let i = 0; i < panels; i++) {
+    const x = x1 + i * step;
+    line(d, x, y - 18, x + 22, y, INK, 0.9);
+    line(d, x + 22, y, x + step, y - 18, INK, 0.9);
   }
+  line(d, x2 - 22, y, x2, y - 18, INK, 0.9);
 }
 
 /* elevations ---------------------------------------------------------- */
 
-const AREA = { x0: 92, x1: 776, top: 92, floor: 510 };
+const AREA = { x0: 92, x1: 776, top: 108, floor: 510 };
+const JOIST = 95; // the highest the underside of a joist can be drawn
 const LEFT = 48, // room for the height dimension of a rack
   RIGHT = 32; // room for the beam heights
 
@@ -121,7 +134,8 @@ type Shape = {
   outer: number;
   H: number;
   top: number; // highest point drawn, in inches
-  dim: boolean; // this rack carries its height dimension (the first, and each change of height)
+  ceiling: number;
+  dim: boolean; // this rack carries its frame height (the first, and each change of height), when no roof is given
 };
 
 function shapes(list: SignElevation[]): Shape[] {
@@ -133,9 +147,10 @@ function shapes(list: SignElevation[]): Shape[] {
       H = Math.max(12, num(dv.overall?.height, 96));
     const levels: any[] = dv.levels ?? [];
     const top = Math.max(H, ...(dv.levelLoads ?? []).map((l: any) => (l ? num(levels.find((q) => q.level === l.level)?.beamTop, 0) + num(l.loadH, 0) + num(l.palletH, 0) : 0)));
-    const dim = Math.round(H) !== last;
-    last = Math.round(H);
-    return { e, beam, post, outer: beam + 2 * post, H, top, dim };
+    const ceiling = Math.max(0, num(e.ceilingIn, 0));
+    const dim = !ceiling && Math.round(H) !== last;
+    last = ceiling ? -1 : Math.round(H);
+    return { e, beam, post, outer: beam + 2 * post, H, top, ceiling, dim };
   });
 }
 
@@ -218,26 +233,28 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number, maxLoad: number): v
 
 function elevations(d: jsPDF, list: SignElevation[], info: SignInfo): void {
   const sh = shapes(list);
-  const ceiling = num(info.ceilingIn, 0);
-  const tallest = Math.max(ceiling, ...sh.map((s) => s.top));
-  const aside = ceiling ? 48 : 0; // room for the clear height of the building, left of the racks
-  const room = AREA.x1 - AREA.x0 - aside - sh.length * (LEFT + RIGHT);
-  const k = Math.min(room / sh.reduce((a, s) => a + s.outer, 0), (AREA.floor - AREA.top - (ceiling ? 18 : 0)) / tallest);
-  const used = aside + sh.reduce((a, s) => a + s.outer * k + LEFT + RIGHT, 0);
+  const tallest = Math.max(...sh.map((s) => s.top));
+  const room = AREA.x1 - AREA.x0 - sh.length * (LEFT + RIGHT);
+  const k = Math.min(room / sh.reduce((a, s) => a + s.outer, 0), (AREA.floor - AREA.top) / tallest);
+  const used = sh.reduce((a, s) => a + s.outer * k + LEFT + RIGHT, 0);
   let x = AREA.x0 + (AREA.x1 - AREA.x0 - used) / 2;
   // the concrete floor
   box(d, x, AREA.floor, used, 7, [205, 208, 212], [90, 94, 100], 0.5);
   for (let gx = x + 4; gx < x + used - 4; gx += 9) box(d, gx, AREA.floor + 2 + ((gx * 7) % 3), 1.6, 1.2, [100, 104, 110]);
-  const from = x;
-  x += aside;
-  for (const s of sh) {
-    elevation(d, s, x + LEFT, k, info.maxLoadLb);
+  const starts = sh.map((s) => {
+    const at = x;
     x += s.outer * k + LEFT + RIGHT;
-  }
-  if (ceiling > 0) {
-    const y = AREA.floor - ceiling * k;
-    joist(d, from, from + used, y);
-    vDimension(d, from + 26, y, AREA.floor, ceiling);
+    return at;
+  });
+  sh.forEach((s, i) => elevation(d, s, starts[i] + LEFT, k, info.maxLoadLb));
+  // One roof over the neighbouring racks that have the same clear height.
+  for (let i = 0, j = 0; i < sh.length; i = j) {
+    for (j = i + 1; j < sh.length && sh[j].ceiling === sh[i].ceiling; ) j++;
+    const ceiling = sh[i].ceiling;
+    if (!ceiling) continue;
+    const y = Math.max(JOIST, AREA.floor - ceiling * k);
+    joist(d, starts[i] + 2, j < sh.length ? starts[j] - 2 : x, y);
+    vDimension(d, starts[i] + LEFT - 26, y, AREA.floor, ceiling, AREA.floor - ceiling * k < JOIST - 0.5);
   }
 }
 
@@ -300,10 +317,19 @@ function instructions(d: jsPDF): void {
   });
 }
 
+function marks(d: jsPDF): void {
+  for (const [fill, evenOdd, path] of SIGN_MARKS) {
+    d.setFillColor(...fill);
+    d.path(path.map(([op, ...c]) => ({ op, c: c.map((v) => v * U) })));
+    if (evenOdd) d.fillEvenOdd();
+    else d.fill();
+  }
+}
+
 function footer(d: jsPDF, info: SignInfo, logo: string | undefined, sheet: string): void {
   box(d, 0, 703, 1490, 109, NAVY);
   box(d, 92, 703, 247, 8, TEAL);
-  if (logo) d.addImage(logo, "PNG", 92 * U, 727 * U, 250 * U, (250 / 595.28) * 141.39 * U, "cpg-logo", "FAST");
+  if (logo) d.addImage(logo, "PNG", 87 * U, 716 * U, 262 * U, (262 / 595.28) * 141.39 * U, "cpg-logo", "FAST");
   else {
     text(d, "CHECKPOINT", 92, 757, 32, WHITE, { max: 248 });
     text(d, "GROUP", 340, 773, 13, TEAL, { bold: false, align: "right" });
@@ -313,11 +339,9 @@ function footer(d: jsPDF, info: SignInfo, logo: string | undefined, sheet: strin
     d.setLineWidth(0.7 * U);
     d.roundedRect(x * U, y * U, w * U, h * U, 8 * U, 8 * U, "S");
   };
-  frame(479, 713, 58, 88);
-  [["CSA", "S354-23"], ["ANSI", "MH16.1-2023"]].forEach(([a, b], i) => {
-    text(d, a, 508, 737 + i * 43, 14, WHITE, { align: "center" });
-    text(d, b, 508, 748 + i * 43, 7.5, WHITE, { bold: false, align: "center", max: 52 });
-  });
+  marks(d);
+  text(d, "CSA S354-23", 508, 757, 6.5, WHITE, { bold: false, align: "center", max: 52 });
+  text(d, "MH16.1-2023", 508, 795, 6.5, WHITE, { bold: false, align: "center", max: 52 });
   const fields: Array<[string, string]> = [
     ["CLIENT NAME:", info.clientName],
     ["DESIGNED BY:", info.designedBy],
@@ -329,15 +353,15 @@ function footer(d: jsPDF, info: SignInfo, logo: string | undefined, sheet: strin
     ["APPROVAL DATE:", info.approvalDate],
   ];
   fields.forEach(([label, value], i) => {
-    const x = 547 + (i % 4) * 160,
+    const x = 547 + (i % 4) * 143.4,
       y = 713 + Math.floor(i / 4) * 49;
-    frame(x, y, 150, 39);
+    frame(x, y, 134, 39);
     text(d, label, x + 10, y + 16, 10, WHITE);
-    text(d, value || "-", x + 10, y + 30, 10, WHITE, { bold: false, max: 134 });
+    text(d, value || "-", x + 10, y + 30, 10, WHITE, { bold: false, max: 118 });
   });
-  frame(1189, 713, 210, 88);
+  frame(1121, 713, 179, 88);
   ["+1-514-581-8951", "Support@checkpointgroup.ca", "320 Matheson Blvd W, Miss.ON", "www.checkpointgroup.ca"].forEach((l, i) =>
-    text(d, l, 1204, 731 + i * 21, 10.5, WHITE, { bold: false, max: 186 }),
+    text(d, l, 1150, 730 + i * 21.3, 10.5, WHITE, { bold: false, max: 144 }),
   );
   if (sheet) text(d, sheet, 1470, 796, 9, WHITE, { bold: false, align: "right" });
 }

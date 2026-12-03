@@ -83,8 +83,8 @@ export default function CapacitySignButton({
     try {
       const info = Object.fromEntries(FIELDS.map(([k]) => [k, (draft[k] ?? "").trim()])) as unknown as SignInfo;
       info.maxLoadLb = Number(draft.maxLoadLb) || 0;
-      info.ceilingIn = Number(draft.ceilingIn) || 0;
-      const { doc, filename } = buildCapacitySignPdf(list, info, await logoImage());
+      const roofed = list.map((e) => ({ ...e, ceilingIn: Number(draft["ceiling:" + e.name]) || 0 }));
+      const { doc, filename } = buildCapacitySignPdf(roofed, info, await logoImage());
       try {
         localStorage.setItem(key, JSON.stringify(draft));
       } catch {
@@ -126,7 +126,7 @@ export default function CapacitySignButton({
               Enter the rated value approved by the engineer. The heaviest product in these configurations is {Math.round(heavy).toLocaleString("en-US")} lb.
             </p>
             {FIELDS.map(([k, label]) => field(k, label))}
-            {field("ceilingIn", "Building clear height (in, optional)", "number")}
+            {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`, "number"))}
             {error && <p className="system-configurator-invalid" role="alert">{error}</p>}
           </DialogBody>
           <DialogFooter>

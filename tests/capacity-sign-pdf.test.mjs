@@ -24,6 +24,12 @@ test('one sheet gathers every configuration, with the allowable load and the saf
     assert.ok(all.includes(word), word)
 })
 
+test('each zone of the building has its own roof and clear height', () => {
+  const roofed = three.map((e, i) => ({ ...e, ceilingIn: i ? 212 : 444 }))
+  const all = buildCapacitySignPdf(roofed, info).doc.output()
+  for (const word of ["(444\")", "([37'])", "(212\")", "([17'-8\"])"]) assert.ok(all.includes(word), word)
+})
+
 test('many configurations continue on a second sheet', () => {
   const many = Array.from({ length: 7 }, (_, i) => elevation(`C${i + 1}`, 96, [68, 136]))
   const { doc } = buildCapacitySignPdf(many, info)
