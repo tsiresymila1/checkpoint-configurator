@@ -20,7 +20,7 @@ test('one sheet gathers every configuration, with the allowable load and the saf
   assert.equal(doc.getNumberOfPages(), 1)
   assert.equal(filename, 'capacity-sign-D-0533.pdf')
   const all = doc.output()
-  for (const word of ['SAFE WORKING LOADS', 'SAFETY INSTRUCTIONS', 'MAXIMUM ALLOWABLE 2,200 LBS.', 'Elevation SH-96', 'Elevation SS-96', 'Elevation SS-60', 'DO NOT CLIMB', 'D-0533'])
+  for (const word of ['SAFE WORKING LOADS', 'SAFETY INSTRUCTIONS', 'MAXIMUM ALLOWABLE 2,200 LBS.', 'Elevation SH-96', 'Elevation SS-96', 'Elevation SS-60', 'Side View', '58"H', 'DO NOT CLIMB', 'D-0533'])
     assert.ok(all.includes(word), word)
 })
 
