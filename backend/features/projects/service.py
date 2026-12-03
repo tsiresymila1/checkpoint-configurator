@@ -237,6 +237,10 @@ def validate_system_configurator(settings):
 
 
 def validate_tool_settings(tool, settings):
+    import json
+
+    if tool != "system_configurator" and len(json.dumps(settings)) > 20000:
+        raise ServiceError(422, "Tool settings are too large.")
     if tool == "pallet" and "version" in settings:
         items = settings.get("products")
         if (

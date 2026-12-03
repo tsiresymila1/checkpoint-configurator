@@ -65,6 +65,8 @@ export interface ConfiguratorEngine {
   clearMeasure(): void;
   removeMeasure(i: number): void;
   getExport(): any;
+  /** The configuration and its derived model for a saved configuration, without showing it. */
+  describeConfig(c: any): { config: any; derived: any };
   exportGLB(): void;
   dispose(): void;
 }
@@ -2929,6 +2931,25 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S.deckVer = 2;
     update();
   }
+  function describeConfig(c) {
+    const shownS = S,
+      shownD = D;
+    try {
+      S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
+      if (c && c.deckVer !== 2) {
+        S.levelDeck = [];
+        S.deck = "wire";
+      }
+      S.deckVer = 2;
+      normalize();
+      D = derive();
+      D.steel = 0; // the weight of steel comes with the bill of materials, which is not needed here
+      return structuredClone({ config: S, derived: derivedModel() });
+    } finally {
+      S = shownS;
+      D = shownD;
+    }
+  }
   function setField(key, value) {
     if (!key) return;
     if (key === "levelOrg1") {
@@ -3087,6 +3108,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     clearMeasure,
     removeMeasure,
     getExport,
+    describeConfig,
     exportGLB,
     dispose() {
       if (disposed) return;

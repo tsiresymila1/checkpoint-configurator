@@ -79,7 +79,9 @@ class ToolSettingsUpdate(BaseModel):
     def bounded_settings(cls, value):
         import json
 
-        if len(json.dumps(value, allow_nan=False)) > 20000:
+        # The widest bound of any tool (the System Configurator, with several configurations);
+        # the others keep their tighter one in validate_tool_settings.
+        if len(json.dumps(value, allow_nan=False)) > 200_000:
             raise ValueError("Tool settings are too large.")
         return value
 

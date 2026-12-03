@@ -119,6 +119,17 @@ export default function SystemConfiguratorPage() {
           </div>
         }
         onUpdate={onUpdate}
+        sign={
+          project && active
+            ? {
+                projectId: project.id,
+                projectName: project.name,
+                clientName: project.zoho_link?.crm_deals?.[0]?.name ?? project.name,
+                activeId: active.id,
+                configs: catalog.configs,
+              }
+            : undefined
+        }
       />
     </div>
   );

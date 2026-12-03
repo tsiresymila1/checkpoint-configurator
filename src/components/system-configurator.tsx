@@ -29,12 +29,15 @@ import {
 } from "@/features/system-configurator/configurator";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { downloadElevationPdf } from "@/features/system-configurator/pdf-elevation";
+import CapacitySignButton, { type CapacitySignSource } from "@/features/system-configurator/capacity-sign-dialog";
 
 type Props = {
   skus?: any[];
   savedConfig?: any;
   configPanelHeader?: React.ReactNode;
   onUpdate?: (payload: any) => void;
+  /** The configurations of the open project, for the capacity sign that gathers them all. */
+  sign?: CapacitySignSource;
 };
 
 const encode = (value: any) => JSON.stringify(value);
@@ -511,7 +514,9 @@ function TunnelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; en
 function SidePanel({
   snapshot,
   engine,
+  sign,
 }: {
+  sign?: CapacitySignSource;
   snapshot: ConfiguratorSnapshot;
   engine: ConfiguratorEngine;
 }) {
@@ -596,6 +601,14 @@ function SidePanel({
         >
           PDF elevation
         </Button>
+        <CapacitySignButton
+          source={sign ?? { projectId: "", projectName: "", clientName: "", activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
+          describe={(entry) => {
+            // The configuration on screen is taken as it is; the others are worked out from what was saved.
+            const config = !sign || entry.id === sign.activeId ? snapshot.config : entry.config;
+            return config ? { name: entry.name, ...engine.describeConfig(config) } : null;
+          }}
+        />
       </div>
       <div className="sh">Configurations (multi-config)</div>
       <div className="actions">
@@ -662,7 +675,7 @@ function SidePanel({
   );
 }
 
-export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate }: Props) {
+export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate, sign }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ConfiguratorEngine | null>(null);
   const [snapshot, setSnapshot] = useState<ConfiguratorSnapshot | null>(null);
@@ -838,7 +851,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
           </div>
           <div className="stat" id="stat">{snapshot?.summary.stat}</div>
         </section>
-        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} />}</aside>
+        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} sign={sign} />}</aside>
       </main>
       <nav id="mnav" aria-label="Panels">
         {(["config", "stage", "side"] as const).map((name) => (
