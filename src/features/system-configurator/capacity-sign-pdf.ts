@@ -171,7 +171,7 @@ function pallet(d: jsPDF, x: number, top: number, w: number, h: number): void {
 function unit(d: jsPDF, x: number, y: number, w: number, h: number, overall: number, maxLoad?: number): void {
   box(d, x, y, w, h, LOAD, [40, 36, 20], 0.7);
   const small = Math.min(w / 6.5, h / 6, 7);
-  text(d, `${fmt(overall)}"H`, x + small * 0.5, y + small * 1.25, small, INK, { bold: false, max: w - 2 });
+  if (overall > 0) text(d, `${fmt(overall)}"H`, x + small * 0.5, y + small * 1.25, small, INK, { bold: false, max: w - 2 });
   if (!maxLoad) return;
   const size = Math.min(w / 6.4, h / 4.4, 12);
   text(d, `${maxLoad.toLocaleString("en-US")} LBS`, x + w / 2, y + h / 2 + size * 0.15, size, INK, { align: "center", max: w - 4 });
@@ -309,7 +309,7 @@ function sideView(d: jsPDF, s: Shape, x: number, k: number): void {
       const pd = num(load.palletDepth, depth * 0.95) * k,
         ld = num(load.loadDepth, depth) * k,
         mid = (x0 + x1) / 2;
-      unit(d, mid - ld / 2, Y(base + total), ld, (total - ph) * k, total);
+      unit(d, mid - ld / 2, Y(base + total), ld, (total - ph) * k, 0); // its height is written over the bracing, below
       if (ph > 0) pallet(d, mid - pd / 2, Y(base + ph), pd, ph * k);
     }
     const panels = Math.max(2, Math.round(s.H / 48)),
