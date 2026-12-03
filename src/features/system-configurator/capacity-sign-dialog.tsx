@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
+import "./capacity-sign-dialog.css";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { buildCapacitySignPdf, heaviestLoad, type SignElevation, type SignInfo } from "./capacity-sign-pdf";
 import type { SystemConfiguratorConfigEntry } from "./systems";
@@ -26,6 +29,8 @@ const FIELDS: Array<[keyof SignInfo, string]> = [
 ];
 
 type Draft = Record<string, string>;
+
+const SYSTEMS = ["Selective Racking", "Drive-In Racking", "Push-Back Racking", "Pallet Flow Racking", "Cantilever Racking", "Mezzanine"];
 
 /** The Checkpoint Group logo (white) as a picture jsPDF can place. */
 async function logoImage(): Promise<string | undefined> {
@@ -125,12 +130,33 @@ export default function CapacitySignButton({
     }
   }
 
-  const field = (name: string, label: string, type = "text") => (
-    <label key={name}>
+  const set = (name: string, value: string) => setDraft((now) => ({ ...now, [name]: value }));
+  const field = (name: string, label: string, type = "text", wide = false) => (
+    <label key={name} className={"capacity-sign-field" + (wide ? " is-wide" : "")}>
       {label}
-      <Input type={type} aria-label={label} value={draft[name] ?? ""} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} />
+      <Input type={type} aria-label={label} value={draft[name] ?? ""} onChange={(e) => set(name, e.target.value)} />
     </label>
   );
+  // A list to choose from; what was saved before stays in it even when it is not one of the usual values.
+  const choice = (name: string, label: string, values: string[]) => (
+    <div key={name} className="capacity-sign-field">
+      <span>{label}</span>
+      <Select aria-label={label} value={draft[name] ?? ""} onValueChange={(v) => set(name, v)} options={[...new Set([...values, draft[name]].filter(Boolean) as string[])].map((v) => ({ value: v, label: v }))} />
+    </div>
+  );
+  const input = (name: keyof SignInfo, label: string) => {
+    if (name === "storageSystem") return choice(name, label, SYSTEMS);
+    // several drawings in the project: choose one
+    if (name === "drawingRef" && source.prefill.drawings.length > 1) return choice(name, label, source.prefill.drawings);
+    if (name === "approvalDate")
+      return (
+        <div key={name} className="capacity-sign-field">
+          <span>{label}</span>
+          <DatePicker aria-label={label} value={draft[name] ?? ""} onValueChange={(v) => set(name, v)} />
+        </div>
+      );
+    return field(name, label, "text", name === "siteAddress");
+  };
 
   return (
     <>
@@ -138,7 +164,7 @@ export default function CapacitySignButton({
         PDF elevation
       </Button>
       <Dialog open={list !== null} onOpenChange={(v) => { if (!v) setList(null); }}>
-        <DialogContent className="modal">
+        <DialogContent className="modal capacity-sign-modal">
           <DialogHeader>
             <DialogTitle>PDF elevation of all configurations</DialogTitle>
             <DialogDescription>
@@ -147,15 +173,17 @@ export default function CapacitySignButton({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {field("maxLoadLb", "Maximum allowable load per pallet position (lb, U.D.L.)", "number")}
-            <p className="hint">
-              Enter the rated value approved by the engineer. The heaviest product in these configurations is {Math.round(heavy).toLocaleString("en-US")} lb.
-            </p>
-            {FIELDS.map(([k, label]) => field(k, label))}
-            {addressFrom && draft.siteAddress === addressFrom && <p className="hint">Site address: the billing address of the account in Zoho. Check that it is the site.</p>}
-            {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`, "number"))}
-            {source.prefill.clearHeightFrom && <p className="hint">Clear height: filled from {source.prefill.clearHeightFrom} ({source.prefill.clearHeightIn} in).</p>}
-            {error && <p className="system-configurator-invalid" role="alert">{error}</p>}
+            <div className="capacity-sign-grid">
+              {field("maxLoadLb", "Maximum allowable load per pallet position (lb, U.D.L.)", "number", true)}
+              <p className="hint is-wide">
+                Enter the rated value approved by the engineer. The heaviest product in these configurations is {Math.round(heavy).toLocaleString("en-US")} lb.
+              </p>
+              {FIELDS.map(([k, label]) => input(k, label))}
+              {addressFrom && draft.siteAddress === addressFrom && <p className="hint is-wide">Site address: the billing address of the account in Zoho. Check that it is the site.</p>}
+              {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`, "number"))}
+              {source.prefill.clearHeightFrom && <p className="hint is-wide">Clear height: filled from {source.prefill.clearHeightFrom} ({source.prefill.clearHeightIn} in).</p>}
+              {error && <p className="system-configurator-invalid is-wide" role="alert">{error}</p>}
+            </div>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setList(null)}>Cancel</Button>

@@ -4,6 +4,8 @@ export type SignPrefill = {
   clientName: string;
   projectId: string;
   drawingRef: string;
+  /** Every drawing file of the project, to choose from. */
+  drawings: string[];
   clearHeightIn: number;
   clearHeightFrom: string;
 };
@@ -24,6 +26,7 @@ export function signPrefill(project: any): SignPrefill {
     clientName: link?.deal?.account || named?.[2] || name,
     projectId: link?.deal?.number || named?.[1] || /\b[A-Z]-\d{3,}\b/.exec(name)?.[0] || "",
     drawingRef: drawings.sort().at(-1) ?? "",
+    drawings: [...new Set(drawings)],
     clearHeightIn: asked ? Math.round(asked.value * METRE_IN) : Math.round(study * 12),
     clearHeightFrom: asked ? "the confirmed clear height of the project" : study ? "the building of the WH Wizard" : "",
   };

@@ -1,0 +1,7 @@
+.modal.capacity-sign-modal{width:min(860px,calc(100vw - 32px));max-width:min(860px,calc(100vw - 32px))!important;max-height:calc(100dvh - 32px)}
+.capacity-sign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-content:start;padding:2px}
+.capacity-sign-field{display:grid;gap:6px;align-content:start;font-size:13px}
+.capacity-sign-field .ui-select-trigger{width:100%;min-width:0}
+.capacity-sign-grid .is-wide{grid-column:1/-1}
+.capacity-sign-grid .hint{margin:0}
+@media(max-width:640px){.capacity-sign-grid{grid-template-columns:minmax(0,1fr)}}
