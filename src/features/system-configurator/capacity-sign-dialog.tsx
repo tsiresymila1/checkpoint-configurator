@@ -4,11 +4,12 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { buildCapacitySignPdf, heaviestLoad, type SignElevation, type SignInfo } from "./capacity-sign-pdf";
 import type { SystemConfiguratorConfigEntry } from "./systems";
+import { accountAddress, type SignPrefill } from "./capacity-sign-prefill";
+import { api } from "@/api";
 
 export type CapacitySignSource = {
   projectId: string;
-  projectName: string;
-  clientName: string;
+  prefill: SignPrefill;
   activeId: string;
   configs: SystemConfiguratorConfigEntry[];
 };
@@ -54,6 +55,22 @@ export default function CapacitySignButton({
   const [draft, setDraft] = useState<Draft>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [addressFrom, setAddressFrom] = useState("");
+
+  /** The address of the client's account in Zoho, when the user has access to it. */
+  async function findAddress(client: string) {
+    try {
+      const page = await api<{ items: Array<{ name: string; address: string }> }>(
+        "/projects/sources/zoho/geoview/records?module=Accounts&search=" + encodeURIComponent(client.slice(0, 100)),
+      );
+      const address = accountAddress(page.items, client);
+      if (!address) return;
+      setDraft((now) => (now.siteAddress ? now : { ...now, siteAddress: address }));
+      setAddressFrom(address);
+    } catch {
+      /* no Zoho access: the address is typed */
+    }
+  }
 
   function open() {
     let saved: Draft = {};
@@ -63,14 +80,23 @@ export default function CapacitySignButton({
       /* the fields start from the project */
     }
     setError("");
-    setDraft({
-      clientName: source.clientName,
-      projectId: /\b[A-Z]-\d{3,}\b/.exec(source.projectName)?.[0] ?? "",
+    setAddressFrom("");
+    const found = source.prefill;
+    const elevations = source.configs.map(describe).filter((e): e is SignElevation => !!e);
+    const start: Draft = {
+      clientName: found.clientName,
+      projectId: found.projectId,
+      drawingRef: found.drawingRef,
       designedBy: "CHECKPOINT GROUP",
       storageSystem: "Selective Racking",
-      ...saved,
-    });
-    setList(source.configs.map(describe).filter((e): e is SignElevation => !!e));
+    };
+    if (found.clearHeightIn > 0) for (const e of elevations) start["ceiling:" + e.name] = String(found.clearHeightIn);
+    // What was typed for the last sign of this project comes before what the project says.
+    const typed = Object.fromEntries(Object.entries(saved).filter(([, v]) => v));
+    const next = { ...start, ...typed };
+    setDraft(next);
+    setList(elevations);
+    if (!next.siteAddress && next.clientName && source.projectId) void findAddress(next.clientName);
   }
 
   const heavy = list ? heaviestLoad(list) : 0;
@@ -126,7 +152,9 @@ export default function CapacitySignButton({
               Enter the rated value approved by the engineer. The heaviest product in these configurations is {Math.round(heavy).toLocaleString("en-US")} lb.
             </p>
             {FIELDS.map(([k, label]) => field(k, label))}
+            {addressFrom && draft.siteAddress === addressFrom && <p className="hint">Site address: the billing address of the account in Zoho. Check that it is the site.</p>}
             {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`, "number"))}
+            {source.prefill.clearHeightFrom && <p className="hint">Clear height: filled from {source.prefill.clearHeightFrom} ({source.prefill.clearHeightIn} in).</p>}
             {error && <p className="system-configurator-invalid" role="alert">{error}</p>}
           </DialogBody>
           <DialogFooter>

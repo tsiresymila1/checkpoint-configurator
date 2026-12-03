@@ -43,3 +43,15 @@ test('the sign is refused without a load, or with one under the heaviest product
   assert.throws(() => buildCapacitySignPdf(three, { ...info, maxLoadLb: 2000 }), /2,100 lb/)
   assert.throws(() => buildCapacitySignPdf([], info), /no configuration/)
 })
+
+test('the sign takes the client, the project ID, the drawing and the clear height from the project', async () => {
+  const { signPrefill, accountAddress } = await import('../src/features/system-configurator/capacity-sign-prefill.ts')
+  const named = signPrefill({ name: 'D-0523 - Dura Pak - Extra Protection (Zoho)', documents: [{ name: 'plan-Rev.4.dwg' }], requirements: [{ key: 'height', value: 9, confirmed: true }] })
+  assert.deepEqual([named.clientName, named.projectId, named.drawingRef, named.clearHeightIn], ['Dura Pak', 'D-0523', 'plan-Rev.4.dwg', 354])
+  const linked = signPrefill({ name: 'x', zoho_link: { deal: { account: 'Jenaco', number: 'D-0574' } }, tool_settings: { warehouse: { building: { height: 22 } } } })
+  assert.deepEqual([linked.clientName, linked.projectId, linked.clearHeightIn], ['Jenaco', 'D-0574', 264])
+  const bare = signPrefill({ name: 'North Logistics Hub', requirements: [{ key: 'height', value: 9, confirmed: false }] })
+  assert.deepEqual([bare.clientName, bare.projectId, bare.drawingRef, bare.clearHeightIn], ['North Logistics Hub', '', '', 0])
+  assert.equal(accountAddress([{ name: 'Dura Pak', address: '1 Road, ON' }, { name: 'Dura Pak West', address: '2' }], 'dura pak'), '1 Road, ON')
+  assert.equal(accountAddress([{ name: 'A', address: '1' }, { name: 'A', address: '2' }], 'A'), '')
+})

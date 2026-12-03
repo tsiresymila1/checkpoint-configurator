@@ -29,6 +29,7 @@ import {
 } from "@/features/system-configurator/configurator";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { downloadElevationPdf } from "@/features/system-configurator/pdf-elevation";
+import { signPrefill } from "@/features/system-configurator/capacity-sign-prefill";
 import CapacitySignButton, { type CapacitySignSource } from "@/features/system-configurator/capacity-sign-dialog";
 
 type Props = {
@@ -602,7 +603,7 @@ function SidePanel({
           PDF elevation
         </Button>
         <CapacitySignButton
-          source={sign ?? { projectId: "", projectName: "", clientName: "", activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
+          source={sign ?? { projectId: "", prefill: signPrefill(null), activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
           describe={(entry) => {
             // The configuration on screen is taken as it is; the others are worked out from what was saved.
             const config = !sign || entry.id === sign.activeId ? snapshot.config : entry.config;

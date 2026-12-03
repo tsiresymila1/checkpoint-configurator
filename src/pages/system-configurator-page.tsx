@@ -11,6 +11,7 @@ import { skuCatalog } from "@/features/projects/sku-products";
 import { configuratorSkus } from "@/features/system-configurator/skus";
 import WorkspaceLoader from "@/components/workspace-loader";
 import SystemConfigurator from "@/components/system-configurator";
+import { signPrefill } from "@/features/system-configurator/capacity-sign-prefill";
 import SystemConfiguratorConfigEditor from "@/features/system-configurator/config-editor";
 import { Select } from "@/components/ui/select";
 
@@ -123,8 +124,7 @@ export default function SystemConfiguratorPage() {
           project && active
             ? {
                 projectId: project.id,
-                projectName: project.name,
-                clientName: project.zoho_link?.crm_deals?.[0]?.name ?? project.name,
+                prefill: signPrefill(project),
                 activeId: active.id,
                 configs: catalog.configs,
               }
