@@ -10,6 +10,7 @@ test('the SKUs of the project reach the configurator as loaded pallets in inches
   const list = configuratorSkus([{ id: 'a', name: 'Cereal', sku: 'SKU-1', settings: settings() }])
   assert.equal(list.length, 1)
   assert.equal(list[0].id, 'SKU-1')
+  assert.equal(list[0].ref, 'a') // follows the product when its code changes
   assert.equal(list[0].name, 'Cereal')
   assert.ok(list[0].l >= 47 && list[0].l <= 49, 'length about 48 in')
   assert.ok(list[0].w >= 39 && list[0].w <= 41, 'width about 40 in')

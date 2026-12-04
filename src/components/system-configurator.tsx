@@ -263,9 +263,15 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
           onChange={async (e) => {
             try {
               const json = JSON.parse(await e.target.files![0].text());
-              engine.setSkus?.(Array.isArray(json) ? json : json.skus);
+              const list: any[] = Array.isArray(json) ? json : json.skus;
+              const usable = list.map((k) => ({ id: k.id, name: k.name, l: +(k.l ?? k.length), w: +(k.w ?? k.width), h: +(k.h ?? k.height), wt: +(k.wt ?? k.weight) })).filter((k) => k.l > 0 && k.w > 0 && k.h > 0 && k.wt > 0);
+              if (!usable.length) throw new Error("no SKU");
+              // They join the products of the project, and are saved with the configuration.
+              usable.forEach((k) => engine.addCustomSku(k));
             } catch {
               window.alert("Invalid SKU JSON");
+            } finally {
+              if (fileRef.current) fileRef.current.value = ""; // the same file can be chosen again
             }
           }}
         />
@@ -317,7 +323,6 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
   // Linked positions: the product chosen for one position goes to all the positions of the level.
   const [linked, setLinked] = useState(true);
   const levels: any[] = snapshot.derived.levels ?? [];
-  const orgEnabled = snapshot.config.organizer !== "none";
   const levelSkus: Record<string, any> = snapshot.config.levelSkus ?? {};
   const nPositions = snapshot.config.pallets ?? 2;
   const skuIdsAt = (i: number): string[] => {
@@ -345,7 +350,6 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
             <TableHead>Open</TableHead>
             <TableHead>Deck</TableHead>
             <TableHead>SKU</TableHead>
-            {orgEnabled && <TableHead>Org.</TableHead>}
             <TableHead>Top</TableHead>
           </TableRow>
         </TableHeader>
@@ -404,19 +408,6 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
                     {skuLabel(i)}
                   </Button>
                 </TableCell>
-                {orgEnabled && (
-                  <TableCell>
-                    {i === 0 ? (
-                      <Checkbox
-                        checked={snapshot.config.levelOrg?.[i] === true}
-                        onCheckedChange={(v) => engine.setLevelOrg(i, v === true)}
-                        aria-label="Organizer hanging from the first beam"
-                      />
-                    ) : (
-                      "–"
-                    )}
-                  </TableCell>
-                )}
                 <TableCell>{i === 0 ? '0"' : `${Number(level.beamTop).toFixed(1)}"`}</TableCell>
               </TableRow>
             );
@@ -658,7 +649,8 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
   const savedConfigRef = useRef(savedConfig);
   savedConfigRef.current = savedConfig;
   const appliedConfigRef = useRef<string | null>(null);
-  const readyToPersistRef = useRef(false);
+  // The configuration as it was opened: a new one is saved from its first change, not for being looked at.
+  const openedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -676,7 +668,6 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       if (initialConfigRef.current) {
         engine.setConfig(initialConfigRef.current);
         appliedConfigRef.current = JSON.stringify(initialConfigRef.current);
-        readyToPersistRef.current = true;
       }
       return () => {
         unsubscribe();
@@ -698,12 +689,15 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
     if (appliedConfigRef.current === key) return;
     appliedConfigRef.current = key;
     engine.setConfig(savedConfig);
-    readyToPersistRef.current = true;
   }, [savedConfig, snapshot]);
 
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine || !skus?.length) return;
+    if (!engine) return;
+    if (!skus?.length) {
+      openedRef.current ??= JSON.stringify(engine.getExport().config);
+      return;
+    }
     engine.setSkus(skus);
     // Re-apply the saved config once the project SKUs are known: level assignments
     // reference those SKU ids and would be discarded before this point.
@@ -711,14 +705,18 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
     if (saved) {
       engine.setConfig(saved);
       appliedConfigRef.current = JSON.stringify(saved);
-      readyToPersistRef.current = true;
     }
+    openedRef.current ??= JSON.stringify(engine.getExport().config);
   }, [skus]);
 
   useEffect(() => {
-    if (!snapshot || !readyToPersistRef.current) return;
+    if (!snapshot || openedRef.current === null) return;
     const payload = engineRef.current?.getExport();
-    if (payload) onUpdateRef.current?.(payload);
+    if (!payload) return;
+    const now = JSON.stringify(payload.config);
+    if (!savedConfigRef.current && now === openedRef.current) return;
+    appliedConfigRef.current = now; // what comes back from the project is what is already on screen
+    onUpdateRef.current?.(payload);
   }, [snapshot]);
 
   const groups = useMemo(() => snapshot?.groups ?? [], [snapshot]);

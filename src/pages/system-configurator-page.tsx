@@ -26,7 +26,7 @@ export default function SystemConfiguratorPage() {
   );
 
   const saved = project?.tool_settings.system_configurator;
-  const catalog = useMemo(() => systemConfiguratorCatalog(saved), [saved]);
+  const catalog = useMemo(() => systemConfiguratorCatalog(saved), [saved, project?.id]);
   const active =
     catalog.configs.find((c) => c.id === catalog.activeConfigId) ?? catalog.configs[0];
 
@@ -104,7 +104,7 @@ export default function SystemConfiguratorPage() {
         </p>
       )}
       <SystemConfigurator
-        key={active?.id ?? "default"}
+        key={`${project?.id ?? "none"}:${active?.id ?? "default"}`}
         skus={skus}
         savedConfig={active?.config}
         configPanelHeader={

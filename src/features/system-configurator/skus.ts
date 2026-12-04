@@ -8,7 +8,7 @@ const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** di
 
 /** The loaded pallets of the project's SKU Wizard products, as the configurator wants them (inches and pounds):
  *  the size of the load on its pallet and the loaded weight. Products without a valid pallet are left out. */
-export function configuratorSkus(items: SkuProduct[]): { id: string; name: string; l: number; w: number; h: number; wt: number; palletType?: string; packaging?: string; palletL?: number; palletW?: number; palletH?: number; units?: { position: [number, number, number]; size: [number, number, number] }[] }[] {
+export function configuratorSkus(items: SkuProduct[]): { id: string; ref: string; name: string; l: number; w: number; h: number; wt: number; palletType?: string; packaging?: string; palletL?: number; palletW?: number; palletH?: number; units?: { position: [number, number, number]; size: [number, number, number] }[] }[] {
   const seen = new Map<string, number>();
   return items.flatMap((item) => {
     const s = skuSummary(item);
@@ -19,6 +19,7 @@ export function configuratorSkus(items: SkuProduct[]): { id: string; name: strin
     return [
       {
         id: n > 1 ? `${base}-${n}` : base,
+        ref: item.id,
         name: item.name,
         l: round(Math.max(s.unit.palletLength, s.loadLength) / MM_PER_INCH),
         w: round(Math.max(s.unit.palletWidth, s.loadWidth) / MM_PER_INCH),

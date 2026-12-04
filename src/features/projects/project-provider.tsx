@@ -40,7 +40,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const location = useLocation(),
     navigate = useNavigate();
   const routeId = location.pathname.match(
-    /^\/workspaces\/([^/]+)\/(?:configurator|pallet-calculator|data-analysis)$/,
+    /^\/workspaces\/([^/]+)\/(?:configurator|system-configurator|pallet-calculator|data-analysis)$/,
   )?.[1];
   const [project, setProject] = useState<Project | null>(null),
     [projects, setProjects] = useState<Project[]>([]);
@@ -214,7 +214,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     const tool = location.pathname.match(
-      /(?:^|\/)(configurator|pallet-calculator|data-analysis)$/,
+      /(?:^|\/)(configurator|system-configurator|pallet-calculator|data-analysis)$/,
     )?.[1];
     if (!tool || !project) return;
     if (selectingRoute.current) {
@@ -235,7 +235,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, [location.pathname, project?.id, busy]);
   async function select(id: string, updateRoute = true) {
     const tool = location.pathname.match(
-      /(?:^|\/)(configurator|pallet-calculator|data-analysis)$/,
+      /(?:^|\/)(configurator|system-configurator|pallet-calculator|data-analysis)$/,
     )?.[1];
     // Ignore the previous route until both the URL and workspace have switched.
     if (updateRoute && tool) selectingRoute.current = id;

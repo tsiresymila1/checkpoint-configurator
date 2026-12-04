@@ -385,7 +385,30 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   const defOf = (a) => (a.find((x) => x[2]) || a[0])[0];
   const hasOpt = (a, v) => a.some((x) => x[0] === v);
 
+  /** A product whose code was changed in the SKU Wizard stays assigned: the configuration remembers which product each
+   *  code stood for. */
+  function followRenamed() {
+    const refs = S.skuRefs || {};
+    const now = (id) => {
+      if (!id || SKUS.some((k) => k.id === id) || !refs[id]) return id;
+      return SKUS.find((k) => k.ref === refs[id])?.id ?? id;
+    };
+    if (Array.isArray(S.skuIds)) S.skuIds = S.skuIds.map(now);
+    for (const [k, v] of Object.entries(S.levelSkus || {})) S.levelSkus[k] = Array.isArray(v) ? v.map(now) : now(v);
+  }
+  function rememberRefs() {
+    const used = [...S.skuIds, ...Object.values(S.levelSkus).flat()];
+    const refs = Object.fromEntries(SKUS.filter((k) => k.ref && used.includes(k.id)).map((k) => [k.id, k.ref]));
+    if (Object.keys(refs).length) S.skuRefs = refs;
+  }
+  /** The SKUs added by hand are saved in the configuration: they join the list again when it is opened. */
+  function addSavedSkus() {
+    S.customSkus = (Array.isArray(S.customSkus) ? S.customSkus : []).filter((k) => k?.id && k.l > 0 && k.w > 0 && k.h > 0);
+    for (const k of S.customSkus) if (!SKUS.some((q) => q.id === k.id)) SKUS.push({ ...k });
+  }
   function normalize() {
+    addSavedSkus();
+    followRenamed();
     S.bays = 1;
     delete S.bayMode;
     S.levels = clamp(Math.round(+S.levels || 1), 1, 10);
@@ -470,13 +493,18 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S.levelOrg = S.levelOrg || [];
     const defaultSkuId = SKUS[0]?.id || "";
     const ls = { ...S.levelSkus };
+    const known = (id) => SKUS.some((k) => k.id === id);
     for (let i = 0; i <= S.levels; i++) {
-      const v = ls[i];
+      // A level never keeps a product that is not in the list (removed from the SKU Wizard, or a demo product).
+      let v = ls[i];
+      if (Array.isArray(v)) v = v.some(known) ? v.map((id) => (known(id) ? id : v.find(known))) : null;
+      else if (v && !known(v)) v = null;
       if (Array.isArray(v)) {
         const ids = v.filter((id) => !!id);
-        while (ids.length < S.pallets) ids.push(defaultSkuId);
+        while (ids.length < S.pallets) ids.push(ids[0] ?? defaultSkuId);
         ls[i] = ids.slice(0, S.pallets);
-      } else if (!v) {
+      } else if (v) ls[i] = v;
+      else {
         // A level added later continues the turn of the selected products (level 1 the first, level 2 the second...).
         const turn = (Array.isArray(S.skuIds) ? S.skuIds : []).filter((id) => SKUS.some((k) => k.id === id));
         const at = Math.max(0, i - (S.floorLoad ? 0 : 1));
@@ -493,6 +521,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     }
     S.skuIds = S.skuIds.filter((id) => SKUS.some((k) => k.id === id));
     if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
+    rememberRefs();
     S.tunnelBays = (S.tunnelBays || []).filter(
       (i, ix, a) =>
         Number.isInteger(+i) && +i >= 0 && +i < S.bays && a.indexOf(i) === ix,
@@ -2552,13 +2581,18 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     );
     return { l, p, lab };
   }
-  let pending = 0;
+  let pending = 0,
+    framed = "";
   function schedule3D() {
     if (disposed || pending) return;
     pending = requestAnimationFrame(() => {
       pending = 0;
       if (disposed) return;
       build();
+      // A rack that changed size is framed again, seen from the same side.
+      const size = [D.length, D.width, D.H].map(Math.round).join("x");
+      if (framed && framed !== size) view("fit");
+      framed = size;
     });
   }
 
@@ -2573,8 +2607,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()),
       s = box.getSize(new THREE.Vector3());
+    // The rack fits the narrower side of the view: the view is often higher than wide.
+    const tall = THREE.MathUtils.degToRad(camera.fov / 2),
+      half = Math.min(tall, Math.atan(Math.tan(tall) * camera.aspect));
     const r = s.length() / 2,
-      dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.95;
+      dist = (r / Math.sin(half)) * 0.95;
     const dirs = {
       iso: [1, 0.62, 1.15],
       front: [0, 0.12, 1],
@@ -2897,6 +2934,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     SKUS = (Array.isArray(skus) ? skus : [])
       .map((k) => ({
         id: String(k.id),
+        ref: k.ref,
         name: k.name || "",
         l: +(k.l ?? k.length),
         w: +(k.w ?? k.width),
@@ -2910,6 +2948,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         units: Array.isArray(k.units) && k.units.length ? k.units : undefined,
       }))
       .filter((k) => k.l > 0 && k.w > 0 && k.h > 0);
+    addSavedSkus();
+    followRenamed();
     S.skuIds = S.skuIds.filter((i) => SKUS.some((k) => k.id === i));
     if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
     const validLevelSkus = {};
@@ -2933,7 +2973,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   function describeConfig(c) {
     const shownS = S,
-      shownD = D;
+      shownD = D,
+      shownSkus = SKUS;
+    SKUS = [...SKUS];
     try {
       S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
       if (c && c.deckVer !== 2) {
@@ -2962,6 +3004,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     } finally {
       S = shownS;
       D = shownD;
+      SKUS = shownSkus;
     }
   }
   function setField(key, value) {
@@ -3042,8 +3085,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     update();
   }
   function addCustomSku(sku) {
+    const asked = String(sku?.id || "SKU-" + (SKUS.length + 1));
+    let id = asked;
+    for (let n = 2; SKUS.some((q) => q.id === id); n++) id = `${asked}-${n}`;
     const k = {
-      id: String(sku?.id || "SKU-" + (SKUS.length + 1)),
+      id,
       name: sku?.name || "Custom SKU",
       l: +sku?.l,
       w: +sku?.w,
@@ -3052,8 +3098,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     };
     if (!(k.l > 0 && k.w > 0 && k.h > 0 && k.wt > 0)) return;
     SKUS.push(k);
-    if (!S.skuIds.includes(k.id)) S.skuIds.push(k.id);
-    update();
+    S.customSkus = [...(S.customSkus || []), { ...k }];
+    toggleSku(k.id); // selected, and given its turn on the levels
   }
   function toggleTunnel(i) {
     if (!Number.isInteger(i) || i < 0 || i >= S.bays) return;
