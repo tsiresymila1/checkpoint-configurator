@@ -3,13 +3,14 @@ import {
   choose,
   useActiveToolInteraction,
 } from "@/features/chat/tool-interaction";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode, useRef } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Download,
   RotateCcw,
   Check,
+  Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,6 +145,7 @@ export default function PalletCalculator({
     [mode, setMode] = useState("3d"),
     [reset, setReset] = useState(0),
     [metric, setMetric] = useState(false),
+    reportFrame = useRef<HTMLIFrameElement>(null),
     [reportHtml, setReportHtml] = useState(""),
     [custom, setCustom] = useState(false);
   const {
@@ -1067,9 +1069,13 @@ export default function PalletCalculator({
             <DialogTitle>Pallet load report</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <iframe title="Printable pallet report" srcDoc={reportHtml} />
+            <iframe ref={reportFrame} title="Printable pallet report" srcDoc={reportHtml} />
           </DialogBody>
-          <DialogFooter showCloseButton />
+          <DialogFooter showCloseButton>
+            <Button onClick={() => reportFrame.current?.contentWindow?.print()}>
+              <Printer size={15} /> Print / Save as PDF
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

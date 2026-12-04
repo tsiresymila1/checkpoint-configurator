@@ -37,6 +37,9 @@ test('the report shows the logo, the figures in pounds by default, and the discl
   assert.match(html, /\d lb/)
   assert.doesNotMatch(html, /\d kg</)
   assert.match(html, /CHEP pallet \(40 × 48 inch\)/)
+  // each check gives the value of the SKU and the limit it was entered with
+  assert.match(html, /Gross weight [\d,.]+ lb · limit 2,204\.6 lb/)
+  assert.match(html, /entered for this SKU in the SKU Wizard/)
 })
 
 test('the report of all the SKUs has one sheet per SKU', () => {

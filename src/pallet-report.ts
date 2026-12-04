@@ -78,8 +78,8 @@ export function reportSections(entry: ReportEntry, metric: boolean) {
     ["Overhang per side", `L: ${len(totals.overhangLength)} · W: ${len(totals.overhangWidth)}`],
   ];
   const checks = {
-    height: { ok: totals.heightOK, text: `Maximum height ${len(p.maxHeight)}` },
-    weight: { ok: totals.weightOK, text: `Maximum gross weight ${wt(p.maxWeight)}` },
+    height: { ok: totals.heightOK, text: `Total height ${len(totals.height)} · limit ${len(p.maxHeight)}` },
+    weight: { ok: totals.weightOK, text: `Gross weight ${wt(totals.weight)} · limit ${wt(p.maxWeight)}` },
   };
   const boxes = layerBoxes(pattern, p, 0, s.alignment ?? "parallel");
   return { unit, pallet, load, checks, boxes, totals, packaging, alignment: s.alignment ?? "parallel" };
@@ -113,6 +113,7 @@ function entryHtml(entry: ReportEntry, metric: boolean, index: number, project: 
     <div>${table("Unit", sections.unit)}${table("Pallet", sections.pallet)}</div></div>
     ${table("Load", sections.load)}
     <ul class="checks">${badge(sections.checks.height)}${badge(sections.checks.weight)}</ul>
+    <p class="cap">The limits are the ones entered for this SKU in the SKU Wizard (Pallet spec › Load limits &amp; pallet weight), not a rating of the pallet.</p>
   </article>`;
 }
 
@@ -132,8 +133,6 @@ export function buildReport({ entries, project, metric, origin }: { entries: Rep
     main{padding:22px 28px}
     h1{margin:0 0 4px;font-size:22px;color:#003144}
     .lead{margin:0 0 18px;color:#586a74}
-    .actions{margin:0 0 16px}
-    button{padding:7px 14px;border:1px solid #003144;border-radius:4px;background:#fff;color:#003144;font:inherit;cursor:pointer}
     article.sku{margin:0 0 28px}
     article.next{break-before:page;page-break-before:always;padding-top:6px}
     h2{margin:0;font-size:17px;color:#003144}
@@ -161,13 +160,12 @@ export function buildReport({ entries, project, metric, origin }: { entries: Rep
     .disclaimer h3{border:0;margin:0 0 4px}
     .disclaimer p{margin:0 0 6px}
     footer{padding:12px 28px 22px;font-size:11px;color:#7a8a93}
-    @media print{.actions{display:none}main{padding:0}header.top{padding:14px 18px}}
+    @media print{main{padding:0}header.top{padding:14px 18px}}
   </style></head><body>
   <header class="top"><img src="${origin}/brand/checkpoint-group-white.svg" alt="Checkpoint Group"><div><strong>${esc(title)}</strong>${esc(project)}<br>${date}</div></header>
   <main>
     <h1>${esc(title)}</h1>
     <p class="lead">${entries.length > 1 ? `${entries.length} SKUs of the project “${esc(project)}”.` : `SKU Wizard result for “${esc(project)}”.`}</p>
-    <p class="actions"><button onclick="window.print()">Print / Save as PDF</button></p>
     ${entries.map((e, i) => entryHtml(e, metric, i, project)).join("")}
     <section class="disclaimer"><h3>Disclaimer</h3>
       <p>These figures come from a geometric calculation of the unit, the pallet and the stacking pattern entered in the SKU Wizard. They are given for planning and information only.</p>
