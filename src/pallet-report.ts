@@ -113,15 +113,22 @@ function entryHtml(entry: ReportEntry, metric: boolean, index: number, project: 
     <div>${table("Unit", sections.unit)}${table("Pallet", sections.pallet)}</div></div>
     ${table("Load", sections.load)}
     <ul class="checks">${badge(sections.checks.height)}${badge(sections.checks.weight)}</ul>
-    <p class="cap">The limits are the ones entered for this SKU in the SKU Wizard (Pallet spec › Load limits &amp; pallet weight), not a rating of the pallet.</p>
+    <p class="cap">${esc(LIMITS_NOTE)}</p>
   </article>`;
 }
+
+export const reportTitle = (count: number) => (count > 1 ? "Pallet load specifications — all SKUs" : "Pallet load specifications");
+export const LIMITS_NOTE = "The limits are the ones entered for this SKU in the SKU Wizard (Pallet spec › Load limits & pallet weight), not a rating of the pallet.";
+export const DISCLAIMER = [
+  "These figures come from a geometric calculation of the unit, the pallet and the stacking pattern entered in the SKU Wizard. They are given for planning and information only.",
+  "Stability, crushing of the packaging, strapping or wrapping, and handling conditions are not simulated and require validation by a qualified engineer before any purchase, design or installation. Checkpoint Group is not responsible for decisions taken on these figures alone.",
+];
 
 /** The printable report of one SKU or of every SKU of a project: the Checkpoint Group logo, the spec sheet of each SKU,
  *  and a disclaimer. `origin` makes the logo reachable from the frame the report is shown in. */
 export function buildReport({ entries, project, metric, origin }: { entries: ReportEntry[]; project: string; metric: boolean; origin: string }): string {
   const date = new Date().toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
-  const title = entries.length > 1 ? "Pallet load specifications — all SKUs" : "Pallet load specifications";
+  const title = reportTitle(entries.length);
   return `<!doctype html><html><head><meta charset="utf-8"><title>Checkpoint Group — ${esc(title)}</title><style>
     @page{size:letter;margin:16mm 14mm}
     *{box-sizing:border-box}
@@ -168,8 +175,7 @@ export function buildReport({ entries, project, metric, origin }: { entries: Rep
     <p class="lead">${entries.length > 1 ? `${entries.length} SKUs of the project “${esc(project)}”.` : `SKU Wizard result for “${esc(project)}”.`}</p>
     ${entries.map((e, i) => entryHtml(e, metric, i, project)).join("")}
     <section class="disclaimer"><h3>Disclaimer</h3>
-      <p>These figures come from a geometric calculation of the unit, the pallet and the stacking pattern entered in the SKU Wizard. They are given for planning and information only.</p>
-      <p>Stability, crushing of the packaging, strapping or wrapping, and handling conditions are not simulated and require validation by a qualified engineer before any purchase, design or installation. Checkpoint Group is not responsible for decisions taken on these figures alone.</p>
+      ${DISCLAIMER.map((p) => `<p>${esc(p)}</p>`).join("")}
     </section>
   </main>
   <footer>Checkpoint Group · SKU Wizard v${esc(TOOL_VERSIONS["SKU Wizard"])}</footer>

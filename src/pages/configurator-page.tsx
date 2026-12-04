@@ -23,8 +23,8 @@ export default function ConfiguratorPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
   const catalog = useMemo(
-    () => skuCatalog(project?.tool_settings.pallet),
-    [project?.tool_settings.pallet],
+    () => skuCatalog(project?.tool_settings.pallet, project?.name),
+    [project?.tool_settings.pallet, project?.name],
   );
   if (!project && busy) return <WorkspaceLoader />;
   return project ? (

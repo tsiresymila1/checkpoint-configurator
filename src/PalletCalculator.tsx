@@ -33,7 +33,24 @@ import {
   type PalletInput,
 } from "./pallet-engine";
 import { buildReport, type ReportEntry } from "./pallet-report.ts";
+import { buildReportPdf } from "./pallet-report-pdf.ts";
 import { PALLET_TYPES, palletTypeOf } from "./pallet-types.ts";
+
+/** The Checkpoint Group logo (white) as a picture jsPDF can place. */
+async function logoImage(): Promise<string | undefined> {
+  try {
+    const image = new Image();
+    image.src = "/brand/checkpoint-group-white.svg";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = Math.round((1200 / 595.28) * 141.39);
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } catch {
+    return undefined; // the report writes the name in letters instead
+  }
+}
 
 const steps = [
   "Unit information",
@@ -146,6 +163,7 @@ export default function PalletCalculator({
     [reset, setReset] = useState(0),
     [metric, setMetric] = useState(false),
     reportFrame = useRef<HTMLIFrameElement>(null),
+    [reportEntries, setReportEntries] = useState<ReportEntry[]>([]),
     [reportHtml, setReportHtml] = useState(""),
     [custom, setCustom] = useState(false);
   const {
@@ -395,8 +413,15 @@ export default function PalletCalculator({
     sku: productSku,
     settings: { p, packaging, alignment, quantityMode, quantity, overhang, allowance, selected, fullLoad, palletType },
   };
-  const showReport = (list: ReportEntry[]) =>
+  const showReport = (list: ReportEntry[]) => {
+    setReportEntries(list);
     setReportHtml(buildReport({ entries: list, project: projectName || "CPG Studio", metric, origin: window.location.origin }));
+  };
+  /** The PDF keeps its colours whatever the print settings of the browser are. */
+  async function downloadReport() {
+    const { doc, filename } = buildReportPdf({ entries: reportEntries, project: projectName || "CPG Studio", metric, logo: await logoImage() });
+    doc.save(filename);
+  }
   function exportReport() {
     showReport([thisEntry]);
   }
@@ -1072,8 +1097,11 @@ export default function PalletCalculator({
             <iframe ref={reportFrame} title="Printable pallet report" srcDoc={reportHtml} />
           </DialogBody>
           <DialogFooter showCloseButton>
-            <Button onClick={() => reportFrame.current?.contentWindow?.print()}>
-              <Printer size={15} /> Print / Save as PDF
+            <Button variant="outline" onClick={() => reportFrame.current?.contentWindow?.print()}>
+              <Printer size={15} /> Print
+            </Button>
+            <Button onClick={() => void downloadReport()}>
+              <Download size={15} /> Download PDF
             </Button>
           </DialogFooter>
         </DialogContent>

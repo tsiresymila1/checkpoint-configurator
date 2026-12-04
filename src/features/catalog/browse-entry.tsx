@@ -82,7 +82,7 @@ export function EntryDialog({
     }
   }, [open, resume, project?.id]);
 
-  const skus = useMemo(() => projectLoads(project?.tool_settings), [project?.tool_settings]);
+  const skus = useMemo(() => projectLoads(project?.tool_settings, project?.name), [project?.tool_settings, project?.name]);
 
   /** The answers a project already holds for the products chosen are put in, marked as coming from it. */
   function applyProject(tools: Record<string, any> | undefined, chosen: string[]) {

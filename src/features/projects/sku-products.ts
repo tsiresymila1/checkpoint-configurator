@@ -14,7 +14,14 @@ export type SkuCatalog = {
   activeProductId: string;
   products: SkuProduct[];
 };
-export function skuCatalog(saved: any): SkuCatalog {
+/** The naming rule of the products: "Project Name / SKU 1", "Project Name / SKU 2"… A long project name is cut so
+ *  that the whole stays within the 80 characters a product name may have. */
+export function skuName(projectName: string | undefined, count: number): string {
+  const tail = `SKU ${count}`;
+  const head = (projectName ?? "").trim().slice(0, 80 - tail.length - 3).trim();
+  return head ? `${head} / ${tail}` : tail;
+}
+export function skuCatalog(saved: any, projectName?: string): SkuCatalog {
   if (saved?.version === 2 && Array.isArray(saved.products)) return saved;
   return {
     version: 2,
@@ -22,7 +29,7 @@ export function skuCatalog(saved: any): SkuCatalog {
     products: [
       {
         id: "legacy",
-        name: "Product 1",
+        name: skuName(projectName, 1),
         sku: "SKU-001",
         ...(saved?.p ? { settings: saved } : {}),
       },

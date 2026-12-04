@@ -15,6 +15,7 @@ import ConfirmDialog from "@/components/confirm-dialog";
 import { Pencil } from "lucide-react";
 import { useId, useState } from "react";
 import type { SkuCatalog } from "./sku-products";
+import { skuName } from "./sku-products";
 export default function SkuProductEditor({
   catalog,
   onChange,
@@ -33,9 +34,8 @@ export default function SkuProductEditor({
     catalog.products.find((p) => p.id === catalog.activeProductId) ??
     catalog.products[0];
   function open(next: "add" | "edit") {
-    // A new product is named "Project Name / SKU 1", "Project Name / SKU 2"…
     const count = catalog.products.length + 1;
-    setName(next === "add" ? `${projectName ? projectName + " / " : ""}SKU ${count}` : active.name);
+    setName(next === "add" ? skuName(projectName, count) : active.name);
     setSku(next === "add" ? `SKU-${String(count).padStart(3, "0")}` : active.sku);
     setMode(next);
   }

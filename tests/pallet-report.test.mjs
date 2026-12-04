@@ -65,3 +65,14 @@ test('a SKU can have no pallet: the type exists, weighs nothing and the report s
   assert.equal(rows['Pallet type'], 'No pallet')
   assert.ok(sections.totals.height < settings().p.palletHeight + settings().p.layers * settings().p.height)
 })
+
+test('the PDF of the report is drawn in colour, one sheet per SKU, with the disclaimer', async () => {
+  const { buildReportPdf } = await import('../src/pallet-report-pdf.ts')
+  const entries = [1, 2].map((n) => ({ name: `Acme / SKU ${n}`, sku: `S-${n}`, settings: settings() }))
+  const { doc, filename } = buildReportPdf({ entries, project: 'Acme', metric: false })
+  assert.equal(filename, 'pallet-load-Acme.pdf')
+  assert.ok(doc.getNumberOfPages() >= 2)
+  const all = doc.output()
+  for (const word of ['Acme / SKU 2', 'Passed', 'DISCLAIMER', 'Layer plan']) assert.ok(all.includes(word), word)
+  assert.match(all, /0.84 0.74 0.56 rg/) // the carton colour
+})

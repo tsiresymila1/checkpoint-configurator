@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {skuCatalog,skuProductValues,syncSkuProducts,skuSummary,skuLoadPreviews} from '../src/features/projects/sku-products.ts';
+import {skuCatalog,skuName,skuProductValues,syncSkuProducts,skuSummary,skuLoadPreviews} from '../src/features/projects/sku-products.ts';
 import {example,palletPatterns,palletTotals} from '../src/pallet-engine.ts';
 import {product} from '../src/warehouse-study.ts';
 const settings={p:{...example},packaging:'tote',quantityMode:'auto',selected:0,overhang:false,alignment:'mirror-x'};
@@ -33,4 +33,11 @@ test('WH preview uses the selected SKU pattern, units, layers, packaging and ali
  assert.deepEqual(preview.loads[0].pattern,palletPatterns(source.settings.p,{quantity:4,overhang:0})[0]);
  assert.equal(preview.loads[0].pattern.boxes.length,4);assert.deepEqual(preview.loads[0].position,[40,0,50]);assert.equal(preview.focus.width,products[0].width/12);
  assert.equal(preview.loads[0].settings.p.layers,3);assert.equal(preview.loads[0].settings.packaging,'tote');assert.equal(preview.loads[0].settings.alignment,'rotate');
+});
+
+test('the product of a new project follows the naming rule, within the 80 characters of a name',()=>{
+ assert.equal(skuCatalog(undefined,'D-0523 - Dura Pak').products[0].name,'D-0523 - Dura Pak / SKU 1');
+ assert.equal(skuCatalog(undefined).products[0].name,'SKU 1');
+ const long=skuName('x'.repeat(200),12);
+ assert.ok(long.length<=80&&long.endsWith(' / SKU 12'));
 });

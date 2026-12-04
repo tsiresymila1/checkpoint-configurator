@@ -130,7 +130,7 @@ export default function BrowsePage() {
   // How the visitor came in: asked once, then remembered (the bar above the products changes it).
   const { create, busy, project, projects, select } = useProject();
   // The SKU Wizard products of the project chosen to fill the answers (all of them when the project is imported).
-  const skus = useMemo(() => projectLoads(project?.tool_settings), [project?.tool_settings]);
+  const skus = useMemo(() => projectLoads(project?.tool_settings, project?.name), [project?.tool_settings, project?.name]);
   const [skuPick, setSkuPick] = useState<string[]>([]);
   const [skusOf, setSkusOf] = useState("");
   useEffect(() => {

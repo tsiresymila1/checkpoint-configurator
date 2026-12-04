@@ -21,8 +21,8 @@ export default function SystemConfiguratorPage() {
   const [system, setSystem] = useState("selective");
   const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
   const skus = useMemo(
-    () => configuratorSkus(skuCatalog(project?.tool_settings.pallet).products),
-    [project?.tool_settings.pallet],
+    () => configuratorSkus(skuCatalog(project?.tool_settings.pallet, project?.name).products),
+    [project?.tool_settings.pallet, project?.name],
   );
 
   const saved = project?.tool_settings.system_configurator;

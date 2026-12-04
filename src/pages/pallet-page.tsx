@@ -10,7 +10,7 @@ import WorkspaceLoader from "@/components/workspace-loader";
 export default function PalletPage() {
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
-  const catalog = skuCatalog(project?.tool_settings.pallet);
+  const catalog = skuCatalog(project?.tool_settings.pallet, project?.name);
   const active =
     catalog.products.find((p) => p.id === catalog.activeProductId) ??
     catalog.products[0];

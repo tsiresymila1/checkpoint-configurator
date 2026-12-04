@@ -4,8 +4,8 @@ import { answersFromLoads, type SkuLoad } from "./find-loads";
 import { answersFromStudy } from "./find-study";
 
 /** The SKU Wizard products of a project, as loaded pallets (the ones that have a pallet pattern). */
-export function projectLoads(tools: Record<string, any> | undefined): SkuLoad[] {
-  return skuCatalog(tools?.pallet).products.flatMap((item) => {
+export function projectLoads(tools: Record<string, any> | undefined, projectName?: string): SkuLoad[] {
+  return skuCatalog(tools?.pallet, projectName).products.flatMap((item) => {
     const summary = skuSummary(item);
     return summary ? [{ id: item.id, name: item.name, sku: item.sku, packaging: summary.packaging, weight: summary.weight, height: summary.height }] : [];
   });

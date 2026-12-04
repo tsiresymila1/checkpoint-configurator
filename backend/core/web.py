@@ -7,6 +7,14 @@ from starlette.responses import JSONResponse
 
 class SPAFiles(StaticFiles):
     async def get_response(self, path, scope):
+        response = await self.find(path, scope)
+        # The page names the files of the current build: the browser asks again each time, so a new
+        # version is seen without a forced reload. The files themselves carry a hash and stay cached.
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    async def find(self, path, scope):
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:
