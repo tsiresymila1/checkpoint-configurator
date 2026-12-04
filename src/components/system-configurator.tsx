@@ -897,7 +897,8 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       appliedConfigRef.current = JSON.stringify(saved);
     }
     openedRef.current ??= JSON.stringify(engine.getExport().config);
-  }, [skus]);
+    // by content: every save of the project hands over a new list of the same products
+  }, [JSON.stringify(skus)]);
 
   useEffect(() => {
     if (!snapshot || openedRef.current === null) return;

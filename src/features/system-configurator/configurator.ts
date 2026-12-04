@@ -2892,7 +2892,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     placeLabels(cursorLabels);
   }
   const onEditDown = (e) => {
-    if (V.measure || disposed || e.button !== 0) return;
+    if (disposed) return;
+    // pressing on the view takes the keyboard back from the form or the card last used
+    document.activeElement?.blur?.();
+    if (V.measure || e.button !== 0) return;
     const found = partUnder(e);
     grab = { x: e.clientX, y: e.clientY, part: found?.part ?? null, point: found?.point, delta: 0, dragging: false };
     if (draggable(grab.part)) {
@@ -3580,12 +3583,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   const undo = () => restore(past, future);
   const redo = () => restore(future, past);
-  /** A configuration or a list of products that comes from outside is where the history starts. */
+  /** A configuration or a list of products that comes from outside is where the history starts. The project giving
+   *  back what is already on screen, once it is saved, changes nothing: the history is kept. */
+  const sorted = (text) =>
+    text &&
+    JSON.stringify(JSON.parse(text), (_, v) =>
+      v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v,
+    );
   function startHistory(apply) {
+    const before = sorted(known);
     recording = false;
     apply();
     recording = true;
-    past.length = future.length = 0;
+    if (sorted(known) !== before) past.length = future.length = 0;
   }
   function update() {
     if (disposed) return;
