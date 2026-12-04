@@ -2944,7 +2944,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       normalize();
       D = derive();
       D.steel = 0; // the weight of steel comes with the bill of materials, which is not needed here
-      // every position of every level, for the measures of the capacity sign (not saved with the project)
+      // every position of every level, for the measures of the elevation report (not saved with the project)
       const positions = Object.fromEntries(
         D.lv.map((l) => {
           const list = D.skusAt(l.i),

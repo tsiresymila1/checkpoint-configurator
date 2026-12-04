@@ -11,7 +11,7 @@ import { skuCatalog } from "@/features/projects/sku-products";
 import { configuratorSkus } from "@/features/system-configurator/skus";
 import WorkspaceLoader from "@/components/workspace-loader";
 import SystemConfigurator from "@/components/system-configurator";
-import { signPrefill } from "@/features/system-configurator/capacity-sign-prefill";
+import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
 import SystemConfiguratorConfigEditor from "@/features/system-configurator/config-editor";
 import { Select } from "@/components/ui/select";
 
@@ -125,7 +125,7 @@ export default function SystemConfiguratorPage() {
           project && active
             ? {
                 projectId: project.id,
-                prefill: signPrefill(project),
+                prefill: reportPrefill(project),
                 activeId: active.id,
                 configs: catalog.configs,
               }

@@ -1,36 +1,28 @@
 import { jsPDF } from "jspdf";
 import { PALETTE, rgb } from "./palette.ts";
-import { SIGN_MARKS } from "./sign-marks.ts";
 
 /**
- * The capacity sign of a project (Checkpoint Group template, 44 x 24 in): the elevation of every racking configuration
- * side by side with the maximum allowable load, the safety instructions and the project block. One document for all the
- * configurations; a new sheet only when they do not fit on one.
+ * The elevation report of a project (44 x 24 in): the elevation of every racking configuration side by side with the
+ * maximum allowable load. One document for all the configurations; a new sheet only when they do not fit on one.
  */
-export type SignElevation = {
+export type ReportElevation = {
   name: string;
   config: any;
   derived: any;
   /** Optional clear height of the building above this rack, in inches: draws the roof joist. */
   ceilingIn?: number;
 };
-export type SignInfo = {
+export type ReportInfo = {
   maxLoadLb: number;
   clientName: string;
-  designedBy: string;
-  storageSystem: string;
-  phsrReference: string;
-  siteAddress: string;
   projectId: string;
-  drawingRef: string;
-  approvalDate: string;
 };
 
 type RGB = [number, number, number];
 
-export const SIGN_PAGE: [number, number] = [3168, 1728]; // points: 44 x 24 in
+export const REPORT_PAGE: [number, number] = [3168, 1728]; // points: 44 x 24 in
 export const PER_SHEET = 5;
-const U = SIGN_PAGE[0] / 1490; // the layout is written on a 1490 x 812 grid
+const U = REPORT_PAGE[0] / 1490; // the layout is written on a 1490 x 812 grid
 
 const NAVY: RGB = rgb("#063b57");
 const TEAL: RGB = rgb("#34bab0");
@@ -54,7 +46,7 @@ function feet(v: number): string {
 }
 
 /** The heaviest unit load of the configurations: the allowable load of the sign can never be under it. */
-export function heaviestLoad(list: SignElevation[]): number {
+export function heaviestLoad(list: ReportElevation[]): number {
   return Math.max(0, ...list.flatMap((e) => (e.derived?.levelLoads ?? []).map((l: any, i: number) => (l && (i > 0 || e.config?.floorLoad !== false) ? num(l.wt, 0) : 0))));
 }
 
@@ -122,7 +114,7 @@ function joist(d: jsPDF, x1: number, x2: number, y: number): void {
 
 /* elevations ---------------------------------------------------------- */
 
-const AREA = { x0: 76, x1: 800, top: 108, floor: 510 };
+const AREA = { x0: 76, x1: 1414, top: 108, floor: 630 };
 const JOIST = 95; // the highest the underside of a joist can be drawn
 const HEAD = 18; // room above the highest load for the measures across the bay
 const LEFT = 48, // room for a height dimension, left of a rack
@@ -130,7 +122,7 @@ const LEFT = 48, // room for a height dimension, left of a rack
   RIGHT = 32; // room for the beam heights
 
 type Shape = {
-  e: SignElevation;
+  e: ReportElevation;
   beam: number;
   post: number;
   outer: number;
@@ -141,7 +133,7 @@ type Shape = {
   side?: boolean; // the view of the frame, across the aisle
 };
 
-function shapes(list: SignElevation[]): Shape[] {
+function shapes(list: ReportElevation[]): Shape[] {
   let last = -1;
   return list.map((e) => {
     const dv = e.derived ?? {};
@@ -226,7 +218,7 @@ function dimensionBelow(d: jsPDF, x1: number, x2: number, value: number): void {
 
 /** The bay type of a configuration, with the two frame heights: the end frame of a left or right end bay goes up to the
  *  top of the product, the other follows the middle-bay rule. */
-export function bayOf(e: SignElevation): { label: string; left: number; right: number; end: "left" | "right" | null } {
+export function bayOf(e: ReportElevation): { label: string; left: number; right: number; end: "left" | "right" | null } {
   const H = Math.max(12, num(e.derived?.overall?.height, 96));
   const type = String(e.config?.bayType || "middle");
   const end = type === "left" || type === "right" ? type : null;
@@ -252,9 +244,9 @@ function title(d: jsPDF, name: string, mid: number, slot: number, note = ""): vo
   d.setFont("helvetica", "normal");
   d.setFontSize(13 * U);
   const tw = Math.min(slot, Math.max(d.getTextWidth(name) / U + 22, slot * 0.8));
-  box(d, mid - tw / 2, 539, tw, note ? 29 : 23, CRIMSON);
-  text(d, name, mid, note ? 553 : 555.5, 13, WHITE, { bold: false, align: "center", max: tw - 8 });
-  if (note) text(d, note, mid, 564, 8, WHITE, { align: "center", max: tw - 8 });
+  box(d, mid - tw / 2, AREA.floor + 29, tw, note ? 29 : 23, CRIMSON);
+  text(d, name, mid, AREA.floor + (note ? 43 : 45.5), 13, WHITE, { bold: false, align: "center", max: tw - 8 });
+  if (note) text(d, note, mid, AREA.floor + 54, 8, WHITE, { align: "center", max: tw - 8 });
 }
 
 const loadAt = (derived: any, level: number) => (derived.levelLoads ?? []).find((q: any) => q && q.level === level);
@@ -513,7 +505,7 @@ function concrete(d: jsPDF, x: number, w: number): void {
   }
 }
 
-function elevations(d: jsPDF, list: SignElevation[], info: SignInfo): void {
+function elevations(d: jsPDF, list: ReportElevation[], info: ReportInfo): void {
   const sh = shapes(list);
   // The side view of the highest frame, before the elevations.
   const high = sh.reduce((a, s) => (s.H > a.H ? s : a), sh[0]);
@@ -558,127 +550,26 @@ function heading(d: jsPDF, value: string, x: number, width: number): void {
   text(d, value, x + 18, 67, 45, NAVY, { max: width });
 }
 
-type Icon = "stop" | "warn" | "must";
-const INSTRUCTIONS: Array<[Icon, string[]]> = [
-  ["stop", ["DO NOT CLIMB", "PALLET RACKING"]],
-  ["stop", ["DO NOT ALTER THE", "STRUCTURE WITHOUT:", "-P.ENG. APPROVALS", "-SUPPLIER APPROVALS"]],
-  ["warn", ["REPORT ALL", "DAMAGE TO:", "-RACKING SUPPLIER", "-MANAGEMENT"]],
-  ["warn", ["IF IN DOUBT", "ALWAYS CONTACT", "THE SUPPLIER"]],
-  ["must", ["ENSURE THE LOAD", "IS SECURED", "TO PALLETS"]],
-  ["must", ["MAINTAIN REQUIRED", "CLEARANCE BETWEEN", "RACKING AND LOADS"]],
-  ["must", ["LOADS MUST BE", "UNIFORMLY", "DISTRIBUTED (UDL)"]],
-  ["must", ["POINT LOADS", "ARE PROHIBITED"]],
-  ["must", ["REFER TO", "CSA A344:24", "RACKS USER GUIDE"]],
-  ["must", ["CONDUCT REGULAR", "P.ENG. INSPECTIONS"]],
-];
-
-function icon(d: jsPDF, kind: Icon, cx: number, cy: number): void {
-  if (kind === "stop") {
-    d.setDrawColor(...CRIMSON);
-    d.setLineWidth(3.6 * U);
-    d.circle(cx * U, cy * U, 20 * U, "S");
-    line(d, cx - 14, cy - 14, cx + 14, cy + 14, CRIMSON, 3.6);
-    return;
-  }
-  if (kind === "warn") {
-    d.setFillColor(...YELLOW);
-    d.setDrawColor(...BLACK);
-    d.setLineWidth(2.2 * U);
-    d.triangle(cx * U, (cy - 21) * U, (cx - 24) * U, (cy + 20) * U, (cx + 24) * U, (cy + 20) * U, "FD");
-    box(d, cx - 2.6, cy - 8, 5.2, 16, BLACK, undefined, 0, 2.4);
-    d.setFillColor(...BLACK);
-    d.circle(cx * U, (cy + 13.5) * U, 3.2 * U, "F");
-    return;
-  }
-  d.setFillColor(...NAVY);
-  d.circle(cx * U, cy * U, 22 * U, "F");
-  box(d, cx - 3.2, cy - 14, 6.4, 19, WHITE, undefined, 0, 3);
-  d.setFillColor(...WHITE);
-  d.circle(cx * U, (cy + 11.5) * U, 3.8 * U, "F");
-}
-
-function instructions(d: jsPDF): void {
-  heading(d, "SAFETY INSTRUCTIONS", 879, 500);
-  INSTRUCTIONS.forEach(([kind, lines], i) => {
-    const col = i % 2,
-      y = 114 + Math.floor(i / 2) * 118;
-    const bx = col ? 1226 : 959;
-    icon(d, kind, bx - 38, y + 36);
-    box(d, bx, y, 172, 74, kind === "stop" ? CRIMSON : kind === "warn" ? YELLOW : NAVY);
-    const first = y + 37 - ((lines.length - 1) * 16) / 2 + 4.5;
-    lines.forEach((l, j) => text(d, l, bx + 86, first + j * 16, 13, kind === "warn" ? BLACK : WHITE, { align: "center", max: 164 }));
-  });
-}
-
-function marks(d: jsPDF): void {
-  for (const [fill, evenOdd, path] of SIGN_MARKS) {
-    d.setFillColor(...fill);
-    d.path(path.map(([op, ...c]) => ({ op, c: c.map((v) => v * U) })));
-    if (evenOdd) d.fillEvenOdd();
-    else d.fill();
-  }
-}
-
-function footer(d: jsPDF, info: SignInfo, logo: string | undefined, sheet: string): void {
-  box(d, 0, 703, 1490, 109, NAVY);
-  box(d, 92, 703, 247, 8, TEAL);
-  if (logo) d.addImage(logo, "PNG", 87 * U, 716 * U, 262 * U, (262 / 595.28) * 141.39 * U, "cpg-logo", "FAST");
-  else {
-    text(d, "CHECKPOINT", 92, 757, 32, WHITE, { max: 248 });
-    text(d, "GROUP", 340, 773, 13, TEAL, { bold: false, align: "right" });
-  }
-  const frame = (x: number, y: number, w: number, h: number) => {
-    d.setDrawColor(...WHITE);
-    d.setLineWidth(0.7 * U);
-    d.roundedRect(x * U, y * U, w * U, h * U, 8 * U, 8 * U, "S");
-  };
-  marks(d);
-  text(d, "CSA S354-23", 508, 757, 6.5, WHITE, { bold: false, align: "center", max: 52 });
-  text(d, "MH16.1-2023", 508, 795, 6.5, WHITE, { bold: false, align: "center", max: 52 });
-  const fields: Array<[string, string]> = [
-    ["CLIENT NAME:", info.clientName],
-    ["DESIGNED BY:", info.designedBy],
-    ["STORAGE SYSTEM:", info.storageSystem],
-    ["PHSR REFERENCE:", info.phsrReference],
-    ["SITE ADDRESS:", info.siteAddress],
-    ["PROJECT ID:", info.projectId],
-    ["REFERENCE DWG #:", info.drawingRef],
-    ["APPROVAL DATE:", info.approvalDate],
-  ];
-  fields.forEach(([label, value], i) => {
-    const x = 547 + (i % 4) * 143.4,
-      y = 713 + Math.floor(i / 4) * 49;
-    frame(x, y, 134, 39);
-    text(d, label, x + 10, y + 16, 10, WHITE);
-    text(d, value || "-", x + 10, y + 30, 10, WHITE, { bold: false, max: 118 });
-  });
-  frame(1121, 713, 179, 88);
-  ["+1-514-581-8951", "Support@checkpointgroup.ca", "320 Matheson Blvd W, Miss.ON", "www.checkpointgroup.ca"].forEach((l, i) =>
-    text(d, l, 1150, 730 + i * 21.3, 10.5, WHITE, { bold: false, max: 144 }),
-  );
-  if (sheet) text(d, sheet, 1470, 796, 9, WHITE, { bold: false, align: "right" });
-}
-
-export function buildCapacitySignPdf(list: SignElevation[], info: SignInfo, logo?: string): { doc: jsPDF; filename: string; sheets: number } {
-  if (!list.length) throw new Error("There is no configuration to put on the capacity sign.");
+export function buildElevationReportPdf(list: ReportElevation[], info: ReportInfo): { doc: jsPDF; filename: string; sheets: number } {
+  if (!list.length) throw new Error("There is no configuration to put in the elevation report.");
   if (!(info.maxLoadLb > 0)) throw new Error("Enter the maximum allowable load per pallet position.");
   const heavy = heaviestLoad(list);
   if (heavy > info.maxLoadLb + 0.5) throw new Error(`A product weighs ${Math.round(heavy).toLocaleString("en-US")} lb: more than the maximum allowable load entered.`);
-  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: SIGN_PAGE });
-  doc.setProperties({ title: "Capacity sign - safe working loads", creator: "System Configurator" });
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: REPORT_PAGE });
+  doc.setProperties({ title: "Elevation report", creator: "System Configurator" });
   const sheets = Math.ceil(list.length / PER_SHEET);
   const size = Math.ceil(list.length / sheets);
   for (let i = 0; i < sheets; i++) {
-    if (i) doc.addPage(SIGN_PAGE, "landscape");
-    heading(doc, "SAFE WORKING LOADS", 92, 610);
+    if (i) doc.addPage(REPORT_PAGE, "landscape");
+    heading(doc, "ELEVATION REPORT", 92, 900);
     elevations(doc, list.slice(i * size, (i + 1) * size), info);
-    box(doc, 92, 572, 669, 87, YELLOW);
-    text(doc, `MAXIMUM ALLOWABLE ${info.maxLoadLb.toLocaleString("en-US")} LBS.`, 426, 608, 32, BLACK, { align: "center", max: 645 });
-    text(doc, "U.D.L. PER PALLET POSITION", 426, 646, 32, BLACK, { align: "center", max: 645 });
-    box(doc, 818, 11, 4, 680, TEAL);
-    instructions(doc);
-    footer(doc, info, logo, sheets > 1 ? `Sheet ${i + 1} of ${sheets}` : "");
+    const top = AREA.floor + 62;
+    box(doc, AREA.x0 + 16, top, AREA.x1 - AREA.x0 - 32, 87, YELLOW);
+    const mid = (AREA.x0 + AREA.x1) / 2;
+    text(doc, `MAXIMUM ALLOWABLE ${info.maxLoadLb.toLocaleString("en-US")} LBS.`, mid, top + 36, 32, BLACK, { align: "center", max: 1200 });
+    text(doc, "U.D.L. PER PALLET POSITION", mid, top + 74, 32, BLACK, { align: "center", max: 1200 });
+    if (sheets > 1) text(doc, `Sheet ${i + 1} of ${sheets}`, AREA.x1, 800, 9, INK, { bold: false, align: "right" });
   }
   const slug = (info.projectId || info.clientName || "project").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
-  return { doc, filename: `capacity-sign-${slug || "project"}.pdf`, sheets };
+  return { doc, filename: `elevation-report-${slug || "project"}.pdf`, sheets };
 }

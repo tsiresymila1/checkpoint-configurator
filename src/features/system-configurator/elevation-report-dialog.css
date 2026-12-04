@@ -1,0 +1,4 @@
+.modal.elevation-report-modal{width:min(560px,calc(100vw - 32px));max-width:min(560px,calc(100vw - 32px))!important;max-height:calc(100dvh - 32px)}
+.elevation-report-grid{display:grid;gap:14px;align-content:start;padding:2px}
+.elevation-report-field{display:grid;gap:6px;font-size:13px}
+.elevation-report-grid .hint{margin:0}

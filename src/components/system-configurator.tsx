@@ -29,17 +29,17 @@ import {
   type FieldDescriptor,
 } from "@/features/system-configurator/configurator";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
-import { signPrefill } from "@/features/system-configurator/capacity-sign-prefill";
-import CapacitySignButton, { type CapacitySignSource } from "@/features/system-configurator/capacity-sign-dialog";
+import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
+import ElevationReportButton, { type ElevationReportSource } from "@/features/system-configurator/elevation-report-dialog";
 
 type Props = {
   skus?: any[];
   savedConfig?: any;
   configPanelHeader?: React.ReactNode;
   onUpdate?: (payload: any) => void;
-  /** The configurations of the open project, for the PDF elevation that gathers them all. */
-  sign?: CapacitySignSource;
-  /** Where the "PDF elevation" button goes: the top of the page, beside the configuration picker. */
+  /** The configurations of the open project, for the Elevation report that gathers them all. */
+  sign?: ElevationReportSource;
+  /** Where the "Elevation report" button goes: the top of the page, beside the configuration picker. */
   exportSlot?: HTMLElement | null;
 };
 
@@ -737,8 +737,8 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       {exportSlot &&
         snapshot &&
         createPortal(
-          <CapacitySignButton
-            source={sign ?? { projectId: "", prefill: signPrefill(null), activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
+          <ElevationReportButton
+            source={sign ?? { projectId: "", prefill: reportPrefill(null), activeId: "current", configs: [{ id: "current", name: "Configuration 1", config: snapshot.config }] }}
             describe={(entry) => {
               // The configuration on screen is taken as it is; the others are worked out from what was saved.
               const config = !sign || entry.id === sign.activeId ? snapshot.config : entry.config;
