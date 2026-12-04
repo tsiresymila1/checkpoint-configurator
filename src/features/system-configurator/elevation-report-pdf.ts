@@ -221,6 +221,11 @@ export function bayOf(e: ReportElevation): { label: string; left: number; right:
   };
 }
 
+/** A steel post guard (angle, wrap-around or bumper): yellow, as high as chosen. */
+function steelGuard(d: jsPDF, middle: number, w: number, h: number): void {
+  box(d, middle - w / 2, AREA.floor - h, w, h, [235, 184, 20], [90, 66, 0], 0.5);
+}
+
 /** The ENNAT end-of-row protector at the foot of the end frame. */
 function guard(d: jsPDF, middle: number, w: number, k: number): void {
   const h = 19.7 * k,
@@ -407,8 +412,12 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number): void {
       gaps.forEach((g, i) => tag(d, `${fmt(g)}"`, clearX + (((cuts[2 * i] + cuts[2 * i + 1]) / 2) * clear) / s.beam, y, 7, DIM));
     }
   }
-  if (bay.end && String(config.guard) === "ennat" && derived.guardModel)
-    guard(d, bay.end === "left" ? X(0) + pw / 2 : right - pw / 2, Math.max(pw * 1.5, num(derived.guardModel.w, 4.1) * k), k);
+  const kind = String(config.guard || "none");
+  if (bay.end && kind !== "none") {
+    const middle = bay.end === "left" ? X(0) + pw / 2 : right - pw / 2;
+    if (kind !== "ennat") steelGuard(d, middle, pw * 1.8, num(config.guardH, 18) * k);
+    else if (derived.guardModel) guard(d, middle, Math.max(pw * 1.5, num(derived.guardModel.w, 4.1) * k), k);
+  }
   if (s.dim) vDimension(d, x - 24, Y(s.H), AREA.floor, s.H);
   // bay width (the beam length) and the name of the elevation
   dimensionBelow(d, X(0), right, s.beam);
@@ -438,7 +447,8 @@ function sideView(d: jsPDF, s: Shape, x: number, k: number): void {
         const above = levels.find((u) => u.level === 1),
           binH = num(config.orgBinH, 12),
           open = num(l.open, num(above?.beamTop, 48)),
-          rows = !config.orgRows || config.orgRows === "auto" ? Math.min(6, Math.max(1, Math.floor((open - 8) / binH))) : num(config.orgRows, 3);
+          fit = Math.max(1, Math.floor((open - 8) / binH)),
+          rows = !config.orgRows || config.orgRows === "auto" ? Math.min(6, fit) : Math.min(num(config.orgRows, 3), fit);
         for (let r = 0; r < rows; r++) box(d, x0 + pw + 1, Y(open - 3 - r * binH), depth * k - 2 * pw - 2, binH * k - 1, [138, 145, 153], [40, 44, 50], 0.4);
         continue;
       }

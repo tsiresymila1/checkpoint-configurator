@@ -167,7 +167,7 @@ function Field({ field, engine }: FieldProps) {
   }
 
   if (field.type === "select") {
-    const unit = field.unit || measureUnit(field.options as [any, string][]);
+    const unit = field.listOnly ? null : field.unit || measureUnit(field.options as [any, string][]);
     const listed = (field.options ?? []).some(([option]) => option === value);
     // A value that is not in the list is a custom one (typed here, or saved earlier).
     const custom = !!unit && (!listed || customOpen);

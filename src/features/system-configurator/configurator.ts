@@ -9,6 +9,7 @@ import { PALETTE } from "./palette.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
 export type FieldDescriptor = {
+  listOnly?: boolean;
   key?: string;
   type: "seg" | "select" | "range" | "skus" | "levels" | "tunnels" | "custom";
   label: string;
@@ -734,7 +735,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const endBay = S.bayType === "left" || S.bayType === "right";
     const reqH = endBay ? Math.max(reqMid, reqEnd) : reqMid;
     const autoH = fit(reqH);
-    const H = S.frameH === "auto" ? autoH : +S.frameH;
+    // A frame always holds its top beam: a lower height is raised, as a beam length too short is.
+    const holds = fit(s2 + 3);
+    const frameHAdjusted = S.frameH !== "auto" && +S.frameH < s2 + 3 - 1e-6;
+    const H = S.frameH === "auto" ? autoH : frameHAdjusted ? holds : +S.frameH;
     const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
     const Hend = S.frameH === "auto" ? fit(reqEnd) : H;
     const b2b = S.rowType === "b2b",
@@ -798,6 +802,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       reqH,
       autoH,
       H,
+      frameHAdjusted,
       Hmid,
       Hend,
       endBay,
@@ -956,7 +961,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       "Decking & accessories",
       ORGS.find((o) => o[0] === S.organizer)[1],
       orgK,
-      `1 per bay-level · ${S.orgCols === "auto" ? "auto" : S.orgCols} columns × ${S.orgRows === "auto" ? "auto" : S.orgRows} rows of ${S.orgBinH}" bins, ${S.orgColor} fabric, on rails and trolleys`,
+      `1 per bay-level · ${S.orgCols === "auto" ? "auto" : S.orgCols} columns × ${D.lv[0].org ? organizerRows() : 0} rows of ${S.orgBinH}" bins, ${S.orgColor} fabric, on rails and trolleys`,
     );
     if (D.b2b) {
       const per = H <= 192 ? 2 : H <= 288 ? 3 : 4;
@@ -1010,9 +1015,25 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       i = v - f * 12;
     return `${f}' ${i.toFixed(1)}"`;
   }
+  /** The rows of bins of the store organizer that really hang under the first beam. */
+  function organizerRows() {
+    const fit = Math.max(1, Math.floor((D.lv[0].open - 8) / S.orgBinH));
+    return S.orgRows === "auto" ? Math.min(6, fit) : Math.min(+S.orgRows, fit);
+  }
   function buildChecks() {
     const c = [],
       add = (s, t) => c.push({ s, t });
+    if (D.frameHAdjusted)
+      add("bad", `Frame height ${S.frameH}" cannot hold the top beam (${D.lv[D.B].top.toFixed(1)}"): raised to ${D.H}".`);
+    // A load taller than its opening goes through the beam above.
+    for (let i = S.floorLoad ? 0 : 1; i < D.B; i++) {
+      if (D.lv[i].org) continue;
+      const load = Math.max(...D.skusAt(i).map((k) => k.h));
+      if (D.lv[i].open < load - 1e-6)
+        add("bad", `${i ? "Level " + i : "Floor"}: the ${D.lv[i].open.toFixed(1)}" opening is lower than its ${load}" load – it would hit the beam above.`);
+    }
+    if (D.lv[0].org && S.orgRows !== "auto" && +S.orgRows > organizerRows())
+      add("warn", `Only ${organizerRows()} row(s) of ${S.orgBinH}" bins fit under the first beam (${S.orgRows} asked).`);
     if (D.beamAdjusted)
       add(
         "bad",
@@ -1418,6 +1439,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         {
           k: "beamSize",
           t: "select",
+          listOnly: true, // the capacities are known for these heights only
           l: "Beam face height",
           o: () => [
             ["auto", `Auto – size for load (${D.beamSize} in)`],
@@ -1564,6 +1586,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           hint: typeof f.h === "function" ? f.h() : f.h,
           visible: f.show ? !!f.show() : true,
           customKey: f.customKey,
+          listOnly: f.listOnly,
           disabled:
             typeof f.disabled === "function" ? !!f.disabled() : !!f.disabled,
         };
@@ -2276,8 +2299,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         const cols = S.orgCols === "auto" ? Math.max(2, Math.round(D.clearOpen / 12)) : Math.max(1, +S.orgCols);
         const cw = D.clearOpen / cols;
         const rh = S.orgBinH;
-        const fit = Math.max(1, Math.floor((L.open - 8) / rh));
-        const rows = S.orgRows === "auto" ? Math.max(1, Math.min(6, fit)) : Math.min(+S.orgRows, fit);
+        const rows = organizerRows();
         MS.orgFabric.color.set(ORG_COLORS[S.orgColor]);
         const topY = L.base + L.open - 3; // just under the beam above
         const depth = Dp - sz - 4;

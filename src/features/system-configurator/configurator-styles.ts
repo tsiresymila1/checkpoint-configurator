@@ -111,9 +111,9 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .kpi b{font-size:16px}
 .system-configurator .chk{display:flex;gap:9px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)}
 .system-configurator .chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px;background:var(--muted-foreground)}
-.system-configurator .chk .ok i{background:var(--teal)}
-.system-configurator .chk .warn i{background:var(--ring,var(--primary))}
-.system-configurator .chk .bad i{background:var(--destructive)}
+.system-configurator .chk i.ok{background:var(--teal)}
+.system-configurator .chk i.warn{background:#e0a100}
+.system-configurator .chk i.bad{background:#d64545}
 .system-configurator .bom [data-slot=table-cell]{padding:6px 4px;border-top:1px solid var(--border);vertical-align:top}
 .system-configurator .bom small{display:block;color:var(--muted-foreground);font-size:12px}
 .system-configurator .system-configurator-qty{text-align:right!important;font-weight:700;color:var(--teal-ink,var(--teal));white-space:nowrap}
