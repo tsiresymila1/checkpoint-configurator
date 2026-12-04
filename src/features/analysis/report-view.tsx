@@ -14,7 +14,7 @@ type Block<T extends ReportBlock["type"]> = Extract<ReportBlock, { type: T }>;
 
 function save(name: string, table: { head: string[]; body: string[][] }) {
   const url = URL.createObjectURL(
-    new Blob([toCsv(table)], { type: "text/csv" }),
+    new Blob(["﻿" + toCsv(table)], { type: "text/csv" }), // the mark lets Excel read the accents
   );
   const link = document.createElement("a");
   link.href = url;
@@ -25,6 +25,8 @@ function save(name: string, table: { head: string[]; body: string[][] }) {
 
 const fileName = (title: string) =>
   (title
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "") // é stays an e in the file name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "chart") + ".csv";
