@@ -237,6 +237,21 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
                 {sku.l} × {sku.w} × {sku.h} in · {Math.round(sku.wt).toLocaleString("en-US")} lb
               </small>
             </div>
+            {snapshot.config.customSkus?.some((k: any) => k.id === sku.id) && (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="ml-auto"
+                aria-label={`Remove ${sku.id}`}
+                onClick={(e) => {
+                  e.preventDefault(); // the row is the label of the checkbox
+                  engine.removeCustomSku(sku.id);
+                }}
+              >
+                Remove
+              </Button>
+            )}
           </label>
         ))}
       </div>

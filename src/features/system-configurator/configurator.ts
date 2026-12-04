@@ -54,6 +54,7 @@ export interface ConfiguratorEngine {
   setLevelSkuPositions(i: number, skuIds: string[]): void;
   toggleSku(id: string): void;
   addCustomSku(sku: any): void;
+  removeCustomSku(id: string): void;
   setSkus(skus: any[]): void;
   toggleTunnel(i: number): void;
   setTunnelRemove(v: string): void;
@@ -1252,7 +1253,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           l: "Clearance above load (auto openings)",
           o: nums([4, 5, 6, 8, 10, 12], " in"),
           h: () =>
-            `Auto opening = level load height + ${S.vClr}" clearance (max ${D.openAuto}").`,
+            `Auto opening = highest product (${D.hMax}") + ${S.vClr}" clearance = ${D.openAuto}", the same on every level.`,
         },
         {
           t: "levels",
@@ -3123,6 +3124,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S.customSkus = [...(S.customSkus || []), { ...k }];
     toggleSku(k.id); // selected, and given its turn on the levels
   }
+  /** Only the SKUs added by hand or imported can be removed here; the others belong to the SKU Wizard. */
+  function removeCustomSku(id) {
+    if (!(S.customSkus || []).some((k) => k.id === id)) return;
+    S.customSkus = S.customSkus.filter((k) => k.id !== id);
+    SKUS = SKUS.filter((k) => k.id !== id);
+    S.skuIds = S.skuIds.filter((i) => i !== id);
+    update();
+  }
   function toggleTunnel(i) {
     if (!Number.isInteger(i) || i < 0 || i >= S.bays) return;
     S.tunnelBays = S.tunnelBays.includes(i)
@@ -3178,6 +3187,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     setLevelSkuPositions,
     toggleSku,
     addCustomSku,
+    removeCustomSku,
     setSkus,
     toggleTunnel,
     setTunnelRemove,

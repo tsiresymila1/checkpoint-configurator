@@ -297,7 +297,7 @@ export default function GeoViewPage() {
                   <span>{record.address || record.account_name || "No address in Zoho"}</span>
                   {(() => {
                     const state = locations[`${record.module}-${record.id}`];
-                    const flag = record.address && isPlaceholderAddress(record.address) ? "Address to be defined (TBD)" : state === "notfound" ? "Address not found" : state === "none" ? "No address in Zoho" : state === "approximate" ? "Approximate location" : !record.address ? (record.module === "Deals" ? "No address (nor its account)" : "No address in Zoho") : "";
+                    const flag = record.address && isPlaceholderAddress(record.address) ? "Address to be defined (TBD)" : state === "notfound" ? "Address not found" : state === "none" ? "No address in Zoho" : state === "approximate" ? "Approximate location" : !record.address ? (record.module === "Deals" ? (loading ? "" : "No address (nor its account)") : "No address in Zoho") : "";
                     return flag ? <em className="geoview-record-flag" data-state={state === "approximate" ? "approximate" : "problem"}>{flag}</em> : null;
                   })()}
                   {record.module === "Deals" ? (

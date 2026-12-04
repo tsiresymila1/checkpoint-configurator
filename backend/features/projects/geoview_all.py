@@ -132,7 +132,7 @@ async def read_window(reader, module, size, fresh, load, seen, low, high) -> lis
     for item in found:
         seen[item["id"]] = item
     keep(load, found)
-    load.loaded = len(seen)
+    load.loaded = max(load.loaded, len(seen))  # the windows read again what the first pages gave
     return []
 
 
