@@ -29,6 +29,8 @@ test('each zone of the building has its own roof and clear height', () => {
   const roofed = three.map((e, i) => ({ ...e, ceilingIn: i ? 212 : 444 }))
   const all = buildElevationReportPdf(roofed, info).doc.output()
   for (const word of ["(444\")", "([37'])", "(212\")", "([17'-8\"])"]) assert.ok(all.includes(word), word)
+  // the height of the frames is given beside the clear height, not replaced by it
+  for (const word of ["(FRAME)", "(CLEAR)", "(280\")", "(212\")"]) assert.ok(all.includes(word), word)
 })
 
 test('many configurations continue on a second sheet', () => {

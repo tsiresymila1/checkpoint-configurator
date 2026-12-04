@@ -77,7 +77,7 @@ function arrow(d: jsPDF, x: number, y: number, dx: number, dy: number): void {
   d.setFillColor(...INK);
   d.triangle(x * U, y * U, (x - dx * L - dy * W) * U, (y - dy * L - dx * W) * U, (x - dx * L + dy * W) * U, (y - dy * L + dx * W) * U, "F");
 }
-function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: number, broken = false): void {
+function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: number, caption: string, broken = false): void {
   // A dimension that is not to scale (a roof higher than the drawing) has its upper part dashed.
   const cut = broken ? top + (bottom - top) * 0.6 : top;
   for (let y = top; y < cut; y += 16) line(d, x, y, x, Math.min(cut, y + 9), INK, 0.6);
@@ -86,7 +86,8 @@ function vDimension(d: jsPDF, x: number, top: number, bottom: number, value: num
   arrow(d, x, top, 0, -1);
   arrow(d, x, bottom, 0, 1);
   const mid = (top + bottom) / 2;
-  box(d, x - 22, mid - 13, 44, 26, WHITE);
+  box(d, x - 22, mid - 23, 44, 36, WHITE);
+  text(d, caption, x, mid - 14, 7.5, INK, { align: "center", max: 42 });
   text(d, `${fmt(value)}"`, x, mid - 2, 9.5, DIM, { align: "center", max: 42 });
   text(d, feet(value), x, mid + 10, 9.5, DIM, { align: "center", max: 42 });
 }
@@ -122,7 +123,7 @@ type Shape = {
   H: number;
   top: number; // highest point drawn, in inches
   ceiling: number;
-  dim: boolean; // this rack carries its frame height (the first, and each change of height), when no roof is given
+  dim: boolean; // this rack carries its frame height (the first, and each change of height)
   side?: boolean; // the view of the frame, across the aisle
 };
 
@@ -136,8 +137,8 @@ function shapes(list: ReportElevation[]): Shape[] {
     const levels: any[] = dv.levels ?? [];
     const top = Math.max(H, ...(dv.levelLoads ?? []).map((l: any) => (l ? num(levels.find((q) => q.level === l.level)?.beamTop, 0) + num(l.loadH, 0) + num(l.palletH, 0) : 0)));
     const ceiling = Math.max(0, num(e.ceilingIn, 0));
-    const dim = !ceiling && Math.round(H) !== last;
-    last = ceiling ? -1 : Math.round(H);
+    const dim = Math.round(H) !== last;
+    last = Math.round(H);
     return { e, beam, post, outer: beam + 2 * post, H, top, ceiling, dim };
   });
 }
@@ -418,7 +419,9 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number): void {
     if (kind !== "ennat") steelGuard(d, middle, pw * 1.8, num(config.guardH, 18) * k);
     else if (derived.guardModel) guard(d, middle, Math.max(pw * 1.5, num(derived.guardModel.w, 4.1) * k), k);
   }
-  if (s.dim) vDimension(d, x - 24, Y(s.H), AREA.floor, s.H);
+  // The height of the frames is always given: left of the rack for its left post, and over the right one when it differs.
+  if (s.dim || bay.left !== bay.right) vDimension(d, x - 24, Y(bay.left), AREA.floor, bay.left, "FRAME");
+  if (bay.left !== bay.right) text(d, `FRAME ${fmt(bay.right)}"`, right + 2, Y(bay.right) - 4, 8.5, DIM, { max: RIGHT + 8 });
   // bay width (the beam length) and the name of the elevation
   dimensionBelow(d, X(0), right, s.beam);
   const mid = (X(0) + right) / 2;
@@ -510,10 +513,13 @@ function elevations(d: jsPDF, list: ReportElevation[]): void {
   const high = sh.reduce((a, s) => (s.H > a.H ? s : a), sh[0]);
   const dv = high.e.derived ?? {};
   const across = dv.b2b ? 2 * num(dv.frameDepth, 42) + num(dv.flue, 8) : num(dv.frameDepth, 42);
-  sh.unshift({ ...high, side: true, outer: across, dim: !high.ceiling });
-  if (!high.ceiling && sh[1].H === high.H) sh[1] = { ...sh[1], dim: false };
+  sh.unshift({ ...high, side: true, outer: across, dim: true });
+  if (sh[1].H === high.H) sh[1] = { ...sh[1], dim: false };
   const tallest = Math.max(...sh.map((s) => s.top));
-  const left = sh.map((s, i) => (s.dim || (s.ceiling && s.ceiling !== sh[i - 1]?.ceiling) ? LEFT : GAP));
+  // Left of a rack: its frame height, and further out the clear height of the building where it changes.
+  const roofed = sh.map((s, i) => !!s.ceiling && s.ceiling !== sh[i - 1]?.ceiling);
+  const framed = sh.map((s) => s.dim || (!s.side && bayOf(s.e).left !== bayOf(s.e).right));
+  const left = sh.map((_, i) => (framed[i] ? LEFT : 0) + (roofed[i] ? LEFT : 0) || GAP);
   const right = sh.map((s) => (s.side ? GAP : RIGHT));
   const margins = left.reduce((a, v, i) => a + v + right[i], 0);
   const room = AREA.x1 - AREA.x0 - margins;
@@ -529,7 +535,7 @@ function elevations(d: jsPDF, list: ReportElevation[]): void {
   sh.forEach((s, i) => {
     if (!s.side) return elevation(d, s, starts[i] + left[i], k);
     sideView(d, s, starts[i] + left[i], k);
-    if (s.dim) vDimension(d, starts[i] + left[i] - 24, AREA.floor - s.H * k, AREA.floor, s.H);
+    if (s.dim) vDimension(d, starts[i] + left[i] - 24, AREA.floor - s.H * k, AREA.floor, s.H, "FRAME");
   });
   // One roof over the neighbouring racks that have the same clear height.
   for (let i = 0, j = 0; i < sh.length; i = j) {
@@ -538,7 +544,7 @@ function elevations(d: jsPDF, list: ReportElevation[]): void {
     if (!ceiling) continue;
     const y = Math.max(JOIST, AREA.floor - ceiling * k);
     joist(d, starts[i] + 2, j < sh.length ? starts[j] - 2 : x, y);
-    vDimension(d, starts[i] + left[i] - 26, y, AREA.floor, ceiling, AREA.floor - ceiling * k < JOIST - 0.5);
+    vDimension(d, starts[i] + left[i] - 26 - (framed[i] ? LEFT : 0), y, AREA.floor, ceiling, "CLEAR", AREA.floor - ceiling * k < JOIST - 0.5);
   }
 }
 
