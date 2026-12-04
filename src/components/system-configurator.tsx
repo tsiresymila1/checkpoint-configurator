@@ -69,6 +69,25 @@ type FieldProps = {
   engine: ConfiguratorEngine;
 };
 
+/** A measure of one's own: what is being typed stays on screen ("0." on the way to 0.625) and only a real measure
+ *  reaches the configuration. */
+function CustomNumber({ value, step, onCommit }: { value: number | undefined; step: number; onCommit: (n: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Input
+      type="number"
+      min={0}
+      step={step}
+      value={typed ?? value ?? ""}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        if (Number(e.target.value) > 0) onCommit(Number(e.target.value));
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  );
+}
+
 function Field({ field, engine }: FieldProps) {
   const value = field.value;
   const [customOpen, setCustomOpen] = useState(false);
@@ -137,26 +156,26 @@ function Field({ field, engine }: FieldProps) {
     const names =
       field.customKey === "braceSecCustom"
         ? (["w", "h", "lbin"] as const)
-        : (["w", "d"] as const);
+        : field.customKey === "anchorCustom"
+          ? (["d", "len", "emb"] as const)
+          : (["w", "d"] as const);
+    const title = (name: string) =>
+      field.customKey === "anchorCustom"
+        ? ({ d: "Diameter", len: "Length", emb: "Embedment" } as Record<string, string>)[name]
+        : name === "lbin"
+          ? "Wall"
+          : name.toUpperCase();
     return (
       <div className="system-configurator-field">
         <label>{field.label}</label>
         <div className="system-configurator-custom">
           {names.map((name) => (
             <label key={name}>
-              {name === "lbin" ? "Wall" : name.toUpperCase()} (in)
-              <Input
-                type="number"
-                min={0}
+              {title(name)} (in)
+              <CustomNumber
                 step={name === "lbin" ? 0.001 : 0.125}
-                value={custom[name] ?? ""}
-                onChange={(e) =>
-                  field.customKey &&
-                  engine.setCustomValue(field.customKey, {
-                    ...custom,
-                    [name]: Number(e.target.value),
-                  })
-                }
+                value={custom[name]}
+                onCommit={(n) => field.customKey && engine.setCustomValue(field.customKey, { ...custom, [name]: n })}
               />
             </label>
           ))}

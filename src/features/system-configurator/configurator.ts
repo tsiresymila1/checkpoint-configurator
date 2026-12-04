@@ -295,6 +295,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     plate: "B",
     shims: 2,
     anchor: "w50",
+    anchorCustom: { d: 0.625, len: 6, emb: 4 },
     beamType: "box",
     beamSize: "auto",
     beamLen: "auto",
@@ -449,7 +450,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (S.beamType === "cchan") S.connector = "bolted";
     else if (S.connector === "bolted") S.connector = "bracket";
     if (!hasOpt(SAFETY, S.safety)) S.safety = "drop";
-    if (!Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
+    if (S.anchor !== "custom" && !Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
+    const ac = S.anchorCustom || {};
+    S.anchorCustom = {
+      d: +ac.d > 0 ? +ac.d : 0.625,
+      len: +ac.len > 0 ? +ac.len : 6,
+      emb: +ac.emb > 0 ? +ac.emb : 4,
+    };
     if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
     const g = GAUGES[S.postType];
     // A wall thickness of one's own (inches) is kept as a number; otherwise the gauge is one of the list.
@@ -821,7 +828,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       width: b2b ? 2 * Dp + flue : Dp,
       frames: (S.bays + 1) * rows,
       plate: PLATES[S.plate],
-      anchor: ANCHORS[S.anchor],
+      anchor:
+        S.anchor === "custom"
+          ? { d: S.anchorCustom.d, l: `Custom anchor ${S.anchorCustom.d}" × ${S.anchorCustom.len}"`, emb: `${S.anchorCustom.emb}"` }
+          : ANCHORS[S.anchor],
       bsec,
     };
   }
@@ -1024,6 +1034,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   function buildChecks() {
     const c = [],
       add = (s, t) => c.push({ s, t });
+    if (S.anchor === "custom" && S.anchorCustom.emb > S.anchorCustom.len)
+      add("bad", `Anchor embedment ${S.anchorCustom.emb}" is longer than the anchor (${S.anchorCustom.len}").`);
     if (D.frameHAdjusted)
       add("bad", `Frame height ${S.frameH}" cannot hold the top beam (${D.lv[D.B].top.toFixed(1)}"): raised to ${D.H}".`);
     // A load taller than its opening goes through the beam above.
@@ -1427,9 +1439,16 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           k: "anchor",
           t: "select",
           l: "Anchor (default suggestion)",
-          o: Object.entries(ANCHORS).map(([k, v]) => [k, v.l]),
+          o: [...Object.entries(ANCHORS).map(([k, v]) => [k, v.l]), ["custom", "Custom…"]],
           h: () =>
             `Min. embedment ${D.anchor.emb} · ${D.plate.n} anchors per plate · ${D.frames * 2 * D.plate.n} total.`,
+        },
+        {
+          t: "custom",
+          l: "Custom anchor (diameter × length × embedment)",
+          customKey: "anchorCustom",
+          h: "Inches. The embedment is the depth the anchor goes into the slab.",
+          show: () => S.anchor === "custom",
         },
       ],
     },
@@ -3028,7 +3047,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     update();
   }
   function setCustomValue(key, value) {
-    if (key !== "braceSecCustom" && key !== "profileCustom") return;
+    if (!["braceSecCustom", "profileCustom", "anchorCustom"].includes(key)) return;
     S[key] = structuredClone(value || {});
     update();
   }
