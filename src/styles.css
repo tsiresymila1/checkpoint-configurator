@@ -211,3 +211,4 @@ main{margin-left:0}
 .system-configurator-racking-select label{display:block;font-weight:600;font-size:13px;margin-bottom:2px}
 .system-configurator-racking-select small{display:block;color:var(--muted-foreground);font-size:11px;margin-bottom:6px}
 @media(max-width:700px){.system-configurator-page{height:calc(100dvh - 56px);min-height:520px;padding-bottom:0}.system-configurator-page .page-heading p{display:none}.system-frame{border-radius:4px}}
+@media(max-width:700px){.system-configurator-page>.page-heading{flex-wrap:wrap}.system-configurator-page .system-configurator-heading-actions{width:100%}.system-configurator-heading-actions .system-configurator-config-picker{display:flex;flex:1 1 100%;min-width:0}.system-configurator-heading-actions .system-configurator-config-picker label{display:none}.system-configurator-heading-actions .system-configurator-config-picker .ui-select-trigger{flex:1;min-width:0;max-width:none}}

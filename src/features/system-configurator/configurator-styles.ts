@@ -86,9 +86,10 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator #viewport{position:absolute;inset:0}
 .system-configurator #viewport canvas{display:block;width:100%;height:100%}
 .system-configurator #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.system-configurator .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none;background:color-mix(in srgb,var(--frame) 90%,transparent);color:var(--primary);border:1px solid var(--border)}
-.system-configurator .lbl.meas{color:var(--ring,var(--primary));border-color:var(--control)}
+.system-configurator .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none;background:color-mix(in srgb,var(--frame) 90%,transparent);color:var(--heading,var(--primary));border:1px solid var(--border)}
+.system-configurator .lbl.meas{color:var(--heading,var(--primary));border-color:var(--control)}
 .system-configurator .lbl.tag{font-size:11px;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
+:root[data-theme="dark"] .system-configurator .lbl.tag,:root[data-theme="dark"] .system-configurator .system-configurator-qty{color:var(--teal)}
 .system-configurator .toolbar{position:absolute;left:14px;top:12px;right:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none;z-index:2}
 .system-configurator .toolbar>*{pointer-events:auto}
 .system-configurator .tg{display:flex;gap:0;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;overflow:hidden}

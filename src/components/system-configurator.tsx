@@ -561,7 +561,7 @@ function SidePanel({
           onClick={() =>
             download(
               "selective-rack-bom.csv",
-              ["Section,Item,Qty,Spec", ...snapshot.bom.map((r) => [r.sec, r.item, r.qty, r.spec].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\n"),
+              ["﻿Section,Item,Qty,Spec", ...snapshot.bom.map((r) => [r.sec, r.item, r.qty, r.spec].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\n"),
               "text/csv",
             )
           }

@@ -876,9 +876,9 @@ export default function WarehouseStudy({
                         {Math.round((summary.unit.length / 25.4) * 100) / 100} -{" "}
                         {Math.round((summary.unit.width / 25.4) * 100) / 100} -{" "}
                         {Math.round((summary.unit.height / 25.4) * 100) / 100}{" "}
-                        inch - {summary.unit.weight} kg/unit
+                        inch - {Math.round((summary.unit.weight / 0.45359237) * 10) / 10} lb/unit
                         - {summary.units} units/pallet - {summary.layers} layers
-                        - {summary.weight} kg loaded - {summary.pattern}.
+                        - {Math.round(summary.weight / 0.45359237).toLocaleString("en-US")} lb loaded - {summary.pattern}.
                         Configuration managed in SKU Wizard.
                       </p>
                     )}
