@@ -184,18 +184,13 @@ export default function BrowsePage() {
   // The clear height of the operation limits what can be stored and how high a machine has to reach.
   const site = useMemo(() => (engaged && Number(answers.H) > 0 ? { usableHeightM: Math.max(0, Number(answers.H) - 0.5) } : undefined), [engaged, answers.H]);
   // The unit loads ticked and the systems chosen drive the results: storage and equipment both follow them.
-  const { shown, hiddenByLoads } = useMemo(() => {
-    let hiddenByLoads = 0;
-    const list = matched.filter((p) => {
-      if (loads.length && !handlesLoads(p, loads)) {
-        hiddenByLoads += 1;
-        return false;
-      }
-      if (picked.length && machine(p) && worksWith(picked, p, site).length === 0) return false;
-      return !(hideOut && fitById.get(p.id)?.excluded.length);
-    });
-    return { shown: list, hiddenByLoads };
-  }, [matched, loads, picked, hideOut, fitById, categories, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  const otherLoads = (p: ProductCard) => loads.length > 0 && !handlesLoads(p, loads);
+  const stays = (p: ProductCard) =>
+    !otherLoads(p) && !(picked.length && machine(p) && worksWith(picked, p, site).length === 0) && !(hideOut && fitById.get(p.id)?.excluded.length);
+  // What the operation leaves in the shop: the filters count within it, so a count is what ticking it shows.
+  const available = useMemo(() => products.filter(stays), [products, loads, picked, hideOut, fitById, categories, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => matched.filter(stays), [matched, loads, picked, hideOut, fitById, categories, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hiddenByLoads = matched.filter(otherLoads).length;
   /** The line under a card: the machines a system works with, or the systems chosen that a machine works with. */
   const noteFor = (p: ProductCard) => {
     if (machine(p)) {
@@ -342,7 +337,7 @@ export default function BrowsePage() {
           onToggle={(id) => setStoragePick((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))}
           onClear={() => setStoragePick([])}
         />
-        <FilterPanel products={products} categories={categories} specs={catalog?.specs ?? []} state={state} onChange={setState} />
+        <FilterPanel products={products} available={available} categories={categories} specs={catalog?.specs ?? []} state={state} onChange={setState} />
       </aside>
       <section className="catalog-results" aria-label="Products">
         <header className="catalog-intro">

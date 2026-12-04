@@ -143,10 +143,12 @@ export function countChoices(products: ProductCard[], state: FilterState, facet:
   }));
 }
 
-export function countTags(products: ProductCard[], state: FilterState) {
-  const rest = products.filter((p) => matches(p, state, { tags: true }));
+/** What ticking each tag would give: tags add up (a product needs them all), so the tags already ticked count too.
+ *  `all` gives the tags to list when `products` is only the part of them the operation leaves in the shop. */
+export function countTags(products: ProductCard[], state: FilterState, all: ProductCard[] = products) {
+  const rest = products.filter((p) => matches(p, state));
   const counts = new Map<string, { value: string; count: number }>();
-  for (const p of products)
+  for (const p of all)
     for (const tag of p.tags) if (!counts.has(key(tag))) counts.set(key(tag), { value: tag, count: 0 });
   for (const p of rest) for (const tag of new Set(p.tags.map(key))) counts.get(tag)!.count += 1;
   return [...counts.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));

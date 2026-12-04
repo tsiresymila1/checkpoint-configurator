@@ -30,21 +30,24 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 /** The filters of the shop: type, category, tags, then one filter per specification the products tell apart by. */
 export function FilterPanel({
   products,
+  available = products,
   categories,
   specs,
   state,
   onChange,
 }: {
   products: ProductCard[];
+  /** The products the operation leaves in the shop: what the filters count. */
+  available?: ProductCard[];
   categories: Category[];
   specs: Spec[];
   state: FilterState;
   onChange: (next: FilterState) => void;
 }) {
   const facets = useMemo(() => buildFacets(products, specs), [products, specs]);
-  const kinds = countKinds(products, state);
-  const perCategory = countCategories(products, state);
-  const tags = countTags(products, state);
+  const kinds = countKinds(available, state);
+  const perCategory = countCategories(available, state);
+  const tags = countTags(available, state, products);
   const [moreTags, setMoreTags] = useState(false);
   const shownTags = moreTags ? tags : tags.filter((t, i) => i < TAGS_SHOWN || state.tags.includes(t.value));
   const toggle = (list: string[], value: string) =>
@@ -136,7 +139,7 @@ export function FilterPanel({
           </Group>
         ) : (
           <Group title={facet.label}>
-            {countChoices(products, state, facet).map((o) => {
+            {countChoices(available, state, facet).map((o) => {
               const chosen = state.choices[facet.label] ?? [];
               return (
                 <label key={o.value} className="catalog-check">

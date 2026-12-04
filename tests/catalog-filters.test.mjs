@@ -74,6 +74,14 @@ test('each option shows what it would give next to the other filters',()=>{
   assert.deepEqual(countKinds(products,state({categories:['prot']})),{product:2,service:0})
 })
 
+test('the count of a tag is what ticking it shows, next to the tags already ticked',()=>{
+  const counts=Object.fromEntries(countTags(products,state({tags:['forklift']})).map(t=>[t.value,t.count]))
+  assert.deepEqual(counts,{forklift:2,rubber:1,steel:1})
+  // within the products the operation leaves, every tag stays listed
+  const left=countTags(products.slice(0,1),state(),products)
+  assert.deepEqual(Object.fromEntries(left.map(t=>[t.value,t.count])),{forklift:1,rubber:1,steel:0})
+})
+
 test('the number of filters in place does not count the search',()=>{
   assert.equal(activeCount(state({q:'rack'})),0)
   assert.equal(activeCount(state({categories:['x','y'],tags:['a','b'],choices:{Material:['Steel']},ranges:{Weight:[1,null],Other:[null,null]}})),6)
