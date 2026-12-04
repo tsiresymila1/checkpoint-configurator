@@ -136,6 +136,9 @@ Path({seen!r}).write_text(sys.stdin.read() + "\\n" + " ".join(args))
 if {mode!r} == "silent":
     print("I could not do it")
     sys.exit(0)
+if {mode!r} == "expired":
+    print(json.dumps({{"type": "result", "is_error": True, "result": "Failed to authenticate: OAuth session expired and could not be refreshed"}}))
+    sys.exit(1)
 if {mode!r} == "slow":
     time.sleep(30)
 server = build(config.parent)
@@ -193,6 +196,10 @@ def test_a_cli_that_hands_in_nothing_or_hangs_ends_cleanly(tmp_path):
     with pytest.raises(ServiceError) as none:
         asyncio.run(cli.analyze_with_cli(FILES, "x", cli=silent))
     assert none.value.status_code == 502 and "I could not do it" in none.value.detail
+    expired, _ = fake(tmp_path, "expired")
+    with pytest.raises(ServiceError) as signed_out:
+        asyncio.run(cli.analyze_with_cli(FILES, "x", cli=expired))
+    assert signed_out.value.status_code == 503 and "new login file" in signed_out.value.detail
     slow, _ = fake(tmp_path, "slow")
     with pytest.raises(ServiceError) as late:
         asyncio.run(cli.analyze_with_cli(FILES, "x", cli=slow, seconds=2))

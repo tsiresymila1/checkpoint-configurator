@@ -7,6 +7,7 @@ started with every built-in tool disabled; its only tools are the two of `cli_se
 
 import asyncio
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from backend.core.config import ROOT
 from backend.core.errors import ServiceError
+from backend.features.data_analysis import cli_auth
 from backend.features.data_analysis.documents import read_all, split
 from backend.features.data_analysis.engine import Dataset
 from backend.features.data_analysis.planner import Outcome
@@ -235,6 +237,13 @@ def usage_of(output: str, queries: int) -> dict:
     }
 
 
+# What the CLIs answer when their login no longer works.
+SIGNED_OUT = re.compile(
+    r"failed to authenticate|oauth (?:session|token).{0,20}expired|authentication_error|please run /login",
+    re.I,
+)
+
+
 async def analyze_with_cli(
     files: list[tuple[str, bytes]],
     request: str,
@@ -282,6 +291,10 @@ async def analyze_with_cli(
             ) from None
         result = workdir / "result.json"
         if not result.exists():
+            said = (out + b" " + err).decode("utf-8", "replace")
+            if SIGNED_OUT.search(said):
+                # The raw output of the CLI says nothing to the person: say what has to be done.
+                raise ServiceError(503, cli_auth.EXPIRED)
             hint = (out or err).decode("utf-8", "replace").strip()[-300:]
             raise ServiceError(
                 502, "The CLI ended without handing in a report. " + hint
