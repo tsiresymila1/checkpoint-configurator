@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildElevationReportPdf, heaviestLoad } from '../src/features/system-configurator/elevation-report-pdf.ts'
+import { buildElevationReportPdf } from '../src/features/system-configurator/elevation-report-pdf.ts'
 
 const elevation = (name, beams, tops, pallets = 2) => ({
   name,
@@ -11,18 +11,18 @@ const elevation = (name, beams, tops, pallets = 2) => ({
     levelLoads: [0, ...tops].map((_, level) => ({ level, palletH: 5.5, loadH: 58, loadWidth: 40, palletLength: 40, wt: 2100 })),
   },
 })
-const info = { maxLoadLb: 2200, clientName: 'Client', projectId: 'D-0533' }
+const info = { clientName: 'Client', projectId: 'D-0533' }
 const three = [elevation('SH-96', 96, [68, 136, 204]), elevation('SS-96', 96, [68, 136]), elevation('SS-60', 60, [68, 136], 1)]
 
-test('one sheet gathers every configuration, with the allowable load, and only the drawing', () => {
+test('one sheet gathers every configuration, and only the drawing', () => {
   const { doc, filename, sheets } = buildElevationReportPdf(three, info)
   assert.equal(sheets, 1)
   assert.equal(doc.getNumberOfPages(), 1)
   assert.equal(filename, 'elevation-report-D-0533.pdf')
   const all = doc.output()
-  for (const word of ['ELEVATION REPORT', 'MAXIMUM ALLOWABLE 2,200 LBS.', 'Elevation SH-96', 'Elevation SS-96', 'Elevation SS-60', 'Side View', '58"H'])
+  for (const word of ['ELEVATION REPORT', 'Elevation SH-96', 'Elevation SS-96', 'Elevation SS-60', 'Side View', '58"H'])
     assert.ok(all.includes(word), word)
-  for (const word of ['SAFETY INSTRUCTIONS', 'DO NOT CLIMB', 'CLIENT NAME', 'APPROVAL DATE']) assert.ok(!all.includes(word), word)
+  for (const word of ['SAFETY INSTRUCTIONS', 'DO NOT CLIMB', 'CLIENT NAME', 'APPROVAL DATE', 'MAXIMUM', 'LBS']) assert.ok(!all.includes(word), word)
 })
 
 test('each zone of the building has its own roof and clear height', () => {
@@ -38,10 +38,7 @@ test('many configurations continue on a second sheet', () => {
   assert.ok(doc.output().includes('Elevation C7'))
 })
 
-test('the report is refused without a load, or with one under the heaviest product', () => {
-  assert.equal(heaviestLoad(three), 2100)
-  assert.throws(() => buildElevationReportPdf(three, { ...info, maxLoadLb: 0 }), /maximum allowable load/)
-  assert.throws(() => buildElevationReportPdf(three, { ...info, maxLoadLb: 2000 }), /2,100 lb/)
+test('an empty report is refused', () => {
   assert.throws(() => buildElevationReportPdf([], info), /no configuration/)
 })
 

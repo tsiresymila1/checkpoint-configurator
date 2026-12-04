@@ -1,5 +1,4 @@
-/** What the elevation report can take from the project, so that it is not typed again. Only what the project really says:
- *  the allowable load is never guessed. */
+/** What the elevation report can take from the project, so that it is not typed again. Only what the project really says. */
 export type ReportPrefill = {
   clientName: string;
   projectId: string;

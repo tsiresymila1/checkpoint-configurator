@@ -2,8 +2,8 @@ import { jsPDF } from "jspdf";
 import { PALETTE, rgb } from "./palette.ts";
 
 /**
- * The elevation report of a project (44 x 24 in): the elevation of every racking configuration side by side with the
- * maximum allowable load. One document for all the configurations; a new sheet only when they do not fit on one.
+ * The elevation report of a project (44 x 24 in): the elevation of every racking configuration side by side.
+ * One document for all the configurations; a new sheet only when they do not fit on one.
  */
 export type ReportElevation = {
   name: string;
@@ -13,7 +13,6 @@ export type ReportElevation = {
   ceilingIn?: number;
 };
 export type ReportInfo = {
-  maxLoadLb: number;
   clientName: string;
   projectId: string;
 };
@@ -26,7 +25,6 @@ const U = REPORT_PAGE[0] / 1490; // the layout is written on a 1490 x 812 grid
 
 const NAVY: RGB = rgb("#063b57");
 const TEAL: RGB = rgb("#34bab0");
-const YELLOW: RGB = rgb("#f2c838");
 const CRIMSON: RGB = rgb("#b82030");
 const BLACK: RGB = [0, 0, 0];
 const WHITE: RGB = [255, 255, 255];
@@ -43,11 +41,6 @@ function feet(v: number): string {
   const ft = Math.floor(total / 12),
     rest = total - ft * 12;
   return rest ? `[${ft}'-${rest}"]` : `[${ft}']`;
-}
-
-/** The heaviest unit load of the configurations: the allowable load of the sign can never be under it. */
-export function heaviestLoad(list: ReportElevation[]): number {
-  return Math.max(0, ...list.flatMap((e) => (e.derived?.levelLoads ?? []).map((l: any, i: number) => (l && (i > 0 || e.config?.floorLoad !== false) ? num(l.wt, 0) : 0))));
 }
 
 /* drawing primitives, in grid units ---------------------------------- */
@@ -114,7 +107,7 @@ function joist(d: jsPDF, x1: number, x2: number, y: number): void {
 
 /* elevations ---------------------------------------------------------- */
 
-const AREA = { x0: 76, x1: 1414, top: 108, floor: 630 };
+const AREA = { x0: 76, x1: 1414, top: 108, floor: 720 };
 const JOIST = 95; // the highest the underside of a joist can be drawn
 const HEAD = 18; // room above the highest load for the measures across the bay
 const LEFT = 48, // room for a height dimension, left of a rack
@@ -160,15 +153,11 @@ function pallet(d: jsPDF, x: number, top: number, w: number, h: number): void {
   for (const bx of [x, x + (w - block) / 2, x + w - block]) box(d, bx, top + board, block, h - 2 * board, fill, edge, 0.35);
 }
 
-/** A unit load: its overall height (with the pallet) in the corner, the maximum weight in the middle. */
-function unit(d: jsPDF, x: number, y: number, w: number, h: number, overall: number, maxLoad?: number): void {
+/** A unit load: its overall height (with the pallet) in the corner. */
+function unit(d: jsPDF, x: number, y: number, w: number, h: number, overall: number): void {
   box(d, x, y, w, h, LOAD, [40, 36, 20], 0.7);
   const small = Math.min(w / 6.5, h / 6, 7);
   if (overall > 0) text(d, `${fmt(overall)}"H`, x + small * 0.5, y + small * 1.25, small, INK, { bold: false, max: w - 2 });
-  if (!maxLoad) return;
-  const size = Math.min(w / 6.4, h / 4.4, 12);
-  text(d, `${maxLoad.toLocaleString("en-US")} LBS`, x + w / 2, y + h / 2 + size * 0.15, size, INK, { align: "center", max: w - 4 });
-  text(d, "MAXIMUM", x + w / 2, y + h / 2 + size * 1.3, size, INK, { align: "center", max: w - 4 });
 }
 
 /** An upright: blue, with its slots all the way up and its base plate on the floor. */
@@ -342,7 +331,7 @@ function organizer(d: jsPDF, s: Shape, from: number, clear: number, k: number): 
   tag(d, `STORE ORGANIZER - ${cols} x ${rows} bins of ${fmt(binH)}"`, from + clear / 2, Math.min(AREA.floor - 3, top + h + 9), 7, INK);
 }
 
-function elevation(d: jsPDF, s: Shape, x: number, k: number, maxLoad: number): void {
+function elevation(d: jsPDF, s: Shape, x: number, k: number): void {
   const { config, derived } = s.e;
   const X = (v: number) => x + v * k;
   const Y = (v: number) => AREA.floor - v * k;
@@ -386,7 +375,7 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number, maxLoad: number): v
         lw = p.width * k,
         pl = Math.min(p.pallet * k, lw);
       if (ph > 0) pallet(d, lx + (lw - pl) / 2, Y(base + ph) - lift, pl, ph * k);
-      unit(d, lx, Y(base + p.total) - lift, lw, (p.total - ph) * k, p.total, maxLoad);
+      unit(d, lx, Y(base + p.total) - lift, lw, (p.total - ph) * k, p.total);
       // from the top of the load to the underside of the beam above, on the first load of the level
       const over = q === 0 ? clearanceOver(derived, l, p.total) : null;
       if (over === null) return;
@@ -505,7 +494,7 @@ function concrete(d: jsPDF, x: number, w: number): void {
   }
 }
 
-function elevations(d: jsPDF, list: ReportElevation[], info: ReportInfo): void {
+function elevations(d: jsPDF, list: ReportElevation[]): void {
   const sh = shapes(list);
   // The side view of the highest frame, before the elevations.
   const high = sh.reduce((a, s) => (s.H > a.H ? s : a), sh[0]);
@@ -528,7 +517,7 @@ function elevations(d: jsPDF, list: ReportElevation[], info: ReportInfo): void {
     return at;
   });
   sh.forEach((s, i) => {
-    if (!s.side) return elevation(d, s, starts[i] + left[i], k, info.maxLoadLb);
+    if (!s.side) return elevation(d, s, starts[i] + left[i], k);
     sideView(d, s, starts[i] + left[i], k);
     if (s.dim) vDimension(d, starts[i] + left[i] - 24, AREA.floor - s.H * k, AREA.floor, s.H);
   });
@@ -552,9 +541,6 @@ function heading(d: jsPDF, value: string, x: number, width: number): void {
 
 export function buildElevationReportPdf(list: ReportElevation[], info: ReportInfo): { doc: jsPDF; filename: string; sheets: number } {
   if (!list.length) throw new Error("There is no configuration to put in the elevation report.");
-  if (!(info.maxLoadLb > 0)) throw new Error("Enter the maximum allowable load per pallet position.");
-  const heavy = heaviestLoad(list);
-  if (heavy > info.maxLoadLb + 0.5) throw new Error(`A product weighs ${Math.round(heavy).toLocaleString("en-US")} lb: more than the maximum allowable load entered.`);
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: REPORT_PAGE });
   doc.setProperties({ title: "Elevation report", creator: "System Configurator" });
   const sheets = Math.ceil(list.length / PER_SHEET);
@@ -562,12 +548,7 @@ export function buildElevationReportPdf(list: ReportElevation[], info: ReportInf
   for (let i = 0; i < sheets; i++) {
     if (i) doc.addPage(REPORT_PAGE, "landscape");
     heading(doc, "ELEVATION REPORT", 92, 900);
-    elevations(doc, list.slice(i * size, (i + 1) * size), info);
-    const top = AREA.floor + 62;
-    box(doc, AREA.x0 + 16, top, AREA.x1 - AREA.x0 - 32, 87, YELLOW);
-    const mid = (AREA.x0 + AREA.x1) / 2;
-    text(doc, `MAXIMUM ALLOWABLE ${info.maxLoadLb.toLocaleString("en-US")} LBS.`, mid, top + 36, 32, BLACK, { align: "center", max: 1200 });
-    text(doc, "U.D.L. PER PALLET POSITION", mid, top + 74, 32, BLACK, { align: "center", max: 1200 });
+    elevations(doc, list.slice(i * size, (i + 1) * size));
     if (sheets > 1) text(doc, `Sheet ${i + 1} of ${sheets}`, AREA.x1, 800, 9, INK, { bold: false, align: "right" });
   }
   const slug = (info.projectId || info.clientName || "project").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");

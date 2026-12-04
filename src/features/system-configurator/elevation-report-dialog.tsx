@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import "./elevation-report-dialog.css";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { buildElevationReportPdf, heaviestLoad, type ReportElevation } from "./elevation-report-pdf";
+import { buildElevationReportPdf, type ReportElevation } from "./elevation-report-pdf";
 import type { SystemConfiguratorConfigEntry } from "./systems";
 import type { ReportPrefill } from "./elevation-report-prefill";
 
@@ -45,7 +45,6 @@ export default function ElevationReportButton({
     setList(elevations);
   }
 
-  const heavy = list ? heaviestLoad(list) : 0;
   const left = list ? source.configs.length - list.length : 0;
 
   function generate() {
@@ -54,7 +53,6 @@ export default function ElevationReportButton({
     try {
       const roofed = list.map((e) => ({ ...e, ceilingIn: Number(draft["ceiling:" + e.name]) || 0 }));
       const { doc, filename } = buildElevationReportPdf(roofed, {
-        maxLoadLb: Number(draft.maxLoadLb) || 0,
         clientName: source.prefill.clientName,
         projectId: source.prefill.projectId,
       });
@@ -94,10 +92,6 @@ export default function ElevationReportButton({
           </DialogHeader>
           <DialogBody>
             <div className="elevation-report-grid">
-              {field("maxLoadLb", "Maximum allowable load per pallet position (lb, U.D.L.)")}
-              <p className="hint">
-                Enter the rated value approved by the engineer. The heaviest product in these configurations is {Math.round(heavy).toLocaleString("en-US")} lb.
-              </p>
               {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`))}
               {source.prefill.clearHeightFrom && <p className="hint">Clear height: filled from {source.prefill.clearHeightFrom} ({source.prefill.clearHeightIn} in).</p>}
               {error && <p className="system-configurator-invalid" role="alert">{error}</p>}
@@ -105,7 +99,7 @@ export default function ElevationReportButton({
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setList(null)}>Cancel</Button>
-            <Button disabled={!list?.length || !(Number(draft.maxLoadLb) > 0)} onClick={generate}>
+            <Button disabled={!list?.length} onClick={generate}>
               Download PDF
             </Button>
           </DialogFooter>
