@@ -69,7 +69,7 @@ export interface ConfiguratorEngine {
   getExport(): any;
   /** The configuration and its derived model for a saved configuration, without showing it. */
   describeConfig(c: any): { config: any; derived: any };
-  exportGLB(): void;
+  exportGLB(onError?: () => void): void;
   dispose(): void;
 }
 
@@ -2929,7 +2929,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       bom: BOMROWS.map((r) => ({ ...r })),
     };
   }
-  function exportGLB() {
+  function exportGLB(onError?: () => void) {
     new GLTFExporter().parse(
       content,
       (b) =>
@@ -2937,7 +2937,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           new Blob([b], { type: "model/gltf-binary" }),
           "selective-rack.glb",
         ),
-      () => window.alert("GLB export failed"),
+      () => onError?.(),
       { binary: true },
     );
   }

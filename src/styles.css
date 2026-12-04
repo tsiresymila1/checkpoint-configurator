@@ -212,3 +212,5 @@ main{margin-left:0}
 .system-configurator-racking-select small{display:block;color:var(--muted-foreground);font-size:11px;margin-bottom:6px}
 @media(max-width:700px){.system-configurator-page{height:calc(100dvh - 56px);min-height:520px;padding-bottom:0}.system-configurator-page .page-heading p{display:none}.system-frame{border-radius:4px}}
 @media(max-width:700px){.system-configurator-page>.page-heading{flex-wrap:wrap}.system-configurator-page .system-configurator-heading-actions{width:100%}.system-configurator-heading-actions .system-configurator-config-picker{display:flex;flex:1 1 100%;min-width:0}.system-configurator-heading-actions .system-configurator-config-picker label{display:none}.system-configurator-heading-actions .system-configurator-config-picker .ui-select-trigger{flex:1;min-width:0;max-width:none}}
+/* The products of the positions of a level: each field apart from the next one. */
+.sku-positions{display:flex;flex-direction:column;gap:18px}.sku-positions>p{margin:0}.sku-positions-same{display:flex;align-items:center;gap:10px}.sku-position{display:flex;flex-direction:column;gap:8px}.sku-position .ui-select-trigger{width:100%}

@@ -34,6 +34,7 @@ import {
 } from "./pallet-engine";
 import { buildReport, type ReportEntry } from "./pallet-report.ts";
 import { buildReportPdf } from "./pallet-report-pdf.ts";
+import ConfirmDialog from "@/components/confirm-dialog";
 import { PALLET_TYPES, palletTypeOf } from "./pallet-types.ts";
 
 /** The Checkpoint Group logo (white) as a picture jsPDF can place. */
@@ -163,6 +164,7 @@ export default function PalletCalculator({
     [reset, setReset] = useState(0),
     [metric, setMetric] = useState(false),
     reportFrame = useRef<HTMLIFrameElement>(null),
+    [confirmReset, setConfirmReset] = useState(false),
     [reportEntries, setReportEntries] = useState<ReportEntry[]>([]),
     [reportHtml, setReportHtml] = useState(""),
     [custom, setCustom] = useState(false);
@@ -457,23 +459,27 @@ export default function PalletCalculator({
           )}
           <Button
             variant="outline"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Reset this pallet calculation to the example values?",
-                )
-              ) {
-                setState(palletDefaults);
-                changeStep(0);
-                setCustom(false);
-              }
-            }}
+            onClick={() => setConfirmReset(true)}
           >
             <RotateCcw size={15} />
             <span>Reset</span>
           </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Reset this pallet calculation?"
+        description="Its values are replaced by the example values."
+        confirmLabel="Reset"
+        destructive
+        onConfirm={() => {
+          setState(palletDefaults);
+          changeStep(0);
+          setCustom(false);
+          setConfirmReset(false);
+        }}
+      />
       <nav className="pallet-steps" aria-label="Calculation steps">
         {steps.map((name, i) => (
           <button

@@ -218,6 +218,7 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ id: "", l: "", w: "", h: "", wt: "" });
   const fileRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState("");
   const selected: string[] = snapshot.config.skuIds ?? [];
 
   return (
@@ -276,6 +277,7 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
           accept=".json"
           hidden
           onChange={async (e) => {
+            setProblem("");
             try {
               const json = JSON.parse(await e.target.files![0].text());
               const list: any[] = Array.isArray(json) ? json : json.skus;
@@ -284,13 +286,18 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
               // They join the products of the project, and are saved with the configuration.
               usable.forEach((k) => engine.addCustomSku(k));
             } catch {
-              window.alert("Invalid SKU JSON");
+              setProblem("This file has no valid SKU: each one needs L, W, H and a weight.");
             } finally {
               if (fileRef.current) fileRef.current.value = ""; // the same file can be chosen again
             }
           }}
         />
       </div>
+      {problem && (
+        <p className="system-configurator-invalid" role="alert">
+          {problem}
+        </p>
+      )}
       {open && (
         <div className="addsku open">
           {(["id", "l", "w", "h", "wt"] as const).map((key) => (
@@ -309,9 +316,10 @@ function SkuPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine
             onClick={() => {
               const l = Number(draft.l), w = Number(draft.w), h = Number(draft.h), wt = Number(draft.wt);
               if (!(l > 0 && w > 0 && h > 0 && wt > 0)) {
-                window.alert("Enter L, W, H and weight.");
+                setProblem("Enter L, W, H and weight.");
                 return;
               }
+              setProblem("");
               engine.addCustomSku({ id: draft.id || `SKU-${snapshot.skus.length + 1}`, name: "Custom SKU", l, w, h, wt });
               setDraft({ id: "", l: "", w: "", h: "", wt: "" });
               setOpen(false);
@@ -434,9 +442,9 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
           <DialogHeader>
             <DialogTitle>Products for {skuLevel === 0 ? "floor" : "level L" + skuLevel}</DialogTitle>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody className="sku-positions">
             <p>Choose the product of the {nPositions} pallet positions on this level.</p>
-            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label className="sku-positions-same">
               <Checkbox
                 checked={linked}
                 onCheckedChange={(v) => {
@@ -448,7 +456,7 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
               Same product on every position (changing one changes all)
             </label>
             {Array.from({ length: nPositions }, (_, p) => (
-              <label key={p}>
+              <label key={p} className="sku-position">
                 Position {p + 1}
                 <Select
                   value={draftSkus[p] ?? ""}
@@ -528,6 +536,7 @@ function SidePanel({
   engine: ConfiguratorEngine;
 }) {
   const [presetName, setPresetName] = useState("");
+  const [exportProblem, setExportProblem] = useState("");
   const [presets, setPresets] = useState<Array<{ name: string; config: any }>>(() => {
     try {
       return JSON.parse(localStorage.getItem("sysconf.presets.v1") || "[]");
@@ -583,10 +592,18 @@ function SidePanel({
         >
           BOM CSV
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => engine.exportGLB()}>
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          setExportProblem("");
+          engine.exportGLB(() => setExportProblem("The 3D model could not be exported."));
+        }}>
           3D model (GLB)
         </Button>
       </div>
+      {exportProblem && (
+        <p className="system-configurator-invalid" role="alert">
+          {exportProblem}
+        </p>
+      )}
       <div className="sh">Configurations (multi-config)</div>
       <div className="actions">
         <Input

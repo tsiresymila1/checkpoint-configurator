@@ -80,6 +80,7 @@ function AppLayout() {
     [sharing, setSharing] = useState(false),
     [accountOpen, setAccountOpen] = useState(false),
     [confirmSignOut, setConfirmSignOut] = useState(false),
+    [confirmReload, setConfirmReload] = useState(false),
     [logoutError, setLogoutError] = useState("");
   const [error, setError] = useState(""),
     [signingOut, setSigningOut] = useState(false);
@@ -282,14 +283,7 @@ function AppLayout() {
             </Button>
             <Button
               variant="ghost"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Reload this project? Unsaved changes will be discarded.",
-                  )
-                )
-                  window.location.reload();
-              }}
+              onClick={() => setConfirmReload(true)}
             >
               Reload project
             </Button>
@@ -322,6 +316,15 @@ function AppLayout() {
         </div>
       )}
       <WorkspaceShare open={sharing} onOpenChange={setSharing} />
+      <ConfirmDialog
+        open={confirmReload}
+        onOpenChange={setConfirmReload}
+        title="Reload this project?"
+        description="Unsaved changes will be discarded."
+        confirmLabel="Reload project"
+        destructive
+        onConfirm={() => window.location.reload()}
+      />
       <ConfirmDialog
         open={confirmSignOut}
         onOpenChange={setConfirmSignOut}
