@@ -507,12 +507,59 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
   );
 }
 
+/** The settings of the configuration that belong to a frame or to its protector, the same fields as in the form. */
+function FrameCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const part = snapshot.selection!;
+  const guard = part.type === "guard";
+  const title = guard ? "End-of-row protector" : `Frame ${(part.pos ?? 0) + 1} · ${part.frame}"`;
+  const keys = guard ? ["guard", "guardH", "guardWhere"] : ["bayType", "frameH", "frameD", "brace", "braceConn", "profile", "plate", "anchor", "guard"];
+  const all = snapshot.groups.flatMap((g) => g.fields);
+  // each field of a measure of its own follows the list that offers "Custom…"
+  const custom: Record<string, string> = { profile: "profileCustom", anchor: "anchorCustom" };
+  const fields = keys.flatMap((key) => [all.find((f) => f.key === key), all.find((f) => f.type === "custom" && f.customKey === custom[key])]).filter(Boolean) as FieldDescriptor[];
+  return (
+    <div className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
+      <div className="edit-card-head">
+        <b>{title}</b>
+        <Button type="button" size="xs" variant="ghost" aria-label="Close" onClick={() => engine.select(null)}>
+          ✕
+        </Button>
+      </div>
+      {fields.map((field, i) => (
+        <Field key={field.key ?? field.customKey ?? i} field={field} engine={engine} />
+      ))}
+      {!guard && <small>Drag the frame up or down to change its height by 12", or use ↑ ↓. These settings apply to the bay.</small>}
+      {guard && <small>Delete removes the protector.</small>}
+    </div>
+  );
+}
+
+/** The floor under the first beam, from the card of that beam. */
+function FloorOptions({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const all = snapshot.groups.flatMap((g) => g.fields);
+  const tunnel = (snapshot.config.tunnelBays ?? []).includes(0);
+  return (
+    <>
+      {["floorLoad", "organizer"].map((key) => {
+        const field = all.find((f) => f.key === key);
+        return field ? <Field key={key} field={field} engine={engine} /> : null;
+      })}
+      {snapshot.config.floorLoad && (
+        <Button type="button" size="xs" variant="outline" onClick={() => engine.toggleTunnel(0)}>
+          {tunnel ? "Close the tunnel" : "Make a tunnel under this beam"}
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** The part picked in the 3D view, with what can be done to it. */
 function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
   const part = snapshot.selection;
   const [typed, setTyped] = useState<string | null>(null);
   useEffect(() => setTyped(null), [part?.level, part?.type, part?.top]);
   if (!part) return null;
+  if (part.type === "frame" || part.type === "guard") return <FrameCard snapshot={snapshot} engine={engine} />;
   const products = snapshot.skus.map((sku) => ({ value: sku.id, label: sku.id + " – " + sku.name }));
   const load = part.type === "load";
   const position = part.pos ?? 0;
@@ -573,6 +620,7 @@ function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; e
           Same product on the whole level
         </Button>
       )}
+      {!load && part.level === 1 && <FloorOptions snapshot={snapshot} engine={engine} />}
       <div className="edit-card-actions">
         {load && part.level > 0 && (
           <Button type="button" size="xs" variant="outline" onClick={() => engine.select({ type: "beam", level: part.level })}>

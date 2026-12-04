@@ -28,7 +28,7 @@ export type FieldDescriptor = {
   disabled?: boolean;
 };
 export type GroupDescriptor = { title: string; fields: FieldDescriptor[] };
-export type Part = { type: "beam" | "deck" | "load"; level: number; pos?: number };
+export type Part = { type: "beam" | "deck" | "load" | "frame" | "guard"; level: number; pos?: number };
 export type Selection = Part & {
   x: number;
   y: number;
@@ -37,6 +37,7 @@ export type Selection = Part & {
   deck: string;
   skus: string[];
   levels: number;
+  frame: number;
 };
 export type ConfiguratorSnapshot = {
   selection: Selection | null;
@@ -93,6 +94,7 @@ export interface ConfiguratorEngine {
   deleteLevel(level: number): void;
   setLoadSku(level: number, position: number | null, skuId: string): void;
   removeFloorLoads(): void;
+  setFrameHeight(height: number): void;
   undo(): void;
   redo(): void;
   dispose(): void;
@@ -2048,6 +2050,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       const isEnd = (S.bayType === "left" && i === 0) || (S.bayType === "right" && i === bays);
       const Hi = isEnd ? D.Hend : D.endBay ? D.Hmid : H;
       const blI = Hi === H ? D.bl : braceLayout(Hi, gap, S.brace, S.panel);
+      const frameTag = (TAG = { type: "frame", level: 0, pos: i });
       for (const s of [-1, 1]) {
         const z = (s * (Dp - sz)) / 2;
         postObj(g, mt, x, z, Hi, y0, ghost, S.slot);
@@ -2093,8 +2096,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             );
           }
           const wantGuard = S.guard !== "none" && isEnd;
-          if (wantGuard && (s === 1 || S.guardWhere === "both"))
+          if (wantGuard && (s === 1 || S.guardWhere === "both")) {
+            TAG = { type: "guard", level: 0 };
             guard(g, x, z, s);
+            TAG = frameTag;
+          }
         }
       }
       const bs = D.bsec,
@@ -2133,6 +2139,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         }
       }
     }
+    TAG = null;
     function guard(g, x, z, s) {
       const t = S.guard,
         h = t === "ennat" ? ENNAT_H : S.guardH;
@@ -2750,7 +2757,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     selectedAt = { x: 0, y: 0 },
     hovered = null,
     grab = null; // a press on a part: a click, or the drag of a beam
-  const same = (a, b) => !!a && !!b && a.level === b.level && (a.type === "load") === (b.type === "load") && (a.type !== "load" || a.pos === b.pos);
+  // a beam and its deck are the same pick; loads and frames are told apart by their place
+  const kindOf = (a) => (a.type === "deck" ? "beam" : a.type);
+  const same = (a, b) => !!a && !!b && kindOf(a) === kindOf(b) && a.level === b.level && (!["load", "frame"].includes(a.type) || a.pos === b.pos);
+  const draggable = (part) => part?.type === "beam" || part?.type === "frame";
+  /** The height of one frame: the row-end frame of an end bay follows the product, the others the middle rule. */
+  const frameHeight = (i) => ((S.bayType === "left" && i === 0) || (S.bayType === "right" && i === S.bays) ? D.Hend : D.endBay ? D.Hmid : D.H);
+  const STEP = 12; // the frames come in steps of a foot
+  function setFrameHeight(height) {
+    if (!(+height > 0)) return;
+    edit(() => (S.frameH = +height));
+  }
   /** The boxes around a part, one for each row of the rack. */
   function boxesOf(part) {
     const rows = new Map();
@@ -2799,7 +2816,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     return hit?.object.userData.part ? { part: hit.object.userData.part, point: hit.point.clone(), rect } : null;
   }
   function selectionInfo() {
-    if (!selected || !D || selected.level > S.levels || (selected.level === 0 && selected.type !== "load")) return null;
+    if (!selected || !D || selected.level > S.levels || (selected.level === 0 && selected.type === "beam")) return null;
+    if (selected.type === "deck") selected.type = "beam";
+    if (selected.type === "frame" && selected.pos > S.bays) return null;
+    if (selected.type === "guard" && (S.guard === "none" || S.bayType === "middle")) return null;
     const L = D.lv[selected.level],
       list = D.skusAt(selected.level);
     return {
@@ -2810,6 +2830,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       deck: L.deck,
       skus: Array.from({ length: S.pallets }, (_, q) => list[q % list.length].id),
       levels: S.levels,
+      frame: selected.type === "frame" ? frameHeight(selected.pos) : 0,
     };
   }
   function selectPart(part, at) {
@@ -2874,12 +2895,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (V.measure || disposed || e.button !== 0) return;
     const found = partUnder(e);
     grab = { x: e.clientX, y: e.clientY, part: found?.part ?? null, point: found?.point, delta: 0, dragging: false };
-    if (grab.part?.type === "beam") {
-      controls.enabled = false; // the beam is held, the view does not turn
+    if (draggable(grab.part)) {
+      controls.enabled = false; // the part is held, the view does not turn
       renderer.domElement.setPointerCapture?.(e.pointerId);
       grab.start = structuredClone(S);
       grab.openings = openings();
-      grab.top = D.lv[grab.part.level].top;
+      grab.height = grab.part.type === "frame" ? frameHeight(grab.part.pos) : 0;
       // the pointer is followed on the upright plane through the point held, facing the camera
       const normal = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
       grab.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal.lengthSq() ? normal : new THREE.Vector3(0, 0, 1), grab.point);
@@ -2890,17 +2911,17 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!grab) {
       if (e.buttons) return;
       const part = partUnder(e)?.part ?? null;
-      renderer.domElement.style.cursor = part ? (part.type === "beam" ? "ns-resize" : "pointer") : "";
+      renderer.domElement.style.cursor = part ? (draggable(part) || part.type === "deck" ? "ns-resize" : "pointer") : "";
       if (!same(part, hovered) && (part || hovered)) {
         hovered = part;
         paint();
       }
       return;
     }
-    if (grab.part?.type !== "beam" || (!grab.dragging && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5)) return;
+    if (!draggable(grab.part) || (!grab.dragging && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5)) return;
     if (!grab.dragging) {
       grab.dragging = true;
-      selected = { type: "beam", level: grab.part.level };
+      selected = { type: grab.part.type, level: grab.part.level, pos: grab.part.pos };
       hovered = null;
     }
     const rect = renderer.domElement.getBoundingClientRect();
@@ -2908,15 +2929,25 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     ray.setFromCamera(mouse, camera);
     const on = ray.ray.intersectPlane(grab.plane, new THREE.Vector3());
     if (!on) return;
-    const wanted = Math.round((on.y - grab.point.y) / PITCH) * PITCH;
-    const moved = moveBeam(grab.start, grab.openings, grab.part.level, wanted);
-    if (moved.delta !== grab.delta) {
-      grab.delta = moved.delta;
+    const frame = grab.part.type === "frame";
+    const step = frame ? STEP : PITCH;
+    const wanted = Math.round((on.y - grab.point.y) / step) * step;
+    let next, delta;
+    if (frame) {
+      // never lower than what holds the top beam
+      const lowest = Math.ceil((D.lv[D.B].top + 3) / STEP) * STEP;
+      const height = Math.max(lowest, grab.height + wanted);
+      delta = height - grab.height;
+      next = { ...grab.start, frameH: delta ? height : grab.start.frameH };
+    } else ({ config: next, delta } = moveBeam(grab.start, grab.openings, grab.part.level, wanted));
+    if (delta !== grab.delta) {
+      grab.delta = delta;
       recording = false;
-      edit(() => (S = structuredClone(moved.config)));
+      edit(() => (S = structuredClone(next)));
       recording = true;
     }
-    dragLabel(e, `Level ${grab.part.level} · top ${D.lv[grab.part.level].top.toFixed(1)}" (${grab.delta >= 0 ? "+" : ""}${grab.delta}")`);
+    const sign = `${grab.delta >= 0 ? "+" : ""}${grab.delta}"`;
+    dragLabel(e, frame ? `Frame height ${frameHeight(grab.part.pos)}" (${sign})` : `Level ${grab.part.level} · top ${D.lv[grab.part.level].top.toFixed(1)}" (${sign})`);
   };
   const onEditUp = (e) => {
     if (!grab) return;
@@ -2935,7 +2966,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         past.push(JSON.stringify(held.start)); // the whole drag is one step back
         future.length = 0;
       }
-      selectPart({ type: "beam", level: held.part.level }, at);
+      selectPart(held.part, at);
     } else if (Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 5) selectPart(held.part, at);
   };
   const onEditLeave = () => {
@@ -3230,6 +3261,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!V.measure) {
       if (!selected) return;
       if (e.key === "Escape") return selectPart(null);
+      if (selected.type === "guard" && (e.key === "Delete" || e.key === "Backspace")) {
+        selected = null;
+        return edit(() => (S.guard = "none"));
+      }
+      if (selected.type === "frame" && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        return setFrameHeight(frameHeight(selected.pos) + (e.key === "ArrowUp" ? STEP : -STEP));
+      }
       if (selected.type !== "beam") return;
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
@@ -3598,6 +3637,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     deleteLevel,
     setLoadSku,
     removeFloorLoads,
+    setFrameHeight,
     toggleTunnel,
     setTunnelRemove,
     reset,

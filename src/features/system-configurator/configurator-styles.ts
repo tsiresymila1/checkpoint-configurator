@@ -112,6 +112,9 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .edit-card-row input{min-width:0;text-align:center}
 .system-configurator .edit-card-actions{display:flex;flex-wrap:wrap;gap:6px}
 .system-configurator .edit-card small{color:var(--muted-foreground);line-height:1.4}
+.system-configurator .edit-card .system-configurator-field{margin:0}
+.system-configurator .edit-card .system-configurator-field>label{font-size:12px}
+.system-configurator .edit-card .hint{display:none}
 .system-configurator .snapmark{position:absolute;left:0;top:0;width:13px;height:13px;pointer-events:none;z-index:2;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #000)}
 .system-configurator .snapmark.k-endpoint{background:#2fbf71}
 .system-configurator .snapmark.k-midpoint{width:15px;height:14px;background:#12b5cb;clip-path:polygon(50% 0,100% 100%,0 100%)}
