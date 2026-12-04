@@ -16,3 +16,5 @@ jsonschema>=4.23,<5
 anthropic>=2.4,<3
 cryptography>=44,<51
 pydantic-ai-slim[openai,anthropic]==2.64.0
+# 1.46.0 changed `get_logger`: FastAPI 0.165.1 then fails on every request. Lift the ceiling once FastAPI follows.
+opentelemetry-api>=1.28,<1.46
