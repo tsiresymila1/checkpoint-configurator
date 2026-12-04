@@ -2051,10 +2051,15 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       }
       const bs = D.bsec,
         gz = gap / 2;
-      for (const y of blI.hs) M(g, BOX(bs.w, bs.h, gap), mt.brace, x, y, 0);
+      // A bolted brace goes into the post: its end sits between the two side walls, and the bolt passes through both of
+      // them and the brace (head on one side, nut on the other). A welded brace stops against the post.
+      const bolted = S.braceConn === "bolted";
+      const into = bolted ? Math.min(0.9, sz * 0.3) : 0, // from the inner face of the post to the bolt
+        end = gz + (bolted ? into + 0.45 : 0);
+      for (const y of blI.hs) M(g, BOX(bs.w, bs.h, 2 * end), mt.brace, x, y, 0);
       for (const d of blI.ds) {
-        const a = new THREE.Vector3(0, d.y0, -gz * d.dir),
-          b = new THREE.Vector3(0, d.y1, gz * d.dir),
+        const a = new THREE.Vector3(0, d.y0, -end * d.dir),
+          b = new THREE.Vector3(0, d.y1, end * d.dir),
           v = b.clone().sub(a),
           L = v.length();
         const m = M(g, BOX(bs.w, L, bs.h), mt.brace, x, (d.y0 + d.y1) / 2, 0);
@@ -2064,36 +2069,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         );
       }
       if (frameBolts) {
-        for (const y of blI.hs)
-          for (const s of [-1, 1])
-            M(
-              g,
-              CYL(0.45, 0.5, 6),
-              mt.anchor,
-              x + sx / 2 + 0.05,
-              y,
-              s * (Dp / 2 - sz - 0.1),
-              { rz: Math.PI / 2, ns: 1 },
-            );
+        // One bolt for each place where braces meet a post (braces that meet at the same point share it).
+        const joints = new Map();
+        const joint = (y, side) => joints.set(`${y.toFixed(2)}:${side}`, [y, side * (gz + into)]);
+        for (const y of blI.hs) for (const side of [-1, 1]) joint(y, side);
         for (const d of blI.ds) {
-          M(
-            g,
-            CYL(0.45, 0.5, 6),
-            mt.anchor,
-            x + sx / 2 + 0.05,
-            d.y0,
-            -gz * d.dir,
-            { rz: Math.PI / 2, ns: 1 },
-          );
-          M(
-            g,
-            CYL(0.45, 0.5, 6),
-            mt.anchor,
-            x + sx / 2 + 0.05,
-            d.y1,
-            gz * d.dir,
-            { rz: Math.PI / 2, ns: 1 },
-          );
+          joint(d.y0, -d.dir);
+          joint(d.y1, d.dir);
+        }
+        for (const [y, z] of joints.values()) {
+          for (const face of [-1, 1]) M(g, CYL(0.62, 0.08, 16), mt.anchor, x + face * (sx / 2 + 0.04), y, z, { rz: Math.PI / 2, ns: 1 }); // washers
+          M(g, CYL(0.45, 0.35, 6), mt.anchor, x + sx / 2 + 0.25, y, z, { rz: Math.PI / 2, ns: 1 }); // head
+          M(g, CYL(0.45, 0.4, 6), mt.anchor, x - sx / 2 - 0.28, y, z, { rz: Math.PI / 2, ns: 1 }); // nut
+          M(g, CYL(0.2, 0.3, 10), mt.anchor, x - sx / 2 - 0.58, y, z, { rz: Math.PI / 2, ns: 1 }); // end of the thread
         }
       }
     }
