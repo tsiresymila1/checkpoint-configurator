@@ -81,3 +81,18 @@ test('left end, middle and right end bays are named, with the frame heights of t
   const all = buildElevationReportPdf(['left', 'middle', 'right'].map(bay), info).doc.output()
   for (const word of ['LEFT END BAY', 'MIDDLE BAY', 'RIGHT END BAY']) assert.ok(all.includes(word), word)
 })
+
+test('what a frame rises over the top load, or over the top beam when it ends under the load, is measured', async () => {
+  const { topOfFrame } = await import('../src/features/system-configurator/elevation-report-pdf.ts')
+  const derived = { levels: [{ level: 0 }, { level: 1, beamTop: 75 }, { level: 2, beamTop: 152 }] }
+  // a left end frame goes higher than the load; the other post ends 16" above the top beam
+  assert.deepEqual(topOfFrame(derived, 228, 217), { from: 217, value: 11, over: 'load' })
+  assert.deepEqual(topOfFrame(derived, 168, 217), { from: 152, value: 16, over: 'beam' })
+  assert.equal(topOfFrame(derived, 152, 217), null)
+  const e = elevation('END', 96, [68, 136])
+  e.config.bayType = 'left'
+  Object.assign(e.derived, { Hmid: 156, Hend: 216, overall: { height: 216 } })
+  const all = buildElevationReportPdf([e], info).doc.output()
+  // load top 136 + 58 = 194: 22" under the top of the end frame; 20" of the other post over the top beam
+  for (const word of ['(22")', '(20")']) assert.ok(all.includes(word), word)
+})

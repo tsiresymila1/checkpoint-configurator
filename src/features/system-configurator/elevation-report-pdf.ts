@@ -285,6 +285,15 @@ export function clearanceOver(derived: any, level: any, total: number): number |
   return under - surface - total;
 }
 
+/** What a frame rises over what it holds, in inches: over the top of the highest load when it goes higher than the
+ *  load, else over the top beam. */
+export function topOfFrame(derived: any, frame: number, loadTop: number): { from: number; value: number; over: "load" | "beam" } | null {
+  const beam = Math.max(0, ...(derived.levels ?? []).map((l: any) => num(l.beamTop, 0)));
+  const over = loadTop > beam && frame > loadTop + 0.05 ? "load" : "beam";
+  const from = over === "load" ? loadTop : beam;
+  return beam > 0 && frame > from + 0.05 ? { from, value: frame - from, over } : null;
+}
+
 /** A measure written on white, so that it stays readable over the drawing. */
 function tag(d: jsPDF, value: string, x: number, y: number, size: number, color: RGB = BLACK): void {
   d.setFont("helvetica", "bold");
@@ -414,6 +423,30 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number): void {
     }
   }
   const kind = String(config.guard || "none");
+  // What each frame rises over the top load, or over the top beam: left post, and the right one when it differs.
+  const last = levels.at(-1);
+  const held = last ? places(s, last) : [];
+  const loadTop = held.length ? num(last.base, num(last.beamTop, 0)) + Math.max(...held.map((p) => p.total)) : 0;
+  for (const side of bay.left === bay.right ? (["left"] as const) : (["left", "right"] as const)) {
+    const frame = bay[side],
+      top = topOfFrame(derived, frame, loadTop);
+    if (!top) continue;
+    // over a load, the measure stands on that load; over the beam, beside its post
+    const load = held.length ? (side === "left" ? held[0] : held.at(-1)!) : null;
+    const ax =
+      top.over === "load" && load
+        ? clearX + (side === "left" ? load.left + load.width * 0.12 : load.left + load.width * 0.88) * k
+        : side === "left"
+          ? clearX + 4
+          : clearX + clear - 4;
+    // a load on a deck is drawn on the deck: the measure stops where its top is drawn
+    const lift = top.over === "load" && last.level > 0 && last.deck && last.deck !== "none" ? Math.max(1.6, beamH * 0.34) : 0;
+    const y1 = Y(frame),
+      y2 = Y(top.from) - lift;
+    line(d, ax, y1, ax, y2, DIM, 0.7);
+    for (const y of [y1, y2]) line(d, ax - 3, y, ax + 3, y, DIM, 0.7);
+    tag(d, `${fmt(top.value)}"`, ax + (side === "left" ? 13 : -13), (y1 + y2) / 2 + 2.8, 8, DIM);
+  }
   if (bay.end && kind !== "none") {
     const middle = bay.end === "left" ? X(0) + pw / 2 : right - pw / 2;
     if (kind !== "ennat") steelGuard(d, middle, pw * 1.8, num(config.guardH, 18) * k);
