@@ -507,6 +507,97 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
   );
 }
 
+/** The part picked in the 3D view, with what can be done to it. */
+function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
+  const part = snapshot.selection;
+  const [typed, setTyped] = useState<string | null>(null);
+  useEffect(() => setTyped(null), [part?.level, part?.type, part?.top]);
+  if (!part) return null;
+  const products = snapshot.skus.map((sku) => ({ value: sku.id, label: sku.id + " – " + sku.name }));
+  const load = part.type === "load";
+  const position = part.pos ?? 0;
+  const shown = part.skus[load ? position : 0] ?? "";
+  const mixed = new Set(part.skus).size > 1;
+  const title = load ? `Load · ${part.level ? "level " + part.level : "floor"} · position ${position + 1}` : `Beam level ${part.level}`;
+  const commit = () => {
+    if (typed !== null && Number(typed) > 0) engine.setLevelTop(part.level, Number(typed));
+    setTyped(null);
+  };
+  return (
+    <div className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
+      <div className="edit-card-head">
+        <b>{title}</b>
+        <Button type="button" size="xs" variant="ghost" aria-label="Close" onClick={() => engine.select(null)}>
+          ✕
+        </Button>
+      </div>
+      {!load && (
+        <>
+          <label>
+            Top of the beam (in)
+            <span className="edit-card-row">
+              <Button type="button" size="xs" variant="outline" aria-label="Lower the beam by 2 inches" onClick={() => engine.moveLevel(part.level, -2)}>
+                − 2"
+              </Button>
+              <Input
+                type="number"
+                step={2}
+                aria-label="Top of the beam in inches"
+                value={typed ?? Math.round(part.top * 10) / 10}
+                onChange={(e) => setTyped(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => e.key === "Enter" && commit()}
+              />
+              <Button type="button" size="xs" variant="outline" aria-label="Raise the beam by 2 inches" onClick={() => engine.moveLevel(part.level, 2)}>
+                + 2"
+              </Button>
+            </span>
+          </label>
+          <label>
+            Deck
+            <Select
+              aria-label="Deck of this level"
+              value={part.deck || "none"}
+              onValueChange={(v) => engine.setLevelDeck(part.level, v)}
+              options={DECK_OPTIONS.map(([value, label]) => ({ value, label }))}
+            />
+          </label>
+        </>
+      )}
+      <label>
+        {load ? "Product of this position" : mixed ? "Products (mixed on this level)" : "Product of this level"}
+        <Select aria-label="Product" value={shown} options={products} onValueChange={(id) => engine.setLoadSku(part.level, load ? position : null, id)} />
+      </label>
+      {load && part.skus.length > 1 && (
+        <Button type="button" size="xs" variant="outline" onClick={() => engine.setLoadSku(part.level, null, shown)}>
+          Same product on the whole level
+        </Button>
+      )}
+      <div className="edit-card-actions">
+        {load && part.level > 0 && (
+          <Button type="button" size="xs" variant="outline" onClick={() => engine.select({ type: "beam", level: part.level })}>
+            Edit the level
+          </Button>
+        )}
+        {load && part.level === 0 ? (
+          <Button type="button" size="xs" variant="destructive" onClick={() => engine.removeFloorLoads()}>
+            Remove floor pallets
+          </Button>
+        ) : null}
+        <Button type="button" size="xs" variant="outline" disabled={part.levels >= 10} onClick={() => engine.insertLevel(part.level)}>
+          Add a level above
+        </Button>
+        {part.level > 0 && (
+          <Button type="button" size="xs" variant="destructive" disabled={part.levels <= 1} onClick={() => engine.deleteLevel(part.level)}>
+            Remove level
+          </Button>
+        )}
+      </div>
+      {!load && <small>Drag the beam up or down in the view, or use ↑ ↓. Delete removes the level.</small>}
+    </div>
+  );
+}
+
 function TunnelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
   const tunnels: number[] = snapshot.config.tunnelBays ?? [];
   const n = snapshot.config.pallets ?? 2;
@@ -830,6 +921,14 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
                 </Button>
               ))}
             </div>
+            <div>
+              <Button type="button" size="xs" variant="outline" disabled={!snapshot?.history.undo} title="Undo (Ctrl+Z)" onClick={() => engineRef.current?.undo()}>
+                Undo
+              </Button>
+              <Button type="button" size="xs" variant="outline" disabled={!snapshot?.history.redo} title="Redo (Ctrl+Y)" onClick={() => engineRef.current?.redo()}>
+                Redo
+              </Button>
+            </div>
             <div className="tg">
               <Button
                 type="button"
@@ -865,6 +964,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
               ))}
             </div>
           </div>
+          {snapshot && engineRef.current && !snapshot.measure.active && <SelectionCard snapshot={snapshot} engine={engineRef.current} />}
           <div id="hud">
             {snapshot?.measure.active && (
               <div className="hudbox" dangerouslySetInnerHTML={{ __html: snapshot.measure.help }} />

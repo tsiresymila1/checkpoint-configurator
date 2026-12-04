@@ -8,6 +8,7 @@ import { packagingTexture } from "../../packaging-textures.ts";
 import { PALETTE } from "./palette.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
+import { PITCH, addLevel, moveBeam, removeLevel } from "./level-edit.ts";
 import { AXES, REACH, SNAP_NAME, axisOf, inferAxis, levelWith, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
 
 export type FieldDescriptor = {
@@ -27,7 +28,19 @@ export type FieldDescriptor = {
   disabled?: boolean;
 };
 export type GroupDescriptor = { title: string; fields: FieldDescriptor[] };
+export type Part = { type: "beam" | "deck" | "load"; level: number; pos?: number };
+export type Selection = Part & {
+  x: number;
+  y: number;
+  top: number;
+  opening: number;
+  deck: string;
+  skus: string[];
+  levels: number;
+};
 export type ConfiguratorSnapshot = {
+  selection: Selection | null;
+  history: { undo: boolean; redo: boolean };
   config: any;
   skus: any[];
   derived: any;
@@ -72,6 +85,16 @@ export interface ConfiguratorEngine {
   /** The configuration and its derived model for a saved configuration, without showing it. */
   describeConfig(c: any): { config: any; derived: any };
   exportGLB(onError?: () => void): void;
+  /** Editing in the 3D view. */
+  select(part: Part | null): void;
+  moveLevel(level: number, delta: number): void;
+  setLevelTop(level: number, top: number): void;
+  insertLevel(level: number): void;
+  deleteLevel(level: number): void;
+  setLoadSku(level: number, position: number | null, skuId: string): void;
+  removeFloorLoads(): void;
+  undo(): void;
+  redo(): void;
   dispose(): void;
 }
 
@@ -1708,6 +1731,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         list: measureList(),
       },
       visibility: { loads: V.loads, dims: V.dims, tags: V.tags },
+      selection: selectionInfo(),
+      history: { undo: past.length > 0, redo: future.length > 0 },
     };
   }
   function notify() {
@@ -1948,6 +1973,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       return g;
     });
   let GHOST = false;
+  let TAG = null;
   function M(parent, g, m, x, y, z, o) {
     const me = new THREE.Mesh(g, m);
     me.position.set(x, y, z);
@@ -1959,6 +1985,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     me.castShadow = !GHOST && !(o && o.ns);
     me.receiveShadow = !GHOST;
     if (GHOST || (o && o.nopick)) me.userData.noPick = true;
+    else if (TAG) me.userData.part = TAG; // what a click on this mesh designates
     parent.add(me);
     return me;
   }
@@ -2165,6 +2192,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         x0 = xl + sx / 2;
       for (let k = 1; k <= D.B; k++) {
         const L = D.lv[k];
+        TAG = { type: "beam", level: k };
         for (const s of [-1, 1]) {
           const z = s * bz;
           if (D.bType === "cchan") {
@@ -2222,6 +2250,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         // ledges, between the tubes.
         const zspan =
           D.bType === "step" ? 2 * bz - D.beamW + 3.4 : S.deckMount === "inside" ? 2 * bz - D.beamW - 0.2 : D.deckDepth;
+        TAG = { type: "deck", level: k };
         if (L.deck === "wire") {
           const w = (D.clearOpen - (np - 1) * 0.4) / np;
           for (let p = 0; p < np; p++) {
@@ -2298,9 +2327,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         if (pallets) {
           const px = D.palletXAt(k),
             ss = D.skusAt(k);
-          for (let p = 0; p < D.n; p++)
+          for (let p = 0; p < D.n; p++) {
+            TAG = { type: "load", level: k, pos: p };
             pallet(g, x0 + px[p], L.base, b + k + p, detail, ss[p % ss.length]);
+          }
         }
+        TAG = null;
       }
       const L0 = D.lv[0];
       if (L0.org && !ghost) {
@@ -2336,8 +2368,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           ss = D.skusAt(0);
         for (let p = 0; p < D.n; p++) {
           if (tun && p < D.rem) continue;
+          TAG = { type: "load", level: 0, pos: p };
           pallet(g, x0 + px[p], 0, b + p, detail, ss[p % ss.length]);
         }
+        TAG = null;
       }
       if (!ghost && D.tunnels.includes(b)) {
         const h = D.lv[1].under;
@@ -2380,6 +2414,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       mesh.instanceMatrix.needsUpdate = true;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      if (TAG && !ghost) mesh.userData.part = TAG;
       g.add(mesh);
     }
     function pallet(g0, x, y, seed, detail, sku) {
@@ -2614,6 +2649,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     return { l, p, lab };
   }
   let pending = 0,
+    keepView = false,
     framed = "";
   function schedule3D() {
     if (disposed || pending) return;
@@ -2621,10 +2657,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       pending = 0;
       if (disposed) return;
       build();
-      // A rack that changed size is framed again, seen from the same side.
+      paint();
+      // A rack that changed size is framed again, seen from the same side; not while it is edited in the view.
       const size = [D.length, D.width, D.H].map(Math.round).join("x");
-      if (framed && framed !== size) view("fit");
+      if (framed && framed !== size && !keepView) view("fit");
       framed = size;
+      keepView = false;
     });
   }
 
@@ -2702,6 +2740,209 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     placeLabels(cursorLabels);
     loopRAF = requestAnimationFrame(loop);
   }
+
+  /* =====================================================================
+   EDITING IN THE VIEW: pick a part, drag a beam, change a level
+   ===================================================================== */
+  const markG = new THREE.Group();
+  measG.add(markG);
+  let selected = null, // { type, level, pos }
+    selectedAt = { x: 0, y: 0 },
+    hovered = null,
+    grab = null; // a press on a part: a click, or the drag of a beam
+  const same = (a, b) => !!a && !!b && a.level === b.level && (a.type === "load") === (b.type === "load") && (a.type !== "load" || a.pos === b.pos);
+  /** The boxes around a part, one for each row of the rack. */
+  function boxesOf(part) {
+    const rows = new Map();
+    content.traverse((o) => {
+      if (!o.isMesh || !same(o.userData.part, part)) return;
+      let row = o;
+      while (row.parent && row.parent.parent && row.parent.parent !== content) row = row.parent;
+      const box = rows.get(row.uuid) ?? new THREE.Box3();
+      box.expandByObject(o);
+      rows.set(row.uuid, box);
+    });
+    return [...rows.values()];
+  }
+  function paint() {
+    markG.children.slice().forEach((o) => {
+      markG.remove(o);
+      o.geometry.dispose();
+      o.material.dispose();
+    });
+    if (V.measure) return;
+    for (const [part, color, fill] of [
+      [hovered && !same(hovered, selected) ? hovered : null, "#ffc247", 0.1],
+      [selected, "#12d6c5", 0.18],
+    ]) {
+      if (!part) continue;
+      for (const box of boxesOf(part)) {
+        box.expandByScalar(0.6);
+        const size = box.getSize(new THREE.Vector3()),
+          at = box.getCenter(new THREE.Vector3());
+        const solid = new THREE.BoxGeometry(size.x, size.y, size.z);
+        const face = new THREE.Mesh(solid, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: fill, depthWrite: false }));
+        const edge = new THREE.LineSegments(new THREE.EdgesGeometry(solid), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true }));
+        face.position.copy(at);
+        edge.position.copy(at);
+        edge.renderOrder = 18;
+        face.userData.noPick = edge.userData.noPick = true;
+        markG.add(face, edge);
+      }
+    }
+  }
+  function partUnder(ev) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObject(content, true).find((h) => h.object.visible && !h.object.userData.noPick && h.object.isMesh);
+    return hit?.object.userData.part ? { part: hit.object.userData.part, point: hit.point.clone(), rect } : null;
+  }
+  function selectionInfo() {
+    if (!selected || !D || selected.level > S.levels || (selected.level === 0 && selected.type !== "load")) return null;
+    const L = D.lv[selected.level],
+      list = D.skusAt(selected.level);
+    return {
+      ...selected,
+      ...selectedAt,
+      top: L.top,
+      opening: L.open,
+      deck: L.deck,
+      skus: Array.from({ length: S.pallets }, (_, q) => list[q % list.length].id),
+      levels: S.levels,
+    };
+  }
+  function selectPart(part, at) {
+    selected = part ? { type: part.type, level: part.level, pos: part.pos } : null;
+    if (at) selectedAt = at;
+    paint();
+    notify();
+  }
+  function edit(change) {
+    keepView = true;
+    change();
+    update();
+    paint();
+  }
+  const openings = () => D.lv.map((l) => l.open);
+  function moveLevel(level, delta) {
+    const moved = moveBeam(S, openings(), level, delta);
+    if (moved.delta) edit(() => (S = moved.config));
+  }
+  function setLevelTop(level, top) {
+    if (level >= 1 && level <= S.levels && Number.isFinite(+top)) moveLevel(level, +top - D.lv[level].top);
+  }
+  function insertLevel(level) {
+    if (S.levels >= 10) return;
+    edit(() => (S = addLevel(S, level)));
+    selectPart({ type: "beam", level: level + 1 });
+  }
+  function deleteLevel(level) {
+    if (S.levels <= 1 || level < 1) return;
+    selected = null;
+    edit(() => (S = removeLevel(S, openings(), D.beamH, level)));
+  }
+  /** The product of one position of a level, or of all its positions (position null). */
+  function setLoadSku(level, position, id) {
+    if (!SKUS.some((k) => k.id === id) || level < 0 || level > S.levels) return;
+    edit(() => {
+      if (position === null) S.levelSkus[level] = id;
+      else {
+        const list = D.skusAt(level);
+        const ids = Array.from({ length: S.pallets }, (_, q) => list[q % list.length].id);
+        ids[position] = id;
+        S.levelSkus[level] = ids;
+      }
+      if (!S.skuIds.includes(id)) S.skuIds.push(id);
+    });
+  }
+  function removeFloorLoads() {
+    selected = null;
+    edit(() => (S.floorLoad = false));
+  }
+  function dragLabel(ev, text) {
+    clearLabels(cursorLabels);
+    if (!text) return;
+    const at = new THREE.Vector3().copy(grab.point);
+    at.y += grab.delta;
+    const tip = addLabel(cursorLabels, at, "", "snaptip");
+    tip.el.className = "snaptip";
+    tip.el.textContent = text;
+    placeLabels(cursorLabels);
+  }
+  const onEditDown = (e) => {
+    if (V.measure || disposed || e.button !== 0) return;
+    const found = partUnder(e);
+    grab = { x: e.clientX, y: e.clientY, part: found?.part ?? null, point: found?.point, delta: 0, dragging: false };
+    if (grab.part?.type === "beam") {
+      controls.enabled = false; // the beam is held, the view does not turn
+      renderer.domElement.setPointerCapture?.(e.pointerId);
+      grab.start = structuredClone(S);
+      grab.openings = openings();
+      grab.top = D.lv[grab.part.level].top;
+      // the pointer is followed on the upright plane through the point held, facing the camera
+      const normal = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+      grab.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal.lengthSq() ? normal : new THREE.Vector3(0, 0, 1), grab.point);
+    }
+  };
+  const onEditMove = (e) => {
+    if (V.measure || disposed) return;
+    if (!grab) {
+      if (e.buttons) return;
+      const part = partUnder(e)?.part ?? null;
+      renderer.domElement.style.cursor = part ? (part.type === "beam" ? "ns-resize" : "pointer") : "";
+      if (!same(part, hovered) && (part || hovered)) {
+        hovered = part;
+        paint();
+      }
+      return;
+    }
+    if (grab.part?.type !== "beam" || (!grab.dragging && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 5)) return;
+    if (!grab.dragging) {
+      grab.dragging = true;
+      selected = { type: "beam", level: grab.part.level };
+      hovered = null;
+    }
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const on = ray.ray.intersectPlane(grab.plane, new THREE.Vector3());
+    if (!on) return;
+    const wanted = Math.round((on.y - grab.point.y) / PITCH) * PITCH;
+    const moved = moveBeam(grab.start, grab.openings, grab.part.level, wanted);
+    if (moved.delta !== grab.delta) {
+      grab.delta = moved.delta;
+      recording = false;
+      edit(() => (S = structuredClone(moved.config)));
+      recording = true;
+    }
+    dragLabel(e, `Level ${grab.part.level} · top ${D.lv[grab.part.level].top.toFixed(1)}" (${grab.delta >= 0 ? "+" : ""}${grab.delta}")`);
+  };
+  const onEditUp = (e) => {
+    if (!grab) return;
+    const held = grab;
+    grab = null;
+    controls.enabled = true;
+    if (V.measure || disposed || e.button !== 0) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const at = {
+      x: Math.round(Math.max(8, Math.min(rect.width - 258, e.clientX - rect.left + 18))),
+      y: Math.round(Math.max(56, Math.min(rect.height - 300, e.clientY - rect.top - 20))),
+    };
+    if (held.dragging) {
+      clearLabels(cursorLabels);
+      if (held.delta) {
+        past.push(JSON.stringify(held.start)); // the whole drag is one step back
+        future.length = 0;
+      }
+      selectPart({ type: "beam", level: held.part.level }, at);
+    } else if (Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 5) selectPart(held.part, at);
+  };
+  const onEditLeave = () => {
+    if (grab || !hovered) return;
+    hovered = null;
+    paint();
+  };
 
   /* =====================================================================
    MEASURE TOOL (inches, any point, corner / edge-mid snapping)
@@ -2887,6 +3128,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     }
     track(e);
   };
+  cv.addEventListener("pointerdown", onEditDown, true); // before the orbit controls
+  cv.addEventListener("pointermove", onEditMove);
+  cv.addEventListener("pointerup", onEditUp);
+  cv.addEventListener("pointercancel", onEditUp);
+  cv.addEventListener("pointerleave", onEditLeave);
   cv.addEventListener("pointerdown", onPointerDown);
   cv.addEventListener("pointermove", onPointerMove);
   cv.addEventListener("pointerup", onPointerUp);
@@ -2931,6 +3177,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     clearLive();
     clearLabels(cursorLabels);
     root.dataset.measure = V.measure ? "on" : "off";
+    renderer.domElement.style.cursor = "";
+    selected = hovered = null;
+    paint();
     V.help = MEAS_START;
     notify();
   }
@@ -2971,8 +3220,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   const ARROWS = { ArrowRight: 0, ArrowUp: 1, ArrowLeft: 2, ArrowDown: null };
   const onKey = (e) => {
     if (disposed || typing()) return;
-    if (e.key === "m" || e.key === "M") return setMeasure(!V.measure);
-    if (!V.measure) return;
+    const command = e.ctrlKey || e.metaKey,
+      key = e.key.toLowerCase();
+    if (command && (key === "z" || key === "y")) {
+      e.preventDefault();
+      return key === "y" || e.shiftKey ? redo() : undo();
+    }
+    if (key === "m" && !command) return setMeasure(!V.measure);
+    if (!V.measure) {
+      if (!selected) return;
+      if (e.key === "Escape") return selectPart(null);
+      if (selected.type !== "beam") return;
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        return moveLevel(selected.level, e.key === "ArrowUp" ? PITCH : -PITCH);
+      }
+      if (e.key === "Delete" || e.key === "Backspace") return deleteLevel(selected.level);
+      return;
+    }
     if (e.key === "Escape") return first ? (endCurrent(), lastEvent && track(lastEvent), undefined) : setMeasure(false);
     if ((e.key === "Backspace" || e.key === "Delete") && meas.length && !first) return removeMeasure(meas.length - 1);
     if (!first) return;
@@ -3247,9 +3512,46 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     view("iso");
   }
   let first3D = true;
+  // Undo and redo: the states of the configuration the user went through since it was opened.
+  const past = [],
+    future = [];
+  let known = null,
+    recording = true;
+  function remember() {
+    const now = JSON.stringify(S);
+    if (!recording) {
+      known = now;
+      return;
+    }
+    if (known !== null && now !== known) {
+      past.push(known);
+      if (past.length > 60) past.shift();
+      future.length = 0;
+    }
+    known = now;
+  }
+  function restore(from, to) {
+    if (!from.length) return;
+    to.push(JSON.stringify(S));
+    S = JSON.parse(from.pop());
+    recording = false;
+    keepView = true;
+    update();
+    recording = true;
+  }
+  const undo = () => restore(past, future);
+  const redo = () => restore(future, past);
+  /** A configuration or a list of products that comes from outside is where the history starts. */
+  function startHistory(apply) {
+    recording = false;
+    apply();
+    recording = true;
+    past.length = future.length = 0;
+  }
   function update() {
     if (disposed) return;
     normalize();
+    remember();
     D = derive();
     buildBOM();
     CHECKS = buildChecks();
@@ -3275,7 +3577,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         if (ix >= 0) listeners.splice(ix, 1);
       };
     },
-    setConfig,
+    setConfig: (c) => startHistory(() => setConfig(c)),
     setField,
     setCustomValue,
     setLevelOpen,
@@ -3286,7 +3588,16 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     toggleSku,
     addCustomSku,
     removeCustomSku,
-    setSkus,
+    setSkus: (list) => startHistory(() => setSkus(list)),
+    undo,
+    redo,
+    select: selectPart,
+    moveLevel,
+    setLevelTop,
+    insertLevel,
+    deleteLevel,
+    setLoadSku,
+    removeFloorLoads,
     toggleTunnel,
     setTunnelRemove,
     reset,
@@ -3308,6 +3619,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKeyUp);
       cv.removeEventListener("pointerleave", onPointerLeave);
+      cv.removeEventListener("pointerdown", onEditDown, true);
+      cv.removeEventListener("pointermove", onEditMove);
+      cv.removeEventListener("pointerup", onEditUp);
+      cv.removeEventListener("pointercancel", onEditUp);
+      cv.removeEventListener("pointerleave", onEditLeave);
       clearLabels(cursorLabels);
       cv.removeEventListener("pointerdown", onPointerDown);
       cv.removeEventListener("pointermove", onPointerMove);

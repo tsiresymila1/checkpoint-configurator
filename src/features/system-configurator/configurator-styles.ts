@@ -104,6 +104,14 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .mrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:3px 0}
 .system-configurator .mrow small{display:block;font-size:11px;color:var(--muted-foreground)}
 .system-configurator[data-measure="on"] #viewport canvas{cursor:crosshair}
+.system-configurator .edit-card{position:absolute;z-index:6;width:250px;max-height:calc(100% - 64px);overflow:auto;display:grid;gap:9px;padding:11px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--frame) 97%,transparent);box-shadow:0 8px 24px rgb(0 0 0 / .22);font-size:12px;color:var(--heading,var(--primary))}
+.system-configurator .edit-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.system-configurator .edit-card label{display:grid;gap:5px}
+.system-configurator .edit-card .ui-select-trigger{width:100%;min-width:0}
+.system-configurator .edit-card-row{display:flex;gap:6px;align-items:center}
+.system-configurator .edit-card-row input{min-width:0;text-align:center}
+.system-configurator .edit-card-actions{display:flex;flex-wrap:wrap;gap:6px}
+.system-configurator .edit-card small{color:var(--muted-foreground);line-height:1.4}
 .system-configurator .snapmark{position:absolute;left:0;top:0;width:13px;height:13px;pointer-events:none;z-index:2;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #000)}
 .system-configurator .snapmark.k-endpoint{background:#2fbf71}
 .system-configurator .snapmark.k-midpoint{width:15px;height:14px;background:#12b5cb;clip-path:polygon(50% 0,100% 100%,0 100%)}
