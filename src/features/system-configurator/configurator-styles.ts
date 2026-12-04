@@ -102,6 +102,16 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .hudbox{background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 11px;font-size:13px;color:var(--muted-foreground)}
 .system-configurator .hudbox b{color:var(--teal-ink,var(--primary))}
 .system-configurator .mrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:3px 0}
+.system-configurator .mrow small{display:block;font-size:11px;color:var(--muted-foreground)}
+.system-configurator[data-measure="on"] #viewport canvas{cursor:crosshair}
+.system-configurator .snapmark{position:absolute;left:0;top:0;width:13px;height:13px;pointer-events:none;z-index:2;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #000)}
+.system-configurator .snapmark.k-endpoint{background:#2fbf71}
+.system-configurator .snapmark.k-midpoint{width:15px;height:14px;background:#12b5cb;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.system-configurator .snapmark.k-edge{width:15px;height:15px;background:#e5484d;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.system-configurator .snapmark.k-face{width:10px;height:10px;border-radius:50%;background:#3b82f6}
+.system-configurator .snapmark.k-axis{width:11px;height:11px;border-radius:50%;background:#ffc247}
+.system-configurator .snaptip{position:absolute;left:0;top:0;margin-top:44px;display:grid;gap:1px;white-space:nowrap;pointer-events:none;z-index:3;padding:5px 9px;border-radius:6px;font:12px/1.35 Roboto,sans-serif;background:color-mix(in srgb,var(--frame) 96%,transparent);border:1px solid var(--border);color:var(--heading,var(--primary));box-shadow:0 4px 14px rgb(0 0 0 / .18)}
+.system-configurator .snaptip b{font-size:12px}
 .system-configurator .stat{position:absolute;right:14px;bottom:12px;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 12px;font-size:12px;color:var(--muted-foreground);pointer-events:none;z-index:2}
 
 /* Summary + BOM */

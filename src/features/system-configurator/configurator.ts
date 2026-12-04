@@ -8,6 +8,8 @@ import { packagingTexture } from "../../packaging-textures.ts";
 import { PALETTE } from "./palette.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
+import { AXES, REACH, SNAP_NAME, axisOf, inferAxis, levelWith, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
+
 export type FieldDescriptor = {
   listOnly?: boolean;
   key?: string;
@@ -363,7 +365,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     tags: true,
     snap: true,
     measure: false,
-    help: "Measure tool: click two points. Corners & edge mid-points snap (green). Orbit with the mouse as usual.",
+    help: "<b>Measure</b> – click the first point. The marker says what is caught.",
   };
   let D = null;
   let BOMROWS = [];
@@ -2697,6 +2699,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     placeLabels(autoLabels);
     placeLabels(measLabels);
     placeLabels(liveLabels);
+    placeLabels(cursorLabels);
     loopRAF = requestAnimationFrame(loop);
   }
 
@@ -2705,86 +2708,148 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
    ===================================================================== */
   const meas = [],
     measLabels = [],
-    liveLabels = [];
+    liveLabels = [],
+    cursorLabels = []; // the marker of what the pointer catches, and what it says
   const ray = new THREE.Raycaster(),
     mouse = new THREE.Vector2();
-  const hover = new THREE.Points(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
-    new THREE.PointsMaterial({
-      color: "#ffc247",
-      size: 12,
-      sizeAttenuation: false,
-      depthTest: false,
-      transparent: true,
-    }),
-  );
-  hover.renderOrder = 30;
-  hover.visible = false;
-  hover.frustumCulled = false;
-  measG.add(hover);
   let first = null,
     live = null,
-    down = null;
+    down = null,
+    lastEvent = null,
+    lockAxis = null, // chosen with the arrows
+    shiftAxis = null, // held while Shift is down
+    shownAxis = -1;
   const MCOL = "#ffc247";
-  const MEAS_START =
-    "Measure tool: click two points. Corners & edge mid-points snap (green). Orbit with the mouse as usual.";
+  const MEAS_START = "<b>Measure</b> – click the first point. The marker says what is caught.";
+  const MEAS_SECOND =
+    "Click the second point · <b>Shift</b> holds the axis · <b>→</b> length <b>↑</b> height <b>←</b> depth <b>↓</b> free · <b>Esc</b> cancels";
   function setHelp(html) {
     if (V.help === html) return;
     V.help = html;
     notify();
   }
-  function pick(ev) {
-    const r = renderer.domElement.getBoundingClientRect();
-    mouse.set(
-      ((ev.clientX - r.left) / r.width) * 2 - 1,
-      -((ev.clientY - r.top) / r.height) * 2 + 1,
-    );
+  const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+  // The true edges of each shape (not the diagonals of its triangles), worked out once.
+  const edgeCache = new WeakMap();
+  function edgesOf(geometry) {
+    let found = edgeCache.get(geometry);
+    if (!found) {
+      const e = new THREE.EdgesGeometry(geometry, 25);
+      found = Float32Array.from(e.attributes.position.array);
+      e.dispose();
+      edgeCache.set(geometry, found);
+    }
+    return found;
+  }
+  function screenOf(point, rect) {
+    const q = v3(point).project(camera);
+    return q.z > 1 || q.z < -1 ? null : [((q.x + 1) / 2) * rect.width, ((1 - q.y) / 2) * rect.height];
+  }
+  function firstHit(x, y, rect) {
+    mouse.set((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
-    const hits = ray
+    return ray
       .intersectObjects([content, floor], true)
-      .filter(
-        (h) => h.object.visible && !h.object.userData.noPick && h.object.isMesh,
-      );
-    if (!hits.length) return null;
-    const h = hits[0];
-    let p = h.point.clone(),
-      snapped = false;
-    if (V.snap && h.face && h.object.geometry.attributes.position) {
-      const o = h.object;
-      o.updateWorldMatrix(true, false);
-      const pos = o.geometry.attributes.position;
-      const cand = [h.face.a, h.face.b, h.face.c].map((i) =>
-        new THREE.Vector3()
-          .fromBufferAttribute(pos, i)
-          .applyMatrix4(o.matrixWorld),
-      );
-      const all = [
-        ...cand,
-        ...[0, 1, 2].map((j) =>
-          cand[j]
-            .clone()
-            .add(cand[(j + 1) % 3])
-            .multiplyScalar(0.5),
-        ),
-      ];
-      let best = 14,
-        bp = null;
-      for (const q of all) {
-        const s = q.clone().project(camera);
-        const dx = ((s.x - mouse.x) * r.width) / 2,
-          dy = ((s.y - mouse.y) * r.height) / 2,
-          d = Math.hypot(dx, dy);
-        if (d < best) {
-          best = d;
-          bp = q;
-        }
+      .find((h) => h.object.visible && !h.object.userData.noPick && h.object.isMesh);
+  }
+  /** Nothing in front of it: a corner behind a post is not caught through the post. */
+  function inSight(point, rect) {
+    const at = screenOf(point, rect);
+    if (!at) return false;
+    const hit = firstHit(at[0], at[1], rect);
+    return !hit || hit.distance >= camera.position.distanceTo(v3(point)) - 0.8;
+  }
+  /** The ends, middles and edges near the pointer, from the shapes under it and around it. */
+  function snapsAt(cursor, rect, ro, rd) {
+    const shapes = new Map();
+    for (const [dx, dy] of [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [7, 7], [-7, 7], [7, -7], [-7, -7]]) {
+      const hit = firstHit(cursor[0] + dx, cursor[1] + dy, rect);
+      if (hit && !hit.object.userData.floor) shapes.set(`${hit.object.uuid}:${hit.instanceId ?? ""}`, hit);
+    }
+    const list = [];
+    const off = (s) => Math.hypot(s[0] - cursor[0], s[1] - cursor[1]);
+    for (const { object, instanceId } of shapes.values()) {
+      object.updateWorldMatrix(true, false);
+      const matrix = object.matrixWorld.clone();
+      if (object.isInstancedMesh && instanceId != null) {
+        const own = new THREE.Matrix4();
+        object.getMatrixAt(instanceId, own);
+        matrix.multiply(own);
       }
-      if (bp) {
-        p = bp;
-        snapped = true;
+      const e = edgesOf(object.geometry);
+      for (let i = 0; i + 5 < e.length; i += 6) {
+        const a = new THREE.Vector3(e[i], e[i + 1], e[i + 2]).applyMatrix4(matrix).toArray(),
+          b = new THREE.Vector3(e[i + 3], e[i + 4], e[i + 5]).applyMatrix4(matrix).toArray();
+        const sa = screenOf(a, rect),
+          sb = screenOf(b, rect);
+        if (!sa || !sb || offSegment(cursor, sa, sb) > REACH.endpoint) continue;
+        list.push({ kind: "endpoint", point: a, off: off(sa) }, { kind: "endpoint", point: b, off: off(sb) });
+        const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        const sm = screenOf(middle, rect);
+        if (sm) list.push({ kind: "midpoint", point: middle, off: off(sm) });
+        const near = onSegment(ro, rd, a, b),
+          sn = screenOf(near, rect);
+        if (sn) list.push({ kind: "edge", point: near, off: off(sn) });
       }
     }
-    return { p, snapped };
+    return rankSnaps(list).slice(0, 14).find((c) => inSight(c.point, rect)) ?? null;
+  }
+  /** What the pointer designates: { p, kind, axis, reference }. */
+  function pick(ev) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const cursor = [ev.clientX - rect.left, ev.clientY - rect.top];
+    const under = firstHit(cursor[0], cursor[1], rect); // leaves the ray on the pointer
+    const ro = ray.ray.origin.toArray(),
+      rd = ray.ray.direction.toArray();
+    const snap = V.snap ? snapsAt(cursor, rect, ro, rd) : null;
+    const from = first && first.toArray();
+    const locked = from ? (shiftAxis ?? lockAxis) : null;
+    if (locked !== null) {
+      // on the locked axis: a caught point gives its level, else the pointer slides along the axis
+      const free = onAxis(ro, rd, from, locked);
+      const point = snap ? levelWith(from, locked, snap.point) : free;
+      return point && { p: v3(point), kind: "axis", axis: locked, reference: snap ? snap.kind : null, locked: true };
+    }
+    if (from && V.snap && (!snap || snap.kind === "edge")) {
+      const inferred = inferAxis(ro, rd, from, cursor, (q) => screenOf(q, rect));
+      if (inferred) return { p: v3(inferred.point), kind: "axis", axis: inferred.axis };
+    }
+    if (snap) return { p: v3(snap.point), kind: snap.kind, axis: from ? axisOf(from, snap.point) : -1 };
+    return under ? { p: under.point.clone(), kind: "face", axis: from ? axisOf(from, under.point.toArray()) : -1 } : null;
+  }
+  function deltaText(a, b) {
+    return `Length ${Math.abs(b.x - a.x).toFixed(2)}" · Height ${Math.abs(b.y - a.y).toFixed(2)}" · Depth ${Math.abs(b.z - a.z).toFixed(2)}"`;
+  }
+  function showCursor(h) {
+    clearLabels(cursorLabels);
+    if (!h) return;
+    const mark = addLabel(cursorLabels, h.p, "", "snapmark k-" + h.kind);
+    mark.el.className = "snapmark k-" + h.kind;
+    const axis = h.axis >= 0 ? AXES[h.axis] : null;
+    if (axis && h.kind === "axis") mark.el.style.background = axis.color;
+    const name =
+      h.kind === "axis"
+        ? `${h.locked ? "Locked on" : "On"} ${axis.name.toLowerCase()} axis${h.reference ? ` · level with ${SNAP_NAME[h.reference].toLowerCase()}` : ""}`
+        : `${SNAP_NAME[h.kind]}${axis ? ` · on ${axis.name.toLowerCase()} axis` : ""}`;
+    const tip = addLabel(cursorLabels, h.p, "", "snaptip");
+    tip.el.className = "snaptip";
+    const title = document.createElement("b");
+    title.textContent = name;
+    if (axis) title.style.color = axis.color;
+    tip.el.appendChild(title);
+    for (const line of first ? [txtOf(first, h.p), deltaText(first, h.p)] : [`${h.p.x.toFixed(1)}", ${h.p.y.toFixed(1)}", ${h.p.z.toFixed(1)}"`]) {
+      const span = document.createElement("span");
+      span.textContent = line;
+      tip.el.appendChild(span);
+    }
+    placeLabels(cursorLabels);
+  }
+  function track(ev) {
+    const h = pick(ev);
+    showCursor(h);
+    shownAxis = h ? h.axis : -1;
+    if (first && h) updateLive(h.p, h.axis);
+    return h;
   }
   const cv = renderer.domElement;
   const onPointerDown = (e) => {
@@ -2792,18 +2857,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   };
   const onPointerMove = (e) => {
     if (!V.measure || disposed) return;
-    const h = pick(e);
-    if (!h) {
-      hover.visible = false;
-      return;
-    }
-    hover.visible = true;
-    hover.geometry.setFromPoints([h.p]);
-    hover.material.color.set(h.snapped ? "#5ccf8e" : MCOL);
-    if (first) updateLive(h.p);
-    setHelp(
-      `Pointer: X <b>${h.p.x.toFixed(1)}"</b> Y <b>${h.p.y.toFixed(1)}"</b> Z <b>${h.p.z.toFixed(1)}"</b>${h.snapped ? ' · <span style="color:#5ccf8e">snapped</span>' : ""}<br>${first ? "Click the second point (Esc cancels)" : "Click the first point"}`,
-    );
+    lastEvent = { clientX: e.clientX, clientY: e.clientY };
+    if (e.buttons) return void clearLabels(cursorLabels); // the view is being turned
+    track(e);
+  };
+  const onPointerLeave = () => {
+    lastEvent = null;
+    clearLabels(cursorLabels);
   };
   const onPointerUp = (e) => {
     if (
@@ -2818,19 +2878,28 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (!h) return;
     if (!first) {
       first = h.p.clone();
-      updateLive(h.p);
+      updateLive(h.p, -1);
+      setHelp(MEAS_SECOND);
     } else {
+      if (first.distanceTo(h.p) < 0.01) return;
       addMeasure(first, h.p.clone());
-      first = null;
-      clearLive();
+      endCurrent();
     }
+    track(e);
   };
   cv.addEventListener("pointerdown", onPointerDown);
   cv.addEventListener("pointermove", onPointerMove);
   cv.addEventListener("pointerup", onPointerUp);
-  function updateLive(p) {
+  cv.addEventListener("pointerleave", onPointerLeave);
+  function endCurrent() {
+    first = null;
+    lockAxis = shiftAxis = null;
     clearLive();
-    live = addDim(measG, liveLabels, first, p, MCOL, "meas", txtOf(first, p));
+    if (V.measure) setHelp(MEAS_START);
+  }
+  function updateLive(p, axis) {
+    clearLive();
+    live = addDim(measG, liveLabels, first, p, axis >= 0 ? AXES[axis].color : MCOL, "meas", txtOf(first, p));
   }
   function clearLive() {
     if (live) {
@@ -2846,21 +2915,23 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     return `${d.toFixed(2)}"  (${ftin(d)})`;
   }
   function addMeasure(a, b) {
-    const m = addDim(measG, measLabels, a, b, MCOL, "meas", txtOf(a, b));
-    m.a = a;
-    m.b = b;
-    m.text = `<b>${txtOf(a, b)}</b>`;
+    const axis = axisOf(a.toArray(), b.toArray());
+    const m = addDim(measG, measLabels, a, b, axis >= 0 ? AXES[axis].color : MCOL, "meas", txtOf(a, b));
+    if (axis >= 0) m.lab.el.style.borderColor = AXES[axis].color;
+    m.a = a.clone();
+    m.b = b.clone();
+    m.text = `<b>${txtOf(a, b)}</b><small>${axis >= 0 ? `On ${AXES[axis].name.toLowerCase()} axis` : deltaText(a, b)}</small>`;
     meas.push(m);
     notify();
   }
   function setMeasure(on) {
     V.measure = !!on;
-    if (!V.measure) {
-      first = null;
-      clearLive();
-      hover.visible = false;
-      V.help = MEAS_START;
-    } else V.help = MEAS_START;
+    first = null;
+    lockAxis = shiftAxis = null;
+    clearLive();
+    clearLabels(cursorLabels);
+    root.dataset.measure = V.measure ? "on" : "off";
+    V.help = MEAS_START;
     notify();
   }
   function setSnap(on) {
@@ -2875,8 +2946,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     });
     clearLabels(measLabels);
     first = null;
+    lockAxis = shiftAxis = null;
     clearLive();
-    hover.visible = false;
+    clearLabels(cursorLabels);
     V.help = MEAS_START;
     notify();
   }
@@ -2892,13 +2964,32 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (ix >= 0) measLabels.splice(ix, 1);
     notify();
   }
+  const typing = () => {
+    const at = document.activeElement;
+    return !!at && (/INPUT|SELECT|TEXTAREA/.test(at.tagName) || /slider|listbox|option|combobox/.test(at.getAttribute("role") || ""));
+  };
+  const ARROWS = { ArrowRight: 0, ArrowUp: 1, ArrowLeft: 2, ArrowDown: null };
   const onKey = (e) => {
-    if (disposed) return;
-    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
-    if (e.key === "m" || e.key === "M") setMeasure(!V.measure);
-    if (e.key === "Escape") clearMeasure();
+    if (disposed || typing()) return;
+    if (e.key === "m" || e.key === "M") return setMeasure(!V.measure);
+    if (!V.measure) return;
+    if (e.key === "Escape") return first ? (endCurrent(), lastEvent && track(lastEvent), undefined) : setMeasure(false);
+    if ((e.key === "Backspace" || e.key === "Delete") && meas.length && !first) return removeMeasure(meas.length - 1);
+    if (!first) return;
+    if (e.key in ARROWS) {
+      e.preventDefault();
+      lockAxis = ARROWS[e.key];
+    } else if (e.key === "Shift" && shiftAxis === null && shownAxis >= 0) shiftAxis = shownAxis;
+    else return;
+    if (lastEvent) track(lastEvent);
+  };
+  const onKeyUp = (e) => {
+    if (disposed || e.key !== "Shift" || shiftAxis === null) return;
+    shiftAxis = null;
+    if (lastEvent) track(lastEvent);
   };
   addEventListener("keydown", onKey);
+  addEventListener("keyup", onKeyUp);
 
   /* =====================================================================
    THEME / VISIBILITY / EXPORT / UPDATE / PUBLIC API
@@ -3215,6 +3306,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       if (pending) cancelAnimationFrame(pending);
       if (loopRAF) cancelAnimationFrame(loopRAF);
       removeEventListener("keydown", onKey);
+      removeEventListener("keyup", onKeyUp);
+      cv.removeEventListener("pointerleave", onPointerLeave);
+      clearLabels(cursorLabels);
       cv.removeEventListener("pointerdown", onPointerDown);
       cv.removeEventListener("pointermove", onPointerMove);
       cv.removeEventListener("pointerup", onPointerUp);
