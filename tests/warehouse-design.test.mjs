@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { newStudy, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
+import { addRow, autoRows, autoSpan, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
+
+const study = () => withRows(newStudy());
+
+test("the generated layout becomes rows with the same capacity", () => {
+  const s = newStudy(), generated = layout(s), edited = layout(withRows(s));
+  assert.ok(autoRows(s).length > 0);
+  assert.equal(edited.capacity, generated.capacity);
+  assert.equal(edited.allocated, generated.allocated);
+});
+test("rows are drawn again when the inputs change", () => {
+  const s = study();
+  assert.equal(withRows(s), s);
+  const changed = { ...s, building: { ...s.building, length: 450 } };
+  assert.notEqual(rowsKey(changed), changed.rowsKey);
+  assert.notEqual(withRows(changed), changed);
+});
+test("a row span stops before the next row on its line, and auto span fills the free floor", () => {
+  const s = study(), a = { ...s.rows[0], z1: s.rows[0].z0 + 30 }, c = { ...a, id: "other", z0: a.z1 + 40, z1: a.z1 + 80 };
+  const both = { ...s, rows: [a, c] };
+  assert.equal(spanLimits(both, a).max, c.z0);
+  const spanned = autoSpan([a, c], both);
+  assert.equal(spanned[0].z1, c.z0);
+  assert.equal(rowConflicts({ ...s, rows: spanned }).size, 0);
+});
+test("dragging an end snaps to whole bays and to the free limit", () => {
+  const s = study(), row = s.rows[0], { max } = spanLimits(s, row);
+  assert.equal(snapEnd(s, row, "end", max + 5).z1, max);
+  assert.ok(snapEnd(s, row, "end", row.z0 + 1).z1 > row.z0);
+});
+test("moving a row clamps it to the floor and keeps its length", () => {
+  const s = study(), row = s.rows[0], moved = snapMove(s, row, -50, -50);
+  assert.ok(moved.x >= s.building.left && moved.z0 >= s.building.front);
+  assert.equal(moved.z1 - moved.z0, row.z1 - row.z0);
+});
+test("a row is added where there is room, and deleting rows lowers the capacity", () => {
+  const base = study(), s = { ...base, rows: base.rows.slice(0, 2) }, before = layout(s).capacity;
+  const rows = addRow(s, s.products[0].id);
+  assert.ok(rows && rows.length === 3);
+  assert.ok(layout({ ...s, rows }).capacity > before);
+  assert.equal(layout({ ...s, rows: [] }).capacity, 0);
+});
+
+import { duplicateRows } from "../src/warehouse-design.ts";
+test("duplicating rows copies them beside the originals, once per copy, without overlaps", () => {
+  const base = study(), s = { ...base, rows: base.rows.slice(0, 1) };
+  const result = duplicateRows(s, [s.rows[0].id], 3);
+  assert.ok(result);
+  assert.equal(result.rows.length, 4);
+  assert.equal(result.added.length, 3);
+  assert.equal(rowConflicts({ ...s, rows: result.rows }).size, 0);
+  assert.ok(layout({ ...s, rows: result.rows }).capacity > layout(s).capacity);
+});
+test("editing a product keeps the rows; removing a product hands its rows to another", () => {
+  const s = study();
+  const edited = { ...s, products: s.products.map((p, i) => (i ? p : { ...p, demand: 5, name: "Renamed" })) };
+  assert.equal(withRows(edited), edited);
+  const removed = withRows({ ...s, products: s.products.slice(1) });
+  assert.ok(removed.rows.every((r) => r.productId === s.products[1].id));
+});
+
+import { rotateTunnel, tunnelRect } from "../src/warehouse-study.ts";
+import { addTunnel, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
+test("a bay taken out and a tunnel across a row remove positions; the gap follows a moved row", () => {
+  const base = study(), row = { ...base.rows[0], gaps: undefined }, s = { ...base, rows: [row] };
+  const full = layout(s).capacity, bay = layout(s).bays[3];
+  const cut = { ...s, rows: [removeBay(row, bay.z, bay.z + bay.depth)] };
+  assert.ok(layout(cut).capacity < full);
+  const moved = shiftRow(cut.rows[0], 10);
+  assert.equal(layout({ ...s, rows: [moved] }).capacity, layout(cut).capacity);
+  const tunnel = addTunnel(s, [row.id]);
+  assert.ok(layout({ ...s, tunnels: [tunnel] }).capacity < full);
+});
+test("a tunnel turns a quarter round its centre", () => {
+  const t = { id: "t", x: 10, z: 20, length: 30, width: 8, dir: "x" }, r = rotateTunnel(t), a = tunnelRect(t), b = tunnelRect(r);
+  assert.equal(r.dir, "z");
+  assert.equal((a.x0 + a.x1) / 2, (b.x0 + b.x1) / 2);
+  assert.equal((a.z0 + a.z1) / 2, (b.z0 + b.z1) / 2);
+  assert.equal(b.x1 - b.x0, 8);
+  assert.equal(b.z1 - b.z0, 30);
+});
+test("a full layout of a large building is generated in well under three seconds", () => {
+  const s = newStudy();
+  s.building = { ...s.building, length: 800, width: 625 };
+  s.products = s.products.map((p) => ({ ...p, demand: 6000 }));
+  const t = performance.now(), ready = withRows(s);
+  layout(ready);
+  assert.ok(performance.now() - t < 3000);
+});
+
+import { bayTunnel, blockRows, scopeIds, setSideGap, sideGaps } from "../src/warehouse-design.ts";
+
+const only = (s, row) => ({ ...s, rows: [row] });
+
+test("a row has its own levels, capped by the height, and can leave the floor empty", () => {
+  const s = study(), row = s.rows[0], base = layout(only(s, row)), levels = base.bays[0].levels;
+  const less = layout(only(s, { ...row, levels: 1 }));
+  assert.equal(less.bays[0].levels, 1);
+  const tall = layout(only(s, { ...row, levels: 99 }));
+  assert.equal(tall.bays[0].levels, levels);
+  assert.ok(tall.warnings.some((w) => w.includes("99 levels asked")));
+  const bare = layout(only(s, { ...row, floor: false }));
+  assert.equal(bare.capacity, base.capacity / levels * (levels - 1));
+  assert.ok(bare.bays.every((b) => b.from === 1));
+});
+
+test("a block fills the drawn zone with whole bays and keeps the aisle", () => {
+  const s = { ...study(), rows: [] }, b = s.building, productId = s.products[0].id;
+  const rows = blockRows(s, { x0: 60, z0: 90, x1: 0, z1: 0 }, { productId, aisle: 12, paired: false, count: 0 });
+  assert.ok(rows.length > 1);
+  assert.equal(rowConflicts({ ...s, rows }).size, 0);
+  assert.ok(rows.every((r) => r.x >= b.left && r.z0 >= b.front && r.z1 <= 90));
+  assert.ok(Math.abs(sideGaps({ ...s, rows }, rows[0]).right.gap - 12) < 1e-9);
+  assert.equal(blockRows(s, { x0: 0, z0: 0, x1: 60, z1: 90 }, { productId, aisle: 12, paired: false, count: 2 }).length, 2);
+  const paired = blockRows(s, { x0: 0, z0: 0, x1: 90, z1: 90 }, { productId, aisle: 12, paired: true, count: 3 });
+  assert.ok(Math.abs(sideGaps({ ...s, rows: paired }, paired[0]).right.gap - 1) < 1e-9);
+  assert.ok(Math.abs(sideGaps({ ...s, rows: paired }, paired[1]).right.gap - 12) < 1e-9);
+  assert.deepEqual(blockRows(s, { x0: 0, z0: 0, x1: 2, z1: 2 }, { productId, aisle: 12, paired: false, count: 0 }), []);
+});
+
+test("the distance to the next row can be set, and an overlap is refused", () => {
+  const s = { ...study(), rows: [] };
+  const rows = blockRows(s, { x0: 0, z0: 0, x1: 120, z1: 90 }, { productId: s.products[0].id, aisle: 12, paired: false, count: 3 });
+  const both = { ...s, rows }, moved = setSideGap(both, rows[1], "left", 9);
+  assert.ok(Math.abs(sideGaps({ ...both, rows: [rows[0], moved, rows[2]] }, moved).left.gap - 9) < 1e-9);
+  assert.equal(setSideGap(both, rows[1], "left", 1000), undefined);
+  assert.equal(setSideGap(both, rows[1], "left", -1), undefined);
+});
+
+test("a change can be spread to the selection, the product or all rows", () => {
+  const s = study(), [a, c] = s.rows, rows = [a, { ...c, productId: "other" }], t = { ...s, rows };
+  assert.deepEqual(scopeIds(t, a.id, [], "row"), [a.id]);
+  assert.deepEqual(scopeIds(t, a.id, [a.id, c.id], "selected"), [a.id, c.id]);
+  assert.deepEqual(scopeIds(t, a.id, [], "product"), [a.id]);
+  assert.deepEqual(scopeIds(t, a.id, [], "all"), [a.id, c.id]);
+});
+test("taking one bay out leaves every other bay where its neighbours are", () => {
+  for (const system of ["Single Selective", "Push Back"]) {
+    const base = withRows({ ...newStudy(), system }), row = base.rows[0];
+    const one = layout({ ...base, rows: [{ ...row, z1: row.z0 + 60 }] }).bays;
+    assert.ok(one.length >= 3);
+    const length = one[2].z + one[2].depth - row.z0;
+    const s = { ...base, rows: [{ ...row, z1: row.z0 + length }] };
+    const before = layout(s).bays;
+    assert.equal(before.length, 3);
+    for (const gone of before) {
+      const after = layout({ ...s, rows: [removeBay(s.rows[0], gone.z, gone.z + gone.depth)] }).bays;
+      assert.equal(after.length, 2, `${system}: only one bay goes`);
+    }
+  }
+});
+
+test("a tunnel in a bay leaves the passage free and keeps the levels above", () => {
+  const s = study(), row = s.rows[0], one = only(s, row), base = layout(one), bay = base.bays[1];
+  const tunnel = bayTunnel(one, [row.id], { z0: bay.z, z1: bay.z + bay.depth });
+  const next = layout({ ...one, tunnels: [{ ...tunnel, clear: 1 }] });
+  assert.equal(next.bays.length, base.bays.length);
+  assert.equal(next.bays[1].from, 1);
+  assert.equal(next.bays[1].positions, bay.positions / bay.levels * (bay.levels - 1));
+  assert.equal(next.capacity, base.capacity - bay.positions / bay.levels);
+  // Higher than the rack, or without a passage height: the bay is gone.
+  for (const clear of [200, undefined]) assert.equal(layout({ ...one, tunnels: [{ ...tunnel, clear }] }).bays.length, base.bays.length - 1);
+});
+test("a bay changed on its own leaves the other bays as they were", () => {
+  const base = study(), row = { ...base.rows[0], gaps: undefined };
+  const s = { ...base, rows: [{ ...row, z1: row.z0 + 60 }] };
+  const before = layout(s).bays, target = before[1];
+  const same = (a, b) => a.levels === b.levels && a.palletsAcross === b.palletsAcross && !a.from === !b.from;
+  for (const change of [{ levels: target.levels - 1 }, { floor: false }, { bay: target.palletsAcross === 2 ? 1 : 2 }]) {
+    const rows = editBay(s, row.id, target.z, change);
+    assert.ok(rows);
+    const after = layout({ ...s, rows }).bays;
+    assert.ok(!same(after[1], target));
+    assert.equal(after.length, before.length);
+    for (const i of [0, 2, 3]) assert.ok(same(after[i], before[i]) && Math.abs(after[i].z - before[i].z) < 0.01);
+  }
+  const narrow = editBay(s, row.id, target.z, { bay: 1 });
+  const back = editBay({ ...s, rows: narrow }, row.id, target.z, { bay: 2 });
+  assert.deepEqual(layout({ ...s, rows: back }).bays.map((b) => [b.z, b.palletsAcross]), before.map((b) => [b.z, b.palletsAcross]));
+  const rows = editBay(s, row.id, target.z, { levels: 1 });
+  assert.equal(layout({ ...s, rows: [overBays(rows[0], { levels: 2 })] }).bays[1].levels, 2);
+});

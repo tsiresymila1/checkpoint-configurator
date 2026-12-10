@@ -1,0 +1,143 @@
+import { useEffect, useRef } from "react";
+import { moveTunnel, shiftRow, snapEnd, snapMove } from "./warehouse-design";
+import { rowConflicts, type RackRow, type Study, type Tunnel } from "./warehouse-study";
+
+export type BaySel = { rowId: string; z0: number; z1: number };
+/** What the 2D and 3D views need to edit the layout: the selection, and how an edit is reported (with the rows before it, for undo). */
+export type Design = {
+  selectedIds: string[];
+  onSelect: (ids: string[]) => void;
+  onRows: (rows: RackRow[], before?: RackRow[]) => void;
+  tunnelId: string | null;
+  onTunnel: (id: string | null) => void;
+  onTunnels: (tunnels: Tunnel[], before?: Tunnel[]) => void;
+  bay: BaySel | null;
+  onBay: (bay: BaySel | null) => void;
+  /** Protectors dropped on a row. */
+  onGuard: (rowId: string) => void;
+  /** The block being placed: its zone and the rows it would add. Undefined: no block tool. */
+  block?: { rect: Rect | null; preview: RackRow[]; onRect: (rect: Rect) => void };
+  /** Right click on a row, a bay node or a tunnel. */
+  onMenu: (menu: Menu) => void;
+};
+/** Where the context menu opens (screen pixels) and what it is about. */
+export type Menu = { x: number; y: number; rowId?: string; tunnelId?: string; bay?: BaySel };
+type Point = { x: number; z: number };
+/** The data type of a protector dragged from the panel onto a row. */
+export const GUARD_DRAG = "application/x-row-guard";
+/** The two points of the plan scale being picked on the 2D plan. */
+export type Measure = { points: Point[]; onPoint: (p: Point) => void };
+export type Rect = { x0: number; z0: number; x1: number; z1: number };
+type Drag =
+  | { type: "row"; kind: "move" | "start" | "end"; id: string; ids: string[]; before: RackRow[]; dx: number; dz: number }
+  | { type: "tunnel"; id: string; before: Tunnel[]; dx: number; dz: number };
+type Grab = { shiftKey: boolean; nativeEvent: PointerEvent };
+type Click = { nativeEvent: MouseEvent; preventDefault?: () => void; stopPropagation: () => void };
+
+/** The gestures of the design mode, the same in the 2D plan and in 3D: move a row or a tunnel, drag the end of a row.
+ *  `toPoint` turns a pointer into a place on the floor (feet); `grab` tells the view that a drag is on. */
+export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEvent) => Point | null, grab: (on: boolean) => void) {
+  const drag = useRef<Drag | null>(null);
+  const latest = useRef({ study, design, toPoint, grab });
+  latest.current = { study, design, toPoint, grab };
+
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      const d = drag.current,
+        { study: s, design: ds, toPoint: at } = latest.current,
+        p = d && at(event);
+      if (!d || !p) return;
+      if (d.type === "tunnel") {
+        const base = d.before.find((t) => t.id === d.id);
+        if (base) ds.onTunnels(d.before.map((t) => (t.id === d.id ? moveTunnel(s, base, p.x - d.dx, p.z - d.dz) : t)));
+        return;
+      }
+      const base = d.before.find((r) => r.id === d.id);
+      if (!base) return;
+      // Snap against the rows that stay; the others of the selection follow by the same shift.
+      const rest = { ...s, rows: d.before.filter((r) => r.id === d.id || !d.ids.includes(r.id)) },
+        next = d.kind === "move" ? snapMove(rest, base, p.x - d.dx, p.z - d.dz) : snapEnd(rest, base, d.kind, p.z),
+        shiftX = next.x - base.x,
+        shiftZ = next.z0 - base.z0;
+      ds.onRows(
+        d.before.map((r) =>
+          r.id === d.id
+            ? next
+            : d.kind === "move" && d.ids.includes(r.id)
+              ? { ...shiftRow(r, shiftZ), x: r.x + shiftX }
+              : r,
+        ),
+      );
+    };
+    const up = () => {
+      const d = drag.current;
+      if (!d) return;
+      drag.current = null;
+      const { study: s, design: ds, grab: g } = latest.current;
+      g(false);
+      if (d.type === "tunnel") {
+        if (JSON.stringify(d.before) !== JSON.stringify(s.tunnels)) ds.onTunnels(s.tunnels ?? [], d.before);
+        return;
+      }
+      // A drop that overlaps another row or leaves the floor goes back where it was.
+      const bad = rowConflicts(s);
+      if (d.ids.some((id) => bad.has(id))) ds.onRows(d.before);
+      else if (JSON.stringify(d.before) !== JSON.stringify(s.rows)) ds.onRows(s.rows ?? [], d.before);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      latest.current.grab(false);
+    };
+  }, []);
+
+  return {
+    dragging: () => !!drag.current,
+    menu(e: Click, about: Omit<Menu, "x" | "y">) {
+      e.stopPropagation();
+      e.nativeEvent.preventDefault();
+      const { design: ds } = latest.current;
+      if (about.rowId && !ds.selectedIds.includes(about.rowId)) ds.onSelect([about.rowId]);
+      ds.onBay(about.bay ?? null);
+      ds.onTunnel(about.tunnelId ?? null);
+      if (about.tunnelId) ds.onSelect([]);
+      ds.onMenu({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ...about });
+    },
+    row(kind: "move" | "start" | "end", row: RackRow, e: Grab) {
+      // Only the main button drags; the right one opens the menu.
+      if (e.nativeEvent.button !== 0) return;
+      const { design: ds, study: s } = latest.current;
+      ds.onTunnel(null);
+      ds.onBay(null);
+      // Shift adds a row to the selection or takes it off, without dragging.
+      if (e.shiftKey) {
+        ds.onSelect(ds.selectedIds.includes(row.id) ? ds.selectedIds.filter((id) => id !== row.id) : [...ds.selectedIds, row.id]);
+        return;
+      }
+      const ids = kind === "move" && ds.selectedIds.includes(row.id) ? ds.selectedIds : [row.id];
+      ds.onSelect(ids);
+      const p = latest.current.toPoint(e.nativeEvent);
+      drag.current = { type: "row", kind, id: row.id, ids, before: s.rows ?? [], dx: p ? p.x - row.x : 0, dz: p ? p.z - row.z0 : 0 };
+      latest.current.grab(true);
+    },
+    tunnel(t: Tunnel, e: Grab) {
+      if (e.nativeEvent.button !== 0) return;
+      const { design: ds, study: s } = latest.current;
+      ds.onSelect([]);
+      ds.onBay(null);
+      ds.onTunnel(t.id);
+      const p = latest.current.toPoint(e.nativeEvent);
+      drag.current = { type: "tunnel", id: t.id, before: s.tunnels ?? [], dx: p ? p.x - t.x : 0, dz: p ? p.z - t.z : 0 };
+      latest.current.grab(true);
+    },
+    bay(sel: BaySel) {
+      const { design: ds } = latest.current;
+      ds.onTunnel(null);
+      ds.onBay(sel);
+    },
+  };
+}

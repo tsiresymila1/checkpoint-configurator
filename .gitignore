@@ -30,7 +30,7 @@ docs/backup/rclone.conf
 
 # Fichiers de travail / dumps locaux
 zoho-*
-warehouse-*
+/warehouse-*
 *.deluge
 render-check*.png
 .preview-*.png

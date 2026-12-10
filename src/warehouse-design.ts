@@ -1,0 +1,299 @@
+import { autoLayout, collider, layout, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study.ts";
+
+/** Pure rules of the design mode of the 3D view: where rows start, how they snap, how far they can span. */
+const STEP = 0.5;
+const SNAP = 2;
+const round = (n: number, to = STEP) => Math.round(n / to) * to;
+const newId = () => (globalThis.crypto?.randomUUID?.() ?? `row-${Math.random().toString(36).slice(2)}`);
+const widthOf = (s: Study, r: RackRow) => rowSpec(s, r.productId).width;
+const aisleOf = (s: Study) => trucks.find((t) => t.id === s.truck)?.aisle ?? 9;
+
+/** The generated layout, as rows to edit. */
+export function autoRows(s: Study): RackRow[] {
+  const bays = autoLayout({ ...s, rows: undefined, rowsKey: undefined }).bays,
+    byRow = new Map<number, typeof bays>();
+  for (const bay of bays) byRow.set(bay.row, [...(byRow.get(bay.row) ?? []), bay]);
+  return [...byRow.values()].map((group) => ({
+    id: newId(),
+    productId: group[0].productId,
+    x: Math.min(...group.map((x) => x.x)),
+    z0: Math.min(...group.map((x) => x.z)),
+    z1: Math.max(...group.map((x) => x.z + x.depth)),
+  }));
+}
+
+/** Rows ready to edit for this study, drawn again when the inputs behind them changed. */
+export function withRows(s: Study): Study {
+  if (!s.rows || s.rowsKey !== rowsKey(s)) return { ...s, rows: autoRows(s), rowsKey: rowsKey(s) };
+  // A product taken off the study leaves its rows to the first product.
+  const known = new Set(s.products.map((p) => p.id));
+  return s.products.length && s.rows.some((r) => !known.has(r.productId))
+    ? { ...s, rows: s.rows.map((r) => (known.has(r.productId) ? r : { ...r, productId: s.products[0].id })) }
+    : s;
+}
+
+/** How far a row can extend before a wall or another row: the free span around it. Columns do not stop it: the bays go around them. */
+export function spanLimits(s: Study, row: RackRow) {
+  const b = s.building,
+    w = widthOf(s, row),
+    others = (s.rows ?? []).filter((o) => o.id !== row.id && o.x < row.x + w - 1e-6 && o.x + widthOf(s, o) > row.x + 1e-6),
+    lo = b.front,
+    hi = b.length - b.back,
+    blocked = (a: number, c: number) => others.some((o) => a < o.z1 - 1e-6 && c > o.z0 + 1e-6);
+  let max = row.z1,
+    min = row.z0;
+  while (max + STEP <= hi + 1e-6 && !blocked(max, max + STEP)) max += STEP;
+  while (min - STEP >= lo - 1e-6 && !blocked(min - STEP, min)) min -= STEP;
+  return { min, max };
+}
+
+/** A row dragged to (x, z0): clamped to the floor, and drawn to the neighbours' edges, an aisle away from them, or the walls. */
+export function snapMove(s: Study, row: RackRow, x: number, z0: number) {
+  const b = s.building,
+    w = widthOf(s, row),
+    length = row.z1 - row.z0,
+    aisle = aisleOf(s),
+    others = (s.rows ?? []).filter((o) => o.id !== row.id),
+    xMax = b.width - b.right - w,
+    zMax = b.length - b.back - length;
+  const near = (value: number, candidates: number[]) => {
+    const best = candidates.reduce((a, c) => (Math.abs(c - value) < Math.abs(a - value) ? c : a), Infinity);
+    return Math.abs(best - value) <= SNAP ? best : round(value);
+  };
+  const xs = [b.left, xMax, ...others.flatMap((o) => [o.x + widthOf(s, o), o.x + widthOf(s, o) + aisle, o.x - w, o.x - w - aisle])],
+    zs = [b.front, zMax, ...others.flatMap((o) => [o.z1, o.z0 - length, o.z0, o.z1 - length])];
+  const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
+  const nx = clamp(near(x, xs), b.left, xMax),
+    nz = clamp(near(z0, zs), b.front, zMax);
+  return shiftRow({ ...row, x: nx }, nz - row.z0);
+}
+
+/** A row moved along the building; the gaps in it go with it. */
+export const shiftRow = (row: RackRow, dz: number): RackRow => ({
+  ...row,
+  z0: row.z0 + dz,
+  z1: row.z1 + dz,
+  ...(row.gaps ? { gaps: row.gaps.map((g) => ({ ...g, z0: g.z0 + dz, z1: g.z1 + dz })) } : {}),
+  ...(row.edits ? { edits: row.edits.map((e) => ({ ...e, z: e.z + dz })) } : {}),
+});
+
+/** A bay taken out of a row: the row keeps its length and the bay's place stays empty. */
+export const removeBay = (row: RackRow, z0: number, z1: number): RackRow => ({
+  ...row,
+  gaps: [...(row.gaps ?? []), { z0, z1 }],
+  ...(row.edits ? { edits: row.edits.filter((e) => e.z < z0 || e.z >= z1) } : {}),
+});
+
+/** One bay changed on its own: the others stay where they are. A narrower bay leaves its freed floor empty;
+ *  a wider one pushes what follows. Returns null when the width asked does not stand there. */
+export function editBay(s: Study, rowId: string, z0: number, change: Omit<BayEdit, "z">): RackRow[] | null {
+  const rows = s.rows ?? [],
+    index = rows.findIndex((r) => r.id === rowId),
+    row = rows[index],
+    old = layout(s).bays.find((b) => b.row === index + 1 && Math.abs(b.z - z0) < 0.01);
+  if (!row || !old) return null;
+  const unit = rowSpec(s, row.productId).unit,
+    mine = (row.edits ?? []).find((e) => e.z >= old.z && e.z < old.z + unit),
+    edits = [...(row.edits ?? []).filter((e) => e !== mine), { ...mine, ...change, z: old.z + unit / 2 }];
+  let next: RackRow = { ...row, edits };
+  if (change.bay) {
+    const selective = s.system === "Single Selective",
+      space = selective ? 0.35 : 0,
+      end = old.z + old.depth,
+      // The floor left empty when this bay was narrowed before is part of its place.
+      left = (row.gaps ?? []).find((g) => g.trim && g.z0 > old.z && g.z0 < end + 0.01),
+      slot = left?.z1 ?? end + space,
+      length = unit * change.bay + (selective ? 0.35 * (change.bay - 1) : 0),
+      after = old.z + length + space,
+      delta = Math.max(0, after - slot),
+      move = (z: number) => (z >= slot - 0.01 ? z + delta : z),
+      gaps = (row.gaps ?? []).filter((g) => g !== left).map((g) => ({ ...g, z0: move(g.z0), z1: move(g.z1) }));
+    if (after < slot - 0.01) gaps.push({ z0: old.z + length, z1: slot, trim: true });
+    next = {
+      ...next,
+      z1: delta ? Math.min(row.z1 + delta, Math.max(row.z1, spanLimits(s, row).max)) : row.z1,
+      gaps,
+      edits: edits.map((e) => ({ ...e, z: move(e.z) })),
+    };
+  }
+  const result = rows.map((r) => (r.id === rowId ? next : r));
+  if (change.bay && !layout({ ...s, rows: result }).bays.some((b) => b.row === index + 1 && Math.abs(b.z - old.z) < 0.01 && b.palletsAcross === change.bay)) return null;
+  return result;
+}
+
+/** A setting given to a whole row replaces the same setting of its bays. */
+export const overBays = (row: RackRow, change: Partial<RackRow>): RackRow => {
+  const next = { ...row, ...change },
+    keys = (["bay", "levels", "floor"] as const).filter((k) => k in change);
+  if (!row.edits || !keys.length) return next;
+  return { ...next, edits: row.edits.map((e) => { const kept = { ...e }; for (const k of keys) delete kept[k]; return kept; }) };
+};
+
+/** A tunnel through the racking where the rows are: across the selected rows (or all), at the middle of their length. */
+export function addTunnel(s: Study, rowIds: string[] = []): Tunnel {
+  const b = s.building,
+    rows = (s.rows ?? []).filter((r) => !rowIds.length || rowIds.includes(r.id)),
+    aisle = aisleOf(s),
+    x0 = rows.length ? Math.min(...rows.map((r) => r.x)) - 1 : b.left,
+    x1 = rows.length ? Math.max(...rows.map((r) => r.x + widthOf(s, r))) + 1 : b.width - b.right,
+    z = rows.length ? (Math.min(...rows.map((r) => r.z0)) + Math.max(...rows.map((r) => r.z1))) / 2 : b.length / 2;
+  return { id: newId(), dir: "x", x: round(x0), z: round(z - aisle / 2), length: Math.max(6, round(x1 - x0)), width: aisle, clear: PASSAGE };
+}
+
+const PASSAGE = 10;
+/** A tunnel through exactly one bay, and through the same bay of the other rows given. */
+export function bayTunnel(s: Study, rowIds: string[], bay: { z0: number; z1: number }): Tunnel | undefined {
+  const rows = (s.rows ?? []).filter((r) => rowIds.includes(r.id));
+  if (!rows.length) return undefined;
+  const x0 = Math.min(...rows.map((r) => r.x)),
+    x1 = Math.max(...rows.map((r) => r.x + widthOf(s, r)));
+  return { id: newId(), dir: "x", x: x0, z: bay.z0, length: x1 - x0, width: bay.z1 - bay.z0, clear: PASSAGE };
+}
+
+/** A tunnel dragged to (x, z): whole half-feet, kept inside the building. */
+export function moveTunnel(s: Study, t: Tunnel, x: number, z: number): Tunnel {
+  const r = tunnelRect({ ...t, x: 0, z: 0 }),
+    b = s.building;
+  return { ...t, x: Math.min(Math.max(round(x), 0), Math.max(0, b.width - r.x1)), z: Math.min(Math.max(round(z), 0), Math.max(0, b.length - r.z1)) };
+}
+
+/** An end of a row dragged to z: whole bays, and the whole free span when it is close (auto span). */
+export function snapEnd(s: Study, row: RackRow, end: "start" | "end", z: number) {
+  const unit = rowSpec(s, row.productId).unit,
+    { min, max } = spanLimits(s, row);
+  if (end === "end") {
+    let z1 = row.z0 + Math.max(1, Math.round((z - row.z0) / unit)) * unit;
+    if (z1 > max || Math.abs(z - max) <= unit * 1.5) z1 = max;
+    return { ...row, z1: Math.max(row.z0 + unit, z1) };
+  }
+  let z0 = row.z1 - Math.max(1, Math.round((row.z1 - z) / unit)) * unit;
+  if (z0 < min || Math.abs(z - min) <= unit * 1.5) z0 = min;
+  return { ...row, z0: Math.min(row.z1 - unit, z0) };
+}
+
+/** Every row stretched over the free span around it, rows in turn so that none takes the room of another. */
+export function autoSpan(rows: RackRow[], s: Study): RackRow[] {
+  const out = [...rows];
+  out.forEach((row, i) => {
+    const { min, max } = spanLimits({ ...s, rows: out }, row);
+    out[i] = { ...row, z0: min, z1: max };
+  });
+  return out;
+}
+
+/** A row with no column in its way: all its bays can be placed. */
+const clear = (s: Study, r: RackRow) => !collider(s.building)(r.x, r.z0, widthOf(s, r), r.z1 - r.z0);
+/** Offsets to try for a copy beside a row: an aisle over, back to back, the other side, then a little further each time. */
+const offsetsFor = (w: number, aisle: number) => {
+  const near = [w + aisle, w, -(w + aisle), -w], far: number[] = [];
+  for (let k = 1; k <= 30; k++) far.push(w + aisle + k * 0.5, -(w + aisle + k * 0.5));
+  return [...near, ...far];
+};
+
+/** A new row of a product, where there is room: beside the others with an aisle between, over the whole free span. */
+export function addRow(s: Study, productId: string): RackRow[] | undefined {
+  const b = s.building,
+    rows = s.rows ?? [],
+    w = rowSpec(s, productId).width,
+    unit = rowSpec(s, productId).unit,
+    aisle = aisleOf(s),
+    xs = [b.left, ...rows.flatMap((o) => offsetsFor(widthOf(s, o), aisle).map((off) => o.x + off + (off < 0 ? widthOf(s, o) - w : 0)))]
+      .map((x) => round(x))
+      .filter((x) => x >= b.left - 1e-6 && x + w <= b.width - b.right + 1e-6)
+      .sort((a, c) => a - c);
+  for (const x of xs) {
+    const row: RackRow = { id: newId(), productId, x, z0: b.front, z1: b.front + unit },
+      probe = { ...s, rows: [...rows, row] };
+    if (rowConflicts(probe).has(row.id)) continue;
+    const { min, max } = spanLimits(probe, row);
+    if (max - min >= unit * 2 && clear(s, { ...row, z0: min, z1: max })) return [...rows, { ...row, z0: min, z1: max }];
+  }
+  return undefined;
+}
+
+/** Copies of rows, each next to the one it copies: an aisle over, then back to back, then the other side.
+ *  Returns the new rows, or undefined when a copy has no room. */
+export function duplicateRows(s: Study, ids: string[], copies = 1): { rows: RackRow[]; added: string[] } | undefined {
+  const aisle = aisleOf(s);
+  let rows = [...(s.rows ?? [])];
+  const added: string[] = [];
+  let sources = rows.filter((r) => ids.includes(r.id));
+  for (let n = 0; n < copies; n++) {
+    const made: RackRow[] = [];
+    for (const src of sources) {
+      const w = widthOf(s, src);
+      const free = (c: RackRow) => !rowConflicts({ ...s, rows: [...rows, ...made, c] }).has(c.id);
+      const tries = offsetsFor(w, aisle).map((o) => ({ ...src, id: newId(), x: round(src.x + o) }));
+      const place = tries.find((c) => free(c) && clear(s, c)) ?? tries.find(free);
+      if (!place) return undefined;
+      made.push(place);
+    }
+    rows = [...rows, ...made];
+    added.push(...made.map((r) => r.id));
+    sources = made;
+  }
+  return { rows, added };
+}
+
+export { rowConflicts, rowSpec };
+
+/** Whom a change of the row menu applies to. */
+export type Scope = "row" | "selected" | "product" | "all";
+export function scopeIds(s: Study, rowId: string, selected: string[], scope: Scope): string[] {
+  const rows = s.rows ?? [],
+    row = rows.find((r) => r.id === rowId);
+  if (!row) return [];
+  if (scope === "all") return rows.map((r) => r.id);
+  if (scope === "product") return rows.filter((r) => r.productId === row.productId).map((r) => r.id);
+  if (scope === "selected" && selected.includes(rowId)) return selected;
+  return [rowId];
+}
+
+const FLUE = 1;
+/** A block drawn on the floor: rows running along the building, an aisle between them (or in back-to-back pairs, a flue between them). */
+export type BlockSpec = { productId: string; aisle: number; paired: boolean; count: number };
+export function blockRows(s: Study, rect: { x0: number; z0: number; x1: number; z1: number }, spec: BlockSpec): RackRow[] {
+  const b = s.building,
+    { width: w, unit } = rowSpec(s, spec.productId),
+    x0 = Math.max(b.left, round(Math.min(rect.x0, rect.x1))),
+    x1 = Math.min(b.width - b.right, Math.max(rect.x0, rect.x1)),
+    z0 = Math.max(b.front, round(Math.min(rect.z0, rect.z1))),
+    zEnd = Math.min(b.length - b.back, Math.max(rect.z0, rect.z1)),
+    bays = Math.floor((zEnd - z0) / unit);
+  if (bays < 1) return [];
+  const z1 = z0 + bays * unit,
+    out: RackRow[] = [],
+    existing = s.rows ?? [];
+  let x = x0;
+  for (let i = 0; x + w <= x1 + 1e-6 && (!spec.count || i < spec.count); i++) {
+    const row: RackRow = { id: newId(), productId: spec.productId, x, z0, z1 };
+    if (!rowConflicts({ ...s, rows: [...existing, ...out, row] }).has(row.id)) out.push(row);
+    // Back to back: the second row of a pair touches the first; the aisle follows the pair.
+    x += w + (spec.paired && i % 2 === 0 ? FLUE : spec.aisle);
+  }
+  return out;
+}
+
+/** The free distance from a row to what faces it on each side: the next row, or the wall clearance. */
+export function sideGaps(s: Study, row: RackRow) {
+  const b = s.building,
+    w = widthOf(s, row),
+    beside = (s.rows ?? []).filter((o) => o.id !== row.id && o.z0 < row.z1 - 1e-6 && o.z1 > row.z0 + 1e-6);
+  let left = { edge: b.left, id: undefined as string | undefined },
+    right = { edge: b.width - b.right, id: undefined as string | undefined };
+  for (const o of beside) {
+    const far = o.x + widthOf(s, o);
+    if (far <= row.x + 1e-6 && far > left.edge) left = { edge: far, id: o.id };
+    if (o.x >= row.x + w - 1e-6 && o.x < right.edge) right = { edge: o.x, id: o.id };
+  }
+  return { left: { ...left, gap: row.x - left.edge }, right: { ...right, gap: right.edge - (row.x + w) } };
+}
+
+/** The row moved so that one side has the asked distance; undefined when it would not fit there. */
+export function setSideGap(s: Study, row: RackRow, side: "left" | "right", gap: number): RackRow | undefined {
+  if (!Number.isFinite(gap) || gap < 0) return undefined;
+  const near = sideGaps(s, row)[side],
+    x = side === "left" ? near.edge + gap : near.edge - gap - widthOf(s, row),
+    moved = { ...row, x };
+  return rowConflicts({ ...s, rows: (s.rows ?? []).map((r) => (r.id === row.id ? moved : r)) }).has(row.id) ? undefined : moved;
+}
