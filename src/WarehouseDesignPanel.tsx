@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw } from "lucide-react";
+import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw, Grid3x3, BoxSelect, SquareX, ArrowDownToLine, Route, CircleX, RefreshCcw, Ruler } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import StudyNumber from "./StudyNumber";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
 import { layout, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, editBay, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, editBay, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
 import { productColors } from "./warehouse-preview";
 
 const fmt = (n: number) => n.toLocaleString("en-CA", { maximumFractionDigits: 1 });
+
+/** Tunnels are kept in feet and shown in inches. */
+const inches = (feet: number) => Math.round(feet * 1200) / 100;
 
 const money = (n: number) => n.toLocaleString("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
 
@@ -28,12 +32,13 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     [note, setNote] = useState(""),
     [copies, setCopies] = useState(1),
     [block, setBlock] = useState<{ rect: Rect | null; spec: BlockSpec } | null>(null),
+    [tape, setTape] = useState<{ points: { x: number; z: number }[] } | null>(null),
     [scope, setScope] = useState<Scope>("selected");
   const ruler = usePlanMeasure(),
     { measure, setMeasure, askView } = ruler;
   const rows = study.rows ?? [];
   const live = useRef({ study, selected, past, future, copies, tunnelId, bay, tool: false });
-  live.current = { study, selected, past, future, copies, tunnelId, bay, tool: !!block || !!measure };
+  live.current = { study, selected, past, future, copies, tunnelId, bay, tool: !!block || !!measure || !!tape };
   const preview = useMemo(() => (block?.rect && study.rows ? blockRows(study, block.rect, block.spec) : []), [block, study]);
 
   // The rows are drawn from the demand when the design opens, and again when the building, system or truck changes.
@@ -104,9 +109,21 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const made = layout({ ...s, rows: next }).bays.find((x) => x.row === next.findIndex((r) => r.id === b.rowId) + 1 && Math.abs(x.z - b.z0) < 0.01);
     if (made) setBay({ rowId: b.rowId, z0: made.z, z1: made.z + made.depth });
   };
+  const detachPart = (what: "bay" | "group") => {
+    const { study: s, bay: b } = live.current;
+    if (!b || !s.rows) return;
+    const made = detach(s, b.rowId, b.z0, what);
+    if (!made) return setNote(`This ${what} is already a row of its own: drag it.`);
+    setRows(made.rows, s.rows);
+    setSelected([made.id]);
+    setBay(null);
+    setNote(`The ${what} is on its own: drag it to move it. Ctrl+Z joins it back.`);
+  };
   const newTunnel = () => {
-    const { study: s, selected: sel } = live.current,
-      t = addTunnel(s, sel);
+    const { study: s, selected: sel, bay: b } = live.current;
+    // With a bay picked, the tunnel goes through that bay only.
+    if (b) return tunnelBay();
+    const t = addTunnel(s, sel);
     setTunnels([...(s.tunnels ?? []), t], s.tunnels ?? []);
     setSelected([]);
     setBay(null);
@@ -144,7 +161,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const s = live.current.study;
     if (!s.rows || !which.length) return;
     const result = duplicateRows(s, which, count);
-    if (!result) return setNote("There is no room to copy here: move the rows or free some floor first.");
+    if (!result) return setNote("There is no free floor large enough for a copy. Delete or shorten a row first.");
     setRows(result.rows, s.rows);
     setSelected(result.added.slice(-which.length));
   };
@@ -163,8 +180,15 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const s = live.current.study;
     if (s.rows) setRows(autoSpan(s.rows, s), s.rows);
   };
+  const toggleTape = () => {
+    setBlock(null);
+    setMeasure(null);
+    setTape((t) => (t ? null : { points: [] }));
+    if (!tape) askView();
+  };
   const startBlock = () => {
     const s = live.current.study;
+    setTape(null);
     setMeasure(null);
     setBlock({ rect: null, spec: { productId: s.products[0].id, aisle: trucks.find((t) => t.id === s.truck)?.aisle ?? 9, paired: s.system === "Selective Racking", count: 0 } });
     setSelected([]);
@@ -178,6 +202,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setBlock(null);
   };
   const startMeasure = (next: typeof measure) => {
+    setTape(null);
     setMeasure(next);
     if (next) {
       setBlock(null);
@@ -213,7 +238,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       const { study: s, selected: sel, bay: pickedBay, tunnelId: pickedTunnel } = live.current,
         key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (key === "escape" && live.current.tool) return void setBlock(null);
+      if (key === "escape" && live.current.tool) return void (setBlock(null), setTape(null));
       if (mod && key === "z") (e.preventDefault(), e.shiftKey ? redo() : undo());
       else if (mod && key === "y") (e.preventDefault(), redo());
       else if (mod && key === "a") (e.preventDefault(), setSelected((s.rows ?? []).map((r) => r.id)));
@@ -243,12 +268,15 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
   return {
     selected: picked, setSelected, past, future, note, setNote, copies, setCopies,
     rate, prices, setPrices, menu: active ? menu : null, setMenu,
-    tunnelId, bay, changeBay, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
+    tunnelId, bay, detachPart, changeBay, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
     block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, viewAsked: ruler.asked,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
+    tape, toggleTape,
     view: {
+      tape: active && tape ? { points: tape.points, onPoint: (p: { x: number; z: number }) => setTape((t) => (t && t.points.length < 2 ? { points: [...t.points, p] } : { points: [p] })) } : undefined,
+      onRefused: setNote,
       onGuard: (id: string) => edit({ guards: true }, selected.includes(id) ? picked : [id]),
       block: active && block ? { rect: block.rect, preview, onRect: (rect: Rect) => setBlock((t) => (t ? { ...t, rect } : t)) } : undefined,
       selectedIds: picked,
@@ -259,11 +287,63 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       onTunnels: setTunnels,
       bay,
       onBay: setBay,
-      onMenu: setMenu,
+      onMenu: (next: Menu) => { setNote(""); setMenu(next); },
     },
   };
 }
 export type RowDesigner = ReturnType<typeof useRowDesign>;
+
+/** The commands of the design mode, floating on the left of the view: an icon each, named by its tooltip. */
+export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; study: Study }) {
+  const rows = study.rows ?? [],
+    picked = d.selected.length,
+    lead = rows.find((r) => r.id === d.selected[picked - 1]);
+  const groups: [string, typeof Plus, () => void, boolean?][][] = [
+    [
+      ["Add a row", Plus, () => d.add(lead?.productId ?? study.products[0].id)],
+      ["Place a block", Grid3x3, d.startBlock],
+      ["Auto span", MoveHorizontal, d.span],
+      ["Measure a distance", Ruler, d.toggleTape],
+      ["Select all rows", BoxSelect, () => d.setSelected(rows.map((r) => r.id)), !rows.length],
+    ],
+    [
+      ["Duplicate (Ctrl+D)", Copy, () => d.duplicate(), !picked],
+      ["Delete rows (Del)", Trash2, () => d.remove(), !picked],
+      ["Undo (Ctrl+Z)", Undo2, d.undo, !d.past.length],
+      ["Redo (Ctrl+Y)", Redo2, d.redo, !d.future.length],
+    ],
+    [
+      ["Delete bay", SquareX, d.removeSelectedBay, !d.bay],
+      ["Tunnel in this bay", ArrowDownToLine, d.tunnelBay, !d.bay],
+      ["Add a tunnel", Route, d.newTunnel],
+      ["Rotate tunnel (R)", RotateCw, () => d.editTunnel("rotate"), !d.tunnelId],
+      ["Delete tunnel", CircleX, d.removeTunnel, !d.tunnelId],
+    ],
+    [["Start again from demand", RefreshCcw, d.restart]],
+  ];
+  return (
+    <TooltipProvider delayDuration={150}>
+      <div className="study-tools" role="toolbar" aria-label="Design commands" aria-orientation="vertical">
+        {groups.map((group, i) => (
+          <div key={i}>
+            {group.map(([name, Icon, run, off]) => (
+              <Tooltip key={name}>
+                {/* The span keeps the tooltip of a command that is not available yet. */}
+                <TooltipTrigger asChild>
+                  <span>
+                    <button type="button" aria-label={name} aria-pressed={Icon === Ruler ? !!d.tape : undefined} disabled={off} onClick={run}><Icon size={17} /></button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={6}>{name}</TooltipContent>
+              </Tooltip>
+            ))}
+          </div>
+        ))}
+      </div>
+      {d.note && <p role="status" className="study-view-note">{d.note}</p>}
+    </TooltipProvider>
+  );
+}
 
 /** The panel of the design mode: row tools, the selected rows, the products on the racking and the totals. */
 export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: RowDesigner; study: Study; setStudy: Dispatch<SetStateAction<Study>>; plan: ReturnType<typeof useUnderlay> }) {
@@ -290,25 +370,18 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
         Click a row in the 3D view; Shift-click to select several. Drag to move, drag the end handles to span. Ctrl+D copies, Delete removes,
         Ctrl+Z undoes, arrows nudge. Rows snap to the walls, to neighbours and an aisle away.
       </p>
-      <div className="study-design-actions">
-        <Button variant="outline" onClick={d.span}><MoveHorizontal size={14} /> Auto span</Button>
-        <Button variant="outline" onClick={() => d.add(lead?.productId ?? study.products[0].id)}><Plus size={14} /> Add row</Button>
-        <Button variant="outline" disabled={!d.selected.length} onClick={() => d.duplicate()}><Copy size={14} /> Duplicate</Button>
-        <Button variant="outline" disabled={!d.selected.length} onClick={() => d.remove()}><Trash2 size={14} /> Delete</Button>
-        <Button variant="outline" disabled={!d.past.length} onClick={d.undo}><Undo2 size={14} /> Undo</Button>
-        <Button variant="outline" disabled={!d.future.length} onClick={d.redo}><Redo2 size={14} /> Redo</Button>
-        <Button variant="outline" disabled={!rows.length} onClick={() => d.setSelected(rows.map((r) => r.id))}>Select all</Button>
-        <Button variant="outline" onClick={d.restart}>Start again from demand</Button>
-      </div>
       <StudyNumber label="Copies per Duplicate" value={d.copies} min={1} max={30} step={1} onChange={d.setCopies} />
       {d.note && <p role="status" className="study-note">{d.note}</p>}
-      <BlockTool designer={d} study={study} />
+      {d.block && <BlockTool designer={d} study={study} />}
 
       {d.selected.length === 0 && <p className="study-note">No row selected · {rows.length} rows in the layout.</p>}
       {d.bay && lead?.id === d.bay.rowId && (
         <div className="study-design-row study-bay-card">
           <BayControls designer={d} study={study} />
           {d.note && <p role="status" className="study-note">{d.note}</p>}
+          <Button variant="outline" onClick={d.tunnelBay}><Plus size={14} /> Add tunnel here</Button>
+          <Button variant="outline" onClick={() => d.detachPart("bay")}>Move this bay alone</Button>
+          <Button variant="outline" onClick={() => d.detachPart("group")}>Move this group alone</Button>
           <Button variant="outline" onClick={() => d.setBay(null)}>Whole row settings</Button>
         </div>
       )}
@@ -328,8 +401,8 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
           {one && (
             <>
               <div className="study-fields">
-                <StudyNumber label="Across the building" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
-                <StudyNumber label="Starts at" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
+                <StudyNumber label="Position X" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
+                <StudyNumber label="Position Y" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
                 <StudyNumber label="Length" unit="ft" value={Math.round((one.z1 - one.z0) * 100) / 100} min={rowSpec(study, one.productId).unit} max={study.building.length} onChange={(len) => d.edit({ z1: one.z0 + len })} />
               </div>
               {(() => {
@@ -359,13 +432,6 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       )}
 
       <h4>Bays and tunnels</h4>
-      <div className="study-design-actions">
-        <Button variant="outline" disabled={!d.bay} onClick={d.removeSelectedBay}><Trash2 size={14} /> Delete bay</Button>
-        <Button variant="outline" disabled={!d.bay} onClick={d.tunnelBay}><Plus size={14} /> Tunnel in this bay</Button>
-        <Button variant="outline" onClick={d.newTunnel}><Plus size={14} /> Add tunnel</Button>
-        <Button variant="outline" disabled={!d.tunnelId} onClick={() => d.editTunnel("rotate")}><RotateCw size={14} /> Rotate tunnel</Button>
-        <Button variant="outline" disabled={!d.tunnelId} onClick={d.removeTunnel}><Trash2 size={14} /> Delete tunnel</Button>
-      </div>
       <p className="study-note">
         {d.bay ? "Bay selected: Delete takes it out of the row." : "Select one row to see a yellow node on each of its bays; click a node to pick that bay."}
         {" "}A tunnel is a passage under the racking: the lower levels are left free, the levels above stay. Pick a bay by its yellow node, or add a tunnel and drag it. R rotates it.
@@ -475,14 +541,14 @@ function TunnelCard({ designer: d, study }: { designer: RowDesigner; study: Stud
     <div className="study-design-card" aria-label="Tunnel settings">
       <h4>Tunnel</h4>
       <div className="study-fields">
-        <StudyNumber label="Tunnel height" unit="ft" value={t.clear ?? 0} min={0} max={study.building.height} step={0.5} onChange={(clear) => d.editTunnel({ clear: clear || undefined })} />
-        <StudyNumber label="Tunnel width" unit="ft" value={Math.round(t.width * 100) / 100} min={2} max={100} step={0.5} onChange={(v) => d.editTunnel({ width: v })} />
-        <StudyNumber label="Tunnel length" unit="ft" value={Math.round(t.length * 100) / 100} min={2} max={1000} onChange={(length) => d.editTunnel({ length })} />
+        <StudyNumber label="Tunnel height" unit="in" value={inches(t.clear ?? 0)} min={0} max={study.building.height * 12} step={0.5} onChange={(v) => d.editTunnel({ clear: v / 12 || undefined })} />
+        <StudyNumber label="Tunnel width" unit="in" value={inches(t.width)} min={24} max={1200} step={0.5} onChange={(v) => d.editTunnel({ width: v / 12 })} />
+        <StudyNumber label="Tunnel length" unit="in" value={inches(t.length)} min={24} max={12000} onChange={(v) => d.editTunnel({ length: v / 12 })} />
       </div>
       <p className="study-note">
         {!rows.length || !crossed.length
           ? t.clear ? "No rack bay under this tunnel, or the tunnel is higher than the rack." : "Nothing is stored in this area."
-          : `Real opening, in whole bays and levels: ${fmt(width)} ft wide × ${fmt(height)} ft high. ${above} level${above === 1 ? "" : "s"} of pallets above.`}
+          : `Real opening, in whole bays and levels: ${fmt(width * 12)} in wide × ${fmt(height * 12)} in high. ${above} level${above === 1 ? "" : "s"} of pallets above.`}
       </p>
       <p className="study-note">Set the height to 0 to leave the whole height empty.</p>
       <div className="study-design-actions">
@@ -510,6 +576,18 @@ function LiveNumber({ label, value, onValue }: { label: string; value: number; o
   );
 }
 
+/** A line of the menu: a length with its unit to switch. `value` and `onValue` are in `unit`. */
+function MenuLength({ label, unit, value, onValue }: { label: string; unit: "ft" | "in"; value: number; onValue: (v: number) => void }) {
+  const { shown, factor, toggle } = useLengthUnit(`menu ${label}`, unit);
+  return (
+    <div className="study-menu-row">
+      <label>{label}</label>
+      <LiveNumber key={shown} label={`${label} in ${shown === "ft" ? "feet" : "inches"}`} value={value * factor} onValue={(v) => onValue(v / factor)} />
+      <UnitSwitch unit={shown} onClick={toggle} />
+    </div>
+  );
+}
+
 /** The free distance on both sides of a row, to type. */
 function SideGaps({ designer: d, study, row }: { designer: RowDesigner; study: Study; row: RackRow }) {
   const gaps = sideGaps(study, row);
@@ -527,27 +605,28 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
   const box = useRef<HTMLDivElement>(null);
   const menu = d.menu,
     rows = study.rows ?? [],
-    row = rows.find((r) => r.id === menu?.rowId),
-    tunnel = (study.tunnels ?? []).find((t) => t.id === menu?.tunnelId);
+    row = rows.find((r) => r.id === d.selected[d.selected.length - 1]) ?? rows.find((r) => r.id === menu?.rowId),
+    tunnel = menu ? (study.tunnels ?? []).find((t) => t.id === d.tunnelId) : undefined;
   const result = useMemo(() => layout(study), [study]);
   const close = () => d.setMenu(null);
   useEffect(() => {
     if (!menu) return;
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest("[data-radix-popper-content-wrapper]")) d.setMenu(null); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") d.setMenu(null); };
-    // Registered after the right click that opened the menu.
-    const timer = setTimeout(() => window.addEventListener("pointerdown", outside, true), 0);
     window.addEventListener("keydown", key);
-    return () => { clearTimeout(timer); window.removeEventListener("pointerdown", outside, true); window.removeEventListener("keydown", key); };
+    return () => window.removeEventListener("keydown", key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu]);
-  // Keep the whole menu on the screen.
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !menu) return;
-    el.style.left = `${Math.max(8, Math.min(menu.x, window.innerWidth - el.offsetWidth - 8))}px`;
-    el.style.top = `${Math.max(8, Math.min(menu.y, window.innerHeight - el.offsetHeight - 8))}px`;
-  });
+  // Where the window was dragged to; before that it opens at the pointer. It always stays on the screen.
+  const moved = useRef<{ x: number; y: number } | null>(null),
+    grip = useRef<{ dx: number; dy: number } | null>(null);
+  const place = () => {
+    const el = box.current,
+      at = moved.current ?? menu;
+    if (!el || !at) return;
+    el.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - el.offsetHeight - 8))}px`;
+  };
+  useEffect(place);
   if (!menu || (!row && !tunnel)) return null;
   const oneBay = !!row && d.bay?.rowId === row.id;
   const many = d.selected.length > 1 && !!row && d.selected.includes(row.id),
@@ -559,31 +638,50 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
     positions = bays.reduce((n, b) => n + b.positions, 0),
     spec = row ? rowSpec(study, row.productId) : undefined,
     channel = ["Pallet Flow", "Push Back", "Drive In", "2 Way Shuttle", "4 Way Shuttle"].includes(study.system);
-  const act = (fn: () => void) => () => { fn(); close(); };
+  /** What is deleted takes its window with it. */
+  const gone = (fn: () => void) => () => { fn(); close(); };
   const setLengthTo = (value: number) => {
     if (row && spec && Number.isFinite(value) && value >= spec.unit) d.edit({ z1: Math.min(row.z0 + value, study.building.length - study.building.back) }, [row.id]);
   };
   return (
     <div ref={box} className="study-menu" role="menu" style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="study-menu-bar"
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest("button") || !box.current) return;
+          const at = box.current.getBoundingClientRect();
+          grip.current = { dx: e.clientX - at.left, dy: e.clientY - at.top };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!grip.current) return;
+          moved.current = { x: e.clientX - grip.current.dx, y: e.clientY - grip.current.dy };
+          place();
+        }}
+        onPointerUp={() => (grip.current = null)}
+        onPointerCancel={() => (grip.current = null)}
+      >
+        <span>⠿ Settings</span>
+        <button type="button" aria-label="Close" title="Close (Esc)" onClick={close}>✕</button>
+      </div>
       {tunnel ? (
         <>
-          <header><strong>Tunnel</strong><span>{Math.round(tunnel.length)} × {Math.round(tunnel.width)} ft</span></header>
-          {([["clear", "Height (ft)", tunnel.clear ?? 0], ["width", "Width (ft)", tunnel.width]] as const).map(([key, text, value]) => (
-            <div key={key} className="study-menu-row">
-              <label>{text}</label>
-              <LiveNumber label={text} value={value} onValue={(v) => { if (key === "clear") d.editTunnel({ clear: v || undefined }); else if (v >= 2) d.editTunnel({ width: v }); }} />
-            </div>
+          <header><strong>Tunnel</strong><span>{fmt(tunnel.length * 12)} × {fmt(tunnel.width * 12)} in</span></header>
+          {([["clear", "Height", tunnel.clear ?? 0], ["width", "Width", tunnel.width], ["length", "Length", tunnel.length]] as const).map(([key, text, feet]) => (
+            <MenuLength key={key} label={text} unit="in" value={inches(feet)} onValue={(v) => { if (key === "clear") d.editTunnel({ clear: v / 12 || undefined }); else if (v >= 24) d.editTunnel({ [key]: v / 12 }); }} />
           ))}
-          <button role="menuitem" onClick={act(() => d.editTunnel("rotate"))}>Rotate 90°</button>
-          <button role="menuitem" className="danger" onClick={act(d.removeTunnel)}>Delete tunnel</button>
+          <button role="menuitem" onClick={() => d.editTunnel("rotate")}>Rotate 90°</button>
+          <button role="menuitem" className="danger" onClick={gone(d.removeTunnel)}>Delete tunnel</button>
         </>
       ) : row && oneBay ? (
         <div className="study-bay-card">
           <BayControls designer={d} study={study} />
           {d.note && <p role="alert">{d.note}</p>}
           <hr />
+          <button role="menuitem" onClick={d.tunnelBay}>Add tunnel here</button>
+          <button role="menuitem" onClick={() => d.detachPart("bay")}>Move this bay alone</button>
+          <button role="menuitem" onClick={() => d.detachPart("group")}>Move this group alone</button>
           <button role="menuitem" onClick={() => d.setBay(null)}>Whole row settings</button>
-          <button role="menuitem" className="danger" onClick={act(d.removeSelectedBay)}>Delete this bay<kbd>Del</kbd></button>
+          <button role="menuitem" className="danger" onClick={d.removeSelectedBay}>Delete this bay<kbd>Del</kbd></button>
         </div>
       ) : row && spec ? (
         <>
@@ -600,7 +698,7 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
           </div>
           <p>Product</p>
           {study.products.map((p, i) => (
-            <button key={p.id} role="menuitemradio" aria-checked={!many && row.productId === p.id} onClick={act(() => d.edit({ productId: p.id }, spread))}>
+            <button key={p.id} role="menuitemradio" aria-checked={!many && row.productId === p.id} onClick={() => d.edit({ productId: p.id }, spread)}>
               <i style={{ background: productColors[i % 4] }} />{p.name}
             </button>
           ))}
@@ -627,22 +725,17 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
           <button role="menuitemcheckbox" aria-checked={!!row.guards} onClick={() => d.edit({ guards: !row.guards }, spread)}>{row.guards ? "☑" : "☐"} Row protectors</button>
           {!many && (
             <>
-              <p>Distance (ft)</p>
+              <p>Distance</p>
               {(["left", "right"] as const).map((side) => (
-                <div key={`${side}-${row.id}`} className="study-menu-row">
-                  <label>{side === "left" ? "Left" : "Right"}</label>
-                  <LiveNumber label={`Distance on the ${side}`} value={sideGaps(study, row)[side].gap} onValue={(v) => d.moveSide(row, side, v)} />
-                </div>
+                <MenuLength key={`${side}-${row.id}`} label={side === "left" ? "Left" : "Right"} unit="ft" value={sideGaps(study, row)[side].gap} onValue={(v) => d.moveSide(row, side, v)} />
               ))}
               {d.note && <p role="alert">{d.note}</p>}
             </>
           )}
           {!many && (
             <>
-              <p>Rack length (ft)</p>
-              <div className="study-menu-row">
-                <LiveNumber label="Rack length in feet" value={row.z1 - row.z0} onValue={setLengthTo} />
-              </div>
+              <p>Rack length</p>
+              <MenuLength label="Length" unit="ft" value={row.z1 - row.z0} onValue={setLengthTo} />
               <div className="study-menu-row">
                 <button onClick={() => setLengthTo(row.z1 - row.z0 - spec.unit)}>− 1 bay</button>
                 <button onClick={() => setLengthTo(row.z1 - row.z0 + spec.unit)}>+ 1 bay</button>
@@ -651,10 +744,10 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
             </>
           )}
           <hr />
-          {menu.bay && <button role="menuitem" onClick={act(d.tunnelBay)}>Tunnel in this bay</button>}
-          <button role="menuitem" onClick={act(() => d.duplicate(targets, 1))}>Duplicate<kbd>Ctrl+D</kbd></button>
-          <button role="menuitem" onClick={act(d.newTunnel)}>Add tunnel here</button>
-          <button role="menuitem" className="danger" onClick={act(() => d.remove(targets))}>Delete {many ? "rows" : "row"}<kbd>Del</kbd></button>
+          {menu.bay && <button role="menuitem" onClick={d.tunnelBay}>Tunnel in this bay</button>}
+          <button role="menuitem" onClick={() => d.duplicate(targets, 1)}>Duplicate<kbd>Ctrl+D</kbd></button>
+          <button role="menuitem" onClick={d.newTunnel}>Add tunnel here</button>
+          <button role="menuitem" className="danger" onClick={gone(() => d.remove(targets))}>Delete {many ? "rows" : "row"}<kbd>Del</kbd></button>
         </>
       ) : null}
     </div>

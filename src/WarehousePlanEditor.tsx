@@ -1,4 +1,4 @@
-import { useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { layout, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
 import { GUARD_DRAG, useRowDrag, type Design, type Measure } from "./warehouse-drag";
 
@@ -55,6 +55,25 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
     if (a && p) design.block?.onRect({ x0: a.x, z0: a.z, x1: p.x, z1: p.z });
   };
   const rect = design.block?.rect;
+  const [at, setAt] = useState<{ x: number; z: number } | null>(null);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const move = (e: PointerEvent) => setAt(pointIn(el, e)), leave = () => setAt(null);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerleave", leave);
+    return () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerleave", leave); };
+  }, [svg]);
+  const tape = design.tape?.points ?? [];
+  // The second end follows the pointer until it is clicked. A click near a corner of a row or of the floor takes it.
+  const end = tape.length === 2 ? tape[1] : tape.length === 1 ? at : null;
+  const corners = () => [
+    ...rows.flatMap((r) => { const w = rowSpec(study, r.productId).width; return [r.x, r.x + w].flatMap((x) => [{ x, z: r.z0 }, { x, z: r.z1 }]); }),
+    ...[0, b.width].flatMap((x) => [{ x, z: 0 }, { x, z: b.length }]),
+  ];
+  const snapped = (p: { x: number; z: number }) => corners().find((c) => Math.hypot(c.x - p.x, c.z - p.z) < handle) ?? p;
+  const feet = (n: number) => n.toLocaleString("en-CA", { maximumFractionDigits: 1 });
+  const label = { fontSize: handle * 1.6, fill: "#10242b", stroke: "#fff", strokeWidth: handle * 0.35, paintOrder: "stroke" as const };
   const lone = design.selectedIds.length === 1 ? rows.find((r) => r.id === design.selectedIds[0]) : undefined;
   const loneBays = lone ? result.bays.filter((x) => x.row === rows.indexOf(lone) + 1) : [];
   return (
@@ -90,7 +109,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
           <rect key={t.id} x={r.x0} y={r.z0} width={r.x1 - r.x0} height={r.z1 - r.z0} fill={AMBER} fillOpacity={on ? 0.45 : 0.28}
             stroke={on ? "#a85a00" : AMBER} strokeWidth={0.5} strokeDasharray="2 1" style={{ cursor: "grab" }}
             onPointerDown={(e) => { e.stopPropagation(); gesture.tunnel(t, e); }} onContextMenu={(e) => gesture.menu(e, { tunnelId: t.id })}>
-            <title>Tunnel · {Math.round(r.x1 - r.x0)} × {Math.round(r.z1 - r.z0)} ft</title>
+            <title>Tunnel · {Math.round((r.x1 - r.x0) * 12)} × {Math.round((r.z1 - r.z0) * 12)} in</title>
           </rect>
         );
       })}
@@ -99,13 +118,23 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         return (
           <g key={bay.z}>
             {on && <rect x={bay.x} y={bay.z} width={bay.width} height={bay.depth} fill={AMBER} fillOpacity={0.4} stroke="#a85a00" strokeWidth={0.5} pointerEvents="none" />}
-          <circle cx={bay.x + bay.width / 2} cy={bay.z + bay.depth / 2} r={handle * (on ? 0.8 : 0.55)} fill={on ? AMBER : YELLOW} stroke="#7a5b00" strokeWidth={0.15}
+          <circle cx={bay.x + bay.width / 2} cy={bay.z + bay.depth / 2} r={Math.min(handle * 0.55, bay.depth * 0.25) * (on ? 1.3 : 1)} fill={on ? AMBER : YELLOW} stroke="#7a5b00" strokeWidth={0.15}
             style={{ cursor: "pointer" }} onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
             onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })} />
           </g>
         );
       })}
       {/* A tool in use takes the whole floor: nothing under it is picked or moved. */}
+      {design.tape && (
+        <rect x={-5000} y={-5000} width={10000} height={10000} fill="transparent" style={{ cursor: "crosshair" }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            const p = toPoint(e.nativeEvent);
+            if (p) design.tape?.onPoint(snapped(p));
+          }}
+        />
+      )}
       {design.block && (
         <rect x={-5000} y={-5000} width={10000} height={10000} fill="transparent" style={{ cursor: "crosshair" }}
           onPointerDown={(e) => {
@@ -121,6 +150,16 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         />
       )}
       <g pointerEvents="none">
+        {tape.map((p, i) => <circle key={i} cx={p.x} cy={p.z} r={handle * 0.45} fill={RED} />)}
+        {tape[0] && end && (
+          <>
+            <line x1={tape[0].x} y1={tape[0].z} x2={end.x} y2={end.z} stroke={RED} strokeWidth={0.6} strokeDasharray="2 1" />
+            <text x={(tape[0].x + end.x) / 2} y={(tape[0].z + end.z) / 2 - handle} textAnchor="middle" {...label}>
+              {feet(Math.hypot(end.x - tape[0].x, end.z - tape[0].z))} ft (X {feet(Math.abs(end.x - tape[0].x))}, Y {feet(Math.abs(end.z - tape[0].z))})
+            </text>
+          </>
+        )}
+        {at && <text x={at.x + (at.x > b.width / 2 ? -handle : handle)} y={at.z - handle * 0.8} textAnchor={at.x > b.width / 2 ? "end" : "start"} {...label}>X {feet(at.x)} · Y {feet(at.z)} ft</text>}
         {rect && <rect x={Math.min(rect.x0, rect.x1)} y={Math.min(rect.z0, rect.z1)} width={Math.abs(rect.x1 - rect.x0)} height={Math.abs(rect.z1 - rect.z0)} fill={TEAL} fillOpacity={0.08} stroke={TEAL} strokeWidth={0.5} strokeDasharray="2 1" />}
         {design.block?.preview.map((row) => (
           <rect key={row.id} x={row.x} y={row.z0} width={rowSpec(study, row.productId).width} height={row.z1 - row.z0} fill={AMBER} fillOpacity={0.45} stroke="#a85a00" strokeWidth={0.4} />

@@ -63,7 +63,7 @@ test("editing a product keeps the rows; removing a product hands its rows to ano
 });
 
 import { rotateTunnel, tunnelRect } from "../src/warehouse-study.ts";
-import { addTunnel, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
+import { addTunnel, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
 test("a bay taken out and a tunnel across a row remove positions; the gap follows a moved row", () => {
   const base = study(), row = { ...base.rows[0], gaps: undefined }, s = { ...base, rows: [row] };
   const full = layout(s).capacity, bay = layout(s).bays[3];
@@ -182,4 +182,26 @@ test("a bay changed on its own leaves the other bays as they were", () => {
   assert.deepEqual(layout({ ...s, rows: back }).bays.map((b) => [b.z, b.palletsAcross]), before.map((b) => [b.z, b.palletsAcross]));
   const rows = editBay(s, row.id, target.z, { levels: 1 });
   assert.equal(layout({ ...s, rows: [overBays(rows[0], { levels: 2 })] }).bays[1].levels, 2);
+});
+test("a bay or a group is cut out of its row without changing the racking, and can then move alone", () => {
+  const s = study(), full = layout(s), shape = (l) => l.bays.map((b) => [b.x, b.z.toFixed(3), b.positions].join());
+  const index = 3, bays = full.bays.filter((b) => b.row === index + 1), bay = bays[Math.floor(bays.length / 2)];
+  for (const what of ["bay", "group"]) {
+    const made = detach(s, s.rows[index].id, bay.z, what);
+    assert.ok(made);
+    assert.deepEqual(shape(layout({ ...s, rows: made.rows })), shape(full));
+    assert.equal(rowConflicts({ ...s, rows: made.rows }).size, 0);
+    const part = made.rows.find((r) => r.id === made.id);
+    assert.ok(part.z0 <= bay.z + 1e-6 && part.z1 >= bay.z + bay.depth - 1e-6);
+    assert.ok(part.z1 - part.z0 < s.rows[index].z1 - s.rows[index].z0);
+  }
+});
+test("a copy goes further down the floor when the sides are full, and none when the floor is full", () => {
+  const base = study(), row = { ...base.rows[0], gaps: undefined, z1: base.rows[0].z0 + 30 };
+  const narrow = { ...base, building: { ...base.building, width: row.x + 6 + base.building.right }, rows: [row] };
+  const made = duplicateRows(narrow, [row.id]);
+  assert.ok(made);
+  assert.equal(rowConflicts({ ...narrow, rows: made.rows }).has(made.added[0]), false);
+  const full = { ...narrow, building: { ...narrow.building, left: row.x, length: row.z1 + narrow.building.back } };
+  assert.equal(duplicateRows(full, [row.id]), undefined);
 });

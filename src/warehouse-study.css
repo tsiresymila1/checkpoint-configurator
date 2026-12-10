@@ -702,3 +702,22 @@
 .study-bay-card button[aria-pressed="true"]{background:var(--accent);font-weight:600}
 .study-bay-card .study-menu-row{display:flex;gap:6px;align-items:center}
 .study-bay-card .study-menu-row button,.study-bay-card button[role="menuitemcheckbox"]{border:1px solid var(--border);border-radius:6px;padding:5px 10px;text-align:left}
+/* The product cards: their fields are evenly spaced. */
+.study-panel section.study-item{display:flex;flex-direction:column;gap:14px}
+.study-item .study-note{margin:0}
+.study-viewer{position:relative}
+.study-tools{position:absolute;z-index:20;left:10px;top:62px;max-height:calc(100% - 72px);overflow-y:auto;display:flex;flex-direction:column;padding:4px;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px #001e3326}
+.study-tools>div{display:flex;flex-direction:column;gap:2px}
+.study-tools>div+div{margin-top:4px;padding-top:4px;border-top:1px solid var(--border)}
+.study-tools button{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer}
+.study-tools button:hover:not(:disabled){background:color-mix(in srgb,#258f89 18%,transparent)}
+.study-tools button:disabled{opacity:.35;cursor:default}
+.study-tools button[aria-pressed="true"]{background:color-mix(in srgb,#258f89 30%,transparent)}
+.study-view-note{position:absolute;z-index:20;left:60px;bottom:12px;right:12px;width:fit-content;margin:0;padding:8px 12px;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 18px #001e3326;font-size:13px}
+.study-unit{border:1px solid var(--border);border-radius:4px;background:transparent;color:inherit;font:inherit;font-size:11px;line-height:1;padding:2px 5px;cursor:pointer;white-space:nowrap}
+.study-unit:hover{background:color-mix(in srgb,#258f89 20%,transparent)}
+.study-menu button.study-unit{display:inline-block;width:auto;padding:2px 5px;font-size:11px}
+.study-menu-row label{width:64px}
+.study-menu{padding-top:0}
+.study-menu-bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;margin:0 -6px 4px;padding:5px 8px;background:var(--background);border-bottom:1px solid var(--border);font-size:11px;color:var(--muted-foreground);cursor:move;touch-action:none;user-select:none}
+.study-menu .study-menu-bar button{width:24px;height:22px;justify-content:center;padding:0}

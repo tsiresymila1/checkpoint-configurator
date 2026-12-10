@@ -144,13 +144,13 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                 </group>
               )}
               <mesh
-                position={[bay.x + bay.width / 2, topOf(lone) + handle * 0.9, bay.z + bay.depth / 2]}
+                position={[bay.x + bay.width / 2, topOf(lone) + 1.4, bay.z + bay.depth / 2]}
                 onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
                 onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })}
                 onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }}
                 onPointerOut={() => cursor("")}
               >
-                <sphereGeometry args={[handle * (on ? 0.75 : 0.55), 14, 10]} />
+                <sphereGeometry args={[Math.min(1.3, bay.depth * 0.2) * (on ? 1.3 : 1), 14, 10]} />
                 <meshBasicMaterial color={on ? AMBER : YELLOW} />
               </mesh>
             </group>

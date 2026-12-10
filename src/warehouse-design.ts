@@ -121,6 +121,45 @@ export function editBay(s: Study, rowId: string, z0: number, change: Omit<BayEdi
   return result;
 }
 
+/** Part of a row made into a row of its own, so that it can be moved alone: one bay, or its whole group (the bays
+ *  that touch it, between two breaks). Nothing moves yet. Returns null when that part is already the whole row. */
+export function detach(s: Study, rowId: string, z0: number, what: "bay" | "group"): { rows: RackRow[]; id: string } | null {
+  const rows = s.rows ?? [],
+    index = rows.findIndex((r) => r.id === rowId),
+    row = rows[index],
+    bays = layout(s).bays.filter((b) => b.row === index + 1),
+    at = bays.findIndex((b) => Math.abs(b.z - z0) < 0.01);
+  if (!row || at < 0) return null;
+  const touches = (i: number) => bays[i].z - (bays[i - 1].z + bays[i - 1].depth) < 0.5;
+  let first = at,
+    last = at;
+  if (what === "group") {
+    while (first > 0 && touches(first)) first--;
+    while (last < bays.length - 1 && touches(last + 1)) last++;
+  }
+  if (first === 0 && last === bays.length - 1) return null;
+  /** The row cut to the bays a..b, with what was set inside that stretch. */
+  const part = (a: number, b: number, id: string): RackRow => {
+    const from = bays[a].z,
+      to = bays[b].z + bays[b].depth;
+    return {
+      ...row,
+      id,
+      z0: from,
+      z1: to,
+      ...(row.gaps ? { gaps: row.gaps.filter((g) => g.z0 < to && g.z1 > from) } : {}),
+      ...(row.edits ? { edits: row.edits.filter((e) => e.z >= from && e.z < to) } : {}),
+    };
+  };
+  const id = newId(),
+    parts = [
+      ...(first > 0 ? [part(0, first - 1, row.id)] : []),
+      part(first, last, first > 0 ? id : row.id),
+      ...(last < bays.length - 1 ? [part(last + 1, bays.length - 1, newId())] : []),
+    ];
+  return { rows: [...rows.slice(0, index), ...parts, ...rows.slice(index + 1)], id: first > 0 ? id : row.id };
+}
+
 /** A setting given to a whole row replaces the same setting of its bays. */
 export const overBays = (row: RackRow, change: Partial<RackRow>): RackRow => {
   const next = { ...row, ...change },
@@ -134,10 +173,14 @@ export function addTunnel(s: Study, rowIds: string[] = []): Tunnel {
   const b = s.building,
     rows = (s.rows ?? []).filter((r) => !rowIds.length || rowIds.includes(r.id)),
     aisle = aisleOf(s),
-    x0 = rows.length ? Math.min(...rows.map((r) => r.x)) - 1 : b.left,
-    x1 = rows.length ? Math.max(...rows.map((r) => r.x + widthOf(s, r))) + 1 : b.width - b.right,
+    // Picked rows get no margin: it would cut into the row standing back to back.
+    margin = rowIds.length ? 0 : 1,
+    x0 = rows.length ? Math.min(...rows.map((r) => r.x)) - margin : b.left,
+    x1 = rows.length ? Math.max(...rows.map((r) => r.x + widthOf(s, r))) + margin : b.width - b.right,
     z = rows.length ? (Math.min(...rows.map((r) => r.z0)) + Math.max(...rows.map((r) => r.z1))) / 2 : b.length / 2;
-  return { id: newId(), dir: "x", x: round(x0), z: round(z - aisle / 2), length: Math.max(6, round(x1 - x0)), width: aisle, clear: PASSAGE };
+  // Picked rows are crossed exactly: rounding or a minimum length would reach the next row.
+  const [x, length] = rowIds.length ? [x0, x1 - x0] : [round(x0), Math.max(6, round(x1 - x0))];
+  return { id: newId(), dir: "x", x, z: round(z - aisle / 2), length, width: aisle, clear: PASSAGE };
 }
 
 const PASSAGE = 10;
@@ -211,6 +254,23 @@ export function addRow(s: Study, productId: string): RackRow[] | undefined {
   return undefined;
 }
 
+/** The free place nearest to a row, anywhere on the floor, clear of the columns when there is one. */
+function anywhere(s: Study, rows: RackRow[], src: RackRow): RackRow | undefined {
+  const b = s.building,
+    w = widthOf(s, src),
+    length = src.z1 - src.z0,
+    others = rows.map((o) => ({ x0: o.x, x1: o.x + widthOf(s, o), z0: o.z0, z1: o.z1 })),
+    spots: { x: number; z: number; far: number }[] = [];
+  for (let x = b.left; x <= b.width - b.right - w + 1e-6; x += 1)
+    for (let z = b.front; z <= b.length - b.back - length + 1e-6; z += 1)
+      if (!others.some((o) => x < o.x1 - 1e-6 && x + w > o.x0 + 1e-6 && z < o.z1 - 1e-6 && z + length > o.z0 + 1e-6))
+        spots.push({ x, z, far: Math.hypot(x - src.x, z - src.z0) });
+  spots.sort((a, c) => a.far - c.far);
+  const columns = collider(b),
+    spot = spots.find((p) => !columns(p.x, p.z, w, length)) ?? spots[0];
+  return spot && { ...shiftRow(src, spot.z - src.z0), id: newId(), x: spot.x };
+}
+
 /** Copies of rows, each next to the one it copies: an aisle over, then back to back, then the other side.
  *  Returns the new rows, or undefined when a copy has no room. */
 export function duplicateRows(s: Study, ids: string[], copies = 1): { rows: RackRow[]; added: string[] } | undefined {
@@ -224,7 +284,7 @@ export function duplicateRows(s: Study, ids: string[], copies = 1): { rows: Rack
       const w = widthOf(s, src);
       const free = (c: RackRow) => !rowConflicts({ ...s, rows: [...rows, ...made, c] }).has(c.id);
       const tries = offsetsFor(w, aisle).map((o) => ({ ...src, id: newId(), x: round(src.x + o) }));
-      const place = tries.find((c) => free(c) && clear(s, c)) ?? tries.find(free);
+      const place = tries.find((c) => free(c) && clear(s, c)) ?? tries.find(free) ?? anywhere(s, [...rows, ...made], src);
       if (!place) return undefined;
       made.push(place);
     }

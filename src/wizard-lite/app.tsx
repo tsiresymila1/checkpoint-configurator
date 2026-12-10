@@ -15,7 +15,8 @@ import { UNDERLAY_KEY } from "@/warehouse-underlay";
 /** The whole study: what is saved in this browser and what travels, encrypted, in a share link. */
 type Saved = { v: 1; name: string; study: Study; budget: Budget };
 const KEY = "warehouse-wizard-lite";
-const fresh = (): Saved => ({ v: 1, name: "My warehouse", study: newStudy(), budget: newBudget() });
+const liteStudy = (): Study => { const s = newStudy(); return { ...s, building: { ...s.building, length: 350, width: 220 } }; };
+const fresh = (): Saved => ({ v: 1, name: "My warehouse", study: liteStudy(), budget: newBudget() });
 const valid = (raw: any): raw is Saved => raw?.v === 1 && raw.study?.version === 1 && Array.isArray(raw.study.products) && !!raw.study.building;
 const load = (): Saved => {
   try {

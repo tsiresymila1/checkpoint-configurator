@@ -17,6 +17,10 @@ export type Design = {
   onGuard: (rowId: string) => void;
   /** The block being placed: its zone and the rows it would add. Undefined: no block tool. */
   block?: { rect: Rect | null; preview: RackRow[]; onRect: (rect: Rect) => void };
+  /** The tape: two points on the 2D plan and the distance between them. Undefined: not measuring. */
+  tape?: Measure;
+  /** A move that cannot be kept says why. */
+  onRefused: (reason: string) => void;
   /** Right click on a row, a bay node or a tunnel. */
   onMenu: (menu: Menu) => void;
 };
@@ -81,8 +85,11 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       }
       // A drop that overlaps another row or leaves the floor goes back where it was.
       const bad = rowConflicts(s);
-      if (d.ids.some((id) => bad.has(id))) ds.onRows(d.before);
-      else if (JSON.stringify(d.before) !== JSON.stringify(s.rows)) ds.onRows(s.rows ?? [], d.before);
+      const refused = d.ids.find((id) => bad.has(id));
+      if (refused) {
+        ds.onRows(d.before);
+        ds.onRefused(`Not moved. ${bad.get(refused)}`);
+      } else if (JSON.stringify(d.before) !== JSON.stringify(s.rows)) ds.onRows(s.rows ?? [], d.before);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

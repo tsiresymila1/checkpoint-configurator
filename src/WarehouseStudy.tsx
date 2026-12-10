@@ -45,7 +45,7 @@ import {
   type Product,
   type Shift,
 } from "./warehouse-study";
-import { DesignPanel, RowMenu, useRowDesign } from "./WarehouseDesignPanel";
+import { DesignPanel, DesignToolbar, RowMenu, useRowDesign } from "./WarehouseDesignPanel";
 import { useUnderlay } from "./warehouse-underlay";
 import { PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import WarehouseStudyView, {
@@ -482,6 +482,7 @@ export default function WarehouseStudy({
         <section className="study-visual">
           <div className="study-viewer" ref={viewer} onContextMenu={designing ? (e) => e.preventDefault() : undefined}>
             {designing && <RowMenu designer={designer} study={study} />}
+            {designing && <DesignToolbar designer={designer} study={study} />}
             <div className="study-toolbar">
               <div>
                 <button aria-pressed={!plan && !(split && designing)} onClick={() => { setPlan(false); setSplit(false); }}>
