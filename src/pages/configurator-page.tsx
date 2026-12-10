@@ -48,6 +48,7 @@ export default function ConfiguratorPage() {
           key={`${project.id}:${toolEpoch}`}
           initialStep={initialStep}
           name={project.name}
+          planKey={`checkpoint.warehouse-plan:${user!.id}:${project.id}`}
           initialSettings={project.tool_settings.warehouse}
           skuProducts={catalog.products}
           productDefaults={palletProductDefaults(

@@ -168,4 +168,29 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
   .system-configurator .stat{display:none}
 }
 @media(max-width:520px){.system-configurator .system-configurator-custom{grid-template-columns:1fr 1fr}}
+
+#stage.split #viewport,#stage.split #overlay{left:42%}
+#stage.split .edit-card{margin-left:42%}
+.bay-2d{position:absolute;left:0;top:48px;bottom:28px;width:42%;height:calc(100% - 76px);border-right:1px solid var(--border);fill:var(--heading,var(--primary))}
+.bay-2d-floor{stroke:var(--muted-foreground);stroke-width:1}
+.bay-2d-zone{fill:transparent}
+.bay-2d-level{cursor:pointer}
+.bay-2d-level:hover .bay-2d-zone,.bay-2d-level.on .bay-2d-zone{fill:color-mix(in srgb,#12d6c5 18%,transparent)}
+.bay-2d-load{fill:#c9a36d;stroke:#7a5b34;stroke-width:.4}
+.bay-2d-beam{fill:#e8742c}
+.bay-2d-post{fill:#2c5f8a;cursor:pointer}
+.bay-2d-post.on{fill:#12d6c5}
+.bay-2d-footprint{fill:color-mix(in srgb,#e8742c 14%,transparent);stroke:#e8742c;stroke-width:.6}
+.bay-menu{position:fixed;z-index:80;width:230px;max-height:calc(100vh - 16px);overflow:auto;padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--background);color:var(--foreground);box-shadow:0 10px 30px rgb(0 0 0 / .22);font-size:13px}
+.system-configurator .bay-menu header{height:auto;gap:0;background:none;display:flex;flex-direction:column;padding:4px 8px 8px;border-bottom:1px solid var(--border)}
+.system-configurator .bay-menu header span,.bay-menu p,.bay-menu label span{font-size:11px;color:var(--muted-foreground)}
+.bay-menu p{margin:8px 8px 4px}
+.bay-menu label{display:grid;gap:4px;padding:6px 8px}
+.bay-menu select{width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;background:var(--background);color:inherit}
+.bay-menu button{display:flex;align-items:center;width:100%;padding:6px 8px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.bay-menu button:hover:not(:disabled),.bay-menu button[aria-checked="true"]{background:color-mix(in srgb,#12d6c5 18%,transparent)}
+.bay-menu button:disabled{opacity:.45;cursor:default}
+.bay-menu kbd{margin-left:auto;font-size:11px;color:var(--muted-foreground)}
+.bay-menu hr{border:0;border-top:1px solid var(--border);margin:6px 0}
+.bay-menu .danger{color:#a33434}
 `;

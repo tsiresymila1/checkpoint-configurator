@@ -25,9 +25,12 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionManage: () => import("@/features/catalog/manage-page"),
   solutionEditor: () => import("@/features/catalog/editor-page"),
   solutionSpecs: () => import("@/features/catalog/specs-page"),
+  wizardLite: () => import("@/pages/wizard-lite-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 export const router = createBrowserRouter([
+  // Warehouse Wizard Lite stands outside the sign-in: it keeps the study in the browser or in an encrypted link.
+  { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage /> },
   {
     element: (
       <AuthProvider>

@@ -88,6 +88,8 @@ export interface ConfiguratorEngine {
   exportGLB(onError?: () => void): void;
   /** Editing in the 3D view. */
   select(part: Part | null): void;
+  /** The part drawn under a point of the screen, for the right-click menu. */
+  pickAt(clientX: number, clientY: number): Part | null;
   moveLevel(level: number, delta: number): void;
   setLevelTop(level: number, top: number): void;
   insertLevel(level: number): void;
@@ -3641,6 +3643,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     undo,
     redo,
     select: selectPart,
+    pickAt: (clientX, clientY) => {
+      const part = V.measure ? null : partUnder({ clientX, clientY })?.part;
+      return part ? { type: part.type, level: part.level, pos: part.pos } : null;
+    },
     moveLevel,
     setLevelTop,
     insertLevel,

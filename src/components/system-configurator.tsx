@@ -28,6 +28,7 @@ import {
   type ConfiguratorSnapshot,
   type FieldDescriptor,
 } from "@/features/system-configurator/configurator";
+import { Bay2D, BayMenu, type BayMenuState } from "@/features/system-configurator/bay-views";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
 import ElevationReportButton, { type ElevationReportSource } from "@/features/system-configurator/elevation-report-dialog";
@@ -833,6 +834,10 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
   const [snapshot, setSnapshot] = useState<ConfiguratorSnapshot | null>(null);
   const [error, setError] = useState("");
   const [pane, setPane] = useState("config");
+  const [split, setSplit] = useState(false);
+  const [bayMenu, setBayMenu] = useState<BayMenuState | null>(null);
+  const closeMenu = useCallback(() => setBayMenu(null), []);
+  const rightDown = useRef({ x: 0, y: 0 });
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const initialConfigRef = useRef(savedConfig);
@@ -959,10 +964,29 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
             </Fragment>
           ))}
         </aside>
-        <section id="stage">
-          <div id="viewport" />
+        <section id="stage" className={split ? "split" : undefined}>
+          <div
+            id="viewport"
+            onPointerDownCapture={(e) => { if (e.button === 2) rightDown.current = { x: e.clientX, y: e.clientY }; }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              // A right drag moves the view: only a right click opens the menu.
+              if (Math.hypot(e.clientX - rightDown.current.x, e.clientY - rightDown.current.y) > 5) return;
+              const part = engineRef.current?.pickAt(e.clientX, e.clientY);
+              if (!part) return setBayMenu(null);
+              engineRef.current?.select(null);
+              setBayMenu({ x: e.clientX, y: e.clientY, part });
+            }}
+          />
+          {split && snapshot && engineRef.current && <Bay2D snapshot={snapshot} engine={engineRef.current} onMenu={(menu) => { engineRef.current?.select(null); setBayMenu(menu); }} />}
+          {bayMenu && snapshot && engineRef.current && <BayMenu menu={bayMenu} snapshot={snapshot} engine={engineRef.current} onClose={closeMenu} />}
           <div id="overlay" />
           <div className="toolbar">
+            <div className="tg">
+              <Button type="button" size="xs" variant={split ? "default" : "outline"} aria-pressed={split} onClick={() => setSplit((v) => !v)}>
+                2D + 3D
+              </Button>
+            </div>
             <div className="tg" id="views">
               {(["iso", "front", "side", "top", "fit"] as const).map((view) => (
                 <Button key={view} type="button" size="xs" variant="outline" onClick={() => engineRef.current?.view(view)}>

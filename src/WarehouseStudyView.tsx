@@ -6,7 +6,7 @@ import {
   type SkuProduct,
 } from "./features/projects/sku-products";
 import { layerBoxes } from "./pallet-engine";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Line, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
@@ -16,6 +16,8 @@ import {
   palletCells,
   rackBlocks,
   levelPitch,
+  rowSpec,
+  rowsKey,
   type Study,
 } from "./warehouse-study";
 import { storageRules } from "./warehouse-systems";
@@ -27,6 +29,10 @@ import {
   type PreviewBox,
   type MheRoute,
 } from "./warehouse-preview";
+import DesignLayer from "./WarehouseDesign";
+import PlanEditor, { MeasureLayer } from "./WarehousePlanEditor";
+import { underlayLength, type Underlay } from "./warehouse-underlay";
+import type { Design, Measure } from "./warehouse-drag";
 import { createMheMotion, advanceMheMotion } from "./warehouse-motion";
 
 export { productColors };
@@ -456,7 +462,9 @@ function World({
         const parts = r.bays.filter((x) => x.productId === p.id),
           pitch = levelPitch(p, study.system),
           rules = storageRules[study.system];
-        const posts: [number, number, number][] = [],
+        // Rows can have their own number of levels: the posts are as tall as their bay.
+        const top = Math.max(0, ...parts.map((x) => x.levels));
+        const posts = new Map<number, [number, number, number][]>(),
           beams = new Map<number, [number, number, number][]>(),
           rails = new Map<number, [number, number, number][]>(),
           pallets: [number, number, number][] = [],
@@ -474,12 +482,22 @@ function World({
               (_, i) => block.x + i * bay.cellDepth,
             ),
           );
+          // A frame between two bays of the same tunnel would stand in the middle of the passage:
+          // it starts above it. The frames at both sides of the opening reach the floor.
+          const open = (edge: number) =>
+            !!bay.passage &&
+            parts.some((o) => o !== bay && o.passage && o.row === bay.row && Math.abs((edge === bay.z ? o.z + o.depth : o.z) - edge) < 0.5);
           for (const x of supports)
-            for (const z of [bay.z + 0.07, bay.z + bay.depth - 0.07])
-              posts.push([x, h / 2, z]);
+            for (const [edge, z] of [[bay.z, bay.z + 0.07], [bay.z + bay.depth, bay.z + bay.depth - 0.07]]) {
+              const bottom = open(edge) ? (bay.from ?? 0) * pitch : 0,
+                tall = h - bottom;
+              if (tall > 0.01) posts.set(tall, [...(posts.get(tall) ?? []), [x, bottom + tall / 2, z]]);
+            }
           let remaining = bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
-            if (rules?.mechanism.startsWith("shuttle"))
+            // The levels under a tunnel (or the floor level left empty) have no beam and no load.
+            const bare = level < (bay.from ?? 0);
+            if (!bare && rules?.mechanism.startsWith("shuttle"))
               vehicles.push([
                 bay.transferGap
                   ? bay.x +
@@ -490,7 +508,7 @@ function World({
                 bay.z + bay.depth / 2,
               ]);
             const group = beams.get(bay.depth) ?? [];
-            for (const x of rules?.mechanism === "drive" ? [] : supports)
+            for (const x of rules?.mechanism === "drive" || bare ? [] : supports)
               group.push([
                 x,
                 level * pitch +
@@ -500,7 +518,7 @@ function World({
                 bay.z + bay.depth / 2,
               ]);
             beams.set(bay.depth, group);
-            for (const block of blocks) {
+            for (const block of bare ? [] : blocks) {
               const rail = rails.get(block.width) ?? [];
               for (let lane = 0; lane < bay.palletsAcross; lane++)
                 for (const edge of [0.12, bay.depth / bay.palletsAcross - 0.12])
@@ -513,7 +531,7 @@ function World({
                   ]);
               rails.set(block.width, rail);
             }
-            if (showPallets)
+            if (showPallets && !bare)
               for (
                 let cell = 0;
                 cell < cells.length && remaining > 0;
@@ -532,10 +550,10 @@ function World({
                 pallets.push([x, level * pitch + 0.23 + rise, z]);
                 loads.push([x, level * pitch + 0.45 + p.height / 24 + rise, z]);
               }
-            if (showPallets && rules?.mechanism === "cart")
+            if (showPallets && !bare && rules?.mechanism === "cart")
               for (const cell of cells)
                 carts.push([cell.x, level * pitch + 0.12 + cell.rise, cell.z]);
-            if (showPallets && rules?.mechanism === "roller")
+            if (showPallets && !bare && rules?.mechanism === "roller")
               for (const cell of cells)
                 for (let roller = 0; roller < 5; roller++) {
                   const dx = ((roller - 2) * bay.cellDepth) / 5;
@@ -549,11 +567,14 @@ function World({
         }
         return (
           <group key={p.id} name={`storage-${p.id}`}>
-            <Instances
-              positions={posts}
-              size={[0.13, parts[0] ? parts[0].levels * pitch : 1, 0.13]}
-              color="#244f60"
-            />
+            {[...posts].map(([height, positions]) => (
+              <Instances
+                key={height}
+                positions={positions}
+                size={[0.13, height, 0.13]}
+                color="#244f60"
+              />
+            ))}
             {[...beams].map(([depth, positions]) => (
               <Instances
                 key={depth}
@@ -583,7 +604,7 @@ function World({
                   <Instances
                     key={`transfer-${row}`}
                     positions={Array.from(
-                      { length: first.levels },
+                      { length: Math.max(...rowBays.map((x) => x.levels)) },
                       (_, level) =>
                         [-0.3, 0.3].map(
                           (offset) =>
@@ -629,11 +650,11 @@ function World({
                   parts[0].z + parts[0].depth / 2,
                 ]}
               >
-                <mesh position={[0, (parts[0].levels * pitch) / 2, 0]}>
+                <mesh position={[0, (top * pitch) / 2, 0]}>
                   <boxGeometry
                     args={[
                       0.18,
-                      parts[0].levels * pitch,
+                      top * pitch,
                       Math.min(p.palletWidth / 12 + 1, 4.5),
                     ]}
                   />
@@ -686,6 +707,17 @@ function World({
           </group>
         );
       })}
+      {stage === "storage" &&
+        study.rowsKey === rowsKey(study) &&
+        (study.rows ?? []).filter((row) => row.guards).flatMap((row) => {
+          const w = rowSpec(study, row.productId).width;
+          return [row.z0 - 0.45, row.z1 + 0.45].map((z) => (
+            <mesh key={`${row.id}-${z}`} position={[row.x + w / 2, 0.8, z]}>
+              <boxGeometry args={[w + 0.6, 1.6, 0.5]} />
+              <meshStandardMaterial color="#f2b705" />
+            </mesh>
+          ));
+        })}
       <OrbitControls
         ref={controls}
         makeDefault
@@ -696,6 +728,28 @@ function World({
       />
     </>
   );
+}
+/** The imported plan, laid on the floor of the 3D view. */
+function PlanFloor({ underlay: u }: { underlay: Underlay }) {
+  const invalidate = useThree((s) => s.invalidate);
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const loaded = new THREE.TextureLoader().load(u.src, (t) => {
+      if (gone) return;
+      t.colorSpace = THREE.SRGBColorSpace;
+      setTexture(t);
+      invalidate();
+    });
+    return () => { gone = true; loaded.dispose(); setTexture(null); };
+  }, [u.src, invalidate]);
+  const length = underlayLength(u);
+  return texture ? (
+    <mesh position={[u.x + u.width / 2, 0.03, u.z + length / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[u.width, length]} />
+      <meshBasicMaterial map={texture} transparent opacity={u.opacity} depthWrite={false} />
+    </mesh>
+  ) : null;
 }
 export default function WarehouseStudyView({
   skuProducts = [],
@@ -708,7 +762,13 @@ export default function WarehouseStudyView({
   showPallets,
   showClearances,
   showColumns = true,
+  design,
+  underlay,
+  measure,
 }: {
+  measure?: Measure;
+  underlay?: Underlay | null;
+  design?: Design;
   study: Study;
   skuProducts?: SkuProduct[];
   stage: StudyStage;
@@ -730,13 +790,15 @@ export default function WarehouseStudyView({
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
     r = useMemo(() => layout(study), [study]),
-    preview = useMemo(() => stagePreview(study, stage), [study, stage]);
+    preview = useMemo(() => stagePreview(study, stage), [study, stage]),
+    planSvg = useRef<SVGSVGElement>(null);
   if (!plan)
     return (
       <Canvas
         frameloop="demand"
         camera={{ fov: 38, near: 0.1, far: 10000 }}
         dpr={[1, 1.5]}
+        onPointerMissed={() => { design?.onSelect([]); design?.onTunnel(null); design?.onBay(null); }}
       >
         <World
           {...{
@@ -751,10 +813,13 @@ export default function WarehouseStudyView({
             showColumns,
           }}
         />
+        {underlay && stage === "storage" && <PlanFloor underlay={underlay} />}
+        {design && stage === "storage" && <DesignLayer study={study} design={design} />}
       </Canvas>
     );
   return (
     <svg
+      ref={planSvg}
       className="study-plan"
       viewBox={`${preview.minX - 5} ${preview.minZ - 5} ${preview.width + 10} ${preview.length + 10}`}
       role="img"
@@ -809,6 +874,19 @@ export default function WarehouseStudyView({
             fill="#c49e85"
           />
         ))}
+      {underlay && stage === "storage" && (
+        <image href={underlay.src} x={underlay.x} y={underlay.z} width={underlay.width} height={underlayLength(underlay)} opacity={underlay.opacity} preserveAspectRatio="none" />
+      )}
+      {stage === "storage" &&
+        study.rowsKey === rowsKey(study) &&
+        (study.rows ?? []).filter((row) => row.guards).flatMap((row) => {
+          const w = rowSpec(study, row.productId).width;
+          return [row.z0 - 0.9, row.z1 + 0.2].map((y) => (
+            <rect key={`${row.id}-${y}`} x={row.x - 0.3} y={y} width={w + 0.6} height={0.7} fill="#f2b705" stroke="#7a5b00" strokeWidth={0.1}>
+              <title>Row protector</title>
+            </rect>
+          ));
+        })}
       {stage === "storage" &&
         r.bays.flatMap((bay, i) => [
           ...rackBlocks(bay).map((block, j) => (
@@ -938,6 +1016,8 @@ export default function WarehouseStudyView({
             fill="#53636a"
           />
         ))}
+      {design && stage === "storage" && <PlanEditor study={study} design={design} svg={planSvg} />}
+      {measure && stage === "storage" && <MeasureLayer measure={measure} size={Math.max(b.width, b.length)} svg={planSvg} />}
     </svg>
   );
 }

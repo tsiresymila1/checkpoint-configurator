@@ -48,6 +48,54 @@ export type Study = {
   system: string;
   /** SKU Wizard products taken off this study on purpose: they are not brought back by the link with the SKU Wizard. */
   dismissedSkuIds?: string[];
+  /** Rack rows placed by hand in the 3D view (design mode). Used only while `rowsKey` still matches the inputs. */
+  rows?: RackRow[];
+  rowsKey?: string;
+  /** Tunnels through the racking: no bay is placed where one passes. */
+  tunnels?: Tunnel[];
+};
+/** One row of racks the designer placed: x across the width, z0..z1 along the length, in feet. */
+export type RackRow = {
+  id: string;
+  productId: string;
+  x: number;
+  z0: number;
+  z1: number;
+  /** Stretches of the row left empty (a bay taken out), as z0..z1 in feet along the building. */
+  gaps?: { z0: number; z1: number; trim?: boolean }[];
+  /** Bay width of this row: pallets per beam. Absent: as the product says. */
+  bay?: 1 | 2 | 3;
+  /** Rack levels of this row. Absent: as the product says. */
+  levels?: number;
+  /** false: no pallet stands on the floor, under the first beam. */
+  floor?: boolean;
+  /** Protectors at both ends of the row. */
+  guards?: boolean;
+  /** Settings of single bays, over those of the row. */
+  edits?: BayEdit[];
+};
+/** `z` is a point inside the first pallet of the bay. */
+export type BayEdit = { z: number; bay?: 1 | 2 | 3; levels?: number; floor?: boolean };
+/** A passage through the racking, a rectangle on the floor. `dir` is the way it runs: "x" across the rows, "z" along them. */
+export type Tunnel = {
+  id: string; x: number; z: number; length: number; width: number; dir: "x" | "z";
+  /** Free height of the passage (ft): the racking stays above it. Absent: nothing is stored there at any height. */
+  clear?: number;
+};
+/** The floor a tunnel covers. */
+export const tunnelRect = (t: Tunnel) =>
+  t.dir === "x"
+    ? { x0: t.x, x1: t.x + t.length, z0: t.z, z1: t.z + t.width }
+    : { x0: t.x, x1: t.x + t.width, z0: t.z, z1: t.z + t.length };
+/** The tunnel turned a quarter round its centre. */
+export const rotateTunnel = (t: Tunnel): Tunnel => {
+  const r = tunnelRect(t),
+    cx = (r.x0 + r.x1) / 2,
+    cz = (r.z0 + r.z1) / 2,
+    dir = t.dir === "x" ? "z" : "x",
+    next = { ...t, dir } as Tunnel,
+    nr = tunnelRect({ ...next, x: 0, z: 0 });
+  return { ...next, x: cx - nr.x1 / 2, z: cz - nr.z1 / 2 };
 };
 export const trucks = [
   {
@@ -214,6 +262,10 @@ export type Bay = {
   transferGap: number;
   incline: number;
   crosswise?: boolean;
+  /** The first level that stores: those below are left free (no floor pallets, or a tunnel). */
+  from?: number;
+  /** A tunnel crosses this bay: the height asked for the passage. */
+  passage?: number;
 };
 export function levelPitch(p: Product, system: string) {
   const rules = storageRules[system];
@@ -268,7 +320,7 @@ export function rackBlocks(bay: Bay) {
       ]
     : [{ x: bay.x, width: bay.width }];
 }
-export function layout(s: Study) {
+export function autoLayout(s: Study) {
   const b = s.building,
     building = buildingResult(b),
     t = trucks.find((x) => x.id === s.truck)!,
@@ -723,4 +775,247 @@ export function clientReport(s: Study, name: string) {
       ...(storageRules[s.system]?.assumptions ?? []),
     ],
   };
+}
+
+/** What a hand-placed layout is tied to: when the building, the system or the truck changes, the rows are drawn again.
+ *  Products can be edited without losing the rows: a row that no longer fits is marked, not erased. */
+export const rowsKey = (s: Study) => JSON.stringify([s.building, s.system, s.truck]);
+
+/** Does a rectangle (x across, z along, feet) hit a column or its clearance? */
+export function collider(b: Building) {
+  const building = buildingResult(b);
+  return (x: number, z: number, width: number, depth: number) => {
+    const hx = b.columnWidth / 2 + b.columnGap,
+      hz = b.columnDepth / 2 + b.columnGap;
+    for (
+      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingY));
+      ix <= Math.min(building.baysY, Math.floor((x + width + hx) / building.spacingY));
+      ix++
+    )
+      for (
+        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingX));
+        iz <= Math.min(building.baysX, Math.floor((z + depth + hz) / building.spacingX));
+        iz++
+      ) {
+        const cx = ix * building.spacingY,
+          cz = iz * building.spacingX;
+        if (x < cx + hx && x + width > cx - hx && z < cz + hz && z + depth > cz - hz) return true;
+      }
+    return false;
+  };
+}
+
+/** The footprint a row of this product takes across the building, and the length of its smallest bay. */
+export function rowSpec(s: Study, productId: string) {
+  const p = s.products.find((x) => x.id === productId) ?? s.products[0],
+    rules = storageRules[s.system];
+  if (!p || !rules) return { width: 4, unit: 4 };
+  if (s.system === "Single Selective")
+    return {
+      width: Math.max(...s.products.map((x) => Math.max(x.width, x.palletWidth))) / 12,
+      unit: Math.max(Math.max(p.length, p.palletLength) / 12 + 0.85, 4.5),
+    };
+  const cell = Math.max(p.length, p.palletLength) / 12 + 0.5;
+  return {
+    width: cell * rules.palletsDeep + (rules.crossTransfer ? Math.max(4, cell) : 0),
+    unit: (Math.max(p.width, p.palletWidth) + 6) / 12,
+  };
+}
+
+/** Rows that overlap another row or leave the usable floor, by row id. */
+export function rowConflicts(s: Study) {
+  const b = s.building,
+    out = new Map<string, string>(),
+    rows = s.rows ?? [];
+  rows.forEach((r, i) => {
+    const w = rowSpec(s, r.productId).width;
+    if (r.x < b.left - 1e-6 || r.x + w > b.width - b.right + 1e-6 || r.z0 < b.front - 1e-6 || r.z1 > b.length - b.back + 1e-6)
+      out.set(r.id, `Row ${i + 1} is outside the usable floor.`);
+    rows.forEach((o, j) => {
+      if (j <= i) return;
+      const ow = rowSpec(s, o.productId).width;
+      if (r.x < o.x + ow - 1e-6 && r.x + w > o.x + 1e-6 && r.z0 < o.z1 - 1e-6 && r.z1 > o.z0 + 1e-6) {
+        out.set(r.id, `Row ${i + 1} overlaps row ${j + 1}.`);
+        out.set(o.id, `Row ${j + 1} overlaps row ${i + 1}.`);
+      }
+    });
+  });
+  return out;
+}
+
+const gapAhead = (row: RackRow, z: number, len: number) => (row.gaps ?? []).some((g) => z < g.z1 - 1e-6 && z + len > g.z0 + 1e-6);
+
+/** The racks of a layout placed by hand: the same bays, levels and rules as the generated layout, on the rows as drawn. */
+function manualLayout(s: Study): ReturnType<typeof autoLayout> {
+  const b = s.building,
+    t = trucks.find((x) => x.id === s.truck)!,
+    rules = storageRules[s.system],
+    rows = s.rows ?? [],
+    selective = s.system === "Single Selective",
+    columns = collider(b),
+    tunnels = (s.tunnels ?? []).filter((t) => !t.clear).map(tunnelRect),
+    passages = (s.tunnels ?? []).filter((t) => !!t.clear).map((t) => ({ ...tunnelRect(t), clear: t.clear! })),
+    bays: Bay[] = [],
+    warnings: string[] = [],
+    accessAisles: { x: number; z: number; width: number; depth: number; row: number; side: string }[] = [];
+  const allocations = s.products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    demand: p.demand,
+    allocated: 0,
+    possible: Math.max(0, Math.floor((b.height - 2) / levelPitch(p, s.system))),
+    levels: 0,
+    blocked: 0,
+    short: 0,
+  }));
+  /** A bay on this ground is blocked by a column, or by a tunnel; a row's own gaps are checked apart. */
+  const collides = (x: number, z: number, w: number, len: number) =>
+    columns(x, z, w, len) || tunnels.some((t) => x < t.x1 - 1e-6 && x + w > t.x0 + 1e-6 && z < t.z1 - 1e-6 && z + len > t.z0 + 1e-6);
+  const remaining = new Map<string, number>();
+  s.products.forEach((p, i) => {
+    const a = allocations[i],
+      cell = Math.max(p.length, p.palletLength) / 12 + 0.5,
+      rise = selective ? 0 : (rules.palletsDeep - 1) * cell * (rules.incline ?? 0),
+      shuttle = rules.mechanism.startsWith("shuttle");
+    a.levels = fitLevels(p, a.possible, s.system, shuttle ? Infinity : t.lift, rise);
+    const reachable = a.levels > 0 && (shuttle || ((a.levels - 1) * levelPitch(p, s.system) + rise) * 12 <= t.lift);
+    if (!reachable) warnings.push(`${p.name}: insufficient clear height or truck lift reach. No positions allocated.`);
+    remaining.set(p.id, reachable ? p.demand : 0);
+  });
+  rows.forEach((row, index) => {
+    const pi = s.products.findIndex((p) => p.id === row.productId);
+    if (pi < 0) return;
+    const p = s.products[pi],
+      a = allocations[pi],
+      spec = rowSpec(s, p.id),
+      end = Math.min(row.z1, b.length - b.back),
+      cell = Math.max(p.length, p.palletLength) / 12 + 0.5,
+      single = spec.unit,
+      lengthOf = (n: number) => single * n + 0.35 * (n - 1),
+      transferGap = !selective && rules.crossTransfer ? Math.max(4, cell) : 0;
+    // The levels asked for a row or a bay, never above the clear height or the truck's reach.
+    const levelsFor = (asked?: number) => {
+      if (!asked || !a.levels) return a.levels;
+      const rise = selective ? 0 : (rules.palletsDeep - 1) * cell * (rules.incline ?? 0),
+        reach = rules.mechanism.startsWith("shuttle") ? Infinity : Math.floor((t.lift / 12 - rise) / levelPitch(p, s.system) + 1e-9) + 1,
+        got = Math.max(1, Math.min(asked, a.possible, reach));
+      if (asked > got) warnings.push(`Row ${index + 1}: ${asked} levels asked, ${got} possible with this height and truck.`);
+      return got;
+    };
+    const rowLevels = levelsFor(row.levels);
+    let z = row.z0;
+    while (z + spec.unit <= end + 1e-8 && bays.length < 25000) {
+      // A gap of the row, or a tunnel across it: go past it, it is not a blocked bay.
+      const skip = Math.max(
+        z,
+        ...(row.gaps ?? []).filter((g) => z < g.z1 - 1e-6 && z + spec.unit > g.z0 + 1e-6).map((g) => g.z1),
+        ...tunnels.filter((t) => row.x < t.x1 - 1e-6 && row.x + spec.width > t.x0 + 1e-6 && z < t.z1 - 1e-6 && z + spec.unit > t.z0 + 1e-6).map((t) => t.z1),
+      );
+      if (skip > z) {
+        z = skip;
+        continue;
+      }
+      const own = row.edits?.find((e) => e.z >= z && e.z < z + spec.unit),
+        wide = own?.bay ?? row.bay,
+        levels = own?.levels ? levelsFor(own.levels) : rowLevels,
+        floor = own?.floor ?? row.floor,
+        stored = Math.max(0, levels - (floor === false ? 1 : 0));
+      let count: number;
+      if (selective) {
+        const shortFirst = p.mode === "single" || (p.mode === "auto" && (remaining.get(p.id) ?? 0) <= stored),
+          options = wide ? [wide] : p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
+        count = options.find((n) => {
+          const length = lengthOf(n);
+          return z + length <= end + 1e-8 && !collides(row.x, z, spec.width, length) && !gapAhead(row, z, length);
+        }) ?? 0;
+      } else {
+        const fits = (n: number) => z + n * spec.unit <= end + 1e-8 && !collides(row.x, z, spec.width, n * spec.unit) && !gapAhead(row, z, n * spec.unit),
+          desired = rules.singleChannel ? 1 : (wide ?? (p.mode === "single" ? 1 : 2));
+        count = fits(desired) ? desired : !rules.singleChannel && !wide && p.mode === "auto" && fits(1) ? 1 : 0;
+        if (count && count !== desired) a.short++;
+      }
+      if (!count) {
+        a.blocked++;
+        // Go round the column: past it, as the generated layout does.
+        const next = buildingResult(b).columns.filter((c) => c.z > z).reduce<number | undefined>((m, c) => (m === undefined || c.z < m ? c.z : m), undefined);
+        z = selective && next !== undefined ? Math.max(z + 0.5, next + b.columnDepth / 2 + b.columnGap + 0.35) : z + (selective ? 0.5 : spec.unit);
+        continue;
+      }
+      const length = selective ? lengthOf(count) : count * spec.unit;
+      // The lowest level that stores: above the floor when asked, and above a tunnel that crosses this bay.
+      const passage = Math.max(0, ...passages.filter((g) => row.x < g.x1 - 1e-6 && row.x + spec.width > g.x0 + 1e-6 && z < g.z1 - 1e-6 && z + length > g.z0 + 1e-6).map((g) => g.clear)),
+        from = Math.max(floor === false ? 1 : 0, Math.ceil(passage / levelPitch(p, s.system) - 1e-9));
+      // A tunnel higher than the rack leaves no bay at all.
+      if (from >= levels && from > (floor === false ? 1 : 0)) {
+        z += length + (selective ? 0.35 : 0);
+        continue;
+      }
+      const positions = selective ? count * (levels - from) : count * (levels - from) * rules.palletsDeep,
+        allocated = Math.max(0, Math.min(remaining.get(p.id) ?? 0, positions));
+      bays.push({
+        x: row.x,
+        z,
+        width: spec.width,
+        depth: length,
+        levels,
+        ...(from ? { from } : {}),
+        ...(passage ? { passage } : {}),
+        positions,
+        allocated,
+        productId: p.id,
+        row: index + 1,
+        palletsDeep: selective ? 1 : rules.palletsDeep,
+        palletsAcross: count,
+        cellDepth: selective ? spec.width : cell,
+        transferGap,
+        incline: selective ? 0 : (rules.incline ?? 0),
+        ...(selective ? { crosswise: true } : {}),
+      });
+      remaining.set(p.id, (remaining.get(p.id) ?? 0) - allocated);
+      a.allocated += allocated;
+      z += length + (selective ? 0.35 : 0);
+    }
+  });
+  // An access aisle runs along the side of a row that no other row blocks.
+  const widthOf = (r: RackRow) => rowSpec(s, r.productId).width,
+    hits = (x: number, r: RackRow, o: RackRow) => x < o.x + widthOf(o) && x + t.aisle > o.x && r.z0 < o.z1 && r.z1 > o.z0;
+  const seen = new Set<string>();
+  rows.forEach((row, i) => {
+    const sides = rules.accessSides === 2 ? [row.x - t.aisle, row.x + widthOf(row)] : [row.x + widthOf(row), row.x - t.aisle];
+    const free = sides.filter((x) => !rows.some((o) => o !== row && hits(x, row, o)));
+    for (const x of rules.accessSides === 2 ? free : free.slice(0, 1)) {
+      const key = [x, row.z0, row.z1].map((n) => n.toFixed(2)).join("|");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      accessAisles.push({ x, z: row.z0, width: t.aisle, depth: row.z1 - row.z0, row: i + 1, side: rules.accessSides === 2 ? (x < row.x ? "loading" : "unloading") : "service" });
+    }
+  });
+  for (const text of rowConflicts(s).values()) warnings.push(text);
+  for (const a of allocations)
+    if (a.demand > a.allocated) warnings.push(`${a.name}: ${(a.demand - a.allocated).toLocaleString("en-CA")} positions missing.`);
+  const capacity = bays.reduce((n, x) => n + x.positions, 0),
+    allocated = bays.reduce((n, x) => n + x.allocated, 0),
+    demand = s.products.reduce((n, p) => n + p.demand, 0);
+  return {
+    bays,
+    allocations,
+    capacity,
+    allocated,
+    demand,
+    deficit: demand - allocated,
+    rows: rows.length,
+    aisles: accessAisles.length,
+    aisleArea: accessAisles.reduce((n, a) => n + a.width * a.depth, 0),
+    transferArea: bays.reduce((n, bay) => n + bay.transferGap * bay.depth, 0),
+    accessAisles,
+    blocked: allocations.reduce((n, x) => n + x.blocked, 0),
+    warnings,
+  };
+}
+
+/** The layout of a study: the rows placed by hand when they are still current, otherwise the generated one. */
+export function layout(s: Study) {
+  const rules = storageRules[s.system];
+  if (s.rows && s.rowsKey === rowsKey(s) && rules && rules.trucks.includes(s.truck)) return manualLayout(s);
+  return autoLayout(s);
 }

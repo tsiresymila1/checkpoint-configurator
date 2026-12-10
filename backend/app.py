@@ -24,6 +24,7 @@ from backend.features.geo.router import router as geo
 from backend.features.health.router import router as health
 from backend.features.catalog.seed import seed_examples
 from backend.features.layout.router import router as layout
+from backend.features.plan_reading.router import router as plan_reading
 from backend.features.projects.router import router as projects
 from backend.features.projects.zoho_router import router as project_zoho
 from backend.features.users.router import router as users
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         projects,
         documents,
         analysis,
+        plan_reading,
         layout,
         chat,
         mcp_settings,

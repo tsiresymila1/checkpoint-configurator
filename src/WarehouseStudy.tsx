@@ -45,13 +45,16 @@ import {
   type Product,
   type Shift,
 } from "./warehouse-study";
+import { DesignPanel, RowMenu, useRowDesign } from "./WarehouseDesignPanel";
+import { useUnderlay } from "./warehouse-underlay";
+import { PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import WarehouseStudyView, {
   productColors,
   type View,
 } from "./WarehouseStudyView";
 import "./warehouse-study.css";
 import WarehouseBudget from "./WarehouseBudget";
-import { budgetResult, type Budget } from "./warehouse-budget";
+import { budgetResult, newBudget, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
 import { storageRules } from "./warehouse-systems";
 import { Popover } from "radix-ui";
@@ -62,15 +65,17 @@ import {
 
 const fmt = (n: number) =>
   n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
-const stepIcons = [
-  Building2,
-  Package,
-  Activity,
-  Forklift,
-  Layers,
-  Calculator,
-  FileText,
-];
+/** Each step of the wizard: its label and icon. */
+const stepViews = {
+  building: ["Building", Building2],
+  product: ["Product", Package],
+  operation: ["Operation Data", Activity],
+  mhe: ["MHE", Forklift],
+  storage: ["Storage System", Layers],
+  budget: ["Budget", Calculator],
+  report: ["Report", FileText],
+} as const;
+type StepId = keyof typeof stepViews;
 export default function WarehouseStudy({
   initialSettings,
   name,
@@ -81,7 +86,15 @@ export default function WarehouseStudy({
   initialStep,
   productDefaults,
   skuProducts = [],
+  design = false,
+  title = "WH Wizard",
+  planKey,
 }: {
+  /** Design mode (Warehouse Wizard Lite): the storage step is edited in the 3D view, row by row. */
+  design?: boolean;
+  title?: string;
+  /** Where the imported plan is kept in this browser: one per project. */
+  planKey?: string;
   initialSettings?: Study;
   name: string;
   onChange: (s: Study) => void;
@@ -94,15 +107,18 @@ export default function WarehouseStudy({
   skuProducts?: SkuProduct[];
 }) {
   const [study, setStudy] = useState<Study>(() => {
-    if (initialSettings?.version === 1)
+    if (initialSettings?.version === 1) {
+      // Rows placed by hand belong to the design mode only; without it the layout is always generated.
+      const { rows, rowsKey, tunnels, ...generated } = initialSettings;
       return {
-        ...initialSettings,
+        ...(design ? initialSettings : (generated as Study)),
         products: syncSkuProducts(
           initialSettings.products,
           { version: 2, activeProductId: "", products: skuProducts },
           initialSettings.dismissedSkuIds,
         ),
       };
+    }
     const study = newStudy();
     return {
       ...study,
@@ -126,20 +142,20 @@ export default function WarehouseStudy({
         : { ...s, products };
     });
   }, [skuProducts]);
-  const stepIds = [
+  // Warehouse Wizard Lite designs the racking first: the operation data comes just before the budget.
+  const stepIds: StepId[] = [
     "building",
     "product",
-    "operation",
-    "mhe",
-    "storage",
-    ...(canBudget ? ["budget"] : []),
+    ...((design ? ["mhe", "storage", "operation"] : ["operation", "mhe", "storage"]) as StepId[]),
+    ...(canBudget ? (["budget"] as const) : []),
     "report",
   ];
   const [step, setStep] = useState(() => {
-      const index = initialStep ? stepIds.indexOf(initialStep) : -1;
+      const index = initialStep ? (stepIds as string[]).indexOf(initialStep) : -1;
       return index >= 0 ? index : 0;
     }),
     [plan, setPlan] = useState(false),
+    [split, setSplit] = useState(false),
     [view, setView] = useState<View>("Isometric"),
     [reset, setReset] = useState(0),
     [showPallets, setShowPallets] = useState(true),
@@ -158,7 +174,7 @@ export default function WarehouseStudy({
   // the study when the user later moves through the wizard themselves.
   useEffect(() => {
     if (!initialStep) return;
-    const index = stepIds.indexOf(initialStep);
+    const index = (stepIds as string[]).indexOf(initialStep);
     if (index >= 0) setStep(index);
   }, [initialStep, canBudget]);
   const summaryTrigger = useRef<HTMLButtonElement>(null);
@@ -175,10 +191,28 @@ export default function WarehouseStudy({
   useEffect(() => {
     onChangeRef.current(study);
   }, [study]);
+  const [budget, setBudget] = useState<Budget | undefined>(initialBudget);
+  const designing = design && stepIds[step] === "storage";
+  const designer = useRowDesign(study, setStudy, designing, (budget ?? newBudget()).positionRates[study.system] ?? 0);
+  const plan2d = useUnderlay(planKey);
+  // Without the design mode, the plan import works on the generated layout: it sizes the building only.
+  const ruler = usePlanMeasure();
+  const planHost: PlanHost = {
+    measure: ruler.measure,
+    setMeasure: (next) => { ruler.setMeasure(next); if (next) ruler.askView(); },
+    askView: ruler.askView,
+    applyScale: ruler.applyScale,
+    applyPlan: (building) => setStudy((s) => ({ ...s, building })),
+    keepsZones: false,
+  };
+  // A tool drawn on the plan (block, scale) shows it.
+  useEffect(() => {
+    if ((designer.viewAsked || ruler.asked) && !(split && designing)) setPlan(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designer.viewAsked, ruler.asked]);
   function building(key: keyof Building, value: number) {
     setStudy((s) => ({ ...s, building: { ...s.building, [key]: value } }));
   }
-  const [budget, setBudget] = useState<Budget | undefined>(initialBudget);
   const [focusedProduct, setFocusedProduct] = useState<string | null>(null);
   const productNodes = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
@@ -188,15 +222,10 @@ export default function WarehouseStudy({
       node?.querySelector("input")?.focus({ preventScroll: true });
     }
   }, [focusedProduct, step]);
-  const steps = [
-    "Building",
-    "Product",
-    "Operation Data",
-    "MHE",
-    "Storage System",
-    ...(canBudget ? ["Budget"] : []),
-    "Report",
-  ];
+  const steps: string[] = stepIds.map((id) => stepViews[id][0]),
+    at = stepIds[step],
+    /** The steps about the layout itself, once building, products, trucks and operations are given. */
+    onLayout = at === "storage" || at === "budget" || at === "report";
   const operations = activity(study),
     truck = trucks.find((t) => t.id === study.truck)!,
     handling = fleet(operations.peak, truck);
@@ -385,7 +414,7 @@ export default function WarehouseStudy({
     <div className="warehouse-study">
       <header className="study-heading">
         <div>
-          <h1>WH Wizard</h1>
+          <h1>{title}</h1>
           <p>
             {name} · {study.system} · Concept · ft / in
           </p>
@@ -405,7 +434,7 @@ export default function WarehouseStudy({
       </header>
       <nav className="study-steps" aria-label="WH Wizard steps">
         {steps.map((label, i) => {
-          const Icon = stepIcons[!canBudget && label === "Report" ? 6 : i];
+          const Icon = stepViews[stepIds[i]][1];
           return (
             <button
               key={label}
@@ -451,18 +480,24 @@ export default function WarehouseStudy({
       {error && <p role="alert">{error}</p>}
       <div className="study-workspace">
         <section className="study-visual">
-          <div className="study-viewer" ref={viewer}>
+          <div className="study-viewer" ref={viewer} onContextMenu={designing ? (e) => e.preventDefault() : undefined}>
+            {designing && <RowMenu designer={designer} study={study} />}
             <div className="study-toolbar">
               <div>
-                <button aria-pressed={!plan} onClick={() => setPlan(false)}>
+                <button aria-pressed={!plan && !(split && designing)} onClick={() => { setPlan(false); setSplit(false); }}>
                   3D
                 </button>
-                <button aria-pressed={plan} onClick={() => setPlan(true)}>
+                <button aria-pressed={plan && !(split && designing)} onClick={() => { setPlan(true); setSplit(false); }}>
                   Plan
                 </button>
+                {designing && (
+                  <button aria-pressed={split} onClick={() => setSplit(true)}>
+                    2D + 3D
+                  </button>
+                )}
               </div>
               <div>
-                {step === 3 && !plan && (
+                {at === "mhe" && !plan && (
                   <Button
                     variant="ghost"
                     aria-pressed={motion}
@@ -566,25 +601,41 @@ export default function WarehouseStudy({
               </div>
             </div>
             <div className="study-canvas">
-              <WarehouseStudyView
-                stage={
-                  (["building", "product", "operation", "mhe"] as const)[
-                    step
-                  ] ?? "storage"
-                }
-                skuProducts={skuProducts}
-                {...{
-                  study,
-                  motion,
-                  plan,
-                  view,
-                  reset,
-                  showPallets,
-                  showClearances,
-                  showColumns,
-                }}
-              />
-              {step >= 4 && result.bays.length === 0 && (
+              {(() => {
+                const viewer3d2d = (asPlan: boolean) => (
+                  <WarehouseStudyView
+                    stage={
+                      at === "building" || at === "product" || at === "operation" || at === "mhe"
+                        ? at
+                        : "storage"
+                    }
+                    skuProducts={skuProducts}
+                    design={designing ? designer.view : undefined}
+                    underlay={plan2d.underlay}
+                    measure={design ? designer.measureLayer : stepIds[step] === "storage" && ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
+                    {...{
+                      study,
+                      motion,
+                      plan: asPlan,
+                      view,
+                      reset,
+                      showPallets,
+                      showClearances,
+                      showColumns,
+                    }}
+                  />
+    
+                );
+                return split && designing ? (
+                  <div className="study-split">
+                    <div>{viewer3d2d(false)}</div>
+                    <div>{viewer3d2d(true)}</div>
+                  </div>
+                ) : (
+                  viewer3d2d(plan)
+                );
+              })()}
+              {onLayout && result.bays.length === 0 && (
                 <div className="study-scene-message" role="status">
                   <strong>No racks can be placed with these inputs.</strong>
                   <p>
@@ -595,7 +646,7 @@ export default function WarehouseStudy({
                     variant="outline"
                     onClick={(e) =>
                       !storageRules[study.system]?.trucks.includes(study.truck)
-                        ? setStep(3)
+                        ? setStep(stepIds.indexOf("mhe"))
                         : openDetails("review", e.currentTarget)
                     }
                   >
@@ -622,28 +673,28 @@ export default function WarehouseStudy({
           }}
         >
           <h2>{steps[step]}</h2>
-          {step === 1 && (
+          {at === "product" && (
             <p className="study-note">
               SKU products show the configured packaging, pattern and layers
               inside the building. Each sample is one loaded pallet; rack levels
               and total demand are configured separately.
             </p>
           )}
-          {step === 2 && (
+          {at === "operation" && (
             <p className="study-note">
               Illustrative receiving (teal) and dispatch (gold) docks. Each is
               shown when its flow is above zero; trailer quantities and traffic
               are not simulated.
             </p>
           )}
-          {step >= 4 && skuProducts.length > 0 && (
+          {onLayout && skuProducts.length > 0 && (
             <p className="study-note">
               Racked pallets use the SKU packaging, pattern and layers. Zoom in
               to see individual units; distant pallets use a simplified outline
               for performance.
             </p>
           )}
-          {step === 4 && (
+          {at === "storage" && (
             <Button
               variant="outline"
               className="study-compare-button"
@@ -652,7 +703,7 @@ export default function WarehouseStudy({
               Compare storage systems
             </Button>
           )}
-          {step === 3 && (
+          {at === "mhe" && (
             <Button
               variant="outline"
               className="study-compare-button"
@@ -661,7 +712,7 @@ export default function WarehouseStudy({
               Compare handling
             </Button>
           )}
-          {step === 0 && (
+          {at === "building" && (
             <>
               <p className="study-note">
                 Describe the building before placing racks. Changes update the
@@ -751,7 +802,7 @@ export default function WarehouseStudy({
               </section>
             </>
           )}
-          {step === 1 && (
+          {at === "product" && (
             <>
               <p className="study-note">
                 Charge dimensions and pallet dimensions are separate. Each
@@ -965,6 +1016,7 @@ export default function WarehouseStudy({
                             const dimensions: Record<string, [number, number]> =
                               {
                                 "CHEP GMA": [40, 48],
+                                "Chip pallet": [40, 48],
                                 Euro: [31.5, 47.2],
                                 Plastic: [40, 48],
                                 Industrial: [48, 48],
@@ -981,6 +1033,7 @@ export default function WarehouseStudy({
                           }}
                           options={[
                             "CHEP GMA",
+                            ...(design ? ["Chip pallet"] : []),
                             "Euro",
                             "Plastic",
                             "Industrial",
@@ -1015,6 +1068,17 @@ export default function WarehouseStudy({
                         </>
                       )}
                     </div>
+                    {design && (
+                      <StudyNumber
+                        label="Overhang (each side)"
+                        unit="in"
+                        min={0}
+                        max={24}
+                        step={0.5}
+                        value={Math.max(0, Math.round(((p.width - p.palletWidth) / 2) * 10) / 10)}
+                        onChange={(o) => updateProduct(p.id, { width: p.palletWidth + 2 * o, length: p.palletLength + 2 * o })}
+                      />
+                    )}
                     <p className="study-note">
                       Pallet: {fmt(p.palletWidth)} × {fmt(p.palletLength)} in ·{" "}
                       {p.levels === 0
@@ -1048,7 +1112,7 @@ export default function WarehouseStudy({
               </Button>
             </>
           )}
-          {step === 2 && (
+          {at === "operation" && (
             <>
               <p className="study-note">
                 Successive work periods, up to 24 hours per day. Peak uses the
@@ -1169,7 +1233,7 @@ export default function WarehouseStudy({
               </section>
             </>
           )}
-          {step === 3 && (
+          {at === "mhe" && (
             <>
               <p className="study-note">
                 Material Handling Equipment (MHE). Select the forklift used to
@@ -1231,7 +1295,13 @@ export default function WarehouseStudy({
               </p>
             </>
           )}
-          {step === 4 && (
+          {at === "storage" && designing && <DesignPanel designer={designer} study={study} setStudy={setStudy} plan={plan2d} />}
+          {at === "storage" && !design && (
+            <section className="study-design" aria-label="Building plan">
+              <PlanImport plan={plan2d} host={planHost} study={study} setStudy={setStudy} />
+            </section>
+          )}
+          {at === "storage" && (
             <>
               <p className="study-note">
                 Concept geometry only. Depths and equipment restrictions are
@@ -1286,9 +1356,10 @@ export default function WarehouseStudy({
                 <dd>{result.allocations.reduce((n, a) => n + a.short, 0)}</dd>
               </dl>
               <p className="study-note">
-                Capacity counts generated bays only. Rows stop when demand is
-                met; this is not the maximum capacity of the entire building. A
-                double bay means two pallets along the beam, not double-depth
+                {designing
+                  ? "Capacity counts the bays of the rows as drawn, around the columns. Span the rows to use more of the building. A double bay"
+                  : "Capacity counts generated bays only. Rows stop when demand is met; this is not the maximum capacity of the entire building. A double bay"}
+                {" "} means two pallets along the beam, not double-depth
                 storage.
               </p>
             </>
