@@ -28,9 +28,16 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   wizardLite: () => import("@/pages/wizard-lite-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
+/** Shown while the first page downloads: the same as in index.html, so a slow line never shows a blank screen. */
+const Loading = () => (
+  <div className="boot" role="status">
+    <i />
+    <p>Loading CPG Studio…</p>
+  </div>
+);
 export const router = createBrowserRouter([
   // Warehouse Wizard Lite stands outside the sign-in: it keeps the study in the browser or in an encrypted link.
-  { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage /> },
+  { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   {
     element: (
       <AuthProvider>
@@ -38,6 +45,7 @@ export const router = createBrowserRouter([
       </AuthProvider>
     ),
     errorElement: <ErrorPage />,
+    HydrateFallback: Loading,
     children: [
       { path: "/login", lazy: page("auth") },
       { path: "/setup", lazy: page("auth") },

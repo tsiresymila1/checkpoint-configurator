@@ -192,7 +192,9 @@ function World({
   showPallets,
   showClearances,
   showColumns,
+  showAisles,
 }: {
+  showAisles: boolean;
   study: Study;
   skuProducts: SkuProduct[];
   stage: StudyStage;
@@ -349,7 +351,7 @@ function World({
             depthWrite={false}
           />
         </mesh>
-        {(stage === "storage" || stage === "mhe") &&
+        {showAisles && (stage === "storage" || stage === "mhe") &&
           r.accessAisles.map((aisle, i) => (
             <mesh
               key={`aisle-${i}`}
@@ -762,6 +764,7 @@ export default function WarehouseStudyView({
   showPallets,
   showClearances,
   showColumns = true,
+  showAisles = true,
   design,
   underlay,
   measure,
@@ -779,6 +782,7 @@ export default function WarehouseStudyView({
   showPallets: boolean;
   showClearances: boolean;
   showColumns?: boolean;
+  showAisles?: boolean;
 }) {
   const skuPreview = useMemo(
     () => skuLoadPreviews(study, skuProducts),
@@ -811,6 +815,7 @@ export default function WarehouseStudyView({
             showPallets: showPallets && r.allocated <= 20000,
             showClearances,
             showColumns,
+            showAisles,
           }}
         />
         {underlay && stage === "storage" && <PlanFloor underlay={underlay} />}
@@ -848,21 +853,23 @@ export default function WarehouseStudyView({
         height={Math.max(0, g.usableLength)}
         fill="#eef1f2"
       />
-      {(stage === "storage" || stage === "mhe") &&
-        r.accessAisles.map((aisle, i) => (
-          <rect
-            key={`aisle-${i}`}
-            x={aisle.x}
-            y={aisle.z}
-            width={aisle.width}
-            height={aisle.depth}
-            fill={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}
-          >
-            <title>
-              {aisle.side} aisle · {aisle.width} ft
-            </title>
-          </rect>
-        ))}
+      {showAisles && (stage === "storage" || stage === "mhe") &&
+        r.accessAisles.map((aisle, i) => {
+          const name = `${aisle.side === "loading" ? "Loading aisle" : aisle.side === "unloading" ? "Unloading aisle" : "Forklift aisle"} · ${aisle.width} ft`,
+            size = Math.min(aisle.width * 0.4, aisle.depth / (name.length * 0.65), Math.max(b.width, b.length) / 60),
+            x = aisle.x + aisle.width / 2,
+            y = aisle.z + aisle.depth / 2;
+          return (
+            <g key={`aisle-${i}`}>
+              <rect x={aisle.x} y={aisle.z} width={aisle.width} height={aisle.depth} fill={aisle.side === "loading" ? "#c5ddda" : "#d4e1e7"}>
+                <title>{name}</title>
+              </rect>
+              <text x={x} y={y} transform={`rotate(-90 ${x} ${y})`} textAnchor="middle" dominantBaseline="central" fontSize={size} fill="#3d5a66" pointerEvents="none">
+                {name}
+              </text>
+            </g>
+          );
+        })}
       {showClearances &&
         g.columns.map((c, i) => (
           <rect

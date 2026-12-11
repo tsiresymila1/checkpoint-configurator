@@ -17,6 +17,7 @@ const onTunnel = (e: { intersections: { object: { userData: { tunnel?: boolean }
 export default function DesignLayer({ study, design }: { study: Study; design: Design }) {
   const { gl, camera, controls, invalidate } = useThree();
   const [hover, setHover] = useState<string | null>(null);
+  const dragged = useRef(false);
   const rows = study.rows ?? [];
   const conflicts = useMemo(() => rowConflicts(study), [study]);
   const result = useMemo(() => layout(study), [study]);
@@ -48,6 +49,49 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
   const loneBays = lone ? result.bays.filter((b) => b.row === rows.indexOf(lone) + 1) : [];
   const topOf = (row: (typeof rows)[number]) => Math.max(4, Math.min(study.building.height, heights.get(rows.indexOf(row) + 1) ?? 8));
   const tunnelHeight = Math.max(8, ...[...heights.values()]);
+
+  const placing = useRef(design.place);
+  placing.current = design.place;
+  const held = !!design.place;
+  useEffect(() => {
+    if (!held) return;
+    const el = gl.domElement;
+    let down: { x: number; y: number } | null = null;
+    /** The rack under the pointer, else the floor. */
+    const where = (event: PointerEvent) => {
+      const r = el.getBoundingClientRect(),
+        ray = new THREE.Raycaster(),
+        hit = new THREE.Vector3();
+      ray.setFromCamera(new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1), camera);
+      let best: { x: number; z: number; far: number } | undefined;
+      for (const row of dropped.current.rows) {
+        const box = new THREE.Box3(new THREE.Vector3(row.x, 0, row.z0), new THREE.Vector3(row.x + rowSpec(study, row.productId).width, dropped.current.topOf(row), row.z1));
+        if (!ray.ray.intersectBox(box, hit)) continue;
+        const far = hit.distanceTo(ray.ray.origin);
+        if (!best || far < best.far) best = { x: hit.x, z: hit.z, far };
+      }
+      return best ?? (ray.ray.intersectPlane(ground, hit) ? { x: hit.x, z: hit.z } : null);
+    };
+    const move = (e: PointerEvent) => { placing.current?.onMove(where(e)); invalidate(); };
+    const press = (e: PointerEvent) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
+    // A press that travelled turned the camera: it places nothing.
+    const release = (e: PointerEvent) => {
+      const p = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && where(e);
+      down = null;
+      if (p) placing.current?.onPoint(p);
+      invalidate();
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("pointerup", release);
+    el.style.cursor = "crosshair";
+    return () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerdown", press);
+      el.removeEventListener("pointerup", release);
+      el.style.cursor = "";
+    };
+  }, [held, gl, camera, ground, study, invalidate]);
 
   // Protectors dragged from the panel: the row under the pointer receives them.
   const dropped = useRef({ rows, design, topOf });
@@ -95,9 +139,15 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
           <group key={row.id}>
             <mesh
               position={[cx, h / 2, cz]}
-              onPointerDown={(e) => { if (onTunnel(e)) return; e.stopPropagation(); gesture.row("move", row, e); }}
-              onContextMenu={(e) => { if (!onTunnel(e)) gesture.menu(e, { rowId: row.id }); }}
-              onPointerOver={(e) => { if (onTunnel(e)) return; e.stopPropagation(); setHover(row.id); cursor("grab"); }}
+              onPointerDown={(e) => {
+                if (design.place || onTunnel(e)) return;
+                e.stopPropagation();
+                dragged.current = selected;
+                if (selected) gesture.row("move", row, e);
+              }}
+              onClick={(e) => { if (design.place || onTunnel(e)) return; e.stopPropagation(); if (!dragged.current && e.delta < 5) gesture.row("move", row, e); }}
+              onContextMenu={(e) => { if (!design.place && !onTunnel(e)) gesture.menu(e, { rowId: row.id }); }}
+              onPointerOver={(e) => { if (design.place || onTunnel(e)) return; e.stopPropagation(); setHover(row.id); cursor(selected ? "grab" : "pointer"); }}
               onPointerOut={() => { setHover(null); cursor(""); }}
             >
               <boxGeometry args={[w, h, length]} />
@@ -156,6 +206,21 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
             </group>
           );
         })}
+      {design.place?.preview?.rect && (() => {
+        const r = design.place.preview.rect, w = r.x1 - r.x0, l = r.z1 - r.z0, color = design.place.preview.ok ? TEAL : RED;
+        return (
+          <group position={[r.x0 + w / 2, 5, r.z0 + l / 2]}>
+            <mesh raycast={() => null}>
+              <boxGeometry args={[w, 10, l]} />
+              <meshBasicMaterial color={color} transparent opacity={0.45} depthWrite={false} />
+            </mesh>
+            <lineSegments>
+              <edgesGeometry args={[new THREE.BoxGeometry(w, 10, l)]} />
+              <lineBasicMaterial color={color} />
+            </lineSegments>
+          </group>
+        );
+      })()}
       {design.block?.preview.map((row) => {
         const w = rowSpec(study, row.productId).width;
         return (
@@ -175,7 +240,8 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
           <group key={t.id} position={[r.x0 + w / 2, h / 2, r.z0 + l / 2]}>
             <mesh
               userData={{ tunnel: true }}
-              onPointerDown={(e) => { e.stopPropagation(); gesture.tunnel(t, e); }}
+              onPointerDown={(e) => { if (design.place) return; e.stopPropagation(); dragged.current = on; if (on) gesture.tunnel(t, e); }}
+              onClick={(e) => { if (design.place) return; e.stopPropagation(); if (!dragged.current && e.delta < 5) gesture.tunnel(t, e); }}
               onContextMenu={(e) => gesture.menu(e, { tunnelId: t.id })}
               onPointerOver={(e) => { e.stopPropagation(); cursor("grab"); }}
               onPointerOut={() => cursor("")}

@@ -276,6 +276,25 @@ export function levelPitch(p: Product, system: string) {
       (rules?.incline ?? 0)
   );
 }
+/** The most levels a product can have here, and what stops it there. */
+export function levelLimit(s: Study, productId: string) {
+  const p = s.products.find((x) => x.id === productId) ?? s.products[0],
+    rules = storageRules[s.system],
+    truck = trucks.find((x) => x.id === s.truck)!,
+    pitch = levelPitch(p, s.system),
+    rise = s.system === "Single Selective" ? 0 : (rules.palletsDeep - 1) * (Math.max(p.length, p.palletLength) / 12 + 0.5) * (rules.incline ?? 0),
+    height = Math.max(0, Math.floor((s.building.height - 2) / pitch)),
+    reach = rules.mechanism.startsWith("shuttle") ? Infinity : Math.max(0, Math.floor((truck.lift / 12 - rise) / pitch + 1e-9) + 1);
+  const max = Math.min(height, reach);
+  return {
+    max,
+    pitch,
+    product: p.name,
+    /** What stands in the way of one level more: the building, the truck or both. */
+    height: height > max ? undefined : { now: s.building.height, needed: Math.ceil((max + 1) * pitch + 2 - 1e-9) },
+    truck: reach > max ? undefined : { name: truck.name, now: truck.lift / 12, needed: Math.ceil(max * pitch + rise - 1e-9) },
+  };
+}
 /** The levels used: the requested ones, or in automatic mode (0) as many as fit under the clear
  * height and within the truck's lift reach (`rise` is the extra height of an inclined lane). A request
  * above what fits is capped to the height; the truck check then warns, as before. */

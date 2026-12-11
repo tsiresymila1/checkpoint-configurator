@@ -160,6 +160,43 @@ export function detach(s: Study, rowId: string, z0: number, what: "bay" | "group
   return { rows: [...rows.slice(0, index), ...parts, ...rows.slice(index + 1)], id: first > 0 ? id : row.id };
 }
 
+export type PlaceKind = "bay" | "row" | "tunnel" | "guard";
+export type Placement = { ok: boolean; why?: string; rect?: { x0: number; z0: number; x1: number; z1: number }; rows?: RackRow[]; tunnels?: Tunnel[] };
+
+/** What a click at this point of the floor would put there with the tool in hand. Nothing is changed. */
+export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: number; z: number }): Placement {
+  const b = s.building,
+    rows = s.rows ?? [],
+    under = rows.find((r) => at.x >= r.x && at.x <= r.x + widthOf(s, r) && at.z >= r.z0 && at.z <= r.z1),
+    footprint = (r: RackRow) => ({ x0: r.x, z0: r.z0, x1: r.x + widthOf(s, r), z1: r.z1 });
+  if (kind === "guard")
+    return under
+      ? { ok: true, rect: footprint(under), rows: rows.map((r) => (r === under ? { ...r, guards: true } : r)) }
+      : { ok: false, why: "Click on a rack row to protect it." };
+  if (kind === "tunnel") {
+    const bay = under && layout(s).bays.find((x) => x.row === rows.indexOf(under) + 1 && at.z >= x.z && at.z <= x.z + x.depth);
+    const tunnel = bay
+      ? bayTunnel(s, [under!.id], { z0: bay.z, z1: bay.z + bay.depth })!
+      : moveTunnel(s, { id: newId(), dir: "x" as const, x: 0, z: 0, length: 20, width: aisleOf(s), clear: PASSAGE }, at.x - 10, at.z - aisleOf(s) / 2);
+    return { ok: true, rect: tunnelRect(tunnel), tunnels: [...(s.tunnels ?? []), tunnel] };
+  }
+  const spec = rowSpec(s, productId),
+    product = s.products.find((p) => p.id === productId) ?? s.products[0],
+    pallets = product.mode === "single" ? 1 : 2,
+    length = s.system === "Single Selective" ? spec.unit * pallets + 0.35 * (pallets - 1) : spec.unit * pallets,
+    start: RackRow = { id: newId(), productId: product.id, x: at.x - spec.width / 2, z0: at.z - length / 2, z1: at.z + length / 2, ...(kind === "bay" ? { bay: pallets as 1 | 2 } : {}) };
+  let row = snapMove(s, start, start.x, start.z0);
+  // A whole row takes all the free length at this place.
+  if (kind === "row") {
+    const { min, max } = spanLimits(s, row);
+    row = { ...row, z0: min, z1: max };
+  }
+  const rect = footprint(row);
+  if (rowConflicts({ ...s, rows: [...rows, row] }).has(row.id)) return { ok: false, rect, why: "Another rack is there, or it leaves the floor." };
+  if (kind === "bay" && collider(b)(row.x, row.z0, spec.width, row.z1 - row.z0)) return { ok: false, rect, why: "A building column is there." };
+  return { ok: true, rect, rows: [...rows, row] };
+}
+
 /** A setting given to a whole row replaces the same setting of its bays. */
 export const overBays = (row: RackRow, change: Partial<RackRow>): RackRow => {
   const next = { ...row, ...change },

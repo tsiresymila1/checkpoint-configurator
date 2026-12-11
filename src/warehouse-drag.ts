@@ -21,6 +21,8 @@ export type Design = {
   tape?: Measure;
   /** A move that cannot be kept says why. */
   onRefused: (reason: string) => void;
+  /** A tool in hand: its preview follows the pointer and a click puts it there. */
+  place?: { preview: { rect?: Rect; ok: boolean } | null; onMove: (p: Point | null) => void; onPoint: (p: Point) => void };
   /** Right click on a row, a bay node or a tunnel. */
   onMenu: (menu: Menu) => void;
 };
@@ -35,7 +37,7 @@ export type Rect = { x0: number; z0: number; x1: number; z1: number };
 type Drag =
   | { type: "row"; kind: "move" | "start" | "end"; id: string; ids: string[]; before: RackRow[]; dx: number; dz: number }
   | { type: "tunnel"; id: string; before: Tunnel[]; dx: number; dz: number };
-type Grab = { shiftKey: boolean; nativeEvent: PointerEvent };
+type Grab = { shiftKey: boolean; nativeEvent: MouseEvent };
 type Click = { nativeEvent: MouseEvent; preventDefault?: () => void; stopPropagation: () => void };
 
 /** The gestures of the design mode, the same in the 2D plan and in 3D: move a row or a tunnel, drag the end of a row.
@@ -125,19 +127,23 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
         ds.onSelect(ds.selectedIds.includes(row.id) ? ds.selectedIds.filter((id) => id !== row.id) : [...ds.selectedIds, row.id]);
         return;
       }
-      const ids = kind === "move" && ds.selectedIds.includes(row.id) ? ds.selectedIds : [row.id];
+      const picked = ds.selectedIds.includes(row.id) && ds.bay?.rowId !== row.id;
+      if (kind === "move" && !picked) return ds.onSelect([row.id]);
+      const ids = kind === "move" ? ds.selectedIds : [row.id];
       ds.onSelect(ids);
-      const p = latest.current.toPoint(e.nativeEvent);
+      const p = latest.current.toPoint(e.nativeEvent as PointerEvent);
       drag.current = { type: "row", kind, id: row.id, ids, before: s.rows ?? [], dx: p ? p.x - row.x : 0, dz: p ? p.z - row.z0 : 0 };
       latest.current.grab(true);
     },
     tunnel(t: Tunnel, e: Grab) {
       if (e.nativeEvent.button !== 0) return;
       const { design: ds, study: s } = latest.current;
+      const picked = ds.tunnelId === t.id;
       ds.onSelect([]);
       ds.onBay(null);
       ds.onTunnel(t.id);
-      const p = latest.current.toPoint(e.nativeEvent);
+      if (!picked) return;
+      const p = latest.current.toPoint(e.nativeEvent as PointerEvent);
       drag.current = { type: "tunnel", id: t.id, before: s.tunnels ?? [], dx: p ? p.x - t.x : 0, dz: p ? p.z - t.z : 0 };
       latest.current.grab(true);
     },

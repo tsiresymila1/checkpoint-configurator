@@ -12,6 +12,9 @@ class SPAFiles(StaticFiles):
         # version is seen without a forced reload. The files themselves carry a hash and stay cached.
         if response.headers.get("content-type", "").startswith("text/html"):
             response.headers["Cache-Control"] = "no-cache"
+        # A built file's name changes with its content: the browser keeps it and never asks again.
+        elif path.replace(chr(92), "/").lstrip("/").startswith("assets/") and response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
     async def find(self, path, scope):

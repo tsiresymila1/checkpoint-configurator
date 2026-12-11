@@ -125,6 +125,23 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         );
       })}
       {/* A tool in use takes the whole floor: nothing under it is picked or moved. */}
+      {design.place && (
+        <g>
+          <rect x={-5000} y={-5000} width={10000} height={10000} fill="transparent" style={{ cursor: "crosshair" }}
+            onPointerMove={(e) => design.place?.onMove(toPoint(e.nativeEvent))}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              const p = toPoint(e.nativeEvent);
+              if (p) design.place?.onPoint(p);
+            }}
+          />
+          {design.place.preview?.rect && (() => {
+            const r = design.place.preview.rect, color = design.place.preview.ok ? TEAL : RED;
+            return <rect pointerEvents="none" x={r.x0} y={r.z0} width={r.x1 - r.x0} height={r.z1 - r.z0} fill={color} fillOpacity={0.45} stroke={color} strokeWidth={0.5} />;
+          })()}
+        </g>
+      )}
       {design.tape && (
         <rect x={-5000} y={-5000} width={10000} height={10000} fill="transparent" style={{ cursor: "crosshair" }}
           onPointerDown={(e) => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newStudy, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
+import { newStudy, levelLimit, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
 import { addRow, autoRows, autoSpan, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
@@ -63,7 +63,7 @@ test("editing a product keeps the rows; removing a product hands its rows to ano
 });
 
 import { rotateTunnel, tunnelRect } from "../src/warehouse-study.ts";
-import { addTunnel, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
+import { addTunnel, placeAt, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
 test("a bay taken out and a tunnel across a row remove positions; the gap follows a moved row", () => {
   const base = study(), row = { ...base.rows[0], gaps: undefined }, s = { ...base, rows: [row] };
   const full = layout(s).capacity, bay = layout(s).bays[3];
@@ -204,4 +204,31 @@ test("a copy goes further down the floor when the sides are full, and none when 
   assert.equal(rowConflicts({ ...narrow, rows: made.rows }).has(made.added[0]), false);
   const full = { ...narrow, building: { ...narrow.building, left: row.x, length: row.z1 + narrow.building.back } };
   assert.equal(duplicateRows(full, [row.id]), undefined);
+});
+test("the level limit says what the layout really does, and moves with height and truck", () => {
+  const s = study(), row = s.rows[0], limit = levelLimit(s, row.productId);
+  const asked = { ...s, rows: [{ ...row, levels: 12 }] };
+  assert.equal(Math.max(...layout(asked).bays.map((b) => b.levels)), limit.max);
+  const tall = { ...s, building: { ...s.building, height: 40 }, truck: "vna" };
+  assert.ok(levelLimit(tall, row.productId).max > limit.max);
+  // Following the advice gives one level more.
+  const advised = { ...s, building: { ...s.building, height: limit.height?.needed ?? s.building.height }, truck: "vna" };
+  assert.equal(levelLimit(advised, row.productId).max >= limit.max + 1, true);
+});
+test("a tool places a bay, a row, a tunnel or protectors where the floor is clicked", () => {
+  const base = study(), first = { ...base.rows[0], z1: base.rows[0].z0 + 30 }, s = { ...base, rows: [first] }, id = first.productId;
+  const free = { x: s.building.width / 2, z: s.building.length / 2 };
+  for (const kind of ["bay", "row"]) {
+    let spot;
+    for (let x = 30; x < s.building.width - 30 && !spot; x += 1) { const p = placeAt(s, kind, id, { x, z: free.z }); if (p.ok) spot = p; }
+    assert.ok(spot, kind);
+    const after = layout({ ...s, rows: spot.rows });
+    assert.ok(after.bays.some((b) => b.row === 2));
+    if (kind === "bay") assert.equal(after.bays.filter((b) => b.row === 2).length, 1);
+  }
+  const on = { x: first.x + 1, z: first.z0 + 2 };
+  assert.equal(placeAt(s, "bay", id, on).ok, false);
+  assert.equal(placeAt(s, "guard", id, on).rows[0].guards, true);
+  assert.equal(placeAt(s, "guard", id, free).ok, false);
+  assert.equal(placeAt(s, "tunnel", id, on).tunnels.length, 1);
 });

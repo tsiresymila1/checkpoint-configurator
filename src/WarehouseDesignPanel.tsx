@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw, Grid3x3, BoxSelect, SquareX, ArrowDownToLine, Route, CircleX, RefreshCcw, Ruler } from "lucide-react";
+import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw, Grid3x3, BoxSelect, SquareX, ArrowDownToLine, Route, CircleX, RefreshCcw, Ruler, SquarePlus, Rows3, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
-import { layout, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, editBay, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
+import { layout, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, editBay, placeAt, type PlaceKind, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -33,12 +33,14 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     [copies, setCopies] = useState(1),
     [block, setBlock] = useState<{ rect: Rect | null; spec: BlockSpec } | null>(null),
     [tape, setTape] = useState<{ points: { x: number; z: number }[] } | null>(null),
+    [place, setPlace] = useState<{ kind: PlaceKind; productId: string } | null>(null),
+    [at, setAt] = useState<{ x: number; z: number } | null>(null),
     [scope, setScope] = useState<Scope>("selected");
   const ruler = usePlanMeasure(),
     { measure, setMeasure, askView } = ruler;
   const rows = study.rows ?? [];
   const live = useRef({ study, selected, past, future, copies, tunnelId, bay, tool: false });
-  live.current = { study, selected, past, future, copies, tunnelId, bay, tool: !!block || !!measure || !!tape };
+  live.current = { study, selected, past, future, copies, tunnelId, bay, tool: !!block || !!measure || !!tape || !!place };
   const preview = useMemo(() => (block?.rect && study.rows ? blockRows(study, block.rect, block.spec) : []), [block, study]);
 
   // The rows are drawn from the demand when the design opens, and again when the building, system or truck changes.
@@ -180,7 +182,29 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const s = live.current.study;
     if (s.rows) setRows(autoSpan(s.rows, s), s.rows);
   };
+  const hold = (kind: PlaceKind) => {
+    setBlock(null);
+    setMeasure(null);
+    setTape(null);
+    setSelected([]);
+    setBay(null);
+    setTunnelId(null);
+    setAt(null);
+    setNote("");
+    setPlace((now) => (now?.kind === kind ? null : { kind, productId: now?.productId ?? live.current.study.products[0].id }));
+  };
+  const productHeld = study.products.find((p) => p.id === place?.productId)?.id ?? study.products[0].id;
+  const ghost = useMemo(() => (place && at && study.rows ? placeAt(study, place.kind, productHeld, at) : null), [place, at, study, productHeld]);
+  const drop = (p: { x: number; z: number }) => {
+    const s = live.current.study;
+    if (!place || !s.rows) return;
+    const made = placeAt(s, place.kind, productHeld, p);
+    if (!made.ok) return setNote(made.why ?? "It cannot stand there.");
+    if (made.rows) setRows(made.rows, s.rows);
+    if (made.tunnels) setTunnels(made.tunnels, s.tunnels ?? []);
+  };
   const toggleTape = () => {
+    setPlace(null);
     setBlock(null);
     setMeasure(null);
     setTape((t) => (t ? null : { points: [] }));
@@ -188,6 +212,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
   };
   const startBlock = () => {
     const s = live.current.study;
+    setPlace(null);
     setTape(null);
     setMeasure(null);
     setBlock({ rect: null, spec: { productId: s.products[0].id, aisle: trucks.find((t) => t.id === s.truck)?.aisle ?? 9, paired: s.system === "Selective Racking", count: 0 } });
@@ -238,7 +263,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       const { study: s, selected: sel, bay: pickedBay, tunnelId: pickedTunnel } = live.current,
         key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (key === "escape" && live.current.tool) return void (setBlock(null), setTape(null));
+      if (key === "escape" && live.current.tool) return void (setBlock(null), setTape(null), setPlace(null));
       if (mod && key === "z") (e.preventDefault(), e.shiftKey ? redo() : undo());
       else if (mod && key === "y") (e.preventDefault(), redo());
       else if (mod && key === "a") (e.preventDefault(), setSelected((s.rows ?? []).map((r) => r.id)));
@@ -273,10 +298,11 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, viewAsked: ruler.asked,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
-    tape, toggleTape,
+    tape, toggleTape, place, hold, setPlaceProduct: (productId: string) => setPlace((now) => (now ? { ...now, productId } : now)), stopPlacing: () => setPlace(null), productHeld,
     view: {
       tape: active && tape ? { points: tape.points, onPoint: (p: { x: number; z: number }) => setTape((t) => (t && t.points.length < 2 ? { points: [...t.points, p] } : { points: [p] })) } : undefined,
       onRefused: setNote,
+      place: active && place ? { preview: ghost, onMove: setAt, onPoint: drop } : undefined,
       onGuard: (id: string) => edit({ guards: true }, selected.includes(id) ? picked : [id]),
       block: active && block ? { rect: block.rect, preview, onRect: (rect: Rect) => setBlock((t) => (t ? { ...t, rect } : t)) } : undefined,
       selectedIds: picked,
@@ -298,12 +324,15 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
   const rows = study.rows ?? [],
     picked = d.selected.length,
     lead = rows.find((r) => r.id === d.selected[picked - 1]);
-  const groups: [string, typeof Plus, () => void, boolean?][][] = [
+  const groups: [string, typeof Plus, () => void, boolean?, boolean?][][] = [
     [
-      ["Add a row", Plus, () => d.add(lead?.productId ?? study.products[0].id)],
+      ["Place one bay", SquarePlus, () => d.hold("bay"), false, d.place?.kind === "bay"],
+      ["Place a rack row", Rows3, () => d.hold("row"), false, d.place?.kind === "row"],
+      ["Place a tunnel", Route, () => d.hold("tunnel"), false, d.place?.kind === "tunnel"],
+      ["Place row protectors", Shield, () => d.hold("guard"), false, d.place?.kind === "guard"],
       ["Place a block", Grid3x3, d.startBlock],
       ["Auto span", MoveHorizontal, d.span],
-      ["Measure a distance", Ruler, d.toggleTape],
+      ["Measure a distance", Ruler, d.toggleTape, false, !!d.tape],
       ["Select all rows", BoxSelect, () => d.setSelected(rows.map((r) => r.id)), !rows.length],
     ],
     [
@@ -315,7 +344,6 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
     [
       ["Delete bay", SquareX, d.removeSelectedBay, !d.bay],
       ["Tunnel in this bay", ArrowDownToLine, d.tunnelBay, !d.bay],
-      ["Add a tunnel", Route, d.newTunnel],
       ["Rotate tunnel (R)", RotateCw, () => d.editTunnel("rotate"), !d.tunnelId],
       ["Delete tunnel", CircleX, d.removeTunnel, !d.tunnelId],
     ],
@@ -326,12 +354,12 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
       <div className="study-tools" role="toolbar" aria-label="Design commands" aria-orientation="vertical">
         {groups.map((group, i) => (
           <div key={i}>
-            {group.map(([name, Icon, run, off]) => (
+            {group.map(([name, Icon, run, off, pressed]) => (
               <Tooltip key={name}>
                 {/* The span keeps the tooltip of a command that is not available yet. */}
                 <TooltipTrigger asChild>
                   <span>
-                    <button type="button" aria-label={name} aria-pressed={Icon === Ruler ? !!d.tape : undefined} disabled={off} onClick={run}><Icon size={17} /></button>
+                    <button type="button" aria-label={name} aria-pressed={pressed} disabled={off} onClick={run}><Icon size={17} /></button>
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={6}>{name}</TooltipContent>
@@ -340,7 +368,22 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
           </div>
         ))}
       </div>
-      {d.note && <p role="status" className="study-view-note">{d.note}</p>}
+      {d.place ? (
+        <div className="study-view-note study-placing" role="status">
+          <span>
+            {d.note || (d.place.kind === "guard" ? "Click a rack row to protect it." : d.place.kind === "tunnel" ? "Click a rack bay to open a tunnel, or the floor to put one there." : `Click on the floor to place ${d.place.kind === "bay" ? "a bay" : "a rack row"}.`)}
+          </span>
+          {(d.place.kind === "bay" || d.place.kind === "row") &&
+            study.products.map((p, i) => (
+              <button key={p.id} type="button" aria-pressed={d.productHeld === p.id} onClick={() => d.setPlaceProduct(p.id)}>
+                <i style={{ background: productColors[i % 4] }} />{p.name}
+              </button>
+            ))}
+          <button type="button" onClick={d.stopPlacing}>Done (Esc)</button>
+        </div>
+      ) : (
+        d.note && <p role="status" className="study-view-note">{d.note}</p>
+      )}
     </TooltipProvider>
   );
 }
@@ -410,11 +453,12 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
                   levels = Math.max(0, ...mine.map((b) => b.levels));
                 return (
                   <div className="study-fields">
-                    <StudyNumber label="Rack levels" value={levels} min={1} max={40} step={1} onChange={(v) => d.edit({ levels: v })} />
+                    <StudyNumber label="Rack levels" value={levels} min={1} max={Math.max(1, levelLimit(study, one.productId).max)} step={1} onChange={(v) => d.edit({ levels: v })} />
                     <label className="study-field">
                       <span>Pallets per beam</span>
                       <Select aria-label="Pallets per beam" value={String(one.bay ?? 0)} onValueChange={(v) => d.edit({ bay: (Number(v) || undefined) as RackRow["bay"] })} options={[{ value: "0", label: "Automatic" }, { value: "1", label: "1 pallet" }, { value: "2", label: "2 pallets" }, { value: "3", label: "3 pallets" }]} />
                     </label>
+                    <LevelLimit study={study} productId={one.productId} />
                     <p className="study-note">Rack height: about {fmt(levels * levelPitch(study.products.find((p) => p.id === one.productId) ?? study.products[0], study.system))} ft</p>
                   </div>
                 );
@@ -491,6 +535,22 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
   );
 }
 
+/** Said beside the levels, so a number that will not go higher is not a mystery: what to change, in plain words. */
+function LevelLimit({ study, productId }: { study: Study; productId: string }) {
+  const limit = levelLimit(study, productId);
+  return (
+    <div className="study-limit">
+      <strong>Maximum: {limit.max} level{limit.max === 1 ? "" : "s"}</strong>
+      <span>One level of {limit.product} is {fmt(limit.pitch)} ft high.</span>
+      <span>To get {limit.max + 1} levels:</span>
+      <ul>
+        {limit.height && <li>Make the building <b>{limit.height.needed} ft high</b> (now {fmt(limit.height.now)} ft). Go to step <b>Building</b>, field "Building height".</li>}
+        {limit.truck && <li>Use a truck that lifts <b>{limit.truck.needed} ft</b> ({limit.truck.name} stops at {fmt(limit.truck.now)} ft). Go to step <b>MHE</b>.</li>}
+      </ul>
+    </div>
+  );
+}
+
 /** The settings of the selected bay: they change this bay only. */
 function BayControls({ designer: d, study }: { designer: RowDesigner; study: Study }) {
   const result = useMemo(() => layout(study), [study]),
@@ -520,6 +580,7 @@ function BayControls({ designer: d, study }: { designer: RowDesigner; study: Stu
         <output>{bay.levels}</output>
         <button aria-label="One level more" disabled={!!possible && bay.levels >= possible} onClick={() => d.changeBay({ levels: bay.levels + 1 })}>+</button>
       </div>
+      <LevelLimit study={study} productId={bay.productId} />
       <button role="menuitemcheckbox" aria-checked={!bay.from} onClick={() => d.changeBay({ floor: !!bay.from })}>{bay.from ? "☐" : "☑"} Pallets on the floor</button>
     </>
   );
@@ -721,6 +782,7 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
             <output>{bays[0]?.levels ?? 0}</output>
             <button aria-label="One level more" disabled={!!possible && (bays[0]?.levels ?? 0) >= possible} onClick={() => d.edit({ levels: (bays[0]?.levels ?? 0) + 1 }, spread)}>+</button>
           </div>
+          <LevelLimit study={study} productId={row.productId} />
           <button role="menuitemcheckbox" aria-checked={row.floor !== false} onClick={() => d.edit({ floor: row.floor === false ? undefined : false }, spread)}>{row.floor === false ? "☐" : "☑"} Pallets on the floor</button>
           <button role="menuitemcheckbox" aria-checked={!!row.guards} onClick={() => d.edit({ guards: !row.guards }, spread)}>{row.guards ? "☑" : "☐"} Row protectors</button>
           {!many && (

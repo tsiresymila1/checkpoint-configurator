@@ -26,6 +26,18 @@ const load = (): Saved => {
     return fresh();
   }
 };
+/** What a link carries, to tell whether two studies are the same one. The rows are drawn again from the rest. */
+const signature = (s: Saved) => JSON.stringify([s.name, { ...s.study, rows: undefined, rowsKey: undefined }, s.budget]);
+const LINKED = "warehouse-wizard-lite-linked";
+/** The study of this browser, only if there is one: nothing to lose otherwise. */
+const kept = (): Saved | null => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || "null");
+    return valid(raw) ? { ...fresh(), ...raw } : null;
+  } catch {
+    return null;
+  }
+};
 const hashToken = () => decodeURIComponent(location.hash.replace(/^#/, ""));
 
 /** Warehouse Wizard Lite: the WH Wizard of CPG Studio, on its own. No sign-in, no project, no server. */
@@ -36,6 +48,15 @@ export default function App() {
   const [error, setError] = useState("");
   const [share, setShare] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [incoming, setIncoming] = useState<Saved | null>(null);
+  // The study the last link copied holds: the reminder stays until it matches what is on screen.
+  const [linked, setLinked] = useState(() => { try { return localStorage.getItem(LINKED) ?? ""; } catch { return ""; } });
+  const [later, setLater] = useState(false);
+  const remember = useCallback((s: Saved) => {
+    const value = signature(s);
+    setLinked(value);
+    try { localStorage.setItem(LINKED, value); } catch { /* The reminder returns at the next visit. */ }
+  }, []);
   const current = useRef<Saved | null>(saved);
   current.current = saved ?? current.current;
 
@@ -43,18 +64,32 @@ export default function App() {
     const next = { ...(current.current ?? fresh()), ...change } as Saved;
     current.current = next;
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* A private window keeps the study in memory only. */ }
+    setSaved((s) => (s ? next : s));
   }, []);
   // Another study starts without the plan imported for the previous one.
   const replace = (next: Saved) => { try { localStorage.removeItem(UNDERLAY_KEY); } catch { /* Nothing was kept. */ } current.current = next; setSaved(next); setEpoch((n) => n + 1); persist(next); };
 
+  const leaveLink = () => {
+    setIncoming(null);
+    setToken("");
+    history.replaceState(null, "", location.pathname + location.search);
+  };
+  /** The study of a link becomes the one of this browser; the link already holds it. */
+  const take = (next: Saved) => { replace(next); remember(next); leaveLink(); };
+  const keepMine = () => { const mine = load(); current.current = mine; setSaved(mine); setEpoch((n) => n + 1); leaveLink(); };
+
+  // Stable: the share window builds its link again when this changes.
+  const getState = useCallback(() => current.current ?? fresh(), []);
   const open = useCallback(async (value: string, password = "") => {
     try {
       const raw = await decodeShare(value, password);
       if (!valid(raw)) throw new Error("Not a study.");
-      replace({ ...fresh(), ...raw });
-      setToken("");
+      const next: Saved = { ...fresh(), ...raw },
+        mine = kept();
       setError("");
-      history.replaceState(null, "", location.pathname + location.search);
+      // Another study is already here: it is not erased without a word.
+      if (mine && signature(mine) !== signature(next)) return setIncoming(next);
+      take(next);
     } catch {
       setError(needsPassword(value) ? "That password does not open this link." : "This link is damaged or incomplete.");
     }
@@ -69,7 +104,7 @@ export default function App() {
 
   return (
     <div className="app-shell tools-layout wl-standalone">
-      <style>{".wl-standalone{--tool-sidebar-width:0px}.wl-standalone .brand{width:auto}.wl-name{max-width:280px;height:34px}.wl-brand-dark,[data-theme=dark] .wl-brand-light{display:none}[data-theme=dark] .wl-brand-dark{display:inline}[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-brand,[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-wordmark,[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-wordmark>span{color:#fff}"}</style>
+      <style>{".wl-standalone{--tool-sidebar-width:0px}.wl-standalone .brand{width:auto}.wl-reminder{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 12px 0;padding:8px 12px;border:1px solid #258f89;border-radius:6px;background:color-mix(in srgb,#258f89 10%,transparent);font-size:13px}.wl-reminder span{flex:1;min-width:220px}.wl-name{max-width:280px;height:34px}.wl-brand-dark,[data-theme=dark] .wl-brand-light{display:none}[data-theme=dark] .wl-brand-dark{display:inline}[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-brand,[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-wordmark,[data-theme=dark] .wl-standalone .studio-appbar .brand .cpg-wordmark>span{color:#fff}"}</style>
       <header className="app-header studio-appbar">
         <span className="brand" aria-label="CPG Studio"><span className="wl-brand-light"><CpgBrand /></span><span className="wl-brand-dark"><CpgBrand inverse /></span></span>
         <div className="appbar-context">
@@ -82,6 +117,13 @@ export default function App() {
         </div>
       </header>
       <main>
+        {saved && !later && signature(saved) !== linked && (
+          <div className="wl-reminder" role="status">
+            <span>{linked ? "Your study has changed since your last link. Save a new link to keep these changes." : "Your study is saved in this browser only. Save your link to find it again, here or on another device."}</span>
+            <Button size="sm" onClick={() => setShare(true)}><Share2 size={14} /> Save my link</Button>
+            <Button size="sm" variant="ghost" onClick={() => setLater(true)}>Later</Button>
+          </div>
+        )}
         {saved && (
           <WarehouseStudy
             key={epoch}
@@ -96,8 +138,9 @@ export default function App() {
           />
         )}
       </main>
-      <Gate open={!saved} token={token} error={error} onOpen={open} onNew={() => { setToken(""); setError(""); history.replaceState(null, "", location.pathname); replace(fresh()); }} />
-      {share && <ShareDialog getState={() => current.current ?? fresh()} onClose={() => setShare(false)} />}
+      <Gate open={!saved && !incoming} token={token} error={error} onOpen={open} onNew={() => { setToken(""); setError(""); history.replaceState(null, "", location.pathname); replace(fresh()); }} />
+      <ConfirmDialog open={!!incoming} onOpenChange={(o) => { if (!o && incoming) keepMine(); }} title="Replace the study in this browser?" description={`This link opens "${incoming?.name ?? ""}". It takes the place of the study kept here, which is erased. To keep yours, cancel and save its link first.`} confirmLabel="Open the shared study" destructive onConfirm={() => { if (incoming) take(incoming); }} />
+      {share && <ShareDialog onCopied={remember} getState={getState} onClose={() => setShare(false)} />}
       <ConfirmDialog open={confirmNew} onOpenChange={setConfirmNew} title="Start a new study?" description="The study in this browser is erased. Share it first if you want to keep it." confirmLabel="Start a new study" destructive onConfirm={() => replace(fresh())} />
     </div>
   );
@@ -128,7 +171,7 @@ function Gate({ open, token, error, onOpen, onNew }: { open: boolean; token: str
   );
 }
 
-function ShareDialog({ getState, onClose }: { getState: () => Saved; onClose: () => void }) {
+function ShareDialog({ getState, onClose, onCopied }: { getState: () => Saved; onClose: () => void; onCopied: (s: Saved) => void }) {
   const [password, setPassword] = useState("");
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
@@ -157,7 +200,7 @@ function ShareDialog({ getState, onClose }: { getState: () => Saved; onClose: ()
           <label className="field-label" style={{ marginTop: 16 }}>Link</label>
           <div style={{ display: "flex", gap: 8 }}>
             <Input ref={field} readOnly value={link} onFocus={(e) => e.target.select()} />
-            <Button disabled={!link} onClick={async () => { try { await navigator.clipboard.writeText(link); } catch { field.current?.select(); document.execCommand("copy"); } setCopied(true); }}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}</Button>
+            <Button disabled={!link} onClick={async () => { try { await navigator.clipboard.writeText(link); } catch { field.current?.select(); document.execCommand("copy"); } setCopied(true); onCopied(getState()); }}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}</Button>
           </div>
         </DialogBody>
       </DialogContent>

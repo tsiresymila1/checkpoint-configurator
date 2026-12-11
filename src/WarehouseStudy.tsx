@@ -161,6 +161,7 @@ export default function WarehouseStudy({
     [showPallets, setShowPallets] = useState(true),
     [showClearances, setShowClearances] = useState(true),
     [showColumns, setShowColumns] = useState(true),
+    [showAisles, setShowAisles] = useState(true),
     [motion, setMotion] = useState(
       () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
@@ -542,6 +543,14 @@ export default function WarehouseStudy({
                         />{" "}
                         Columns
                       </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={showAisles}
+                          onChange={(e) => setShowAisles(e.target.checked)}
+                        />{" "}
+                        Forklift aisles
+                      </label>
                     </div>
                     <p>
                       {fmt(b.width)} × {fmt(b.length)} × {fmt(b.height)} ft
@@ -623,6 +632,7 @@ export default function WarehouseStudy({
                       showPallets,
                       showClearances,
                       showColumns,
+                      showAisles,
                     }}
                   />
     
@@ -724,7 +734,7 @@ export default function WarehouseStudy({
                 <div className="study-fields">
                   {field("length", "Length", Math.max(50, b.spacingX), 1000)}
                   {field("width", "Width", Math.max(50, b.spacingY), 1000)}
-                  {field("height", "Clear height", 10, 80)}
+                  {field("height", "Building height", 10, 80)}
                 </div>
                 <dl className="study-facts">
                   <dt>Floor area</dt>
