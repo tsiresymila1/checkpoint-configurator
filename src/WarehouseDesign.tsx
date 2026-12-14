@@ -175,26 +175,10 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
       if (level > 0 && Math.abs(point.y - shelves[level].y - 0.2) < 0.6) design.onShelf(level);
       else design.onCell(level, cell);
     }
-    clearTimeout(coming.current);
-    coming.current = setTimeout(() => focus(bay), 350);
   };
-  // The camera comes closer a moment after the click, so that a double click lands on what was seen.
-  const coming = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wholeRow = (rowId: string) => {
-    clearTimeout(coming.current);
     design.onBay(null);
     design.onSelect([rowId]);
-  };
-  /** From far away the bay picked is too small to work on: come closer, looking at it from the aisle. */
-  const focus = (bay: (typeof result.bays)[number]) => {
-    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null,
-      middle = new THREE.Vector3(bay.x + bay.width / 2, bayHeight(bay, study.products, study.system) / 2, bay.z + bay.depth / 2);
-    if (!orbit || camera.position.distanceTo(middle) < 70) return;
-    const side = camera.position.x > middle.x ? 1 : -1;
-    camera.position.copy(middle).add(new THREE.Vector3(side * 24, 12, 14));
-    orbit.target.copy(middle);
-    orbit.update();
-    invalidate();
   };
 
   // The beam being dragged up or down: shown where it would go, applied on release.
@@ -389,7 +373,7 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                 position={[bay.x + bay.width / 2, topOf(lone) + 0.8, bay.z + bay.depth / 2]}
                 color={on ? AMBER : YELLOW}
                 pixels={on ? 18 : 14}
-                onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); focus(bay); }}
+                onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
                 onClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })}
                 onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }}
