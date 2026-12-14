@@ -71,11 +71,17 @@ export type RackRow = {
   floor?: boolean;
   /** Protectors at both ends of the row. */
   guards?: boolean;
+  /** Frames whose feet are cut: the frame standing at `z` (an end of a bay) is free of posts up to `clear` feet. */
+  frames?: { z: number; clear: number }[];
   /** Settings of single bays, over those of the row. */
   edits?: BayEdit[];
 };
 /** `z` is a point inside the first pallet of the bay. */
-export type BayEdit = { z: number; bay?: 1 | 2 | 3; levels?: number; floor?: boolean };
+export type BayEdit = { z: number; bay?: 1 | 2 | 3; levels?: number; floor?: boolean; shelves?: Record<number, Shelf> };
+/** What a load stands on, on the beams. Absent: the usual pallet supports. */
+export type Deck = "mesh" | "solid" | "none";
+/** One level of one bay: another product, another beam height (feet), another deck. Level 0 is the floor. */
+export type Shelf = { productId?: string; at?: number; deck?: Deck; cells?: Record<number, string> };
 /** A passage through the racking, a rectangle on the floor. `dir` is the way it runs: "x" across the rows, "z" along them. */
 export type Tunnel = {
   id: string; x: number; z: number; length: number; width: number; dir: "x" | "z";
@@ -266,7 +272,24 @@ export type Bay = {
   from?: number;
   /** A tunnel crosses this bay: the height asked for the passage. */
   passage?: number;
+  /** The room left free under the frame at each end of the bay (feet): its posts start above it. */
+  feet?: [number, number];
+  /** The levels of a bay that were set one by one, bottom up. */
+  shelves?: { y: number; productId: string; deck?: Deck; /** Per pallet position along the beam: a product id, or "" for none. */ cells?: string[] }[];
 };
+/** Every level of a bay, bottom up: the height of its beam, what it holds and what it stands on. */
+export function bayShelves(bay: Bay, products: Product[], system: string): NonNullable<Bay["shelves"]> {
+  if (bay.shelves) return bay.shelves;
+  const p = products.find((x) => x.id === bay.productId) ?? products[0],
+    pitch = levelPitch(p, system);
+  return Array.from({ length: bay.levels }, (_, level) => ({ y: level * pitch, productId: p.id }));
+}
+export function bayHeight(bay: Bay, products: Product[], system: string) {
+  const top = bayShelves(bay, products, system).at(-1);
+  return top ? top.y + levelPitch(products.find((x) => x.id === top.productId) ?? products[0], system) : 0;
+}
+/** A deck lies on the beams of open racking; the other systems have their own rails, rollers or carts. */
+export const decked = (system: string) => system === "Single Selective" || system === "Double Deep";
 export function levelPitch(p: Product, system: string) {
   const rules = storageRules[system];
   return (
@@ -311,6 +334,12 @@ export function fitLevels(
       ? Math.max(0, Math.floor((lift / 12 - rise) / pitch) + 1)
       : possible;
   return Math.min(possible, reach);
+}
+/** The pallet of a level nearest to a point of the floor. */
+export function nearestCell(bay: Bay, x: number, z: number) {
+  const cells = palletCells(bay);
+  const far = (i: number) => Math.hypot(cells[i].x - x, cells[i].z - z);
+  return cells.reduce((best, _, i) => (far(i) < far(best) ? i : best), 0);
 }
 export function palletCells(bay: Bay) {
   const cells: { x: number; z: number; rise: number }[] = [];
@@ -964,21 +993,62 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       // The lowest level that stores: above the floor when asked, and above a tunnel that crosses this bay.
       const passage = Math.max(0, ...passages.filter((g) => row.x < g.x1 - 1e-6 && row.x + spec.width > g.x0 + 1e-6 && z < g.z1 - 1e-6 && z + length > g.z0 + 1e-6).map((g) => g.clear)),
         from = Math.max(floor === false ? 1 : 0, Math.ceil(passage / levelPitch(p, s.system) - 1e-9));
+      // Levels set one by one: each beam stands where it was put, never lower than the load under it.
+      const each = selective ? count : count * rules.palletsDeep;
+      let shelves: Bay["shelves"];
+      if (own?.shelves) {
+        shelves = [];
+        let under = 0;
+        for (let level = 0; level < levels; level++) {
+          const set = own.shelves[level],
+            product = s.products.find((x) => x.id === set?.productId) ?? p,
+            cells = set?.cells && Array.from({ length: each }, (_, i) => set.cells![i] ?? product.id),
+            // The tallest load of the level decides the room it takes.
+            tall = Math.max(levelPitch(product, s.system), ...(cells ?? []).flatMap((id) => s.products.filter((x) => x.id === id).map((x) => levelPitch(x, s.system)))),
+            y = level ? Math.max(under, set?.at ?? 0) : 0;
+          if (y + tall > b.height - 2 + 1e-6) {
+            warnings.push(`Row ${index + 1}: level ${level + 1} does not fit under the building height.`);
+            break;
+          }
+          shelves.push({ y, productId: product.id, ...(set?.deck ? { deck: set.deck } : {}), ...(cells ? { cells } : {}) });
+          under = y + tall;
+        }
+      }
+      const high = shelves?.length ?? levels,
+        first = shelves ? Math.max(floor === false ? 1 : 0, shelves.filter((x) => x.y < passage - 1e-9).length) : from;
       // A tunnel higher than the rack leaves no bay at all.
-      if (from >= levels && from > (floor === false ? 1 : 0)) {
+      if (first >= high && first > (floor === false ? 1 : 0)) {
         z += length + (selective ? 0.35 : 0);
         continue;
       }
-      const positions = selective ? count * (levels - from) : count * (levels - from) * rules.palletsDeep,
-        allocated = Math.max(0, Math.min(remaining.get(p.id) ?? 0, positions));
+      const // A position left empty on purpose is not counted.
+        positions = each * (high - first) - (shelves ?? []).slice(first).reduce((n, x) => n + (x.cells?.filter((id) => !id).length ?? 0), 0) * 1;
+      // Each level takes from the demand of the product it holds.
+      let allocated = 0;
+      for (let level = first; level < high; level++) {
+        const held = shelves?.[level].cells ?? Array.from({ length: each }, () => shelves?.[level].productId ?? p.id);
+        for (const id of held) {
+          const its = allocations.find((x) => x.id === id);
+          if (!its) continue;
+          const taken = Math.max(0, Math.min(remaining.get(id) ?? 0, 1));
+          remaining.set(id, (remaining.get(id) ?? 0) - taken);
+          its.allocated += taken;
+          allocated += taken;
+        }
+      }
       bays.push({
         x: row.x,
         z,
         width: spec.width,
         depth: length,
-        levels,
-        ...(from ? { from } : {}),
+        levels: high,
+        ...(first ? { from: first } : {}),
         ...(passage ? { passage } : {}),
+        ...(shelves ? { shelves } : {}),
+        ...(() => {
+          const free = [z, z + length].map((edge) => Math.max(0, ...(row.frames ?? []).filter((f) => Math.abs(f.z - edge) < 0.6).map((f) => f.clear)));
+          return free[0] || free[1] ? { feet: [free[0], free[1]] as [number, number] } : {};
+        })(),
         positions,
         allocated,
         productId: p.id,
@@ -990,8 +1060,6 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
         incline: selective ? 0 : (rules.incline ?? 0),
         ...(selective ? { crosswise: true } : {}),
       });
-      remaining.set(p.id, (remaining.get(p.id) ?? 0) - allocated);
-      a.allocated += allocated;
       z += length + (selective ? 0.35 : 0);
     }
   });

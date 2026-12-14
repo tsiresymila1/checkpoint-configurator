@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
-import { layout, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, editBay, placeAt, type PlaceKind, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
+import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -24,7 +24,11 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
   type Snap = { rows: RackRow[]; tunnels: Tunnel[] };
   const [selected, setSelected] = useState<string[]>([]),
     [tunnelId, setTunnelId] = useState<string | null>(null),
-    [bay, setBay] = useState<BaySel | null>(null),
+    [bay, setBayOnly] = useState<BaySel | null>(null),
+    [shelf, setLevel] = useState<number | null>(null),
+    [cell, setCell] = useState<number | null>(null),
+    [multi, setMulti] = useState<Pick[]>([]),
+    [foot, setFoot] = useState<0 | 1 | null>(null),
     [menu, setMenu] = useState<Menu | null>(null),
     [prices, setPrices] = useState(true),
     [past, setPast] = useState<Snap[]>([]),
@@ -34,11 +38,24 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     [block, setBlock] = useState<{ rect: Rect | null; spec: BlockSpec } | null>(null),
     [tape, setTape] = useState<{ points: { x: number; z: number }[] } | null>(null),
     [place, setPlace] = useState<{ kind: PlaceKind; productId: string } | null>(null),
-    [at, setAt] = useState<{ x: number; z: number } | null>(null),
+    [at, setAt] = useState<{ x: number; z: number; y?: number } | null>(null),
     [scope, setScope] = useState<Scope>("selected");
   const ruler = usePlanMeasure(),
     { measure, setMeasure, askView } = ruler;
   const rows = study.rows ?? [];
+  const setShelf = (level: number | null) => { setLevel(level); setCell(null); };
+  const pickCell = (level: number, index: number) => { setLevel(level); setCell(index); };
+  // Another bay starts with no level picked.
+  const setBay = (next: BaySel | null) => {
+    if (!next) setMulti([]);
+    setFoot(null);
+    if (next?.rowId !== bay?.rowId || next?.z0 !== bay?.z0) setShelf(null);
+    setBayOnly(next);
+  };
+  const picked_ = useRef({ level: null as number | null, pallet: null as number | null });
+  picked_.current = { level: shelf, pallet: cell };
+  const multiRef = useRef<Pick[]>([]);
+  multiRef.current = multi;
   const live = useRef({ study, selected, past, future, copies, tunnelId, bay, tool: false });
   live.current = { study, selected, past, future, copies, tunnelId, bay, tool: !!block || !!measure || !!tape || !!place };
   const preview = useMemo(() => (block?.rect && study.rows ? blockRows(study, block.rect, block.spec) : []), [block, study]);
@@ -121,6 +138,55 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setBay(null);
     setNote(`The ${what} is on its own: drag it to move it. Ctrl+Z joins it back.`);
   };
+  const changeShelf = (level: number, change: Shelf) => {
+    const { study: s, bay: b } = live.current;
+    if (!b || !s.rows) return;
+    const next = editShelf(s, b.rowId, b.z0, level, change);
+    if (!next) return;
+    setRows(next, s.rows);
+    setLevel(level);
+  };
+  /** Ctrl-click: a pallet, a level or a bay joins the picks, or leaves them. */
+  const togglePick = (pick: Pick | null) => {
+    if (!pick) return setMulti([]);
+    const { bay: b } = live.current,
+      now = picked_.current,
+      base = multi.length ? multi : b ? [{ rowId: b.rowId, z0: b.z0, level: now.level, cell: now.pallet }] : [];
+    setMulti(base.some((x) => samePick(x, pick)) ? base.filter((x) => !samePick(x, pick)) : [...base, pick]);
+    setBayOnly({ rowId: pick.rowId, z0: pick.z0, z1: pick.z0 });
+    setLevel(pick.level);
+    setCell(pick.cell);
+  };
+  const applyToPicks = (productId: string) => {
+    const s = live.current.study;
+    const next = s.rows && applyProduct(s, multi, productId);
+    if (next && s.rows) setRows(next, s.rows);
+  };
+  const deleteMulti = () => {
+    const s = live.current.study;
+    const next = s.rows && deletePicks(s, multi);
+    if (next && s.rows) setRows(next, s.rows);
+    setMulti([]);
+    setBayOnly(null);
+    setLevel(null);
+    setCell(null);
+  };
+  /** The feet of the frame at the start (0) or the end (1) of the picked bay. */
+  const changeFoot = (sides: 0 | 1 | (0 | 1)[], clear: number) => {
+    const { study: s, bay: b } = live.current;
+    if (!b || !s.rows) return;
+    // Both ends in one edit: the second starts from the result of the first.
+    let rows: RackRow[] | null = s.rows;
+    for (const side of Array.isArray(sides) ? sides : [sides]) rows = rows && setFrameFoot({ ...s, rows }, b.rowId, side === 0 ? b.z0 : b.z1, clear);
+    if (rows) setRows(rows, s.rows);
+    setFoot(Array.isArray(sides) ? null : sides);
+  };
+  const changeCell = (level: number, index: number, productId: string) => {
+    const { study: s, bay: b } = live.current;
+    if (!b || !s.rows) return;
+    const next = editCell(s, b.rowId, b.z0, level, index, productId);
+    if (next) setRows(next, s.rows);
+  };
   const newTunnel = () => {
     const { study: s, selected: sel, bay: b } = live.current;
     // With a bay picked, the tunnel goes through that bay only.
@@ -153,7 +219,25 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setTunnels((s.tunnels ?? []).filter((t) => t.id !== id), s.tunnels ?? []);
     setTunnelId(null);
   };
-  const remove = (which = live.current.selected) => {
+  const dropLevel = (level: number) => {
+    const { study: s, bay: b } = live.current;
+    if (!b || !s.rows) return;
+    const next = removeLevel(s, b.rowId, b.z0, level);
+    if (!next) return setNote("A bay keeps at least one level: delete the bay instead.");
+    setRows(next, s.rows);
+    setShelf(null);
+  };
+  const deletePicked = () => {
+    if (multi.length > 1) return deleteMulti();
+    const { level, pallet } = picked_.current;
+    if (level === null) return removeSelectedBay();
+    if (pallet !== null) return changeCell(level, pallet, "");
+    dropLevel(level);
+  };
+  const remove = (which?: string[]) => {
+    // From the toolbar or the keyboard, with a bay picked, only what is picked goes.
+    if (!which && live.current.bay) return deletePicked();
+    which = which ?? live.current.selected;
     const s = live.current.study;
     if (!s.rows || !which.length) return;
     setRows(s.rows.filter((r) => !which.includes(r.id)), s.rows);
@@ -182,7 +266,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const s = live.current.study;
     if (s.rows) setRows(autoSpan(s.rows, s), s.rows);
   };
-  const hold = (kind: PlaceKind) => {
+  const hold = (kind: PlaceKind, productId?: string) => {
     setBlock(null);
     setMeasure(null);
     setTape(null);
@@ -191,11 +275,11 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setTunnelId(null);
     setAt(null);
     setNote("");
-    setPlace((now) => (now?.kind === kind ? null : { kind, productId: now?.productId ?? live.current.study.products[0].id }));
+    setPlace((now) => (now?.kind === kind && (!productId || now.productId === productId) ? null : { kind, productId: productId ?? now?.productId ?? live.current.study.products[0].id }));
   };
   const productHeld = study.products.find((p) => p.id === place?.productId)?.id ?? study.products[0].id;
   const ghost = useMemo(() => (place && at && study.rows ? placeAt(study, place.kind, productHeld, at) : null), [place, at, study, productHeld]);
-  const drop = (p: { x: number; z: number }) => {
+  const drop = (p: { x: number; z: number; y?: number }) => {
     const s = live.current.study;
     if (!place || !s.rows) return;
     const made = placeAt(s, place.kind, productHeld, p);
@@ -267,9 +351,12 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       if (mod && key === "z") (e.preventDefault(), e.shiftKey ? redo() : undo());
       else if (mod && key === "y") (e.preventDefault(), redo());
       else if (mod && key === "a") (e.preventDefault(), setSelected((s.rows ?? []).map((r) => r.id)));
-      else if (pickedBay && (key === "delete" || key === "backspace")) (e.preventDefault(), removeSelectedBay());
+      else if (pickedBay && (key === "delete" || key === "backspace")) (e.preventDefault(), deletePicked());
       else if (pickedTunnel && (key === "delete" || key === "backspace")) (e.preventDefault(), removeTunnel());
       else if (pickedTunnel && key === "r") (e.preventDefault(), editTunnel("rotate"));
+      else if (key === "escape" && multiRef.current.length) setMulti([]);
+      else if (key === "escape" && pickedBay && picked_.current.pallet !== null) setCell(null);
+      else if (key === "escape" && pickedBay && picked_.current.level !== null) setShelf(null);
       else if (key === "escape" && (pickedBay || pickedTunnel)) (setBay(null), setTunnelId(null));
       else if (!sel.length) return;
       else if (mod && key === "d") (e.preventDefault(), duplicate());
@@ -293,7 +380,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
   return {
     selected: picked, setSelected, past, future, note, setNote, copies, setCopies,
     rate, prices, setPrices, menu: active ? menu : null, setMenu,
-    tunnelId, bay, detachPart, changeBay, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
+    tunnelId, bay, detachPart, changeBay, shelf, setShelf, changeShelf, cell, pickCell, changeCell, deletePicked, dropLevel, multi, applyToPicks, deleteMulti, foot, setFoot, changeFoot, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
     block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, viewAsked: ruler.asked,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
@@ -313,11 +400,36 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       onTunnels: setTunnels,
       bay,
       onBay: setBay,
+      shelf,
+      onShelf: setShelf,
+      cell,
+      onCell: pickCell,
+      multi,
+      onMulti: togglePick,
+      foot,
+      onFoot: setFoot,
+      onFootHeight: (side: 0 | 1, clear: number) => changeFoot(side, clear),
+      onShelfHeight: (level: number, at: number) => changeShelf(level, { at }),
       onMenu: (next: Menu) => { setNote(""); setMenu(next); },
     },
   };
 }
 export type RowDesigner = ReturnType<typeof useRowDesign>;
+
+const PLACE_HINTS: Record<PlaceKind, string> = {
+  bay: "Click on the floor to place a bay.",
+  row: "Click on the floor to place a rack row.",
+  tunnel: "Click a rack bay to open a tunnel, or the floor to put one there.",
+  guard: "Click a rack row to protect it.",
+  product: "Click a level in 3D to put this product on it. On the 2D plan: the whole bay.",
+  "deck-mesh": "Click a level in 3D for a wire mesh deck. On the 2D plan: the whole bay.",
+  "deck-solid": "Click a level in 3D for a solid deck. On the 2D plan: the whole bay.",
+  "deck-bars": "Click a level in 3D for pallet supports. On the 2D plan: the whole bay.",
+  "deck-none": "Click a level in 3D to leave the beams only. On the 2D plan: the whole bay.",
+  "level-add": "Click a bay to add one level.",
+  "level-remove": "Click a bay to take its top level off.",
+  "bay-remove": "Click a bay to take it out.",
+};
 
 /** The commands of the design mode, floating on the left of the view: an icon each, named by its tooltip. */
 export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; study: Study }) {
@@ -326,18 +438,13 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
     lead = rows.find((r) => r.id === d.selected[picked - 1]);
   const groups: [string, typeof Plus, () => void, boolean?, boolean?][][] = [
     [
-      ["Place one bay", SquarePlus, () => d.hold("bay"), false, d.place?.kind === "bay"],
-      ["Place a rack row", Rows3, () => d.hold("row"), false, d.place?.kind === "row"],
-      ["Place a tunnel", Route, () => d.hold("tunnel"), false, d.place?.kind === "tunnel"],
-      ["Place row protectors", Shield, () => d.hold("guard"), false, d.place?.kind === "guard"],
-      ["Place a block", Grid3x3, d.startBlock],
       ["Auto span", MoveHorizontal, d.span],
       ["Measure a distance", Ruler, d.toggleTape, false, !!d.tape],
       ["Select all rows", BoxSelect, () => d.setSelected(rows.map((r) => r.id)), !rows.length],
     ],
     [
       ["Duplicate (Ctrl+D)", Copy, () => d.duplicate(), !picked],
-      ["Delete rows (Del)", Trash2, () => d.remove(), !picked],
+      [d.bay ? (d.cell !== null ? "Delete this pallet (Del)" : d.shelf !== null ? "Delete this level (Del)" : "Delete this bay (Del)") : "Delete rows (Del)", Trash2, () => d.remove(), !picked],
       ["Undo (Ctrl+Z)", Undo2, d.undo, !d.past.length],
       ["Redo (Ctrl+Y)", Redo2, d.redo, !d.future.length],
     ],
@@ -371,7 +478,7 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
       {d.place ? (
         <div className="study-view-note study-placing" role="status">
           <span>
-            {d.note || (d.place.kind === "guard" ? "Click a rack row to protect it." : d.place.kind === "tunnel" ? "Click a rack bay to open a tunnel, or the floor to put one there." : `Click on the floor to place ${d.place.kind === "bay" ? "a bay" : "a rack row"}.`)}
+            {d.note || PLACE_HINTS[d.place.kind]}
           </span>
           {(d.place.kind === "bay" || d.place.kind === "row") &&
             study.products.map((p, i) => (
@@ -410,7 +517,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       <TunnelCard designer={d} study={study} />
       <h3>Design the layout</h3>
       <p className="study-note">
-        Click a row in the 3D view; Shift-click to select several. Drag to move, drag the end handles to span. Ctrl+D copies, Delete removes,
+        Click a pallet or beam to change it; Shift-click a row to select it whole. Drag a selected row to move, drag the end handles to span. Ctrl+D copies, Delete removes,
         Ctrl+Z undoes, arrows nudge. Rows snap to the walls, to neighbours and an aisle away.
       </p>
       <StudyNumber label="Copies per Duplicate" value={d.copies} min={1} max={30} step={1} onChange={d.setCopies} />
@@ -477,7 +584,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
 
       <h4>Bays and tunnels</h4>
       <p className="study-note">
-        {d.bay ? "Bay selected: Delete takes it out of the row." : "Select one row to see a yellow node on each of its bays; click a node to pick that bay."}
+        {d.bay ? "Bay selected: Delete takes it out of the row." : "Click a pallet or a beam to pick it. Shift-click selects whole rows, which you can then drag."}
         {" "}A tunnel is a passage under the racking: the lower levels are left free, the levels above stay. Pick a bay by its yellow node, or add a tunnel and drag it. R rotates it.
       </p>
       <Accessories study={study} />
@@ -532,6 +639,160 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
         <tfoot><tr><td>Total</td><td>{rows.length}</td><td>{fmt(result.capacity)}</td><td>{fmt(result.demand)}</td>{d.prices && <td>{money(result.capacity * d.rate)}</td>}</tr></tfoot>
       </table>
     </section>
+  );
+}
+
+const DECKS = [["", "Pallet supports"], ["mesh", "Wire mesh deck"], ["solid", "Solid deck"], ["none", "Beams only"]] as const;
+
+/** The card on the view: where the selection stands (row, bay, level, pallet), each step clickable, and what can be
+ *  done there. */
+export function BayCard({ designer: d, study }: { designer: RowDesigner; study: Study }) {
+  const result = useMemo(() => layout(study), [study]),
+    rows = study.rows ?? [],
+    rowId = d.bay?.rowId ?? (d.selected.length === 1 ? d.selected[0] : undefined),
+    index = rows.findIndex((r) => r.id === rowId),
+    row = rows[index];
+  if (d.multi.length > 1) {
+    const count = (f: (p: Pick) => boolean) => d.multi.filter(f).length,
+      parts = [[count((p) => p.cell !== null), "pallet"], [count((p) => p.cell === null && p.level !== null), "level"], [count((p) => p.level === null), "bay"]]
+        .filter(([n]) => n)
+        .map(([n, name]) => `${n} ${name}${n === 1 ? "" : "s"}`)
+        .join(" · ");
+    return (
+      <div className="study-baycard" role="dialog" aria-label="Several things selected">
+        <header>
+          <strong>{d.multi.length} selected</strong>
+          <button type="button" aria-label="Clear the selection" onClick={() => d.multi.length && d.setBay(null)}>✕</button>
+        </header>
+        <p className="study-note">{parts}. Ctrl-click adds or removes one.</p>
+        <p>Put on all of them</p>
+        <div className="study-shelf">
+          {[...study.products.map((p, i) => ({ id: p.id, text: p.name, color: productColors[i % 4] })), { id: "", text: "Empty", color: "transparent" }].map((x) => (
+            <button key={x.id} type="button" onClick={() => d.applyToPicks(x.id)}><i style={{ background: x.color }} />{x.text}</button>
+          ))}
+        </div>
+        <button type="button" className="study-card-row danger" onClick={d.deleteMulti}>Delete the selection (Del)</button>
+        <button type="button" className="study-card-row" onClick={() => d.setBay(null)}>Clear the selection (Esc)</button>
+      </div>
+    );
+  }
+  if (!row) return null;
+  const mine = result.bays.filter((b) => b.row === index + 1),
+    at = d.bay ? mine.findIndex((b) => Math.abs(b.z - d.bay!.z0) < 0.01) : -1,
+    bay = mine[at];
+  const steps: [string, (() => void) | undefined][] = [[`Row ${index + 1}`, () => d.setBay(null)]];
+  if (bay) steps.push([`Bay ${at + 1}`, () => d.setShelf(null)]);
+  if (bay && d.shelf !== null) steps.push([d.shelf === 0 ? "Floor" : `Level ${d.shelf + 1}`, () => d.setShelf(d.shelf)]);
+  if (bay && d.shelf !== null && d.cell !== null) steps.push([`Pallet ${d.cell + 1}`, undefined]);
+  return (
+    <div className="study-baycard" role="dialog" aria-label="What is selected">
+      <header>
+        <nav aria-label="Selection">
+          {steps.map(([text, go], i) => (
+            <button key={text} type="button" aria-current={i === steps.length - 1 ? "true" : undefined} onClick={go}>
+              {text}
+            </button>
+          ))}
+        </nav>
+        <button type="button" aria-label="Close" onClick={() => { d.setBay(null); d.setSelected([]); }}>✕</button>
+      </header>
+      {bay ? (
+        <>
+          <Shelves designer={d} study={study} bay={bay} />
+          <div className="study-frames">
+            <p>Frames: the posts at each end</p>
+            {([0, 1] as const).map((side) => (
+              <div key={side} className={d.foot === side ? "study-frame is-picked" : "study-frame"}>
+                <StudyNumber label={side === 0 ? "Start frame: free under" : "End frame: free under"} unit="in" value={inches(bay.feet?.[side] ?? 0)} min={0} max={study.building.height * 12} step={0.5} onChange={(v) => d.changeFoot(side, v / 12)} />
+              </div>
+            ))}
+            <div className="study-menu-row">
+              <button type="button" onClick={() => d.changeFoot([0, 1], 100 / 12)}>Cut both feet (100 in)</button>
+              <button type="button" onClick={() => d.changeFoot([0, 1], 0)}>Put them back</button>
+            </div>
+            <p className="study-note">0 means the frame stands on the floor. Free the floor level too, for a tunnel.</p>
+          </div>
+          {d.shelf !== null && d.cell !== null && (
+            <button type="button" className="study-card-row danger" onClick={d.deletePicked}>Delete this pallet (Del)</button>
+          )}
+          {d.shelf !== null && (
+            <button type="button" className="study-card-row danger" onClick={() => d.dropLevel(d.shelf!)}>Delete this level</button>
+          )}
+          <button type="button" className="study-card-row danger" onClick={d.removeSelectedBay}>Delete the whole bay</button>
+          <button type="button" className="study-card-row" onClick={() => d.setBay(null)}>Select the whole row</button>
+        </>
+      ) : (
+        <>
+          <p>Whole row · {mine.length} bays</p>
+          <p className="study-note">Drag it to move it, drag its ends to lengthen it. Click one of its pallets to go into a bay.</p>
+          <p>Product of the row</p>
+          <div className="study-shelf">
+            {study.products.map((p, i) => (
+              <button key={p.id} type="button" role="menuitemradio" aria-checked={row.productId === p.id} onClick={() => d.edit({ productId: p.id })}>
+                <i style={{ background: productColors[i % 4] }} />{p.name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="study-card-row" onClick={() => d.duplicate()}>Duplicate the row</button>
+          <button type="button" className="study-card-row danger" onClick={() => d.remove()}>Delete the row (Del)</button>
+        </>
+      )}
+      {d.note && <p role="status" className="study-note">{d.note}</p>}
+    </div>
+  );
+}
+
+function Shelves({ designer: d, study, bay }: { designer: RowDesigner; study: Study; bay: Bay }) {
+  const shelves = bayShelves(bay, study.products, study.system),
+    level = d.shelf !== null && d.shelf < shelves.length ? d.shelf : null,
+    picked = level === null ? null : shelves[level],
+    name = (id: string) => study.products.find((p) => p.id === id)?.name ?? "";
+  return (
+    <>
+      <div className="study-shelves">
+        {shelves.map((x, i) => (
+          <button key={i} type="button" aria-pressed={level === i} onClick={() => d.setShelf(level === i ? null : i)}>
+            <i style={{ background: productColors[Math.max(0, study.products.findIndex((p) => p.id === x.productId)) % 4] }} />
+            {i === 0 ? "Floor" : `Level ${i + 1}`} · {name(x.productId)}<span>{i === 0 ? "" : `${fmt(x.y * 12)} in`}</span>
+          </button>
+        )).reverse()}
+      </div>
+      {picked && level !== null && d.cell !== null && d.cell < bay.palletsAcross * bay.palletsDeep && (
+        <div className="study-shelf">
+          <p>{level === 0 ? "Floor" : `Level ${level + 1}`}, pallet {d.cell + 1} of {bay.palletsAcross * bay.palletsDeep}</p>
+          {[...study.products.map((p, i) => ({ id: p.id, text: p.name, color: productColors[i % 4] })), { id: "", text: "Empty", color: "transparent" }].map((x) => (
+            <button key={x.id} type="button" role="menuitemradio" aria-checked={(picked.cells?.[d.cell!] ?? picked.productId) === x.id} onClick={() => d.changeCell(level, d.cell!, x.id)}>
+              <i style={{ background: x.color }} />{x.text}
+            </button>
+          ))}
+          <button type="button" onClick={() => d.setShelf(level)}>Settings of the whole level</button>
+        </div>
+      )}
+      {picked && level !== null && (d.cell === null || d.cell >= bay.palletsAcross * bay.palletsDeep) && (
+        <div className="study-shelf">
+          <p>{level === 0 ? "Floor" : `Level ${level + 1}`}: product</p>
+          {study.products.map((p, i) => (
+            <button key={p.id} type="button" role="menuitemradio" aria-checked={picked.productId === p.id} onClick={() => d.changeShelf(level, { productId: p.id, cells: undefined })}>
+              <i style={{ background: productColors[i % 4] }} />{p.name}
+            </button>
+          ))}
+          {level > 0 && (
+            <>
+              <StudyNumber label="Beam height" unit="in" value={Math.round(picked.y * 120) / 10} min={0} max={study.building.height * 12} step={0.1} onChange={(v) => d.changeShelf(level, { at: v / 12 })} />
+              {decked(study.system) && (
+                <>
+                  <p>Deck</p>
+                  {DECKS.map(([value, text]) => (
+                    <button key={value} type="button" role="menuitemradio" aria-checked={(picked.deck ?? "") === value} onClick={() => d.changeShelf(level, { deck: value || undefined })}>{text}</button>
+                  ))}
+                </>
+              )}
+              <p className="study-note">A beam cannot go lower than the load under it. Drag the blue arrows in 3D to move it.</p>
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { autoLayout, collider, layout, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Study, type Tunnel } from "./warehouse-study.ts";
+import { autoLayout, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
 
 /** Pure rules of the design mode of the 3D view: where rows start, how they snap, how far they can span. */
 const STEP = 0.5;
@@ -75,7 +75,20 @@ export const shiftRow = (row: RackRow, dz: number): RackRow => ({
   z1: row.z1 + dz,
   ...(row.gaps ? { gaps: row.gaps.map((g) => ({ ...g, z0: g.z0 + dz, z1: g.z1 + dz })) } : {}),
   ...(row.edits ? { edits: row.edits.map((e) => ({ ...e, z: e.z + dz })) } : {}),
+  ...(row.frames ? { frames: row.frames.map((f) => ({ ...f, z: f.z + dz })) } : {}),
 });
+
+/** The feet of the frame at one end of a bay: its posts start above `clear` feet; 0 puts them back on the floor. */
+export function setFrameFoot(s: Study, rowId: string, edge: number, clear: number): RackRow[] | null {
+  const rows = s.rows ?? [];
+  if (!rows.some((r) => r.id === rowId)) return null;
+  return rows.map((r) => {
+    if (r.id !== rowId) return r;
+    const others = (r.frames ?? []).filter((f) => Math.abs(f.z - edge) >= 0.6),
+      frames = clear > 0 ? [...others, { z: edge, clear }] : others;
+    return { ...r, frames: frames.length ? frames : undefined };
+  });
+}
 
 /** A bay taken out of a row: the row keeps its length and the bay's place stays empty. */
 export const removeBay = (row: RackRow, z0: number, z1: number): RackRow => ({
@@ -149,6 +162,7 @@ export function detach(s: Study, rowId: string, z0: number, what: "bay" | "group
       z1: to,
       ...(row.gaps ? { gaps: row.gaps.filter((g) => g.z0 < to && g.z1 > from) } : {}),
       ...(row.edits ? { edits: row.edits.filter((e) => e.z >= from && e.z < to) } : {}),
+      ...(row.frames ? { frames: row.frames.filter((f) => f.z > from - 0.6 && f.z < to + 0.6) } : {}),
     };
   };
   const id = newId(),
@@ -160,11 +174,54 @@ export function detach(s: Study, rowId: string, z0: number, what: "bay" | "group
   return { rows: [...rows.slice(0, index), ...parts, ...rows.slice(index + 1)], id: first > 0 ? id : row.id };
 }
 
-export type PlaceKind = "bay" | "row" | "tunnel" | "guard";
-export type Placement = { ok: boolean; why?: string; rect?: { x0: number; z0: number; x1: number; z1: number }; rows?: RackRow[]; tunnels?: Tunnel[] };
+export type PlaceKind = "bay" | "row" | "tunnel" | "guard" | "product" | "deck-mesh" | "deck-solid" | "deck-bars" | "deck-none" | "level-add" | "level-remove" | "bay-remove";
+export type Placement = { ok: boolean; why?: string; rect?: { x0: number; z0: number; x1: number; z1: number; y0?: number; y1?: number }; rows?: RackRow[]; tunnels?: Tunnel[] };
+
+/** A thing put on one bay: a level more or less, a product or a deck on a level, or the bay taken out. In 3D the
+ *  height of the click says the level; on the 2D plan, which has no height, every level is meant. */
+function placeOnBay(s: Study, kind: PlaceKind, productId: string, at: { x: number; z: number; y?: number }): Placement {
+  const rows = s.rows ?? [],
+    all = layout(s).bays,
+    bay = all.find((b) => at.x >= b.x - 0.1 && at.x <= b.x + b.width + 0.1 && at.z >= b.z - 0.1 && at.z <= b.z + b.depth + 0.1),
+    row = bay && rows[bay.row - 1];
+  if (!bay || !row) return { ok: false, why: "Click on a rack bay." };
+  const shelves = bayShelves(bay, s.products, s.system),
+    level = at.y === undefined ? undefined : Math.max(0, shelves.reduce((found, x, i) => (x.y <= at.y! + 0.3 ? i : found), 0)),
+    rect = {
+      x0: bay.x, z0: bay.z, x1: bay.x + bay.width, z1: bay.z + bay.depth,
+      ...(level !== undefined && (kind === "product" || kind.startsWith("deck")) ? { y0: shelves[level].y, y1: shelves[level + 1]?.y ?? bayHeight(bay, s.products, s.system) } : {}),
+    };
+  if (kind === "bay-remove") return { ok: true, rect, rows: rows.map((r) => (r === row ? removeBay(r, bay.z, bay.z + bay.depth) : r)) };
+  if (kind === "level-add" || kind === "level-remove") {
+    const asked = bay.levels + (kind === "level-add" ? 1 : -1);
+    if (asked < 1) return { ok: false, rect, why: "A bay keeps at least one level." };
+    const next = editBay(s, row.id, bay.z, { levels: asked }),
+      made = next && layout({ ...s, rows: next }).bays.find((b) => b.row === bay.row && Math.abs(b.z - bay.z) < 0.01);
+    if (!next || !made || made.levels === bay.levels) {
+      const limit = levelLimit(s, bay.productId);
+      return { ok: false, rect, why: kind === "level-add" ? `No level more here: raise the Building height to ${Math.ceil((bay.levels + 1) * limit.pitch + 2)} ft, or check the truck.` : "This bay cannot lose a level." };
+    }
+    return { ok: true, rect, rows: next };
+  }
+  if (kind !== "product" && !decked(s.system)) return { ok: false, rect, why: `${s.system} has no deck: its pallets ride on rails, rollers or carts.` };
+  const deck = kind === "deck-mesh" ? "mesh" : kind === "deck-solid" ? "solid" : kind === "deck-none" ? "none" : undefined;
+  // In 3D the click also says which pallet of the level.
+  if (kind === "product" && level !== undefined) {
+    const cell = nearestCell(bay, at.x, at.z),
+      spot = palletCells(bay)[cell],
+      width = bay.depth / bay.palletsAcross;
+    return { ok: true, rect: { ...rect, x0: spot.x - bay.cellDepth / 2, x1: spot.x + bay.cellDepth / 2, z0: spot.z - width / 2, z1: spot.z + width / 2 }, rows: editCell(s, row.id, bay.z, level, cell, productId) ?? rows };
+  }
+  const levels = (level === undefined ? shelves.map((_, i) => i) : [level]).filter((i) => kind === "product" || i > 0);
+  if (!levels.length) return { ok: false, rect, why: "The floor has no deck: click a level above it." };
+  let next = rows;
+  for (const i of levels) next = editShelf({ ...s, rows: next }, row.id, bay.z, i, kind === "product" ? { productId, cells: undefined } : { deck }) ?? next;
+  return { ok: true, rect, rows: next };
+}
 
 /** What a click at this point of the floor would put there with the tool in hand. Nothing is changed. */
-export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: number; z: number }): Placement {
+export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: number; z: number; y?: number }): Placement {
+  if (kind !== "bay" && kind !== "row" && kind !== "tunnel" && kind !== "guard") return placeOnBay(s, kind, productId, at);
   const b = s.building,
     rows = s.rows ?? [],
     under = rows.find((r) => at.x >= r.x && at.x <= r.x + widthOf(s, r) && at.z >= r.z0 && at.z <= r.z1),
@@ -195,6 +252,89 @@ export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: n
   if (rowConflicts({ ...s, rows: [...rows, row] }).has(row.id)) return { ok: false, rect, why: "Another rack is there, or it leaves the floor." };
   if (kind === "bay" && collider(b)(row.x, row.z0, spec.width, row.z1 - row.z0)) return { ok: false, rect, why: "A building column is there." };
   return { ok: true, rect, rows: [...rows, row] };
+}
+
+/** The settings already given to one level of a bay. */
+const shelfOf = (s: Study, row: RackRow, z0: number, level: number) =>
+  row.edits?.find((e) => e.z >= z0 - 0.01 && e.z < z0 + rowSpec(s, row.productId).unit)?.shelves?.[level];
+
+/** One pallet position of a level: a product, or "" to leave it empty. */
+export function editCell(s: Study, rowId: string, z0: number, level: number, cell: number, productId: string): RackRow[] | null {
+  const row = (s.rows ?? []).find((r) => r.id === rowId);
+  return row ? editShelf(s, rowId, z0, level, { cells: { ...shelfOf(s, row, z0, level)?.cells, [cell]: productId } }) : null;
+}
+
+/** Something picked in a bay: the bay alone, one of its levels, or one pallet of a level. */
+export type Pick = { rowId: string; z0: number; level: number | null; cell: number | null };
+export const samePick = (a: Pick, b: Pick) => a.rowId === b.rowId && Math.abs(a.z0 - b.z0) < 0.01 && a.level === b.level && a.cell === b.cell;
+const bayAt = (s: Study, rowId: string, z0: number) => {
+  const index = (s.rows ?? []).findIndex((r) => r.id === rowId);
+  return layout(s).bays.find((b) => b.row === index + 1 && Math.abs(b.z - z0) < 0.01);
+};
+
+/** A product (or "" for nothing) put on everything picked: the pallets, the levels, the bays. */
+export function applyProduct(s: Study, picks: Pick[], productId: string): RackRow[] | null {
+  let cur = s;
+  for (const pick of picks) {
+    const bay = bayAt(cur, pick.rowId, pick.z0);
+    if (!bay) continue;
+    const every = palletCells(bay).length,
+      levels = pick.level !== null ? [pick.level] : bayShelves(bay, cur.products, cur.system).map((_, i) => i);
+    for (const level of levels) {
+      const rows = pick.cell !== null
+        ? editCell(cur, pick.rowId, bay.z, level, pick.cell, productId)
+        : editShelf(cur, pick.rowId, bay.z, level, productId ? { productId, cells: undefined } : { cells: Object.fromEntries(Array.from({ length: every }, (_, i) => [i, ""])) });
+      if (rows) cur = { ...cur, rows };
+    }
+  }
+  return cur.rows ?? null;
+}
+
+/** Everything picked taken out: the pallets emptied, then the levels (top ones first) and the bays removed. */
+export function deletePicks(s: Study, picks: Pick[]): RackRow[] | null {
+  let cur: Study = { ...s, rows: applyProduct(s, picks.filter((p) => p.cell !== null), "") ?? s.rows };
+  const levels = picks.filter((p) => p.cell === null && p.level !== null).sort((a, b) => b.level! - a.level!);
+  for (const pick of levels) {
+    const bay = bayAt(cur, pick.rowId, pick.z0);
+    const rows = bay && removeLevel(cur, pick.rowId, bay.z, pick.level!);
+    if (rows) cur = { ...cur, rows };
+  }
+  for (const pick of picks.filter((p) => p.level === null)) {
+    const bay = bayAt(cur, pick.rowId, pick.z0);
+    if (bay) cur = { ...cur, rows: (cur.rows ?? []).map((r) => (r.id === pick.rowId ? removeBay(r, bay.z, bay.z + bay.depth) : r)) };
+  }
+  return cur.rows ?? null;
+}
+
+/** One level taken out of one bay: those above come down. The floor level is only emptied. */
+export function removeLevel(s: Study, rowId: string, z0: number, level: number): RackRow[] | null {
+  const rows = s.rows ?? [],
+    index = rows.findIndex((r) => r.id === rowId),
+    row = rows[index],
+    bay = layout(s).bays.find((b) => b.row === index + 1 && Math.abs(b.z - z0) < 0.01);
+  if (!row || !bay) return null;
+  if (level === 0) return editBay(s, rowId, z0, { floor: false });
+  if (bay.levels <= 1) return null;
+  const unit = rowSpec(s, row.productId).unit,
+    own = row.edits?.find((e) => e.z >= z0 - 0.01 && e.z < z0 + unit)?.shelves ?? {};
+  const shelves: Record<number, Shelf> = {};
+  for (const [key, shelf] of Object.entries(own)) {
+    const k = Number(key);
+    if (k < level) shelves[k] = shelf;
+    // A level that comes down settles on the one under it.
+    else if (k > level) shelves[k - 1] = { ...shelf, at: undefined };
+  }
+  return editBay(s, rowId, z0, { levels: bay.levels - 1, shelves });
+}
+
+/** One level of one bay changed. */
+export function editShelf(s: Study, rowId: string, z0: number, level: number, change: Shelf): RackRow[] | null {
+  const rows = s.rows ?? [],
+    row = rows.find((r) => r.id === rowId);
+  if (!row) return null;
+  const unit = rowSpec(s, row.productId).unit,
+    shelves = row.edits?.find((e) => e.z >= z0 - 0.01 && e.z < z0 + unit)?.shelves ?? {};
+  return editBay(s, rowId, z0, { shelves: { ...shelves, [level]: { ...shelves[level], ...change } } });
 }
 
 /** A setting given to a whole row replaces the same setting of its bays. */

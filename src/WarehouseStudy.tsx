@@ -15,8 +15,7 @@ import {
   Forklift,
   Layers,
   Calculator,
-  FileText,
-} from "lucide-react";
+  FileText, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -45,7 +44,8 @@ import {
   type Product,
   type Shift,
 } from "./warehouse-study";
-import { DesignPanel, DesignToolbar, RowMenu, useRowDesign } from "./WarehouseDesignPanel";
+import Catalog from "./WarehouseCatalog";
+import { BayCard, DesignPanel, DesignToolbar, RowMenu, useRowDesign } from "./WarehouseDesignPanel";
 import { useUnderlay } from "./warehouse-underlay";
 import { PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import WarehouseStudyView, {
@@ -162,6 +162,8 @@ export default function WarehouseStudy({
     [showClearances, setShowClearances] = useState(true),
     [showColumns, setShowColumns] = useState(true),
     [showAisles, setShowAisles] = useState(true),
+    [showWalls, setShowWalls] = useState(true),
+    [showInfo, setShowInfo] = useState(false),
     [motion, setMotion] = useState(
       () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
@@ -198,6 +200,31 @@ export default function WarehouseStudy({
   const plan2d = useUnderlay(planKey);
   // Without the design mode, the plan import works on the generated layout: it sizes the building only.
   const ruler = usePlanMeasure();
+  // The split view: the 2D plan on top and the 3D view below, each with its own height in pixels.
+  const [heights, setHeights] = useState<{ plan: number; scene: number }>(() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem("study-split-heights") || "null");
+      if (kept?.plan && kept?.scene) return kept;
+    } catch { /* The usual heights. */ }
+    return { plan: 420, scene: 420 };
+  });
+  const resize = (which: "plan" | "scene", height: number) =>
+    setHeights((now) => {
+      const next = { ...now, [which]: Math.round(Math.min(2000, Math.max(160, height))) };
+      try { localStorage.setItem("study-split-heights", JSON.stringify(next)); } catch { /* Kept for this visit only. */ }
+      return next;
+    });
+  /** The bar under a view: drag it to make that view taller or shorter. */
+  const heightBar = (which: "plan" | "scene", name: string) => (
+    <button type="button" className="study-divider" aria-label={`Height of the ${name}`} title={`Drag to change the height of the ${name}`}
+      onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        resize(which, e.clientY - e.currentTarget.previousElementSibling!.getBoundingClientRect().top);
+      }}
+      onKeyDown={(e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); resize(which, heights[which] + (e.key === "ArrowUp" ? -40 : 40)); } }}
+    />
+  );
   const planHost: PlanHost = {
     measure: ruler.measure,
     setMeasure: (next) => { ruler.setMeasure(next); if (next) ruler.askView(); },
@@ -481,9 +508,11 @@ export default function WarehouseStudy({
       {error && <p role="alert">{error}</p>}
       <div className="study-workspace">
         <section className="study-visual">
-          <div className="study-viewer" ref={viewer} onContextMenu={designing ? (e) => e.preventDefault() : undefined}>
+          <div className={split && designing ? "study-viewer is-split" : "study-viewer"} ref={viewer} onContextMenu={designing ? (e) => e.preventDefault() : undefined}>
             {designing && <RowMenu designer={designer} study={study} />}
             {designing && <DesignToolbar designer={designer} study={study} />}
+            {designing && <Catalog designer={designer} study={study} />}
+            {designing && <BayCard designer={designer} study={study} />}
             <div className="study-toolbar">
               <div>
                 <button aria-pressed={!plan && !(split && designing)} onClick={() => { setPlan(false); setSplit(false); }}>
@@ -506,6 +535,11 @@ export default function WarehouseStudy({
                     onClick={() => setMotion((v) => !v)}
                   >
                     {motion ? "Pause motion" : "Start motion"}
+                  </Button>
+                )}
+                {stepIds[step] === "storage" && (
+                  <Button variant="ghost" aria-pressed={showInfo} onClick={() => setShowInfo((v) => !v)}>
+                    <Info size={15} /> Info: {showInfo ? "on" : "off"}
                   </Button>
                 )}
                 <Popover.Root>
@@ -550,6 +584,14 @@ export default function WarehouseStudy({
                           onChange={(e) => setShowAisles(e.target.checked)}
                         />{" "}
                         Forklift aisles
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={showWalls}
+                          onChange={(ev) => setShowWalls(ev.target.checked)}
+                        />{" "}
+                        Walls
                       </label>
                     </div>
                     <p>
@@ -633,14 +675,18 @@ export default function WarehouseStudy({
                       showClearances,
                       showColumns,
                       showAisles,
+                      showWalls,
+                      showInfo,
                     }}
                   />
     
                 );
                 return split && designing ? (
-                  <div className="study-split">
-                    <div>{viewer3d2d(false)}</div>
+                  <div className="study-split" style={{ gridTemplateRows: `${heights.plan}px 10px ${heights.scene}px 10px` }}>
                     <div>{viewer3d2d(true)}</div>
+                    {heightBar("plan", "2D plan")}
+                    <div>{viewer3d2d(false)}</div>
+                    {heightBar("scene", "3D view")}
                   </div>
                 ) : (
                   viewer3d2d(plan)

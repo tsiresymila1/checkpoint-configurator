@@ -668,7 +668,7 @@
 .study-bad{color:#a33434}
 .study-design-actions button{gap:5px}
 
-.study-split{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--border)}
+.study-split{display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:2px;background:var(--border)}
 .study-split>div{position:relative;min-width:0;min-height:0;background:var(--background)}
 .study-split>div>*{position:absolute!important;inset:0}
 @media(max-width:900px){.study-split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
@@ -728,3 +728,53 @@
 .study-placing button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;padding:4px 10px;font:inherit;cursor:pointer}
 .study-placing button[aria-pressed="true"]{background:color-mix(in srgb,#258f89 28%,transparent);font-weight:600}
 .study-placing i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.study-shelves,.study-shelf{display:flex;flex-direction:column;gap:3px}
+.study-shelves button,.study-shelf button{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;padding:5px 8px;font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.study-shelves button span{margin-left:auto;color:var(--muted-foreground)}
+.study-shelves button[aria-pressed="true"],.study-shelf button[aria-checked="true"]{background:color-mix(in srgb,#e8890c 25%,transparent);border-color:#e8890c}
+.study-shelves i,.study-shelf i{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.study-menu .study-shelf p.study-note{text-transform:none;letter-spacing:0}
+.study-catalog{position:absolute;z-index:19;left:56px;top:62px;width:178px;max-height:calc(100% - 72px);overflow-y:auto;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px #001e3326;padding:0 6px 6px}
+.study-catalog[data-open="false"]{width:auto;padding:0}
+.study-catalog-head{position:sticky;top:0;display:flex;align-items:center;gap:6px;width:100%;border:0;background:var(--background);color:inherit;padding:8px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.study-catalog h5{margin:8px 2px 4px;font-size:11px;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em}
+.study-catalog section>div{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.study-catalog section button{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--border);border-radius:6px;background:transparent;color:inherit;padding:4px 2px;font:inherit;font-size:11px;line-height:1.25;text-align:center;cursor:pointer}
+.study-catalog section button:hover{background:color-mix(in srgb,#258f89 14%,transparent)}
+.study-catalog section button[aria-pressed="true"]{border-color:#258f89;background:color-mix(in srgb,#258f89 28%,transparent);font-weight:600}
+.study-catalog section svg{width:48px;height:40px}
+.study-tag{white-space:nowrap;padding:1px 6px;border-radius:4px;background:#ffffffe0;border:1px solid #647c89;color:#10242b;font-size:10px}
+.study-tag-size{font-weight:600;font-size:11px}
+.study-view-note{left:244px}
+.study-split{gap:0}
+.study-split>button.study-divider{position:relative;border:0;padding:0;background:var(--border);cursor:ns-resize;touch-action:none}
+.study-divider::after{content:"";position:absolute;left:50%;top:2px;width:48px;height:4px;margin-left:-24px;border-radius:2px;background:var(--muted-foreground)}
+.study-divider:hover{background:color-mix(in srgb,#258f89 45%,var(--border))}
+.study-baycard{position:absolute;z-index:21;right:12px;top:62px;width:230px;max-height:calc(100% - 74px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:0 8px 8px;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px #001e3333;font-size:12px}
+.study-baycard header{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0 6px;background:var(--background);border-bottom:1px solid var(--border)}
+.study-baycard header button{border:0;background:transparent;color:inherit;cursor:pointer;padding:2px 6px}
+.study-baycard p{margin:6px 0 2px;font-weight:600}
+.study-baycard .study-note{font-weight:400}
+.study-planbox{position:relative;width:100%;height:100%}
+.study-zoom{position:absolute;z-index:18;right:10px;bottom:10px;display:flex;flex-direction:column;gap:2px;padding:3px;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:7px;box-shadow:0 4px 12px #001e3322}
+.study-zoom button{width:30px;height:28px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer}
+.study-zoom button:last-child{font-size:11px}
+.study-zoom button:hover:not(:disabled){background:color-mix(in srgb,#258f89 18%,transparent)}
+.study-zoom button:disabled{opacity:.4;cursor:default}
+.study-plan{touch-action:none}
+.study-viewer.is-split{height:auto}
+.study-viewer.is-split .study-canvas{flex:none;height:auto}
+.study-viewer.is-split .study-canvas>.study-split{position:static!important}
+.study-viewer.is-split:fullscreen{overflow-y:auto}
+.study-split>button.study-divider::after{top:3px}
+.study-baycard .study-card-row.danger{color:#c0392b}
+.study-baycard .study-card-row{border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;padding:6px 8px;font:inherit;cursor:pointer}
+.study-baycard header nav{display:flex;flex-wrap:wrap;align-items:center;gap:2px;min-width:0}
+.study-baycard header nav button{border:1px solid transparent;border-radius:4px;padding:2px 6px;font-weight:600;color:var(--muted-foreground)}
+.study-baycard header nav button+button::before{content:"›";margin-right:6px;opacity:.6}
+.study-baycard header nav button:hover{background:color-mix(in srgb,#258f89 18%,transparent)}
+.study-baycard header nav button[aria-current="true"]{border-color:#e8890c;color:var(--foreground)}
+.study-frames{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding-top:6px}
+.study-frame.is-picked{outline:2px solid #e8890c;outline-offset:2px;border-radius:6px}
+.study-baycard .study-menu-row{display:flex;gap:6px}
+.study-baycard .study-menu-row button{flex:1;border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;padding:5px 6px;font:inherit;font-size:11px;cursor:pointer}

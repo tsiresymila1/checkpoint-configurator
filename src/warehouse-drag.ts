@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { moveTunnel, shiftRow, snapEnd, snapMove } from "./warehouse-design";
+import { moveTunnel, shiftRow, snapEnd, snapMove, type Pick } from "./warehouse-design";
 import { rowConflicts, type RackRow, type Study, type Tunnel } from "./warehouse-study";
 
 export type BaySel = { rowId: string; z0: number; z1: number };
@@ -13,6 +13,21 @@ export type Design = {
   onTunnels: (tunnels: Tunnel[], before?: Tunnel[]) => void;
   bay: BaySel | null;
   onBay: (bay: BaySel | null) => void;
+  /** The frame picked at an end of the bay (0 start, 1 end). */
+  foot: 0 | 1 | null;
+  onFoot: (side: 0 | 1 | null) => void;
+  /** A frame foot dragged to a height (feet): its posts start above it. */
+  onFootHeight: (side: 0 | 1, clear: number) => void;
+  /** Several picks together (Ctrl-click), and the call that adds or takes one off; null empties them. */
+  multi: Pick[];
+  onMulti: (pick: Pick | null) => void;
+  /** The level picked in the bay, and a beam of it dragged to another height. */
+  shelf: number | null;
+  onShelf: (level: number) => void;
+  /** One pallet position picked on a level. */
+  cell: number | null;
+  onCell: (level: number, cell: number) => void;
+  onShelfHeight: (level: number, at: number) => void;
   /** Protectors dropped on a row. */
   onGuard: (rowId: string) => void;
   /** The block being placed: its zone and the rows it would add. Undefined: no block tool. */
@@ -22,7 +37,7 @@ export type Design = {
   /** A move that cannot be kept says why. */
   onRefused: (reason: string) => void;
   /** A tool in hand: its preview follows the pointer and a click puts it there. */
-  place?: { preview: { rect?: Rect; ok: boolean } | null; onMove: (p: Point | null) => void; onPoint: (p: Point) => void };
+  place?: { preview: { rect?: Rect & { y0?: number; y1?: number }; ok: boolean } | null; onMove: (p: (Point & { y?: number }) | null) => void; onPoint: (p: Point & { y?: number }) => void };
   /** Right click on a row, a bay node or a tunnel. */
   onMenu: (menu: Menu) => void;
 };

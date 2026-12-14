@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newStudy, levelLimit, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
+import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
 import { addRow, autoRows, autoSpan, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
@@ -63,7 +63,7 @@ test("editing a product keeps the rows; removing a product hands its rows to ano
 });
 
 import { rotateTunnel, tunnelRect } from "../src/warehouse-study.ts";
-import { addTunnel, placeAt, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
+import { setFrameFoot, addTunnel, applyProduct, deletePicks, removeLevel, editCell, editShelf, placeAt, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
 test("a bay taken out and a tunnel across a row remove positions; the gap follows a moved row", () => {
   const base = study(), row = { ...base.rows[0], gaps: undefined }, s = { ...base, rows: [row] };
   const full = layout(s).capacity, bay = layout(s).bays[3];
@@ -231,4 +231,99 @@ test("a tool places a bay, a row, a tunnel or protectors where the floor is clic
   assert.equal(placeAt(s, "guard", id, on).rows[0].guards, true);
   assert.equal(placeAt(s, "guard", id, free).ok, false);
   assert.equal(placeAt(s, "tunnel", id, on).tunnels.length, 1);
+});
+test("catalog things are put on the bay and level clicked", () => {
+  const n = newStudy(), s = withRows({ ...n, building: { ...n.building, height: 40 }, truck: "vna" });
+  const bay = layout(s).bays.find((b) => b.row === 1), other = s.products.find((p) => p.id !== bay.productId);
+  const at = { x: bay.x + bay.width / 2, z: bay.z + bay.depth / 2 }, high = { ...at, y: bayShelves(bay, s.products, s.system)[1].y + 2 };
+  const first = (rows) => layout({ ...s, rows }).bays.find((b) => b.row === 1 && Math.abs(b.z - bay.z) < 0.01);
+  const mesh = first(placeAt(s, "deck-mesh", other.id, high).rows);
+  assert.deepEqual(mesh.shelves.map((x) => x.deck ?? ""), mesh.shelves.map((_, i) => (i === 1 ? "mesh" : "")));
+  // In 3D one pallet takes the product; the others of the level keep theirs.
+  const cells = first(placeAt(s, "product", other.id, high).rows).shelves[1].cells;
+  assert.equal(cells.filter((id) => id === other.id).length, 1);
+  assert.equal(cells.length, bay.palletsAcross);
+  assert.ok(first(placeAt(s, "product", other.id, at).rows).shelves.every((x) => x.productId === other.id));
+  assert.equal(first(placeAt(s, "level-remove", other.id, at).rows).levels, bay.levels - 1);
+  assert.equal(first(placeAt(s, "bay-remove", other.id, at).rows), undefined);
+  assert.equal(placeAt(s, "deck-mesh", other.id, { x: 1, z: 1 }).ok, false);
+});
+test("pallets are filled one by one, and an empty position is not counted", () => {
+  const n = newStudy(), s = withRows({ ...n, building: { ...n.building, height: 40 }, truck: "vna" });
+  const row = s.rows[0], bay = layout(s).bays.filter((b) => b.row === 1)[1], other = s.products.find((p) => p.id !== row.productId);
+  const find = (rows) => layout({ ...s, rows }).bays.find((b) => b.row === 1 && Math.abs(b.z - bay.z) < 0.01);
+  const one = editCell(s, row.id, bay.z, 1, 0, other.id);
+  assert.equal(find(one).shelves[1].cells[0], other.id);
+  assert.equal(find(one).positions, bay.positions);
+  const none = editCell({ ...s, rows: one }, row.id, bay.z, 1, 0, "");
+  assert.equal(find(none).positions, bay.positions - 1);
+});
+test("a level takes a product and a beam height in every storage system", async () => {
+  const { systems, storageRules } = await import("../src/warehouse-study.ts").then(async (m) => ({ systems: m.systems, storageRules: (await import("../src/warehouse-systems.ts")).storageRules }));
+  for (const system of systems) {
+    const n = newStudy(), s = withRows({ ...n, system, truck: storageRules[system].trucks.at(-1), building: { ...n.building, height: 40 } });
+    const bay = layout(s).bays.find((b) => b.levels > 1);
+    assert.ok(bay, system);
+    const row = s.rows[bay.row - 1], other = s.products.find((p) => p.id !== row.productId);
+    const rows = editShelf(s, row.id, bay.z, 1, { productId: other.id });
+    const after = layout({ ...s, rows }).bays.find((b) => b.row === bay.row && Math.abs(b.z - bay.z) < 0.01);
+    assert.equal(after.shelves?.[1]?.productId, other.id, system);
+  }
+});
+test("each pallet in depth is its own, and a level can be taken out alone", () => {
+  const n = newStudy(), s = withRows({ ...n, system: "Double Deep", truck: "double", building: { ...n.building, height: 40 } });
+  const bay = layout(s).bays.find((b) => b.levels > 2), row = s.rows[bay.row - 1], other = s.products.find((p) => p.id !== row.productId);
+  const find = (rows) => layout({ ...s, rows }).bays.find((b) => b.row === bay.row && Math.abs(b.z - bay.z) < 0.01);
+  const one = editCell(s, row.id, bay.z, 1, 1, other.id);
+  assert.equal(find(one).shelves[1].cells.length, bay.palletsAcross * 2);
+  assert.equal(find(one).shelves[1].cells.filter((id) => id === other.id).length, 1);
+  const less = removeLevel({ ...s, rows: one }, row.id, bay.z, 2);
+  assert.equal(find(less).levels, bay.levels - 1);
+  assert.equal(find(less).shelves[1].cells[1], other.id);
+  assert.equal(layout({ ...s, rows: less }).bays.length, layout(s).bays.length);
+});
+test("several pallets, levels and bays picked together take a product or go together", () => {
+  const n = newStudy(), s = withRows({ ...n, building: { ...n.building, height: 40 }, truck: "vna" });
+  const bays = layout(s).bays.filter((b) => b.levels > 2).slice(0, 3), other = s.products[1];
+  const rowOf = (b) => s.rows[b.row - 1].id;
+  const picks = [{ rowId: rowOf(bays[0]), z0: bays[0].z, level: 1, cell: 0 }, { rowId: rowOf(bays[1]), z0: bays[1].z, level: 1, cell: null }];
+  const rows = applyProduct(s, picks, other.id);
+  const after = layout({ ...s, rows }).bays;
+  const at = (b) => after.find((x) => x.row === b.row && Math.abs(x.z - b.z) < 0.01);
+  assert.equal(at(bays[0]).shelves[1].cells[0], other.id);
+  assert.equal(at(bays[1]).shelves[1].productId, other.id);
+  assert.equal(at(bays[2]).shelves, undefined);
+  const gone = deletePicks(s, [{ rowId: rowOf(bays[0]), z0: bays[0].z, level: 1, cell: 0 }, { rowId: rowOf(bays[1]), z0: bays[1].z, level: 2, cell: null }, { rowId: rowOf(bays[2]), z0: bays[2].z, level: null, cell: null }]);
+  const left = layout({ ...s, rows: gone }).bays;
+  assert.equal(left.length, layout(s).bays.length - 1);
+  assert.equal(left.find((x) => x.row === bays[1].row && Math.abs(x.z - bays[1].z) < 0.01).levels, bays[1].levels - 1);
+  assert.equal(left.find((x) => x.row === bays[0].row && Math.abs(x.z - bays[0].z) < 0.01).shelves[1].cells[0], "");
+});
+test("the feet of a frame are cut to a height, follow the row and can be put back", () => {
+  const s = study(), row = s.rows[0], bay = layout(s).bays.find((b) => b.row === 1 && b.levels > 1);
+  const cut = setFrameFoot(s, row.id, bay.z, 8);
+  const after = layout({ ...s, rows: cut }).bays.find((b) => b.row === 1 && Math.abs(b.z - bay.z) < 0.01);
+  assert.deepEqual(after.feet, [8, 0]);
+  assert.equal(after.positions, bay.positions);
+  const moved = shiftRow(cut[0], 5);
+  assert.equal(moved.frames[0].z, bay.z + 5);
+  const back = setFrameFoot({ ...s, rows: cut }, row.id, bay.z, 0);
+  assert.equal(back[0].frames, undefined);
+});
+test("one level of one bay takes its own product, beam height and deck", () => {
+  const n = newStudy(), s = withRows({ ...n, building: { ...n.building, height: 40 }, truck: "vna" });
+  const row = s.rows[0], other = s.products.find((p) => p.id !== row.productId);
+  const before = layout(s).bays.filter((b) => b.row === 1), bay = before[1];
+  const rows = editShelf(s, row.id, bay.z, 1, { productId: other.id, deck: "mesh" });
+  const after = layout({ ...s, rows }).bays.filter((b) => b.row === 1);
+  assert.equal(after[1].shelves[1].productId, other.id);
+  assert.equal(after[1].shelves[1].deck, "mesh");
+  assert.equal(after[0].shelves, undefined);
+  assert.equal(after.length, before.length);
+  const high = bayShelves(after[1], s.products, s.system)[1].y + 2;
+  const raised = layout({ ...s, rows: editShelf({ ...s, rows }, row.id, bay.z, 1, { at: high }) }).bays.filter((b) => b.row === 1)[1];
+  assert.equal(raised.shelves[1].y, high);
+  assert.equal(raised.shelves[1].productId, other.id);
+  const low = layout({ ...s, rows: editShelf({ ...s, rows }, row.id, bay.z, 1, { at: 0.1 }) }).bays.filter((b) => b.row === 1)[1];
+  assert.ok(low.shelves[1].y > 1);
 });

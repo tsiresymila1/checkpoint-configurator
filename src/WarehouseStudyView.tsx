@@ -15,7 +15,7 @@ import {
   layout,
   palletCells,
   rackBlocks,
-  levelPitch,
+  bayHeight, bayShelves, levelPitch,
   rowSpec,
   rowsKey,
   type Study,
@@ -30,6 +30,8 @@ import {
   type MheRoute,
 } from "./warehouse-preview";
 import DesignLayer from "./WarehouseDesign";
+import { PlanInfo, SceneInfo } from "./WarehouseInfo";
+import { usePlanZoom } from "./warehouse-zoom";
 import PlanEditor, { MeasureLayer } from "./WarehousePlanEditor";
 import { underlayLength, type Underlay } from "./warehouse-underlay";
 import type { Design, Measure } from "./warehouse-drag";
@@ -193,7 +195,9 @@ function World({
   showClearances,
   showColumns,
   showAisles,
+  showWalls,
 }: {
+  showWalls: boolean;
   showAisles: boolean;
   study: Study;
   skuProducts: SkuProduct[];
@@ -283,74 +287,78 @@ function World({
           color="#647c89"
           lineWidth={1.5}
         />
-        <Line
-          points={[
-            [0, b.height, 0],
-            [b.width, b.height, 0],
-          ]}
-          color="#8a9ca6"
-          lineWidth={1}
-        />
-        <Line
-          points={[
-            [0, b.height, 0],
-            [0, b.height, b.length],
-          ]}
-          color="#8a9ca6"
-          lineWidth={1}
-        />
-        <mesh position={[b.width / 2, b.height / 2, 0]}>
-          <boxGeometry args={[b.width, b.height, 0.1]} />
-          <meshStandardMaterial
-            color="#91a5af"
-            transparent
-            opacity={0.12}
-            depthWrite={false}
-          />
-        </mesh>
-        <mesh position={[0, b.height / 2, b.length / 2]}>
-          <boxGeometry args={[0.1, b.height, b.length]} />
-          <meshStandardMaterial
-            color="#91a5af"
-            transparent
-            opacity={0.12}
-            depthWrite={false}
-          />
-        </mesh>
-        <Line
-          points={[
-            [0, b.height, b.length],
-            [b.width, b.height, b.length],
-          ]}
-          color="#8a9ca6"
-          lineWidth={1}
-        />
-        <Line
-          points={[
-            [b.width, b.height, 0],
-            [b.width, b.height, b.length],
-          ]}
-          color="#8a9ca6"
-          lineWidth={1}
-        />
-        <mesh position={[b.width / 2, b.height / 2, b.length]}>
-          <boxGeometry args={[b.width, b.height, 0.1]} />
-          <meshStandardMaterial
-            color="#91a5af"
-            transparent
-            opacity={0.12}
-            depthWrite={false}
-          />
-        </mesh>
-        <mesh position={[b.width, b.height / 2, b.length / 2]}>
-          <boxGeometry args={[0.1, b.height, b.length]} />
-          <meshStandardMaterial
-            color="#91a5af"
-            transparent
-            opacity={0.12}
-            depthWrite={false}
-          />
-        </mesh>
+        {showWalls && (
+          <>
+            <Line
+              points={[
+                [0, b.height, 0],
+                [b.width, b.height, 0],
+              ]}
+              color="#8a9ca6"
+              lineWidth={1}
+            />
+            <Line
+              points={[
+                [0, b.height, 0],
+                [0, b.height, b.length],
+              ]}
+              color="#8a9ca6"
+              lineWidth={1}
+            />
+            <mesh position={[b.width / 2, b.height / 2, 0]}>
+              <boxGeometry args={[b.width, b.height, 0.1]} />
+              <meshStandardMaterial
+                color="#91a5af"
+                transparent
+                opacity={0.12}
+                depthWrite={false}
+              />
+            </mesh>
+            <mesh position={[0, b.height / 2, b.length / 2]}>
+              <boxGeometry args={[0.1, b.height, b.length]} />
+              <meshStandardMaterial
+                color="#91a5af"
+                transparent
+                opacity={0.12}
+                depthWrite={false}
+              />
+            </mesh>
+            <Line
+              points={[
+                [0, b.height, b.length],
+                [b.width, b.height, b.length],
+              ]}
+              color="#8a9ca6"
+              lineWidth={1}
+            />
+            <Line
+              points={[
+                [b.width, b.height, 0],
+                [b.width, b.height, b.length],
+              ]}
+              color="#8a9ca6"
+              lineWidth={1}
+            />
+            <mesh position={[b.width / 2, b.height / 2, b.length]}>
+              <boxGeometry args={[b.width, b.height, 0.1]} />
+              <meshStandardMaterial
+                color="#91a5af"
+                transparent
+                opacity={0.12}
+                depthWrite={false}
+              />
+            </mesh>
+            <mesh position={[b.width, b.height / 2, b.length / 2]}>
+              <boxGeometry args={[0.1, b.height, b.length]} />
+              <meshStandardMaterial
+                color="#91a5af"
+                transparent
+                opacity={0.12}
+                depthWrite={false}
+              />
+            </mesh>
+          </>
+        )}
         {showAisles && (stage === "storage" || stage === "mhe") &&
           r.accessAisles.map((aisle, i) => (
             <mesh
@@ -461,11 +469,17 @@ function World({
       {(stage === "storage" ? study.products : []).map((p, index) => {
         const sourceLoad = skuPreview.loads.find((load) => load.id === p.id);
         const origins: LoadOrigin[] = [];
-        const parts = r.bays.filter((x) => x.productId === p.id),
+        const parts = r.bays.filter((x) => x.productId === p.id || x.shelves?.some((l) => l.productId === p.id || l.cells?.includes(p.id))),
           pitch = levelPitch(p, study.system),
           rules = storageRules[study.system];
         // Rows can have their own number of levels: the posts are as tall as their bay.
         const top = Math.max(0, ...parts.map((x) => x.levels));
+        const wires = new Map<string, { size: [number, number, number]; positions: [number, number, number][] }>();
+        const wire = (size: [number, number, number], at: [number, number, number]) => {
+          const key = size.join();
+          if (!wires.has(key)) wires.set(key, { size, positions: [] });
+          wires.get(key)!.positions.push(at);
+        };
         const posts = new Map<number, [number, number, number][]>(),
           beams = new Map<number, [number, number, number][]>(),
           rails = new Map<number, [number, number, number][]>(),
@@ -475,7 +489,10 @@ function World({
           rollers: [number, number, number][] = [],
           vehicles: [number, number, number][] = [];
         for (const bay of parts) {
-          const h = bay.levels * pitch;
+          // The frame is drawn with the product of the row; a level may hold another one.
+          const frame = bay.productId === p.id,
+            shelves = bayShelves(bay, study.products, study.system),
+            h = bayHeight(bay, study.products, study.system);
           const blocks = rackBlocks(bay),
             cells = palletCells(bay);
           const supports = blocks.flatMap((block) =>
@@ -489,16 +506,29 @@ function World({
           const open = (edge: number) =>
             !!bay.passage &&
             parts.some((o) => o !== bay && o.passage && o.row === bay.row && Math.abs((edge === bay.z ? o.z + o.depth : o.z) - edge) < 0.5);
-          for (const x of supports)
+          for (const x of frame ? supports : [])
             for (const [edge, z] of [[bay.z, bay.z + 0.07], [bay.z + bay.depth, bay.z + bay.depth - 0.07]]) {
-              const bottom = open(edge) ? (bay.from ?? 0) * pitch : 0,
+              const bottom = Math.max(open(edge) ? (shelves[bay.from ?? 0]?.y ?? 0) : 0, bay.feet?.[edge === bay.z ? 0 : 1] ?? 0),
                 tall = h - bottom;
               if (tall > 0.01) posts.set(tall, [...(posts.get(tall) ?? []), [x, bottom + tall / 2, z]]);
             }
-          let remaining = bay.allocated;
+          let remaining = bay.shelves ? Infinity : shownFull(study, r.capacity) ? bay.positions : bay.allocated;
           for (let level = 0; level < bay.levels; level++) {
             // The levels under a tunnel (or the floor level left empty) have no beam and no load.
-            const bare = level < (bay.from ?? 0);
+            const bare = level < (bay.from ?? 0),
+              y = shelves[level].y,
+              deck = shelves[level].deck,
+              here = shelves[level].cells,
+              holds = here ? here.includes(p.id) : shelves[level].productId === p.id;
+            if (frame && !bare && level > 0 && (deck === "mesh" || deck === "solid"))
+              for (const block of blocks) {
+                const cx = block.x + block.width / 2;
+                if (deck === "solid") wire([block.width, 0.08, bay.depth], [cx, y + 0.3, bay.z + bay.depth / 2]);
+                else {
+                  for (let dx = 0.25; dx < block.width; dx += 0.5) wire([0.04, 0.04, bay.depth], [block.x + dx, y + 0.31, bay.z + bay.depth / 2]);
+                  for (let dz = 0.5; dz < bay.depth; dz += 1) wire([block.width, 0.04, 0.04], [cx, y + 0.31, bay.z + dz]);
+                }
+              }
             if (!bare && rules?.mechanism.startsWith("shuttle"))
               vehicles.push([
                 bay.transferGap
@@ -506,62 +536,63 @@ function World({
                     (bay.cellDepth * bay.palletsDeep) / 2 +
                     bay.transferGap / 2
                   : bay.x + bay.width - bay.cellDepth / 2,
-                level * pitch + 0.02,
+                y + 0.02,
                 bay.z + bay.depth / 2,
               ]);
             const group = beams.get(bay.depth) ?? [];
-            for (const x of rules?.mechanism === "drive" || bare ? [] : supports)
+            for (const x of rules?.mechanism === "drive" || bare || !frame ? [] : supports)
               group.push([
                 x,
-                level * pitch +
+                y +
                   0.22 +
                   Math.max(0, bay.x + bay.width - bay.cellDepth / 2 - x) *
                     bay.incline,
                 bay.z + bay.depth / 2,
               ]);
             beams.set(bay.depth, group);
-            for (const block of bare ? [] : blocks) {
+            for (const block of bare || !frame || deck ? [] : blocks) {
               const rail = rails.get(block.width) ?? [];
               for (let lane = 0; lane < bay.palletsAcross; lane++)
                 for (const edge of [0.12, bay.depth / bay.palletsAcross - 0.12])
                   rail.push([
                     block.x + block.width / 2,
-                    level * pitch +
+                    y +
                       0.18 +
                       ((bay.palletsDeep - 1) * bay.cellDepth * bay.incline) / 2,
                     bay.z + (lane * bay.depth) / bay.palletsAcross + edge,
                   ]);
               rails.set(block.width, rail);
             }
-            if (showPallets && !bare)
+            if (showPallets && !bare && holds)
               for (
                 let cell = 0;
                 cell < cells.length && remaining > 0;
                 cell++, remaining--
               ) {
                 const { x, z, rise } = cells[cell];
+                if (here && here[cell] !== p.id) continue;
                 origins.push({
                   position: [
                     x * 0.3048,
-                    (level * pitch + 0.31 + rise) * 0.3048,
+                    (y + 0.31 + rise) * 0.3048,
                     z * 0.3048,
                   ],
                   rotation: bay.crosswise ? Math.PI / 2 : 0,
                   tilt: -Math.atan(bay.incline),
                 });
-                pallets.push([x, level * pitch + 0.23 + rise, z]);
-                loads.push([x, level * pitch + 0.45 + p.height / 24 + rise, z]);
+                pallets.push([x, y + 0.23 + rise, z]);
+                loads.push([x, y + 0.45 + p.height / 24 + rise, z]);
               }
             if (showPallets && !bare && rules?.mechanism === "cart")
               for (const cell of cells)
-                carts.push([cell.x, level * pitch + 0.12 + cell.rise, cell.z]);
+                carts.push([cell.x, y + 0.12 + cell.rise, cell.z]);
             if (showPallets && !bare && rules?.mechanism === "roller")
               for (const cell of cells)
                 for (let roller = 0; roller < 5; roller++) {
                   const dx = ((roller - 2) * bay.cellDepth) / 5;
                   rollers.push([
                     cell.x + dx,
-                    level * pitch + 0.13 + cell.rise - dx * bay.incline,
+                    y + 0.13 + cell.rise - dx * bay.incline,
                     cell.z,
                   ]);
                 }
@@ -576,6 +607,9 @@ function World({
                 size={[0.13, height, 0.13]}
                 color="#244f60"
               />
+            ))}
+            {[...wires].map(([key, { size, positions }]) => (
+              <Instances key={`deck-${key}`} positions={positions} size={size} color="#8d99a0" />
             ))}
             {[...beams].map(([depth, positions]) => (
               <Instances
@@ -731,6 +765,10 @@ function World({
     </>
   );
 }
+/** Racks placed by hand are shown full: a rack with a product on it never looks empty because the demand is
+ *  already met elsewhere. Past this many positions only the demand is drawn, to keep the view fluid. */
+const shownFull = (study: Study, capacity: number) => !!study.rows && study.rowsKey === rowsKey(study) && capacity <= 20000;
+
 /** The imported plan, laid on the floor of the 3D view. */
 function PlanFloor({ underlay: u }: { underlay: Underlay }) {
   const invalidate = useThree((s) => s.invalidate);
@@ -765,6 +803,8 @@ export default function WarehouseStudyView({
   showClearances,
   showColumns = true,
   showAisles = true,
+  showWalls = true,
+  showInfo = false,
   design,
   underlay,
   measure,
@@ -783,6 +823,8 @@ export default function WarehouseStudyView({
   showClearances: boolean;
   showColumns?: boolean;
   showAisles?: boolean;
+  showWalls?: boolean;
+  showInfo?: boolean;
 }) {
   const skuPreview = useMemo(
     () => skuLoadPreviews(study, skuProducts),
@@ -795,7 +837,8 @@ export default function WarehouseStudyView({
     g = useMemo(() => buildingResult(b), [b]),
     r = useMemo(() => layout(study), [study]),
     preview = useMemo(() => stagePreview(study, stage), [study, stage]),
-    planSvg = useRef<SVGSVGElement>(null);
+    planSvg = useRef<SVGSVGElement>(null),
+    zoom = usePlanZoom({ x: preview.minX - 5, y: preview.minZ - 5, width: preview.width + 10, height: preview.length + 10 }, planSvg, plan);
   if (!plan)
     return (
       <Canvas
@@ -816,17 +859,25 @@ export default function WarehouseStudyView({
             showClearances,
             showColumns,
             showAisles,
+            showWalls,
           }}
         />
         {underlay && stage === "storage" && <PlanFloor underlay={underlay} />}
         {design && stage === "storage" && <DesignLayer study={study} design={design} />}
+        {showInfo && stage === "storage" && <SceneInfo study={study} topOf={(levels) => levels * levelPitch(study.products[0], study.system)} />}
       </Canvas>
     );
   return (
+    <div className="study-planbox">
+    <div className="study-zoom" role="group" aria-label="Zoom of the plan">
+      <button type="button" aria-label="Zoom in" title="Zoom in (mouse wheel)" onClick={zoom.zoomIn}>+</button>
+      <button type="button" aria-label="Zoom out" title="Zoom out (mouse wheel)" onClick={zoom.zoomOut}>−</button>
+      <button type="button" aria-label="Show the whole plan" title="Show the whole plan" disabled={zoom.zoom === 1} onClick={zoom.fit}>Fit</button>
+    </div>
     <svg
       ref={planSvg}
       className="study-plan"
-      viewBox={`${preview.minX - 5} ${preview.minZ - 5} ${preview.width + 10} ${preview.length + 10}`}
+      viewBox={`${zoom.frame.x} ${zoom.frame.y} ${zoom.frame.width} ${zoom.frame.height}`}
       role="img"
       aria-label={`Warehouse ${stage} plan with building, columns and stage equipment in feet`}
     >
@@ -843,7 +894,7 @@ export default function WarehouseStudyView({
         width={b.width}
         height={b.length}
         fill="#dce2e3"
-        stroke="#647c89"
+        stroke={showWalls ? "#647c89" : "none"}
         strokeWidth={0.5}
       />
       <rect
@@ -1024,7 +1075,9 @@ export default function WarehouseStudyView({
           />
         ))}
       {design && stage === "storage" && <PlanEditor study={study} design={design} svg={planSvg} />}
+      {showInfo && stage === "storage" && <PlanInfo study={study} />}
       {measure && stage === "storage" && <MeasureLayer measure={measure} size={Math.max(b.width, b.length)} svg={planSvg} />}
     </svg>
+    </div>
   );
 }
