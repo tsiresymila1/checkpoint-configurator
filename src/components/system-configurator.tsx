@@ -902,6 +902,11 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
     // by content: every save of the project hands over a new list of the same products
   }, [JSON.stringify(skus)]);
 
+  const clearHeightIn = sign?.prefill.clearHeightIn ?? 0;
+  useEffect(() => {
+    engineRef.current?.setSite({ clearHeightIn });
+  }, [clearHeightIn]);
+
   useEffect(() => {
     if (!snapshot || openedRef.current === null) return;
     const payload = engineRef.current?.getExport();

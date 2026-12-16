@@ -48,8 +48,8 @@ export function applyChanges(role: AgentRole, config: Config, skus: unknown[], c
 }
 
 /** The verdict of the current rules. Indicative: the engineering agent replaces the rules, not this contract. */
-export function reviewConfiguration(config: Config, skus: unknown[]): EngineeringReport {
-  const { checks } = evaluate(config, skus);
+export function reviewConfiguration(config: Config, skus: unknown[], site?: { clearHeightIn?: number }): EngineeringReport {
+  const { checks } = evaluate(config, skus, site);
   const verdict = checks.some((c: any) => c.s === "bad") ? "fail" : checks.some((c: any) => c.s === "warn") ? "needs_review" : "pass";
   return { verdict, checks, requiredChanges: [] };
 }

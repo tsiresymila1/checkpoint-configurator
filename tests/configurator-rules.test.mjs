@@ -49,6 +49,16 @@ test('a chosen brace spacing is kept centre to centre', () => {
   assert.equal(run({ panel: 30, frameH: 240 }).derived.bl.ph, 30)
 })
 
+test('a load above the building clear height fails; without a known height nothing is said', () => {
+  const config = { rulesVer: 3, deckVer: 2, skuIds: ['A'], levels: 3 }
+  const roof = (clearHeightIn) => evaluate(config, skus, { clearHeightIn }).checks.filter((c) => /clear height/.test(c.t))
+  const { topOfLoad } = run({ levels: 3 }).derived
+  assert.deepEqual(roof(topOfLoad - 1).map((c) => c.s), ['bad'])
+  assert.deepEqual(roof(topOfLoad + 60).map((c) => c.s), ['ok'])
+  assert.deepEqual(roof(0), [])
+  assert.equal(reviewConfiguration(config, skus, { clearHeightIn: topOfLoad - 1 }).verdict, 'fail')
+})
+
 test('an older save keeps working: Ready Rack and "no tie" come to the current rules', () => {
   const { config } = evaluate({ slot: 'readyrack', tie: 'none', connector: 'bracket', postType: 'struct', profile: '4x4' }, skus)
   assert.deepEqual([config.slot, config.tie, config.profile], ['bolted', 'auto', 'C4'])

@@ -23,17 +23,17 @@ export function computeSummary(S, D) {
 
 
 /** For a configuration already cleaned (the screen cleans it first, to record the undo step). */
-export function evaluateNormalized(S, SKUS) {
+export function evaluateNormalized(S, SKUS, site = {}) {
   const D = derive(S, SKUS);
   const bom = buildBOM(S, D);
-  return { D, bom, checks: buildChecks(S, D), summary: computeSummary(S, D) };
+  return { D, bom, checks: buildChecks(S, D, site), summary: computeSummary(S, D) };
 }
 
-/** A configuration as saved or proposed, with its products. Neither argument is changed. */
-export function evaluate(config, skus) {
+/** A configuration as saved or proposed, with its products and what is known of the building. Nothing given is changed. */
+export function evaluate(config, skus, site = {}) {
   const S = migrate(config);
   const list = structuredClone(skus || []);
   normalize(S, list);
-  const { D, bom, checks, summary } = evaluateNormalized(S, list);
+  const { D, bom, checks, summary } = evaluateNormalized(S, list, site);
   return { config: S, derived: derivedModel(S, D), bom, checks, summary };
 }

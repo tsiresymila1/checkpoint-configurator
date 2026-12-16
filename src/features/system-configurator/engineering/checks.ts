@@ -7,9 +7,15 @@ import { beamCap } from "./capacity.ts";
 
 const fmt = (v) => Math.round(v).toLocaleString("en-US");
 
-export function buildChecks(S, D) {
+export function buildChecks(S, D, site = {}) {
   const c = [],
     add = (s, t) => c.push({ s, t });
+  // What the building allows. Nothing is said when its clear height is not known.
+  const clear = Number(site.clearHeightIn) || 0;
+  if (clear && D.topOfLoad > clear + 0.01)
+    add("bad", `Top of load ${D.topOfLoad.toFixed(1)}" is above the building clear height of ${clear}": it would hit the roof. Lower the beams or remove a level.`);
+  else if (clear && D.H > clear + 0.01) add("bad", `Frame height ${D.H}" is above the building clear height of ${clear}".`);
+  else if (clear) add("ok", `Top of load ${D.topOfLoad.toFixed(1)}" fits under the building clear height of ${clear}".`);
   if (S.anchor === "custom" && S.anchorCustom.emb > S.anchorCustom.len)
     add("bad", `Anchor embedment ${S.anchorCustom.emb}" is longer than the anchor (${S.anchorCustom.len}").`);
   if (D.frameHAdjusted)

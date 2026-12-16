@@ -81,6 +81,8 @@ export interface ConfiguratorEngine {
   addCustomSku(sku: any): void;
   removeCustomSku(id: string): void;
   setSkus(skus: any[]): void;
+  /** The building the rack stands in: it is not part of the configuration. */
+  setSite(site: { clearHeightIn?: number }): void;
   toggleTunnel(i: number): void;
   setTunnelRemove(v: string): void;
   reset(): void;
@@ -217,11 +219,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   let CHECKS = [];
   let SUMMARY = { positions: 0, bayLoad: 0, stat: "" };
   let disposed = false;
-
+  let SITE = {}; // what the project says of the building
 
   /** The model, the bill of materials, the checks and the totals of what is shown (see domain/evaluate.ts). */
   function compute() {
-    ({ D, bom: BOMROWS, checks: CHECKS, summary: SUMMARY } = evaluateNormalized(S, SKUS));
+    ({ D, bom: BOMROWS, checks: CHECKS, summary: SUMMARY } = evaluateNormalized(S, SKUS, SITE));
   }
 
 
@@ -1280,8 +1282,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   resizeObserver.observe(vp);
   resize();
   const tmp = new THREE.Vector3();
-  function placeLabels(store) {
-    const r = vp.getBoundingClientRect();
+  // With `apart`, a label that would cover an earlier one is moved just above it.
+  function placeLabels(store, apart) {
+    const r = vp.getBoundingClientRect(),
+      taken = [];
     for (const o of store) {
       tmp.copy(o.pos).project(camera);
       const vis =
@@ -1290,8 +1294,22 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         Math.abs(tmp.x) < 1.1 &&
         Math.abs(tmp.y) < 1.1;
       o.el.style.display = vis ? "" : "none";
-      if (vis)
-        o.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * r.width}px,${(-tmp.y * 0.5 + 0.5) * r.height}px) translate(-50%,-50%)`;
+      if (!vis) continue;
+      const x = (tmp.x * 0.5 + 0.5) * r.width;
+      let y = (-tmp.y * 0.5 + 0.5) * r.height;
+      if (apart) {
+        const w = (o.w ||= o.el.offsetWidth),
+          h = (o.h ||= o.el.offsetHeight);
+        let hit;
+        while (
+          (hit = taken.find(
+            (t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - y) < (t.h + h) / 2,
+          ))
+        )
+          y = hit.y - (hit.h + h) / 2 - 2;
+        taken.push({ x, y, w, h });
+      }
+      o.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
     }
   }
   let loopRAF = 0;
@@ -1299,7 +1317,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     if (disposed) return;
     controls.update();
     renderer.render(scene, camera);
-    placeLabels(autoLabels);
+    placeLabels(autoLabels, true);
     placeLabels(measLabels);
     placeLabels(liveLabels);
     placeLabels(cursorLabels);
@@ -2189,6 +2207,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     addCustomSku,
     removeCustomSku,
     setSkus: (list) => startHistory(() => setSkus(list)),
+    setSite: (site) => {
+      SITE = { ...site };
+      compute();
+      notify();
+    },
     undo,
     redo,
     select: selectPart,
