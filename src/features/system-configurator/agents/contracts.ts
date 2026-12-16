@@ -1,4 +1,4 @@
-/** What the three agents hand to one another. Analyser → `ClientBrief` → Designer → `DesignProposal` →
+/** What the three agents hand to one another (see pipeline.ts). Analyser → `ClientBrief` → Designer → `DesignProposal` →
  *  Engineering → `EngineeringReport`, whose required changes go back to the designer until the verdict is `pass`. */
 
 export type ClientBrief = {

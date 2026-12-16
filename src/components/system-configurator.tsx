@@ -31,6 +31,8 @@ import {
 import { Bay2D, BayMenu, type BayMenuState } from "@/features/system-configurator/bay-views";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
+import { briefFromProject, designFromBrief, type Design, type Requirement } from "@/features/system-configurator/agents/pipeline";
+import { buildAssemblyPdf } from "@/features/system-configurator/assembly-pdf";
 import ElevationReportButton, { type ElevationReportSource } from "@/features/system-configurator/elevation-report-dialog";
 
 type Props = {
@@ -719,9 +721,11 @@ function TunnelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; en
 function SidePanel({
   snapshot,
   engine,
+  configName,
 }: {
   snapshot: ConfiguratorSnapshot;
   engine: ConfiguratorEngine;
+  configName: string;
 }) {
   const [exportProblem, setExportProblem] = useState("");
   const derived = snapshot.derived;
@@ -761,6 +765,20 @@ function SidePanel({
       <div className="actions">
         <Button type="button" size="sm" onClick={() => engine.exportDXF()}>
           CAD (DXF)
+        </Button>
+        <Button type="button" size="sm" onClick={() => engine.exportSTEP()}>
+          3D CAD (STEP)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            const { config, derived, bom } = engine.getExport();
+            const { doc, filename } = buildAssemblyPdf({ name: configName, config, derived, bom });
+            doc.save(filename);
+          }}
+        >
+          Assembly drawings (PDF)
         </Button>
         <Button
           type="button"
@@ -821,6 +839,33 @@ function SidePanel({
       </Table>
       </details>
     </>
+  );
+}
+
+/** Runs the three agents on what the project knows, and says what was decided and what still has to be asked. */
+function AutoDesign({ snapshot, engine, clearHeightIn, requirements }: { snapshot: ConfiguratorSnapshot; engine: () => ConfiguratorEngine | null; clearHeightIn: number; requirements?: Requirement[] }) {
+  const [result, setResult] = useState<(Design & { assumptions: string[]; openQuestions: string[] }) | null>(null);
+  const run = () => {
+    const chosen = snapshot.skus.filter((k) => snapshot.config.skuIds.includes(k.id));
+    const brief = briefFromProject(chosen.length ? chosen : snapshot.skus.slice(0, 1), clearHeightIn, requirements);
+    const design = designFromBrief(brief, snapshot.config);
+    if (design.proposal) engine()?.applyProposal(design.proposal.config);
+    setResult({ ...design, assumptions: brief.assumptions, openQuestions: brief.openQuestions });
+  };
+  const list = (title: string, lines: string[]) => lines.length > 0 && (<><b>{title}</b><ul>{lines.map((line) => <li key={line}>{line}</li>)}</ul></>);
+  return (
+    <div className="auto-design">
+      <Button type="button" onClick={run}>Propose a design</Button>
+      <small>Uses the products ticked, the building height and the confirmed requirements. Undo brings yours back.</small>
+      {result && (
+        <div className="auto-design-result" role="status">
+          {result.proposal ? list("Proposed", result.proposal.rationale) : list("No layout passes", result.report.checks.filter((c) => c.s === "bad").map((c) => c.t))}
+          {list("Engineering to confirm", result.proposal ? result.report.checks.filter((c) => c.s === "warn").map((c) => c.t) : [])}
+          {list("Assumed", result.assumptions)}
+          {list("To ask the client", result.openQuestions)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -947,9 +992,10 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       <main>
         <aside id="config">
           {configPanelHeader}
+          {snapshot && <AutoDesign snapshot={snapshot} engine={() => engineRef.current} clearHeightIn={clearHeightIn} requirements={sign?.prefill.requirements} />}
           {groups.map((group, index) => (
             <Fragment key={group.title}>
-              <details className="grp" open={index < 3}>
+              <details className="grp" name="configurator-step" open={index === 0}>
                 <summary>
                   {group.title}
                   {group.owner === "engineering" && <Badge variant="secondary" title="Chosen as an assumption until the engineering study">Engineering</Badge>}
@@ -1069,7 +1115,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
           </div>
           <div className="stat" id="stat">{snapshot?.summary.stat}</div>
         </section>
-        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} />}</aside>
+        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} configName={sign?.configs.find((c) => c.id === sign.activeId)?.name ?? "Configuration 1"} />}</aside>
       </main>
       <nav id="mnav" aria-label="Panels">
         {(["config", "stage", "side"] as const).map((name) => (

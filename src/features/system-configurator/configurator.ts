@@ -10,6 +10,7 @@ import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts"
 
 import { addLevel, moveBeam, removeLevel } from "./level-edit.ts";
 import { toDXF } from "./cad-export.ts";
+import { toSTEP } from "./step-export.ts";
 import { connectorSpec, POST_HOLES } from "./domain/connector.ts";
 import { ENNAT_H, ORG_COLORS } from "./domain/catalog.ts";
 import { DEF, addSavedSkus, followRenamed, migrate, normalize } from "./domain/config.ts";
@@ -98,6 +99,9 @@ export interface ConfiguratorEngine {
   describeConfig(c: any): { config: any; derived: any };
   exportGLB(onError?: () => void): void;
   exportDXF(): void;
+  exportSTEP(): void;
+  /** A whole configuration proposed to the user: one step back undoes it. */
+  applyProposal(config: any): void;
   /** Editing in the 3D view. */
   select(part: Part | null): void;
   /** The part drawn under a point of the screen, for the right-click menu. */
@@ -2003,6 +2007,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       bom: BOMROWS.map((r) => ({ ...r })),
     };
   }
+  function exportSTEP() {
+    dl(new Blob([toSTEP(content)], { type: "application/step" }), "selective-rack.step");
+  }
   function exportDXF() {
     dl(new Blob([toDXF(content)], { type: "application/dxf" }), "selective-rack.dxf");
   }
@@ -2315,6 +2322,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     getExport,
     describeConfig,
     exportDXF,
+    exportSTEP,
+    applyProposal: (config) => {
+      remember();
+      edit(() => (S = migrate(config)));
+    },
     exportGLB,
     dispose() {
       if (disposed) return;

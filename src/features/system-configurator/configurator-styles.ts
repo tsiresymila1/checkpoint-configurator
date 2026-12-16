@@ -132,6 +132,10 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .system-configurator-info{margin:0;padding:8px 10px;border:1px dashed var(--border);border-radius:6px;font-size:13px}
 .system-configurator .grp>summary [data-slot="badge"],.system-configurator .grp>summary .ui-badge{margin-left:8px;font-size:10px;vertical-align:middle;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
 :root[data-theme="dark"] .system-configurator .grp>summary [data-slot="badge"]{color:var(--teal)}
+.system-configurator .auto-design{display:grid;gap:6px;margin:0 0 14px}
+.system-configurator .auto-design small{font-size:12px;color:var(--muted-foreground)}
+.system-configurator .auto-design-result{font-size:12px;line-height:1.5;border:1px solid var(--border);border-radius:7px;padding:10px 12px}
+.system-configurator .auto-design-result ul{margin:2px 0 8px;padding-left:16px;list-style:disc}
 .system-configurator .more>summary{cursor:pointer;font-size:12px;color:var(--muted-foreground)}
 .system-configurator .more>summary.sh{color:var(--heading,var(--primary))}
 @media(min-width:761px){

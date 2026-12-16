@@ -4,6 +4,8 @@ export type ReportPrefill = {
   projectId: string;
   clearHeightIn: number;
   clearHeightFrom: string;
+  /** As extracted from the client's files; only the confirmed ones are used. */
+  requirements?: { key: string; value: number | null; confirmed?: boolean }[];
 };
 
 const METRE_IN = 39.3700787;
@@ -20,5 +22,6 @@ export function reportPrefill(project: any): ReportPrefill {
     projectId: link?.deal?.number || named?.[1] || /\b[A-Z]-\d{3,}\b/.exec(name)?.[0] || "",
     clearHeightIn: asked ? Math.round(asked.value * METRE_IN) : Math.round(study * 12),
     clearHeightFrom: asked ? "the confirmed clear height of the project" : study ? "the building of the WH Wizard" : "",
+    requirements: project?.requirements ?? [],
   };
 }

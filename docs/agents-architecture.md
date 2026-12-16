@@ -1,6 +1,7 @@
 # Configurator: the three agents
 
-Decided with the client on 16 December 2026. The agents are not built yet; this is where they plug in.
+Decided with the client on 16 December 2026. A first version of the chain runs in the browser, by rules only
+(`agents/pipeline.ts`, "Propose a design" in the configurator): no language model decides anything yet.
 
 | Agent | Input | Output | Decides |
 | --- | --- | --- | --- |
