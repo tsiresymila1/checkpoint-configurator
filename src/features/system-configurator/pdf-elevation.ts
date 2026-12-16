@@ -383,31 +383,27 @@ function frontElevation(
     for (let ri = 1; ri < rowsN; ri++) doc.line(ox, oy + (oh * ri) / rowsN, ox + ow, oy + (oh * ri) / rowsN);
   }
 
-  // The brackets that fix every beam to the frame, as in 3D: the face that covers the slotted face of the post, with its
-  // bolt holes (2 for the beams, 4 for a C beam) and what the safety pin puts in them.
-  const br = d.bracket || { holes: 2, height: num(d.beamH, v.beamSizeIn), over: 0 };
+  // The connector of every beam on the frame, as in 3D, with its hooks, rivets or bolts.
+  const br = d.bracket || { height: num(d.beamH, v.beamSizeIn), over: 0, marks: [] };
   for (const l of beamLevels) {
-    const bTop = l.beamTop + num(br.over, 0) + (num(br.over, 0) ? 0 : 0);
+    const bTop = l.beamTop + num(br.over, 0);
+    const high = S(num(br.height, 3));
     for (const bx of [X(0), X(bayW) - pw]) {
       doc.setFillColor(...BEAM_ORANGE);
       doc.setDrawColor(150, 70, 8);
       doc.setLineWidth(0.2);
-      doc.rect(bx, Y(bTop), pw, S(num(br.height, 3)), "FD");
-      const nh = int(num(br.holes, 2), 1, 6);
-      const rr = Math.min(0.7, pw / 4, S(num(br.height, 3)) / (nh * 2.6));
-      for (let q = 0; q < nh; q++) {
-        const cy = Y(bTop) + (S(num(br.height, 3)) * (q + 0.5)) / nh;
-        const safety = String(v.config.safety || "none");
-        if (safety === "none") {
-          doc.setFillColor(60, 40, 20);
-          doc.circle(bx + pw / 2, cy, rr * 0.8, "F");
-        } else {
-          doc.setFillColor(safety === "drop" ? 200 : 168, safety === "drop" ? 206 : 176, safety === "drop" ? 212 : 184);
+      doc.rect(bx, Y(bTop), pw, high, "FD");
+      const rr = Math.min(0.7, pw / 4, S(0.45));
+      for (const mark of br.marks || []) {
+        const cy = Y(bTop) + (high * mark.y) / num(br.height, 3);
+        const metal = !["tab", "hole", "slot"].includes(mark.type);
+        if (metal) {
+          doc.setFillColor(168, 176, 184);
           doc.setDrawColor(90, 98, 108);
-          doc.setLineWidth(0.12);
-          doc.circle(bx + pw / 2, cy, rr, "FD");
-          if (safety === "hd") doc.circle(bx + pw / 2, cy, rr * 1.35, "D");
-        }
+        } else doc.setFillColor(60, 40, 20);
+        doc.setLineWidth(0.12);
+        if (mark.type === "tab") doc.triangle(bx + pw / 2 - rr, cy - rr, bx + pw / 2 + rr, cy - rr, bx + pw / 2, cy + rr, "F");
+        else doc.circle(bx + pw / 2, cy, metal ? rr : rr * 0.6, metal ? "FD" : "F");
       }
     }
   }

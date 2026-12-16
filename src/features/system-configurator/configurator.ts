@@ -8,15 +8,24 @@ import { packagingTexture } from "../../packaging-textures.ts";
 import { PALETTE } from "./palette.ts";
 import { createBagGeometry, createToteGeometry } from "../../pallet-geometry.ts";
 
-import { PITCH, addLevel, moveBeam, removeLevel } from "./level-edit.ts";
+import { addLevel, moveBeam, removeLevel } from "./level-edit.ts";
+import { toDXF } from "./cad-export.ts";
+import { connectorSpec, POST_HOLES } from "./domain/connector.ts";
+import { ENNAT_H, ORG_COLORS } from "./domain/catalog.ts";
+import { DEF, addSavedSkus, followRenamed, migrate, normalize } from "./domain/config.ts";
+import { derivedModel } from "./domain/derived-model.ts";
+import { evaluateNormalized } from "./domain/evaluate.ts";
+import { braceLayout, derive, organizerRows, plateDims } from "./domain/geometry.ts";
+import { describeFields } from "./domain/parameters.ts";
 import { AXES, REACH, SNAP_NAME, axisOf, inferAxis, levelWith, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
 
 export type FieldDescriptor = {
   listOnly?: boolean;
   key?: string;
-  type: "seg" | "select" | "range" | "skus" | "levels" | "tunnels" | "custom";
+  type: "seg" | "select" | "range" | "info" | "skus" | "levels" | "tunnels" | "custom";
   label: string;
-  options?: Array<[string | number | boolean, string]>;
+  /** [value, label, why it cannot be chosen] */
+  options?: Array<[string | number | boolean, string, string?]>;
   value?: any;
   min?: number;
   max?: number;
@@ -27,7 +36,7 @@ export type FieldDescriptor = {
   customKey?: string; // for type "custom": which key in config holds {w,d} or {w,h,lbin}
   disabled?: boolean;
 };
-export type GroupDescriptor = { title: string; fields: FieldDescriptor[] };
+export type GroupDescriptor = { title: string; owner: "design" | "engineering"; fields: FieldDescriptor[] };
 export type Part = { type: "beam" | "deck" | "load" | "frame" | "guard"; level: number; pos?: number };
 export type Selection = Part & {
   x: number;
@@ -86,6 +95,7 @@ export interface ConfiguratorEngine {
   /** The configuration and its derived model for a saved configuration, without showing it. */
   describeConfig(c: any): { config: any; derived: any };
   exportGLB(onError?: () => void): void;
+  exportDXF(): void;
   /** Editing in the 3D view. */
   select(part: Part | null): void;
   /** The part drawn under a point of the screen, for the right-click menu. */
@@ -106,13 +116,6 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   /* =====================================================================
    CATALOG  (all units: inches / lb)
    ===================================================================== */
-  const STD_H = [];
-  for (let h = 72; h <= 432; h += 12) STD_H.push(h);
-  const STD_D = [24, 30, 36, 42, 44, 48, 54, 60, 66, 72, 84, 96];
-  const STD_L = [
-    72, 84, 90, 96, 102, 108, 114, 120, 126, 132, 138, 144, 156, 168, 180, 192,
-    204, 216,
-  ];
 
   let SKUS = [
     {
@@ -157,194 +160,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     },
   ];
 
-  const POST_PROFILES = {
-    roll: [
-      { id: "3x2", w: 3, d: 2 },
-      { id: "3x3", w: 3, d: 3 },
-      { id: "3.25x3", w: 3.25, d: 3, def: 1, brand: "Ready Rack" },
-      { id: "3.5x3", w: 3.5, d: 3 },
-      { id: "4x3", w: 4, d: 3 },
-      { id: "4x4", w: 4, d: 4 },
-      { id: "5x3", w: 5, d: 3 },
-      { id: "6x3", w: 6, d: 3 },
-      { id: "custom", w: 4, d: 4, custom: 1 },
-    ],
-    struct: [
-      { id: "3x3", w: 3, d: 3 },
-      { id: "4x3", w: 4, d: 3 },
-      { id: "4x4", w: 4, d: 4, def: 1 },
-      { id: "5x4", w: 5, d: 4 },
-      { id: "6x4", w: 6, d: 4 },
-      { id: "6x6", w: 6, d: 6 },
-      { id: "custom", w: 4, d: 4, custom: 1 },
-    ],
-  };
-  const GAUGES = {
-    roll: [
-      ["15", 0.0673],
-      ["14", 0.0747, 1],
-      ["13", 0.0897],
-      ["12", 0.1046],
-      ["11", 0.1196],
-      ["10", 0.1345],
-      ["7", 0.1793],
-    ],
-    struct: [
-      ["0.125", 0.125],
-      ["0.1875", 0.1875, 1],
-      ["0.25", 0.25],
-      ["0.3125", 0.3125],
-    ],
-  };
-  const SLOTS = {
-    roll: [
-      ["readyrack", "Ready Rack style (2 in pitch)"],
-      ["teardrop", "Teardrop (2 in pitch)"],
-      ["keyhole", "Keyhole / slotted"],
-      ["double", "Double-slot"],
-    ],
-    struct: [
-      ["bolted", "Punched bolt holes (bolted)"],
-      ["teardrop", "Teardrop (2 in pitch)"],
-    ],
-  };
-  const BRACE_PAT = [
-    ["hd-zig", "Horizontal + diagonal – alternating (zig-zag)"],
-    ["hd-par", "Horizontal + diagonal – parallel"],
-    ["zig", "Diagonal only (continuous zig-zag)"],
-    ["x", "Double diagonal (X) + horizontals"],
-    ["ladder", "Horizontal only (ladder)"],
-  ];
-  const BRACE_SEC = {
-    channel: {
-      l: 'Roll-formed channel 1-5/8"',
-      w: 1.625,
-      h: 1.625,
-      lbin: 0.125,
-    },
-    angle: { l: "Structural angle L1.5×1.5×3/16", w: 1.5, h: 1.5, lbin: 0.17 },
-    tube: { l: 'Square tube 1"×1"×14ga', w: 1, h: 1, lbin: 0.1 },
-    round: { l: 'Round tube 1-1/4" × 14ga', w: 1.25, h: 1.25, lbin: 0.11 },
-    custom: { l: "Custom brace section", w: 1.625, h: 1.625, lbin: 0.125, custom: 1 },
-  };
-  const PLATES = {
-    A: { n: 2, l: "Type A – 2 anchor bolts", t: 0.375 },
-    B: { n: 4, l: "Type B – 4 anchor bolts", t: 0.5 },
-    C: { n: 4, l: "Type C – 4 bolts, heavy-duty gusseted", t: 0.625 },
-  };
-  const ANCHORS = {
-    w50: { d: 0.5, l: 'Wedge anchor 1/2" × 3-3/4"', emb: '2-1/4"' },
-    w63: { d: 0.625, l: 'Wedge anchor 5/8" × 4-1/2"', emb: '2-3/4"' },
-    w75: { d: 0.75, l: 'Wedge anchor 3/4" × 5-1/2"', emb: '3-1/4"' },
-    s50: { d: 0.5, l: 'Sleeve anchor 1/2" × 3-1/2"', emb: '2-1/4"' },
-    e63: { d: 0.625, l: 'Epoxy anchor 5/8" × 6" threaded rod', emb: '4"' },
-  };
-  const BEAMS = [
-    ["box", "Continuous beam (box tube)"],
-    ["step", "Step beam (box with a ledge for the deck)"],
-    ["cchan", "C beam (structural channel, bolted)"],
-  ];
-  const BEAM_T = { 3: 0.105, 4: 0.105, 5: 0.1196, 6: 0.1345 };
-  const BEAM_CAP144 = { 3: 2800, 4: 4400, 5: 6400, 6: 8600 };
-  const CONNECTORS = [
-    ["bracket", "Beam end bracket (2 bolt holes)"],
-    ["bolted", "C beam bracket (4 bolt holes)"],
-  ];
-  const SAFETY = [
-    ["none", "None"],
-    ["drop", "Drop-in safety pin (one in each bolt hole)"],
-    ["lock", "Bolt-lock safety pin (one in each bolt hole)"],
-    ["hd", "Heavy-duty lock pin + retainer (one in each bolt hole)"],
-  ];
-  const SAFETY_N = { none: 0, drop: 1, lock: 1, hd: 2 };
-  const DECKS = [
-    ["none", "None"],
-    ["wire", "Wire mesh deck"],
-    ["bars", "Safety (pallet-support) bars"],
-  ];
-  const ORGS = [
-    ["none", "None"],
-    ["hanging", "Hanging store organizer (fabric bins on rails)"],
-  ];
-  // ENNAT Rack Protector (product sheet): NR rubber, 19.7 in high, 6,000 lb reference forklift impact, wrap-around
-  // band or #12-14 self-drilling screws, black with yellow stripes. One model per upright width.
-  const ENNAT_H = 19.7;
-  const ENNAT = [
-    { id: "PR80", upright: 3, w: 4.1 },
-    { id: "PR100", upright: 4, w: 4.9 },
-    { id: "PR120", upright: 5, w: 5.8 },
-  ];
-  const ennatModel = (upright) => (upright <= 3.5 ? ENNAT[0] : upright <= 4.5 ? ENNAT[1] : ENNAT[2]);
-  // Published wire mesh deck sizes: panel depth (across the frame) and the widths (along the beam) made for it.
-  const DECK_WIDTHS = { 24: [46, 52], 30: [46], 32: [46], 36: [34, 46, 52, 58], 42: [34, 46, 52, 58], 44: [46, 52], 48: [34, 46, 52, 58], 54: [46], 60: [46] };
-  const DECK_DEPTHS = Object.keys(DECK_WIDTHS).map(Number);
-  const ORG_COLORS = { grey: "#8a9199", blue: "#3f6fb5", green: "#4a9a6a", red: "#c0463d", yellow: "#e0b93a", black: "#2f3338" };
-  const GUARDS = [
-    ["none", "None"],
-    ["ennat", "ENNAT Rack Protector (PR80 / PR100 / PR120)"],
-    ["angle", "Angle guard (bolt-on steel U)"],
-    ["wrap", "Wrap-around column protector"],
-    ["bumper", "Heavy-duty offset bumper guard"],
-  ];
-
   /* =====================================================================
    STATE
    ===================================================================== */
-  const DEF = {
-    rowType: "single",
-    bays: 1,
-    flue: 6,
-    tie: "none",
-    aisle: 120,
-    skuIds: ["SKU-1001", "SKU-1002"],
-    pallets: 2,
-    orient: "short",
-    clr: 4,
-    levels: 2,
-    vClr: 6,
-    floorLoad: true,
-    levelOpen: [],
-    levelDeck: [],
-    levelOrg: [],
-    levelSkus: {},
-    tunnelBays: [],
-    tunnelRemove: "all",
-    frameH: "auto",
-    frameD: 42,
-    brace: "zig",
-    panel: "auto",
-    braceSec: "channel",
-    braceSecCustom: { w: 1.625, h: 1.625, lbin: 0.125 },
-    braceConn: "welded",
-    postType: "roll",
-    profile: "3.25x3",
-    profileCustom: { w: 4, d: 4 },
-    gauge: "14",
-    slot: "readyrack",
-    plate: "B",
-    shims: 2,
-    anchor: "w50",
-    anchorCustom: { d: 0.625, len: 6, emb: 4 },
-    beamType: "box",
-    beamSize: "auto",
-    beamLen: "auto",
-    connector: "bracket",
-    safety: "drop",
-    deck: "wire",
-    deckMount: "waterfall",
-    deckW: "auto",
-    deckVer: 2,
-    organizer: "none",
-    orgCols: "auto",
-    orgRows: "auto",
-    orgBinH: 12,
-    orgColor: "grey",
-    bayType: "middle",
-    topExt: 12,
-    guard: "none",
-    guardH: 18,
-    guardWhere: "ends",
-  };
   let S = structuredClone(DEF);
   const THEMES = {
     dark: { bg: "#11171d", floor: "#171e24", g1: "#35424c", g2: "#303e48" },
@@ -400,1309 +218,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   let SUMMARY = { positions: 0, bayLoad: 0, stat: "" };
   let disposed = false;
 
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const prof = () => {
-    if (S.profile === "custom")
-      return {
-        id: "custom",
-        w: +S.profileCustom.w > 0 ? +S.profileCustom.w : 4,
-        d: +S.profileCustom.d > 0 ? +S.profileCustom.d : 4,
-        custom: 1,
-      };
-    return (
-      POST_PROFILES[S.postType].find((p) => p.id === S.profile) ||
-      POST_PROFILES[S.postType][0]
-    );
-  };
-  const defOf = (a) => (a.find((x) => x[2]) || a[0])[0];
-  const hasOpt = (a, v) => a.some((x) => x[0] === v);
 
-  /** A product whose code was changed in the SKU Wizard stays assigned: the configuration remembers which product each
-   *  code stood for. */
-  function followRenamed() {
-    const refs = S.skuRefs || {};
-    const now = (id) => {
-      if (!id || SKUS.some((k) => k.id === id) || !refs[id]) return id;
-      return SKUS.find((k) => k.ref === refs[id])?.id ?? id;
-    };
-    if (Array.isArray(S.skuIds)) S.skuIds = S.skuIds.map(now);
-    for (const [k, v] of Object.entries(S.levelSkus || {})) S.levelSkus[k] = Array.isArray(v) ? v.map(now) : now(v);
-  }
-  function rememberRefs() {
-    const used = [...S.skuIds, ...Object.values(S.levelSkus).flat()];
-    const refs = Object.fromEntries(SKUS.filter((k) => k.ref && used.includes(k.id)).map((k) => [k.id, k.ref]));
-    if (Object.keys(refs).length) S.skuRefs = refs;
-  }
-  /** The SKUs added by hand are saved in the configuration: they join the list again when it is opened. */
-  function addSavedSkus() {
-    S.customSkus = (Array.isArray(S.customSkus) ? S.customSkus : []).filter((k) => k?.id && k.l > 0 && k.w > 0 && k.h > 0);
-    for (const k of S.customSkus) if (!SKUS.some((q) => q.id === k.id)) SKUS.push({ ...k });
-  }
-  function normalize() {
-    addSavedSkus();
-    followRenamed();
-    S.bays = 1;
-    delete S.bayMode;
-    S.levels = clamp(Math.round(+S.levels || 1), 1, 10);
-    S.pallets = clamp(Math.round(+S.pallets || 2), 1, 4);
-    // Any clearance can be typed; 4 in is only the default (the checks warn when it is small).
-    S.clr = Number.isFinite(+S.clr) && +S.clr >= 0 && S.clr !== "" ? +S.clr : 4;
-    S.vClr = Math.max(4, Math.round(+S.vClr || 4));
-    if (S.panel !== "auto") S.panel = Math.max(24, Math.round(+S.panel || 24));
-    if (!hasOpt(BRACE_PAT, S.brace)) S.brace = "zig";
-    if (!Object.keys(BRACE_SEC).includes(S.braceSec)) S.braceSec = "channel";
-    if (!Object.keys(PLATES).includes(S.plate)) S.plate = "B";
-    if (!hasOpt(DECKS, S.deck)) S.deck = "none";
-    if (!["waterfall", "inside"].includes(S.deckMount)) S.deckMount = "waterfall";
-    if (S.deckW !== "auto") S.deckW = Number(S.deckW) > 0 ? Number(S.deckW) : "auto";
-    if (S.organizer === "bins" || S.organizer === "shelf") S.organizer = "hanging"; // the two older kits
-    if (!hasOpt(ORGS, S.organizer)) S.organizer = "none";
-    if (S.orgCols !== "auto") S.orgCols = Number(S.orgCols) >= 1 ? Math.round(Number(S.orgCols)) : "auto";
-    if (S.orgRows !== "auto") S.orgRows = Number(S.orgRows) >= 1 ? Math.round(Number(S.orgRows)) : "auto";
-    S.orgBinH = Number(S.orgBinH) >= 4 ? Number(S.orgBinH) : 12;
-    if (!ORG_COLORS[S.orgColor]) S.orgColor = "grey";
-    if (!["middle", "left", "right"].includes(S.bayType)) S.bayType = "middle";
-    S.topExt = Number.isFinite(+S.topExt) && S.topExt !== "" && +S.topExt >= 0 ? +S.topExt : 12;
-    if (S.guard === "inat") S.guard = "ennat"; // the first name of the end-of-row protector
-    if (!hasOpt(GUARDS, S.guard)) S.guard = "none";
-    // End-of-row protectors only exist on a left or right bay.
-    if (S.bayType === "middle") S.guard = "none";
-    if (!["ends", "all", "both"].includes(S.guardWhere)) S.guardWhere = "ends";
-    if (!["single", "b2b"].includes(S.rowType)) S.rowType = "single";
-    if (!["none", "overhead"].includes(S.tie)) S.tie = "none";
-    if (!["long", "short"].includes(S.orient)) S.orient = "long";
-    if (!hasOpt(BEAMS, S.beamType)) S.beamType = "box";
-    if (!hasOpt(CONNECTORS, S.connector)) S.connector = "bracket"; // older saves: pin2, pin3, pin4, hook
-    // The beam type decides how it joins the frame: a C beam is bolted with a 4-bolt end plate; the continuous and
-    // the step beam have an end plate with pins that go into the teardrop slots of the post (only the plate height
-    // changes with the beam height).
-    if (S.beamType === "cchan") S.connector = "bolted";
-    else if (S.connector === "bolted") S.connector = "bracket";
-    if (!hasOpt(SAFETY, S.safety)) S.safety = "drop";
-    if (S.anchor !== "custom" && !Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";
-    const ac = S.anchorCustom || {};
-    S.anchorCustom = {
-      d: +ac.d > 0 ? +ac.d : 0.625,
-      len: +ac.len > 0 ? +ac.len : 6,
-      emb: +ac.emb > 0 ? +ac.emb : 4,
-    };
-    if (!hasOpt(SLOTS[S.postType], S.slot)) S.slot = SLOTS[S.postType][0][0];
-    const g = GAUGES[S.postType];
-    // A wall thickness of one's own (inches) is kept as a number; otherwise the gauge is one of the list.
-    if (typeof S.gauge === "number" && S.gauge > 0) {
-      // custom thickness
-    } else if (!g.find((x) => x[0] === S.gauge)) S.gauge = defOf(g);
-    const pp = POST_PROFILES[S.postType];
-    if (!pp.find((p) => p.id === S.profile))
-      S.profile = (pp.find((p) => p.def) || pp.find((p) => !p.custom) || pp[0]).id;
-    // Any beam length can be typed (a number or text such as "100"); it is kept as a number.
-    if (S.beamLen !== "auto") S.beamLen = Number(S.beamLen) > 0 ? Number(S.beamLen) : "auto";
-    if (
-      S.beamSize !== "auto" &&
-      ![3, 4, 5, 6].includes(+S.beamSize)
-    )
-      S.beamSize = "auto";
-    if (S.frameH !== "auto" && !(Number(S.frameH) > 0)) S.frameH = "auto";
-    if (S.frameD !== "auto" && !(Number(S.frameD) > 0)) S.frameD = "auto";
-    S.shims = Math.max(0, Math.round(+S.shims || 0));
-    S.guardH = Math.max(6, Math.round(+S.guardH || 18));
-    if (!["welded", "bolted"].includes(S.braceConn)) S.braceConn = "welded";
-    if (!["roll", "struct"].includes(S.postType)) S.postType = "roll";
-    const bc = S.braceSecCustom || {};
-    S.braceSecCustom = {
-      w: +bc.w > 0 ? +bc.w : 1.625,
-      h: +bc.h > 0 ? +bc.h : 1.625,
-      lbin: +bc.lbin > 0 ? +bc.lbin : 0.125,
-    };
-    const pc = S.profileCustom || {};
-    S.profileCustom = {
-      w: +pc.w > 0 ? +pc.w : 4,
-      d: +pc.d > 0 ? +pc.d : 4,
-    };
-    S.levelOpen = S.levelOpen || [];
-    for (let i = 0; i <= S.levels; i++) {
-      const v = S.levelOpen[i];
-      S.levelOpen[i] = v != null && +v > 0 ? Math.max(12, +v) : null;
-    }
-    // Wire mesh is the default deck of every level; a level set to another deck keeps it.
-    S.levelDeck = (S.levelDeck || []).map((d) =>
-      d && d !== "def" && hasOpt(DECKS, d) ? d : null,
-    );
-    S.levelOrg = S.levelOrg || [];
-    const defaultSkuId = SKUS[0]?.id || "";
-    const ls = { ...S.levelSkus };
-    const known = (id) => SKUS.some((k) => k.id === id);
-    for (let i = 0; i <= S.levels; i++) {
-      // A level never keeps a product that is not in the list (removed from the SKU Wizard, or a demo product).
-      let v = ls[i];
-      if (Array.isArray(v)) v = v.some(known) ? v.map((id) => (known(id) ? id : v.find(known))) : null;
-      else if (v && !known(v)) v = null;
-      if (Array.isArray(v)) {
-        const ids = v.filter((id) => !!id);
-        while (ids.length < S.pallets) ids.push(ids[0] ?? defaultSkuId);
-        ls[i] = ids.slice(0, S.pallets);
-      } else if (v) ls[i] = v;
-      else {
-        // A level added later continues the turn of the selected products (level 1 the first, level 2 the second...).
-        const turn = (Array.isArray(S.skuIds) ? S.skuIds : []).filter((id) => SKUS.some((k) => k.id === id));
-        const at = Math.max(0, i - (S.floorLoad ? 0 : 1));
-        ls[i] = turn.length ? turn[at % turn.length] : defaultSkuId;
-      }
-    }
-    Object.keys(ls).forEach((k) => {
-      const i = +k;
-      if (!Number.isInteger(i) || i < 0 || i > S.levels) delete ls[i];
-    });
-    S.levelSkus = ls;
-    if (!Array.isArray(S.skuIds) || !S.skuIds.length) {
-      S.skuIds = Array.from(new Set(Object.values(ls).filter(Boolean)));
-    }
-    S.skuIds = S.skuIds.filter((id) => SKUS.some((k) => k.id === id));
-    if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
-    rememberRefs();
-    S.tunnelBays = (S.tunnelBays || []).filter(
-      (i, ix, a) =>
-        Number.isInteger(+i) && +i >= 0 && +i < S.bays && a.indexOf(i) === ix,
-    );
-    if (!S.floorLoad) S.tunnelBays = [];
-    S.tunnelRemove = S.tunnelRemove === "all" ? "all" : String(clamp(Math.round(+S.tunnelRemove || 1), 1, S.pallets));
+  /** The model, the bill of materials, the checks and the totals of what is shown (see domain/evaluate.ts). */
+  function compute() {
+    ({ D, bom: BOMROWS, checks: CHECKS, summary: SUMMARY } = evaluateNormalized(S, SKUS));
   }
 
-  /* =====================================================================
-   DERIVED MODEL + BOM + CHECKS
-   ===================================================================== */
-  function braceLayout(H, g, pat, sel) {
-    const y0 = 10,
-      y1 = H - 6,
-      span = y1 - y0;
-    const sp = sel === "auto" ? clamp(g * 1.1, 24, 60) : +sel;
-    const np = Math.max(1, Math.round(span / sp)),
-      ph = span / np;
-    const nodes = [];
-    for (let i = 0; i <= np; i++) nodes.push(y0 + i * ph);
-    const hs = [],
-      ds = [];
-    nodes.forEach((y, i) => {
-      if (pat !== "zig" || i === 0 || i === np) hs.push(y);
-    });
-    if (pat !== "ladder")
-      for (let i = 0; i < np; i++) {
-        if (pat === "x") {
-          ds.push({ y0: nodes[i], y1: nodes[i + 1], dir: 1 });
-          ds.push({ y0: nodes[i], y1: nodes[i + 1], dir: -1 });
-        } else
-          ds.push({
-            y0: nodes[i],
-            y1: nodes[i + 1],
-            dir: pat === "hd-par" ? 1 : i % 2 ? -1 : 1,
-          });
-      }
-    return { hs, ds, ph, np };
-  }
-  function beamCap(size, L) {
-    return (BEAM_CAP144[size] * 144) / L;
-  }
-  function derive() {
-    const fallbackSku = {
-      id: "(none)",
-      name: "No SKU selected",
-      l: 48,
-      w: 40,
-      h: 60,
-      wt: 1500,
-    };
-    const withDims = (k) => {
-      // The pallet and its load are one unit: both are turned so that the chosen side faces the aisle
-      // (short side = standard in Canada). The footprint is the larger of the load and the pallet.
-      const pl = k.palletL > 0 ? k.palletL : k.l,
-        pwd = k.palletW > 0 ? k.palletW : k.w;
-      const long = S.orient === "long";
-      const loadA = long ? Math.max(k.l, k.w) : Math.min(k.l, k.w),
-        loadB = long ? Math.min(k.l, k.w) : Math.max(k.l, k.w),
-        palA = long ? Math.max(pl, pwd) : Math.min(pl, pwd),
-        palB = long ? Math.min(pl, pwd) : Math.max(pl, pwd);
-      return {
-        ...k,
-        pw: Math.max(loadA, palA),
-        pd: Math.max(loadB, palB),
-        // The pallet alone, turned like the unit: along the beams and in depth.
-        palA,
-        palB,
-        // The unit is drawn in the orientation of the SKU Wizard and turned by 90 degrees when needed.
-        turn: pl >= pwd !== long,
-      };
-    };
-    const levelSkus = {};
-    const activeSkus = [];
-    for (let i = 0; i <= S.levels; i++) {
-      const value = S.levelSkus[i];
-      const ids = Array.isArray(value)
-        ? value
-        : Array.from({ length: S.pallets }, () => value || SKUS[0]?.id || "");
-      const list = ids.map((id) =>
-        withDims(SKUS.find((s) => s.id === id) || SKUS[0] || fallbackSku),
-      );
-      levelSkus[i] = list;
-      if (i > 0 || S.floorLoad) activeSkus.push(...list);
-    }
-    const skus = activeSkus.length
-      ? activeSkus.filter(
-          (k, ix, arr) => arr.findIndex((x) => x.id === k.id) === ix,
-        )
-      : [withDims(SKUS[0] || fallbackSku)];
-    const skusAt = (i) => levelSkus[i] || skus;
-    const pwMax = Math.max(...skus.map((k) => k.pw)),
-      pdMax = Math.max(...skus.map((k) => k.pd)),
-      hMax = Math.max(...skus.map((k) => k.h)),
-      wtMax = Math.max(...skus.map((k) => k.wt));
-    const p = prof(),
-      sx = p.w,
-      sz = p.d,
-      n = S.pallets,
-      c = +S.clr;
-    // Beam length is the clear opening between posts: n pallets + (n + 1) clearances.
-    const reqLen = n * pwMax + (n + 1) * c;
-    const autoLen = Math.round(reqLen * 10) / 10;
-    const beamLenRaw = S.beamLen === "auto" ? autoLen : +S.beamLen;
-    // A manual beam length shorter than required is silently enlarged; flag it.
-    const beamAdjusted = S.beamLen !== "auto" && beamLenRaw + 1e-6 < reqLen;
-    const beamLen = Math.max(beamLenRaw, reqLen);
-    const clearOpen = beamLen;
-    // Requested clearance is honoured when it fits; otherwise distribute equally.
-    const gapsFor = (widths) => {
-      const sum = widths.reduce((a, b) => a + b, 0);
-      const extra = clearOpen - (sum + (n + 1) * c);
-      if (extra >= -1e-9)
-        return { between: c, end: c + Math.max(0, extra) / 2 };
-      const between = Math.max(0, (clearOpen - sum) / (n + 1));
-      return { between, end: between };
-    };
-    const offsetsFor = (widths) => {
-      const { between, end } = gapsFor(widths);
-      const xs = [];
-      let at = end;
-      for (let q = 0; q < n; q++) {
-        xs.push(at + widths[q] / 2);
-        at += widths[q] + between;
-      }
-      return xs;
-    };
-    const gov = gapsFor(Array(n).fill(pwMax));
-    const slotGap = gov.between;
-    const slotEnd = gov.end;
-    const palletX = offsetsFor(
-      Array.from({ length: n }, (_, q) => skus[q % skus.length].pw),
-    );
-    const levelPalletX = {};
-    Object.keys(levelSkus).forEach((k) => {
-      const i = +k;
-      levelPalletX[i] = offsetsFor(
-        Array.from({ length: n }, (_, q) => levelSkus[i][q % levelSkus[i].length].pw),
-      );
-    });
-    const palletXAt = (i) => levelPalletX[i] || palletX;
-    const autoD = STD_D.find((v) => v >= pdMax - 2) || Math.ceil(pdMax);
-    // A pallet must rest on both beams: the distance between the beams (frame depth minus the posts) can never be
-    // greater than the depth of the shallowest pallet. A deeper frame is not allowed: it is brought back to the limit.
-    const palletDepthMin = Math.min(...skus.map((k) => k.palB ?? k.pd));
-    const maxDp = Math.max(2 * sz + 4, palletDepthMin + sz - 1);
-    const DpRequested = S.frameD === "auto" ? autoD : +S.frameD;
-    const Dp = Math.min(DpRequested, maxDp);
-    const frameDAdjusted = DpRequested > maxDp + 1e-6;
-    // Wire mesh panels: the published depth closest to the frame depth; the width that needs the fewest panels
-    // (then the least waste) unless one is chosen. A width that is not published for this depth is flagged.
-    const deckDepth = DECK_DEPTHS.reduce((best, d) => (Math.abs(d - Dp) < Math.abs(best - Dp) ? d : best), DECK_DEPTHS[0]);
-    const deckSizes = DECK_WIDTHS[deckDepth];
-    const deckBest = [...deckSizes].sort((a, b) => Math.ceil(clearOpen / a) - Math.ceil(clearOpen / b) || Math.ceil(clearOpen / a) * a - Math.ceil(clearOpen / b) * b || b - a)[0];
-    const deckW = S.deckW === "auto" ? deckBest : +S.deckW;
-    const deckN = Math.max(1, Math.ceil(clearOpen / deckW));
-    const deckPublished = deckSizes.includes(deckW);
-    const beamLoad = n * wtMax;
-    let beamSize = S.beamSize;
-    if (beamSize === "auto") {
-      beamSize = [3, 4, 5, 6].find((s) => beamCap(s, beamLen) >= beamLoad) || 6;
-    }
-    beamSize = +beamSize;
-    const bType = S.beamType;
-    const beamH = beamSize,
-      beamW = bType === "cchan" ? 2.5 : 2;
-    const deckOf = (i) =>
-      S.levelDeck[i] && S.levelDeck[i] !== "def" ? S.levelDeck[i] : S.deck;
-    // The store organizer hangs from the first beam, in the floor level (level 0) under it.
-    const orgOf = (i) => i === 0 && S.organizer !== "none";
-    const B = S.levels,
-      openAuto = hMax + +S.vClr;
-    const lv = [];
-    let s2 = 0;
-    for (let i = 0; i <= B; i++) {
-      const levelOpenAuto =
-        Math.max(...(levelSkus[i] || []).map((k) => k.h), hMax) + +S.vClr;
-      const open = S.levelOpen[i] > 0 ? +S.levelOpen[i] : levelOpenAuto;
-      const L = {
-        i,
-        open,
-        openAuto: levelOpenAuto,
-        deck: i ? deckOf(i) : "none",
-        org: orgOf(i),
-        top: 0,
-        under: 0,
-        base: 0,
-      };
-      if (i > 0) {
-        const prev = lv[i - 1];
-        L.under = prev.nextUnder;
-        L.top = prev.nextTop;
-        // The pallet is always on top of the beam (a step beam too). The wire mesh has the same top level as the beam.
-        const lift = L.deck === "wire" ? 0.1 : L.deck === "bars" ? 1.0 : 0;
-        L.base = L.top + lift;
-      }
-      if (i < B) {
-        L.nextUnder = s2 + open;
-        L.nextTop = L.nextUnder + beamH;
-        s2 = L.nextTop;
-      }
-      lv.push(L);
-    }
-    // Frame height by bay type: a middle bay's frames end topExt above the top beam (12 in by default);
-    // the row-end frame of a left or right bay goes up to the top of the product.
-    const fit = (r) => STD_H.find((v) => v >= r - 1e-6) || Math.ceil(r / 12) * 12;
-    const topProduct = Math.max(...(levelSkus[B] || []).map((k) => k.h), 0);
-    const reqMid = s2 + +S.topExt;
-    const reqEnd = s2 + (S.levelOpen[B] > 0 ? lv[B].open : topProduct);
-    const endBay = S.bayType === "left" || S.bayType === "right";
-    const reqH = endBay ? Math.max(reqMid, reqEnd) : reqMid;
-    const autoH = fit(reqH);
-    // A frame always holds its top beam: a lower height is raised, as a beam length too short is.
-    const holds = fit(s2 + 3);
-    const frameHAdjusted = S.frameH !== "auto" && +S.frameH < s2 + 3 - 1e-6;
-    const H = S.frameH === "auto" ? autoH : frameHAdjusted ? holds : +S.frameH;
-    const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
-    const Hend = S.frameH === "auto" ? fit(reqEnd) : H;
-    const b2b = S.rowType === "b2b",
-      rows = b2b ? 2 : 1,
-      flue = +S.flue;
-    const gap = Dp - 2 * sz;
-    const bl = braceLayout(H, gap, S.brace, S.panel);
-    const tunnels = S.floorLoad ? S.tunnelBays.filter((i) => i < S.bays) : [];
-    const rem = S.tunnelRemove === "all" ? n : Math.min(+S.tunnelRemove, n);
-    const zmax = b2b ? Dp + flue / 2 : Dp / 2;
-    const bsec =
-      S.braceSec === "custom"
-        ? {
-            ...BRACE_SEC.custom,
-            ...S.braceSecCustom,
-            l: "Custom brace section",
-            custom: 1,
-          }
-        : BRACE_SEC[S.braceSec] || BRACE_SEC.channel;
-    return {
-      skus,
-      levelSkus,
-      skusAt,
-      pwMax,
-      pdMax,
-      hMax,
-      wtMax,
-      sx,
-      sz,
-      n,
-      c,
-      reqLen,
-      autoLen,
-      beamLenRaw,
-      beamLen,
-      beamAdjusted,
-      clearOpen,
-      slotGap,
-      slotEnd,
-      palletX,
-      levelPalletX,
-      palletXAt,
-      guardModel: ennatModel(sx),
-      deckDepth,
-      deckW,
-      deckN,
-      deckPublished,
-      autoD,
-      Dp,
-      DpRequested,
-      maxDp,
-      palletDepthMin,
-      frameDAdjusted,
-      beamLoad,
-      beamSize,
-      beamH,
-      beamW,
-      bType,
-      lv,
-      B,
-      reqH,
-      autoH,
-      H,
-      frameHAdjusted,
-      Hmid,
-      Hend,
-      endBay,
-      topProduct,
-      b2b,
-      rows,
-      flue,
-      gap,
-      bl,
-      tunnels,
-      rem,
-      zmax,
-      openAuto,
-      length: S.bays * (beamLen + sx) + sx,
-      width: b2b ? 2 * Dp + flue : Dp,
-      frames: (S.bays + 1) * rows,
-      plate: PLATES[S.plate],
-      anchor:
-        S.anchor === "custom"
-          ? { d: S.anchorCustom.d, l: `Custom anchor ${S.anchorCustom.d}" × ${S.anchorCustom.len}"`, emb: `${S.anchorCustom.emb}"` }
-          : ANCHORS[S.anchor],
-      bsec,
-    };
-  }
-  function plateDims() {
-    const t = D.plate;
-    const sx = D.sx,
-      sz = D.sz;
-    return S.plate === "A"
-      ? { x: sx + 2, z: sz + 6, t: t.t, n: 2 }
-      : S.plate === "B"
-        ? { x: sx + 4.5, z: sz + 4.5, t: t.t, n: 4 }
-        : { x: sx + 6, z: sz + 6, t: t.t, n: 4 };
-  }
-  function posPerLevel(i) {
-    if (i === 0) {
-      if (!S.floorLoad || D.lv[0].org) return 0;
-      return S.bays * D.n - D.tunnels.length * D.rem;
-    }
-    return S.bays * D.n;
-  }
-  function buildBOM() {
-    const rows = [],
-      add = (sec, item, qty, spec) => {
-        if (qty > 0) rows.push({ sec, item, qty, spec });
-      };
-    const R = D.rows,
-      bays = S.bays,
-      F = D.frames,
-      posts = F * 2,
-      H = D.H;
-    const gl = GAUGES[S.postType].find((g) => g[0] === S.gauge) || [String(S.gauge), Number(S.gauge)];
-    const postTxt = `${S.postType === "roll" ? "Roll-form" : "Structural"} ${D.sx}"×${D.sz}" · ${S.postType === "roll" && typeof S.gauge !== "number" ? gl[0] + " ga" : gl[0] + '" wall'} · ${SLOTS[S.postType].find((s) => s[0] === S.slot)[1]}`;
-    const bl = D.bl,
-      hN = bl.hs.length * F,
-      dN = bl.ds.length * F;
-    const diagL = Math.hypot(D.gap, bl.ph);
-    add(
-      "Upright frames",
-      `Upright frame assemblies (${S.braceConn === "welded" ? "welded" : "bolted"})`,
-      F,
-      `${H}" H × ${D.Dp}" D · ${BRACE_PAT.find((b) => b[0] === S.brace)[1]}`,
-    );
-    add("Upright frames", "Posts", posts, `${H}" long · ${postTxt}`);
-    add(
-      "Upright frames",
-      "Horizontal braces",
-      hN,
-      `${D.gap.toFixed(1)}" · ${D.bsec.l}`,
-    );
-    add(
-      "Upright frames",
-      "Diagonal braces",
-      dN,
-      `${diagL.toFixed(1)}" · ${D.bsec.l}`,
-    );
-    if (S.braceConn === "bolted")
-      add(
-        "Upright frames",
-        "Brace bolts + nuts",
-        (hN + dN) * 2,
-        '3/8" Gr.5 × 1" hex bolt, nut & washer (1 per brace end)',
-      );
-    else
-      add(
-        "Upright frames",
-        "Shop weld joints",
-        (hN + dN) * 2,
-        "Brace-to-post welds (2 per brace)",
-      );
-    const pd = plateDims();
-    add(
-      "Base plates & anchoring",
-      `Base plates – ${D.plate.l}`,
-      posts,
-      `${pd.x}" × ${pd.z}" × ${pd.t}" plate`,
-    );
-    add(
-      "Base plates & anchoring",
-      "Anchor bolts",
-      posts * pd.n,
-      `${D.anchor.l} · embed ${D.anchor.emb} (default)`,
-    );
-    add(
-      "Base plates & anchoring",
-      "Shims",
-      posts * S.shims,
-      '1/16" steel shim (per base plate: ' + S.shims + ")",
-    );
-    const beams = bays * D.B * 2 * R;
-    const bsz = `${D.beamSize}" ${BEAMS.find((b) => b[0] === D.bType)[1]}`;
-    add(
-      "Beams & connectors",
-      `Beams`,
-      beams,
-      `${bsz} × ${D.beamLen}" (c/c of posts)`,
-    );
-    const conn = CONNECTORS.find((c) => c[0] === S.connector)[1];
-    add(
-      "Beams & connectors",
-      "Beam end connectors",
-      beams * 2,
-      `${conn} (welded to beam)`,
-    );
-    // The holes of the bracket (4 for a C beam, 2 for the others) take the fastener that the safety pin choice names.
-    const holes = S.beamType === "cchan" ? 4 : 2;
-    add(
-      "Beams & connectors",
-      "Bracket fasteners",
-      beams * 2 * holes,
-      S.safety === "none"
-        ? `${holes} holes per bracket, left open`
-        : `${SAFETY.find((x) => x[0] === S.safety)[1]} – ${holes} per bracket`,
-    );
-
-    let wire = 0,
-      bars = 0,
-      orgK = 0;
-    const np = D.deckN;
-    for (let i = 1; i <= D.B; i++) {
-      const l = D.lv[i];
-      if (l.deck === "wire") wire += bays * R * np;
-      if (l.deck === "bars") bars += bays * R * D.n * 2;
-    }
-    add(
-      "Decking & accessories",
-      "Wire mesh deck panels",
-      wire,
-      `${D.deckDepth}" D × ${D.deckW}" W (${np} per bay-level), ${S.deckMount === "inside" ? "drop-in (lip inside the beam)" : "waterfall (lip over the outside of the beam)"} · galvanized`,
-    );
-    add(
-      "Decking & accessories",
-      "Safety (pallet-support) bars",
-      bars,
-      `${D.Dp - D.sz + 2}" long (2 per pallet position)`,
-    );
-    if (D.lv[0].org) orgK += bays * R; // hangs from the first beam, on the floor level
-    add(
-      "Decking & accessories",
-      ORGS.find((o) => o[0] === S.organizer)[1],
-      orgK,
-      `1 per bay-level · ${S.orgCols === "auto" ? "auto" : S.orgCols} columns × ${D.lv[0].org ? organizerRows() : 0} rows of ${S.orgBinH}" bins, ${S.orgColor} fabric, on rails and trolleys`,
-    );
-    if (D.b2b) {
-      const per = H <= 192 ? 2 : H <= 288 ? 3 : 4;
-      add(
-        "Row & aisle accessories",
-        "Row spacers (back-to-back)",
-        (bays + 1) * per,
-        `${D.flue}" flue · ${per} per frame position`,
-      );
-    }
-    if (S.tie !== "none") {
-      add(
-        "Row & aisle accessories",
-        "Cross-aisle overhead ties",
-        bays + 1,
-        `${S.aisle}" aisle · 1 per frame position`,
-      );
-      add(
-        "Row & aisle accessories",
-        "Tie bolts + nuts",
-        (bays + 1) * 4,
-        '1/2" Gr.5',
-      );
-    }
-    if (S.guard !== "none") {
-      const fr = 1,
-        pp = S.guardWhere === "both" ? 2 : 1;
-      add(
-        "Post protection",
-        S.guard === "ennat" ? `ENNAT Rack Protector ${D.guardModel.id}` : GUARDS.find((g) => g[0] === S.guard)[1],
-        fr * pp * R,
-        S.guard === "ennat"
-          ? `${ENNAT_H}" high, ${D.guardModel.w}" wide, for ${D.guardModel.upright}" uprights, 6,000 lb reference impact; wrap-around band or #12-14 self-drilling screws`
-          : `${S.guardH}" high`,
-      );
-    }
-    const tPost = gl[1],
-      perim = 2 * (D.sx + D.sz);
-    let w = posts * H * perim * tPost * 0.2836;
-    w += (hN * D.gap + dN * diagL) * D.bsec.lbin;
-    w +=
-      beams * (D.beamLen * 2 * (D.beamH + 2) * BEAM_T[D.beamSize] * 0.2836 + 4);
-    w += posts * pd.x * pd.z * pd.t * 0.2836;
-    w += wire * 2.3 * (D.clearOpen / np / 12) * ((D.Dp - D.sz) / 12);
-    D.steel = w;
-    BOMROWS = rows;
-  }
-  const fmt = (v) => Math.round(v).toLocaleString("en-US");
-  function ftin(v) {
-    const f = Math.floor(v / 12),
-      i = v - f * 12;
-    return `${f}' ${i.toFixed(1)}"`;
-  }
-  /** The rows of bins of the store organizer that really hang under the first beam. */
-  function organizerRows() {
-    const fit = Math.max(1, Math.floor((D.lv[0].open - 8) / S.orgBinH));
-    return S.orgRows === "auto" ? Math.min(6, fit) : Math.min(+S.orgRows, fit);
-  }
-  function buildChecks() {
-    const c = [],
-      add = (s, t) => c.push({ s, t });
-    if (S.anchor === "custom" && S.anchorCustom.emb > S.anchorCustom.len)
-      add("bad", `Anchor embedment ${S.anchorCustom.emb}" is longer than the anchor (${S.anchorCustom.len}").`);
-    if (D.frameHAdjusted)
-      add("bad", `Frame height ${S.frameH}" cannot hold the top beam (${D.lv[D.B].top.toFixed(1)}"): raised to ${D.H}".`);
-    // A load taller than its opening goes through the beam above.
-    for (let i = S.floorLoad ? 0 : 1; i < D.B; i++) {
-      if (D.lv[i].org) continue;
-      const load = Math.max(...D.skusAt(i).map((k) => k.h));
-      if (D.lv[i].open < load - 1e-6)
-        add("bad", `${i ? "Level " + i : "Floor"}: the ${D.lv[i].open.toFixed(1)}" opening is lower than its ${load}" load – it would hit the beam above.`);
-    }
-    if (D.lv[0].org && S.orgRows !== "auto" && +S.orgRows > organizerRows())
-      add("warn", `Only ${organizerRows()} row(s) of ${S.orgBinH}" bins fit under the first beam (${S.orgRows} asked).`);
-    if (D.beamAdjusted)
-      add(
-        "bad",
-        `Pallets do not fit: ${D.n} pallet(s) of ${D.pwMax}" with ${D.c}" clearance need a ${D.reqLen.toFixed(1)}" beam; ${D.beamLenRaw.toFixed(1)}" is too short (calculated with ${D.beamLen.toFixed(1)}").`,
-      );
-    if (D.H < D.reqH - 0.01)
-      add(
-        "bad",
-        `Frame height ${D.H}" is less than the ${D.reqH.toFixed(1)}" required for the selected levels / openings.`,
-      );
-    else
-      add(
-        "ok",
-        `Frame height ${D.H}" covers all levels (required ${D.reqH.toFixed(1)}").`,
-      );
-    const hd = D.H / D.Dp;
-    add(
-      hd > 8 ? "bad" : hd > 6 ? "warn" : "ok",
-      `Height : depth = ${hd.toFixed(1)} : 1${hd > 6 ? " – above the 6:1 guideline; anchoring / engineering review needed." : "."}`,
-    );
-    const cap = beamCap(D.beamSize, D.beamLen);
-    add(
-      D.beamLoad > cap ? "bad" : D.beamLoad > cap * 0.85 ? "warn" : "ok",
-      `Beam pair load ${fmt(D.beamLoad)} lb vs indicative capacity ${fmt(cap)} lb (${D.beamSize}" @ ${D.beamLen}"). Indicative only.`,
-    );
-    if (!D.deckPublished && D.lv.some((l) => l.deck === "wire"))
-      add("warn", `Wire mesh deck ${D.deckDepth}" × ${D.deckW}" is not a published size (${DECK_WIDTHS[D.deckDepth].join(", ")}" widths exist for ${D.deckDepth}" deep).`);
-    if (S.guard === "ennat" && D.sx > 5.2)
-      add("warn", `No ENNAT Rack Protector for a ${D.sx}" wide upright (PR80, PR100 and PR120 fit 3, 4 and 5 in uprights).`);
-    if (D.frameDAdjusted)
-      add(
-        "bad",
-        `Frame depth ${D.DpRequested}" is too deep for a ${D.palletDepthMin}" pallet: it would fall between the beams. The frame is limited to ${D.maxDp}" so that the pallet rests on both beams.`,
-      );
-    const span = D.Dp - D.sz + D.beamW;
-    if (D.pdMax < D.Dp - D.sz + 1)
-      add(
-        "bad",
-        `Pallet depth ${D.pdMax}" does not bridge the beams (${(D.Dp - D.sz).toFixed(1)}" c/c) – use a shallower frame or add decking.`,
-      );
-    else if (D.pdMax > span + 6)
-      add(
-        "warn",
-        `Pallet overhang ${((D.pdMax - span) / 2).toFixed(1)}" each side – exceeds 3" typical limit.`,
-      );
-    else
-      add(
-        "ok",
-        `Pallet depth ${D.pdMax}" bears on both beams (${D.Dp}" deep frame).`,
-      );
-    if (D.slotGap < 3 || D.slotEnd < 3)
-      add(
-        "bad",
-        `Only ${Math.min(D.slotGap, D.slotEnd).toFixed(1)}" clearance between pallets or between a pallet and a post – at least 3" is required.`,
-      );
-    if (D.pdMax > D.Dp)
-      add(
-        "bad",
-        `Pallet depth ${D.pdMax}" is greater than the ${D.Dp}" frame depth.`,
-      );
-    else if (D.Dp - D.pdMax > 6)
-      add(
-        "bad",
-        `Frame depth ${D.Dp}" does not match the ${D.pdMax}" pallet depth (${(D.Dp - D.pdMax).toFixed(0)}" too deep): the pallet would not sit on both beams.`,
-      );
-    if (
-      S.postType === "struct" &&
-      S.connector === "bracket" &&
-      S.slot !== "teardrop"
-    )
-      add("warn", "The bracket is made for teardrop-punched posts.");
-    if (S.postType === "roll" && S.connector === "bolted")
-      add(
-        "warn",
-        "Bolted end-plate connectors are normally used with structural / punched posts.",
-      );
-    if (D.tunnels.length) {
-      const h = D.lv[1].under;
-      add(
-        h < 96 ? "warn" : "ok",
-        `Tunnel opening: ${D.clearOpen.toFixed(1)}" W × ${h.toFixed(1)}" H (bays ${D.tunnels.map((i) => i + 1).join(", ")}).`,
-      );
-    }
-    if (S.tie !== "none")
-      add(
-        "ok",
-        `Overhead ties across ${S.aisle}" aisle at frame tops (opposite row shown as ghost, not in BOM).`,
-      );
-    for (let i = 1; i <= D.B; i++) {
-      if (D.lv[i].top > D.H - 3) {
-        add(
-          "bad",
-          `Beam level ${i} (top ${D.lv[i].top.toFixed(1)}") exceeds frame height.`,
-        );
-        break;
-      }
-    }
-    return c;
-  }
-  function computeSummary() {
-    const positions =
-      [...Array(D.B + 1).keys()].reduce((a, i) => a + posPerLevel(i), 0) *
-      D.rows;
-    const bayLoad = [...Array(D.B + 1).keys()].reduce(
-      (a, i) => a + posPerLevel(i) * (D.skusAt(i)?.[0]?.wt ?? D.wtMax),
-      0,
-    );
-    return {
-      positions,
-      bayLoad,
-      stat: `${D.length.toFixed(0)}" L × ${D.width.toFixed(0)}" D × ${D.H}" H`,
-    };
-  }
-
-  /* =====================================================================
-   DESCRIPTORS (resolved schema consumed by React)
-   ===================================================================== */
-  const nums = (a, u) => a.map((v) => [v, v + (u || "")]);
-  const GROUPS = [
-    {
-      g: "Row layout",
-      f: [
-        {
-          k: "rowType",
-          t: "seg",
-          l: "Row configuration",
-          o: [
-            ["single", "Single row"],
-            ["b2b", "Back-to-back"],
-          ],
-        },
-        {
-          k: "flue",
-          t: "select",
-          l: "Flue space between rows",
-          o: nums([4, 6, 8, 10, 12], " in"),
-          show: () => S.rowType === "b2b",
-        },
-        {
-          k: "tie",
-          t: "select",
-          l: "Cross-aisle tie",
-          o: [
-            ["none", "No cross-aisle tie"],
-            ["overhead", "Overhead tie to opposite row"],
-          ],
-        },
-        {
-          k: "aisle",
-          t: "select",
-          l: "Aisle width (tie span)",
-          o: nums([72, 96, 108, 120, 132, 144, 168], " in"),
-          show: () => S.tie !== "none",
-        },
-      ],
-    },
-    {
-      g: "Load & SKUs",
-      f: [
-        { t: "skus", l: "SKUs" },
-        {
-          k: "pallets",
-          t: "seg",
-          l: "Pallet positions per bay level",
-          o: [
-            [1, "1"],
-            [2, "2"],
-            [3, "3"],
-            [4, "4"],
-          ],
-        },
-        {
-          k: "orient",
-          t: "select",
-          l: "Pallet orientation",
-          o: [
-            ["short", "Short side facing the aisle (standard in Canada)"],
-            ["long", "Long side facing the aisle"],
-          ],
-        },
-        {
-          k: "clr",
-          t: "select",
-          l: "Clearance between pallets / posts",
-          o: nums([3, 4, 5, 6], " in"),
-          h: () =>
-            `Post-to-pallet ${D.slotEnd.toFixed(1)}" · pallet-to-pallet ${D.slotGap.toFixed(1)}" · beam width ${D.beamLen.toFixed(0)}".`,
-        },
-      ],
-    },
-    {
-      g: "Levels, openings & tunnels",
-      f: [
-        {
-          k: "floorLoad",
-          t: "seg",
-          l: "Pallet positions on floor (level 0)",
-          o: [
-            [true, "Yes"],
-            [false, "No"],
-          ],
-        },
-        {
-          k: "levels",
-          t: "range",
-          l: "Beam levels (above floor)",
-          min: 1,
-          max: 10,
-          u: "levels",
-          h: () =>
-            `Top beam at ${D.lv[D.B].top.toFixed(1)}" · frame needs ≥ ${D.reqH.toFixed(1)}".`,
-        },
-        {
-          k: "vClr",
-          t: "select",
-          l: "Clearance above load (auto openings)",
-          o: nums([4, 5, 6, 8, 10, 12], " in"),
-          h: () =>
-            `Auto opening = highest product (${D.hMax}") + ${S.vClr}" clearance = ${D.openAuto}", the same on every level.`,
-        },
-        {
-          t: "levels",
-          l: "Levels",
-          h: "Clear opening = height from the level surface to the underside of the next beam (minimum 12 in).",
-        },
-        { t: "tunnels", l: "Tunnel (remove floor pallet positions)" },
-      ],
-    },
-    {
-      g: "Upright frame",
-      f: [
-        {
-          k: "bayType",
-          t: "select",
-          l: "Bay type",
-          o: [
-            ["middle", "Middle bay"],
-            ["left", "Left end bay"],
-            ["right", "Right end bay"],
-          ],
-          h: () =>
-            S.bayType === "middle"
-              ? `Frames end ${S.topExt} in above the top beam.`
-              : `Row-end frame goes up to the top of the product (${D.topProduct} in); end-of-row protectors are available.`,
-        },
-        {
-          k: "topExt",
-          t: "select",
-          l: "Frame above the top beam",
-          o: nums([6, 12, 18, 24], " in"),
-        },
-        {
-          k: "frameH",
-          t: "select",
-          l: "Frame height",
-          o: () => [
-            ["auto", `Auto-fit (${D.autoH} in)`],
-            ...STD_H.map((v) => [v, v + " in"]),
-          ],
-          h: () =>
-            D.H < D.reqH - 0.01
-              ? `⚠ Below required ${D.reqH.toFixed(1)}".`
-              : `Required ≥ ${D.reqH.toFixed(1)}".`,
-        },
-        {
-          k: "frameD",
-          t: "select",
-          l: "Frame depth",
-          o: () => [
-            ["auto", `Auto (${D.autoD} in)`],
-            ...STD_D.map((v) => [v, v + " in"]),
-          ],
-          h: () =>
-            `At most ${D.maxDp.toFixed(0)} in for the shallowest pallet (${D.palletDepthMin} in): it must rest on both beams.`,
-        },
-        {
-          k: "brace",
-          t: "select",
-          l: "Horizontal / diagonal brace pattern",
-          o: BRACE_PAT,
-          h: () =>
-            `${D.bl.hs.length} horizontals + ${D.bl.ds.length} diagonals per frame · ${D.bl.np} panels @ ${D.bl.ph.toFixed(1)}".`,
-        },
-        {
-          k: "panel",
-          t: "select",
-          l: "Brace panel spacing",
-          o: [["auto", "Auto"], ...nums([24, 30, 36, 42, 48, 60], " in")],
-        },
-        {
-          k: "braceSec",
-          t: "select",
-          l: "Brace section",
-          o: Object.entries(BRACE_SEC).map(([k, v]) => [
-            k,
-            k === "custom" ? "Custom…" : v.l,
-          ]),
-        },
-        {
-          t: "custom",
-          l: "Custom brace section (w × h × wall)",
-          customKey: "braceSecCustom",
-          h: "Inches: web width × flange height × wall thickness.",
-          show: () => S.braceSec === "custom",
-        },
-        {
-          k: "braceConn",
-          t: "seg",
-          l: "Brace connection",
-          o: [
-            ["welded", "Welded"],
-            ["bolted", "Bolted"],
-          ],
-        },
-      ],
-    },
-    {
-      g: "Posts",
-      f: [
-        {
-          k: "postType",
-          t: "select",
-          l: "Post type",
-          o: [
-            ["roll", "Roll form"],
-            ["struct", "Structural"],
-          ],
-        },
-        {
-          k: "profile",
-          t: "select",
-          l: "Post profile (width × depth)",
-          o: () =>
-            POST_PROFILES[S.postType].map((p) => [
-              p.id,
-              p.custom
-                ? "Custom…"
-                : `${p.w} in × ${p.d} in`,
-            ]),
-          h: () => "Width along beam direction × depth across the frame.",
-        },
-        {
-          t: "custom",
-          l: "Custom post profile (w × d)",
-          customKey: "profileCustom",
-          h: "Inches: width along the beam × depth across the frame.",
-          show: () => S.profile === "custom",
-        },
-        {
-          k: "gauge",
-          t: "select",
-          l: () =>
-            S.postType === "roll" ? "Post gauge" : "Post wall thickness",
-          o: () =>
-            GAUGES[S.postType].map((g) => [
-              g[0],
-              S.postType === "roll"
-                ? `${g[0]} gauge (${g[1]}")`
-                : `${g[1]}" wall`,
-            ]),
-          u: "in",
-          seed: 0.09,
-          h: "Custom: the wall thickness in inches.",
-        },
-        {
-          k: "slot",
-          t: "select",
-          l: "Post slot / hole type",
-          o: () => SLOTS[S.postType],
-        },
-      ],
-    },
-    {
-      g: "Base plate & anchors",
-      f: [
-        {
-          k: "plate",
-          t: "select",
-          l: "Base plate type",
-          o: Object.entries(PLATES).map(([k, v]) => [k, v.l]),
-        },
-        {
-          k: "shims",
-          t: "select",
-          l: "Shims per base plate",
-          o: nums([0, 1, 2, 3, 4, 5, 6, 8, 10]),
-          u: "shims",
-        },
-        {
-          k: "anchor",
-          t: "select",
-          l: "Anchor (default suggestion)",
-          o: [...Object.entries(ANCHORS).map(([k, v]) => [k, v.l]), ["custom", "Custom…"]],
-          h: () =>
-            `Min. embedment ${D.anchor.emb} · ${D.plate.n} anchors per plate · ${D.frames * 2 * D.plate.n} total.`,
-        },
-        {
-          t: "custom",
-          l: "Custom anchor (diameter × length × embedment)",
-          customKey: "anchorCustom",
-          h: "Inches. The embedment is the depth the anchor goes into the slab.",
-          show: () => S.anchor === "custom",
-        },
-      ],
-    },
-    {
-      g: "Beams & connectors",
-      f: [
-        { k: "beamType", t: "select", l: "Beam type", o: BEAMS },
-        {
-          k: "beamSize",
-          t: "select",
-          listOnly: true, // the capacities are known for these heights only
-          l: "Beam face height",
-          o: () => [
-            ["auto", `Auto – size for load (${D.beamSize} in)`],
-            ...[3, 4, 5, 6].map((v) => [v, v + " in"]),
-          ],
-          h: () =>
-            `Pair load ${fmt(D.beamLoad)} lb · indicative capacity ${fmt(beamCap(D.beamSize, D.beamLen))} lb.`,
-        },
-        {
-          k: "beamLen",
-          t: "select",
-          l: "Beam length (c/c of posts)",
-          o: () => [
-            ["auto", `Auto (${D.autoLen} in)`],
-            ...STD_L.map((v) => [v, v + " in"]),
-          ],
-          h: () =>
-            `Required ≥ ${D.reqLen.toFixed(1)}"; shorter manual lengths are increased automatically.`,
-        },
-        {
-          k: "connector",
-          t: "select",
-          l: "Beam connector type",
-          o: () => (S.beamType === "cchan" ? CONNECTORS.filter((c) => c[0] === "bolted") : CONNECTORS.filter((c) => c[0] !== "bolted")),
-          h: () =>
-            S.beamType === "cchan"
-              ? "C beam bracket: twice the height of the beam, 4 bolt holes. What goes in the holes depends on the safety pin."
-              : `Bracket the height of the beam (${D.beamH} in), 2 bolt holes. What goes in the holes depends on the safety pin. (The C beam bracket is twice the beam height with 4 holes.)`,
-        },
-        { k: "safety", t: "select", l: "Safety pin", o: SAFETY },
-      ],
-    },
-    {
-      g: "Decking & accessories",
-      f: [
-        {
-          k: "deckMount",
-          t: "select",
-          l: "Wire deck mounting",
-          o: [
-            ["waterfall", "Waterfall – lip over the outside of the beam"],
-            ["inside", "Drop-in – lip inside the beam"],
-          ],
-        },
-        {
-          k: "deckW",
-          t: "select",
-          l: "Wire panel width",
-          o: () => [["auto", `Auto (${D.deckW} in)`], ...nums([34, 46, 52, 58], " in")],
-          u: "in",
-          h: () => `Panels ${D.deckDepth}" deep × ${D.deckW}" wide, ${D.deckN} per bay level${D.deckPublished ? "" : " – not a published size"}.`,
-        },
-        {
-          k: "organizer",
-          t: "select",
-          l: "Store organizer",
-          o: ORGS,
-          h: "Applies to the first beam level only",
-        },
-        {
-          k: "orgCols",
-          t: "select",
-          l: "Organizer columns per bay",
-          o: [["auto", "Auto (about one per 12 in)"], ...nums([4, 6, 8, 10, 12, 14, 16], "")],
-          u: "columns",
-          show: () => S.organizer !== "none",
-        },
-        {
-          k: "orgRows",
-          t: "select",
-          l: "Organizer rows of bins",
-          o: [["auto", "Auto (as many as fit)"], ...nums([2, 3, 4, 5, 6], "")],
-          u: "rows",
-          h: () => `Up to ${Math.max(1, Math.floor((D.lv[0].open - 8) / S.orgBinH))} rows fit under the first beam.`,
-          show: () => S.organizer !== "none",
-        },
-        {
-          k: "orgBinH",
-          t: "select",
-          l: "Organizer bin height",
-          o: nums([8, 10, 12, 14, 16, 18], " in"),
-          show: () => S.organizer !== "none",
-        },
-        {
-          k: "orgColor",
-          t: "select",
-          l: "Organizer fabric colour",
-          o: Object.keys(ORG_COLORS).map((c) => [c, c[0].toUpperCase() + c.slice(1)]),
-          show: () => S.organizer !== "none",
-        },
-      ],
-    },
-    {
-      g: "Post protection",
-      f: [
-        {
-          k: "guard",
-          t: "select",
-          l: "End-of-row post guard (left or right bay only)",
-          o: GUARDS,
-          show: () => S.bayType !== "middle",
-          h: () =>
-            S.guard === "ennat"
-              ? `${D.guardModel.id} for a ${D.guardModel.upright} in upright: ${ENNAT_H} in high, ${D.guardModel.w} in wide, 6,000 lb reference impact.`
-              : "",
-        },
-        {
-          k: "guardH",
-          t: "select",
-          l: "Guard height",
-          o: nums([12, 18, 24, 36, 42], " in"),
-          show: () => S.guard !== "none" && S.guard !== "ennat",
-        },
-        {
-          k: "guardWhere",
-          t: "select",
-          l: "Guard placement",
-          o: [
-            ["ends", "Row-end frame, aisle-side post"],
-            ["both", "Row-end frame, both posts"],
-          ],
-          show: () => S.guard !== "none",
-        },
-      ],
-    },
-  ];
-  const optsOf = (f) => (typeof f.o === "function" ? f.o() : f.o);
-  const labelOf = (f) => (typeof f.l === "function" ? f.l() : f.l);
-  function describeFields(): GroupDescriptor[] {
-    return GROUPS.map((grp) => ({
-      title: grp.g,
-      fields: grp.f.map((f) => {
-        const value = f.t === "custom" ? S[f.customKey] : f.k ? S[f.k] : undefined;
-        return {
-          key: f.k,
-          type: f.t,
-          label: labelOf(f) || "",
-          options: f.o ? optsOf(f) : undefined,
-          value,
-          min: f.min,
-          max: f.max,
-          unit: f.u,
-          customSeed: f.seed,
-          hint: typeof f.h === "function" ? f.h() : f.h,
-          visible: f.show ? !!f.show() : true,
-          customKey: f.customKey,
-          listOnly: f.listOnly,
-          disabled:
-            typeof f.disabled === "function" ? !!f.disabled() : !!f.disabled,
-        };
-      }),
-    }));
-  }
-  function derivedModel() {
-    const { skusAt, palletXAt, skus: allSkus, levelSkus: perLevel, ...data } = D; // helpers are not snapshot data
-    // The snapshot is saved with the project (20,000 characters at most): the products are kept as identifiers,
-    // never with the drawing of their units.
-    const slim = (k) => ({ id: k.id, name: k.name, l: k.l, w: k.w, h: k.h, wt: k.wt });
-    return {
-      ...data,
-      skus: allSkus.map(slim),
-      levelSkus: Object.fromEntries(Object.entries(perLevel).map(([i, list]) => [i, list.map((k) => k.id)])),
-      overall: { length: D.length, depth: D.width, height: D.H },
-      beamLength: D.beamLen,
-      frameDepth: D.Dp,
-      beamSize: D.beamSize,
-      estSteelLb: Math.round(D.steel),
-      // What the side view of the PDF draws: the load of each level on its pallet, and the clearances.
-      levelLoads: D.lv.map((l) => {
-        const k = D.skusAt(l.i)?.[0];
-        return k
-          ? {
-              level: l.i,
-              name: k.name,
-              palletH: k.palletType === "none" ? 0 : k.palletH > 0 ? k.palletH : 5.5,
-              palletDepth: k.palB,
-              loadDepth: k.pd,
-              loadWidth: k.pw,
-              palletLength: k.palA,
-              palletType:
-                k.palletType === "none" || k.palletType === "chep" || k.palletType === "chep-plastic"
-                  ? k.palletType
-                  : /plastic/i.test((k.name || "") + " " + (k.id || ""))
-                    ? "chep-plastic"
-                    : /chep/i.test((k.name || "") + " " + (k.id || ""))
-                      ? "chep"
-                      : "wood",
-              wt: k.wt,
-              loadH: k.h,
-            }
-          : null;
-      }),
-      postDepth: D.sz,
-      postWidth: D.sx,
-      // The bracket that fixes the beam to the frame, as in the 3D view: the C beam has 4 bolt holes and a bracket twice
-      // the height of the beam, the other beams 2 holes and a bracket as high as the beam.
-      bracket: { holes: D.bType === "cchan" ? 4 : 2, height: D.bType === "cchan" ? D.beamH * 2 : D.beamH, over: D.bType === "cchan" ? 0.25 : 0 },
-      palletGap: D.slotGap,
-      palletToPost: D.slotEnd,
-      levels: D.lv.map((l) => ({
-        level: l.i,
-        i: l.i,
-        open: l.open,
-        openAuto: l.openAuto,
-        under: l.under,
-        top: l.top,
-        beamTop: l.top,
-        base: l.base,
-        deck: l.deck,
-        org: l.org,
-        organizer: l.org,
-      })),
-    };
-  }
 
   /* =====================================================================
    SNAPSHOT / SUBSCRIPTIONS
@@ -1723,10 +244,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     return {
       config: structuredClone(S),
       skus: SKUS.map((k) => ({ ...k })),
-      derived: derivedModel(),
+      derived: derivedModel(S, D),
       bom: BOMROWS.map((r) => ({ ...r })),
       checks: CHECKS.map((c) => ({ ...c })),
-      groups: describeFields(),
+      groups: describeFields(S, D),
       summary: { ...SUMMARY },
       measure: {
         active: V.measure,
@@ -1894,25 +415,26 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         g.roundRect(x, y, ww, hh, r);
         g.fill();
       };
+      // The picture covers one pitch of a face about 3" wide: two columns of holes, either side of the middle.
       if (type === "teardrop") {
-        g.beginPath();
-        g.arc(32, 18, 9, 0, 7);
-        g.fill();
-        rr(27, 22, 10, 22, 4);
-      } else if (type === "keyhole") {
-        g.beginPath();
-        g.arc(32, 16, 8, 0, 7);
-        g.fill();
-        rr(29, 20, 6, 32, 3);
-      } else if (type === "readyrack") {
-        rr(22, 14, 20, 34, 10);
-      } else if (type === "double") {
-        rr(17, 12, 10, 38, 4);
-        rr(37, 12, 10, 38, 4);
+        for (const cx of [14, 50]) {
+          g.beginPath();
+          g.arc(cx, 22, 7, 0, 7);
+          g.fill();
+          rr(cx - 4, 24, 8, 22, 4);
+        }
+      } else if (type === "redirack") {
+        rr(7, 20, 13, 23, 3);
+        rr(44, 20, 13, 23, 3);
+        // the groove down the middle of the post, where the hooks go in
+        g.fillStyle = "rgba(0,0,0,0.22)";
+        g.fillRect(23, 0, 18, h);
       } else {
-        g.beginPath();
-        g.arc(32, 32, 8, 0, 7);
-        g.fill();
+        for (const cx of [13, 51]) {
+          g.beginPath();
+          g.ellipse(cx, 32, 6, 6, 0, 0, 7);
+          g.fill();
+        }
       }
     });
     return (SLOTTEX[type] = new THREE.MeshStandardMaterial({
@@ -1963,15 +485,24 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     geo(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d));
   const CYL = (r, h, s = 10) =>
     geo(`c${r}|${h}|${s}`, () => new THREE.CylinderGeometry(r, r, h, s));
-  const PLN = (w, h, vs) =>
-    geo(`p${w}|${h}|${vs}`, () => {
+  // a flat window wider at the top than at the bottom, facing along z
+  const TRAP = (top, bottom, h) =>
+    geo(`t${top}|${bottom}|${h}`, () => {
+      const g = new THREE.BoxGeometry(top, h, 0.06);
+      const at = g.attributes.position;
+      for (let i = 0; i < at.count; i++) if (at.getY(i) < 0) at.setX(i, (at.getX(i) * bottom) / top);
+      return g;
+    });
+  // `shift` slides the repeated picture so that its holes sit at the right heights.
+  const PLN = (w, h, pitch, shift = 0) =>
+    geo(`p${w}|${h}|${pitch}|${shift}`, () => {
       const g = new THREE.PlaneGeometry(w, h);
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) {
         uv.setXY(
           i,
-          uv.getX(i) * (vs ? 1 : w / 2),
-          uv.getY(i) * (vs ? h / 2 : h / 2),
+          uv.getX(i),
+          uv.getY(i) * (h / pitch) + shift,
         );
       }
       return g;
@@ -2011,19 +542,32 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     store.length = 0;
   }
 
-  function postObj(g, mt, x, z, H, y0, ghost, slotType) {
-    M(g, BOX(D.sx, H - y0, D.sz), mt.post, x, y0 + (H - y0) / 2, z);
+  function postObj(g, mt, x, z, H, y0, ghost, slotType, side) {
+    const channel = S.postType === "struct" && D.sx > 2 * 0.3,
+      yc = y0 + (H - y0) / 2;
+    if (channel) {
+      // A structural post is a C channel: its web faces the aisle, its flanges turn in towards the other post.
+      const t = Math.max(0.25, D.postThickness);
+      M(g, BOX(D.sx, H - y0, t), mt.post, x, yc, z + side * (D.sz / 2 - t / 2));
+      for (const e of [-1, 1]) M(g, BOX(t, H - y0, D.sz), mt.post, x + e * (D.sx / 2 - t / 2), yc, z);
+    } else M(g, BOX(D.sx, H - y0, D.sz), mt.post, x, yc, z);
     if (ghost) return;
     const sm = slotMat(slotType),
-      h = H - y0 - 4;
+      h = H - y0 - 4,
+      pitch = POST_HOLES[slotType] ?? D.pitch,
+      // The height (from the floor, modulo the pitch) where the hooks, rivets or bolts of a connector fall.
+      at = slotType === "redirack" ? 1.1 : 0.25,
+      shift = 0.5 - (((at - y0 - 2) / pitch) % 1);
     const faces = [
       [D.sx / 2 + 0.02, 0, Math.PI / 2, D.sz],
       [-D.sx / 2 - 0.02, 0, -Math.PI / 2, D.sz],
       [0, D.sz / 2 + 0.02, 0, D.sx],
       [0, -D.sz / 2 - 0.02, Math.PI, D.sx],
     ];
-    for (const [dx, dz, ry, w] of faces) {
-      M(g, PLN(w, h, true), sm, x + dx, y0 + 2 + h / 2, z + dz, {
+    // The holes repeat at the pitch of the connection system; a channel is punched on its web only.
+    // The side faces carry the bracing: the connection holes are on the faces that look at the aisle.
+    for (const [dx, dz, ry, w] of channel ? faces.slice(side > 0 ? 2 : 3, side > 0 ? 3 : 4) : faces.slice(2)) {
+      M(g, PLN(w, h, pitch, +shift.toFixed(4)), sm, x + dx, y0 + 2 + h / 2, z + dz, {
         ry,
         ns: 1,
         nopick: 1,
@@ -2036,7 +580,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const g = new THREE.Group(),
       bays = S.bays,
       { sx, sz, Dp, H, beamLen, gap } = D;
-    const pd = plateDims();
+    const pd = plateDims(S, D);
     const shimH = S.shims * 0.0625,
       y0 = shimH + pd.t;
     const pitch = beamLen + sx;
@@ -2055,7 +599,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       const frameTag = (TAG = { type: "frame", level: 0, pos: i });
       for (const s of [-1, 1]) {
         const z = (s * (Dp - sz)) / 2;
-        postObj(g, mt, x, z, Hi, y0, ghost, S.slot);
+        postObj(g, mt, x, z, Hi, y0, ghost, S.slot, s);
         M(g, BOX(pd.x, pd.t, pd.z), mt.plate, x, shimH + pd.t / 2, z);
         if (S.shims > 0)
           M(g, BOX(pd.x - 0.3, shimH, pd.z - 0.3), mt.shim, x, shimH / 2, z);
@@ -2218,37 +762,44 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(D.clearOpen, D.beamH * 0.55, 0.3), mt.beam, cx, L.top - D.beamH * 0.275, z - s * (D.beamW / 2 + 1.65));
           }
           for (const e of [-1, 1]) {
-            // The bracket that fixes the beam to the frame is the same for every beam type: an angle with a corner. One
-            // face covers the inner face of the post (the beam is fixed to it), the other is bent at 90 degrees round the
-            // post and covers its slotted face, with hex bolts in the part that goes down along the frame under the beam.
-            // Only the height changes: the C beam bracket is twice the height of the beam (it goes down under it); for the
-            // other beams it has the height of the beam.
+            // The connector that fixes the beam to the frame: one leg against the inner face of the post, the other round
+            // the corner on its slotted face, narrower than the post so that the outer column of holes stays visible.
             const xe = cx + e * (D.clearOpen / 2);
-            const isC = D.bType === "cchan";
-            const plateH = isC ? D.beamH * 2 : D.beamH;
-            const plateTop = isC ? L.top + 0.25 : L.top;
-            const lower = isC ? plateH - (D.beamH + 0.25) : 0;
+            const br = connectorSpec(S.slot, D.beamH, S.safety, L.top);
+            const plateH = br.height;
+            const plateTop = L.top + br.over;
             const plateY = plateTop - plateH / 2;
             const zB = z + s * (sz / 2 + 0.175);
+            const cw = sx * 0.6;
             M(g, BOX(0.35, plateH, sz), mt.beam, xe - e * 0.18, plateY, z, { ns: 1 });
-            M(g, BOX(sx, plateH, 0.35), mt.beam, xe + e * (sx / 2), plateY, zB, { ns: 1 });
+            M(g, BOX(cw, plateH, 0.35), mt.beam, xe + e * (cw / 2), plateY, zB, { ns: 1 });
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
+            M(g, BOX(0.14, plateH, 0.2), mt.beam, xe + e * (cw - 0.07), plateY, zB + s * 0.24, { ns: 1 });
             if (!ghost) {
-              // The bolt holes on the slotted face: 4 for a C beam, 2 for the other beams. What sits in each hole depends
-              // on the safety pin: nothing, a drop-in pin, a bolt of the bolt-lock pin, or a heavy-duty pin with its retainer.
-              const nH = isC ? 4 : 2;
-              const rh = Math.min(0.6, plateH / (nH * 2.6));
-              const xh = xe + e * (sx / 2);
+              const xh = xe + e * (cw / 2);
               const zh = z + s * (sz / 2 + 0.35);
-              for (let q = 0; q < nH; q++) {
-                const yh = plateTop - (plateH * (q + 0.5)) / nH;
-                M(g, CYL(rh * 0.85, 0.05, 12), mt.guardDark, xh, yh, zh + s * 0.03, { rx: Math.PI / 2, ns: 1 });
-                if (S.safety === "drop") {
-                  M(g, CYL(0.16, 1.2, 6), mt.hw, xh, yh, zh + s * 0.6, { rx: Math.PI / 2, ns: 1 });
-                  M(g, CYL(rh, 0.14, 12), mt.hw, xh, yh, zh + s * 1.25, { rx: Math.PI / 2, ns: 1 });
-                } else if (S.safety === "lock" || S.safety === "hd") {
-                  M(g, CYL(rh, 0.5, 6), mt.hw, xh, yh, zh + s * 0.3, { rx: Math.PI / 2, ns: 1 });
-                  if (S.safety === "hd") M(g, CYL(rh * 1.3, 0.12, 12), mt.hw, xh, yh, zh + s * 0.62, { rx: Math.PI / 2, ns: 1 });
+              const along = { rx: Math.PI / 2, ns: 1 };
+              for (const mark of br.marks) {
+                const yh = plateTop - mark.y;
+                const disc = (mat, r, depth, out, sides = 14) => M(g, CYL(r, depth, sides), mat, xh, yh, zh + s * out, along);
+                if (mark.type === "tab") {
+                  // a punched hook: the window, wider at the top, with the tongue bent out under it
+                  M(g, TRAP(0.62, 0.42, 0.85), mt.guardDark, xh, yh, zh + s * 0.01, { ns: 1 });
+                  M(g, BOX(0.42, 0.16, 0.18), mt.beam, xh, yh - 0.36, zh + s * 0.08, { ns: 1 });
+                } else if (mark.type === "hole") disc(mt.guardDark, 0.25, 0.05, 0.01);
+                else if (mark.type === "slot") M(g, BOX(0.24, 0.6, 0.05), mt.guardDark, xh, yh, zh + s * 0.01, { ns: 1 });
+                else if (mark.type === "rivet") {
+                  disc(mt.hw, 0.45, 0.14, 0.05);
+                  disc(mt.hw, 0.22, 0.14, 0.17);
+                } else if (mark.type === "bolt") {
+                  disc(mt.hw, 0.55, 0.1, 0.05);
+                  disc(mt.hw, 0.4, 0.4, 0.28, 6);
+                } else if (mark.type === "pin") {
+                  disc(mt.hw, 0.14, 1.2, 0.4, 6);
+                  disc(mt.hw, 0.34, 0.14, 1.0, 12);
+                } else {
+                  disc(mt.hw, 0.36, 0.4, 0.2, 6);
+                  if (mark.type === "hdlock") disc(mt.hw, 0.55, 0.12, 0.45, 12);
                 }
               }
             }
@@ -2328,10 +879,14 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 BOX(1.5, 1, Dp - sz + 2),
                 mt.spacer,
                 pcx + e * (ss[p % ss.length].pw) * 0.33,
-                L.top + 0.5,
+                S.barStyle === "instep" ? L.top - 0.5 : L.top + 0.5,
                 0,
               );
           }
+          if (S.barStyle === "bolted")
+            for (let p = 0; p < D.n; p++)
+              for (const e of [-1, 1])
+                for (const s of [-1, 1]) M(g, CYL(0.4, 0.3, 6), mt.anchor, x0 + px[p] + e * ss[p % ss.length].pw * 0.33, L.top + 1.1, s * bz, { ns: 1 });
         }
         if (pallets) {
           const px = D.palletXAt(k),
@@ -2350,7 +905,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         const cols = S.orgCols === "auto" ? Math.max(2, Math.round(D.clearOpen / 12)) : Math.max(1, +S.orgCols);
         const cw = D.clearOpen / cols;
         const rh = S.orgBinH;
-        const rows = organizerRows();
+        const rows = organizerRows(S, D);
         MS.orgFabric.color.set(ORG_COLORS[S.orgColor]);
         const topY = L.base + L.open - 3; // just under the beam above
         const depth = Dp - sz - 4;
@@ -2522,7 +1077,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     autoLines.clear();
     const sol = buildAssembly(false);
     content.add(sol.g);
-    if (S.tie !== "none") {
+    if (D.tie) {
       const gh = buildAssembly(true);
       gh.g.scale.z = -1;
       gh.g.position.z = 2 * D.zmax + S.aisle;
@@ -2548,7 +1103,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       Math.ceil(
         (Math.max(
           D.length,
-          D.width + (S.tie !== "none" ? S.aisle + D.width : 0),
+          D.width + (D.tie ? S.aisle + D.width : 0),
         ) +
           300) /
           24,
@@ -2935,12 +1490,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const on = ray.ray.intersectPlane(grab.plane, new THREE.Vector3());
     if (!on) return;
     const frame = grab.part.type === "frame";
-    const step = frame ? STEP : PITCH;
+    const step = frame ? STEP : D.pitch;
     const wanted = Math.round((on.y - grab.point.y) / step) * step;
     let next, delta;
     if (frame) {
       // never lower than what holds the top beam
-      const lowest = Math.ceil((D.lv[D.B].top + 3) / STEP) * STEP;
+      const lowest = Math.ceil(D.lv[D.B].top / STEP) * STEP;
       const height = Math.max(lowest, grab.height + wanted);
       delta = height - grab.height;
       next = { ...grab.start, frameH: delta ? height : grab.start.frameH };
@@ -3192,6 +1747,11 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     }
     clearLabels(liveLabels);
   }
+  function ftin(v) {
+    const f = Math.floor(v / 12),
+      i = v - f * 12;
+    return `${f}' ${i.toFixed(1)}"`;
+  }
   function txtOf(a, b) {
     const d = a.distanceTo(b);
     return `${d.toFixed(2)}"  (${ftin(d)})`;
@@ -3277,7 +1837,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       if (selected.type !== "beam") return;
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
-        return moveLevel(selected.level, e.key === "ArrowUp" ? PITCH : -PITCH);
+        return moveLevel(selected.level, e.key === "ArrowUp" ? D.pitch : -D.pitch);
       }
       if (e.key === "Delete" || e.key === "Backspace") return deleteLevel(selected.level);
       return;
@@ -3344,9 +1904,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       units: "in/lb",
       config: structuredClone(S),
       skus: SKUS.filter((k) => S.skuIds.includes(k.id)),
-      derived: derivedModel(),
+      derived: derivedModel(S, D),
       bom: BOMROWS.map((r) => ({ ...r })),
     };
+  }
+  function exportDXF() {
+    dl(new Blob([toDXF(content)], { type: "application/dxf" }), "selective-rack.dxf");
   }
   function exportGLB(onError?: () => void) {
     new GLTFExporter().parse(
@@ -3378,8 +1941,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         units: Array.isArray(k.units) && k.units.length ? k.units : undefined,
       }))
       .filter((k) => k.l > 0 && k.w > 0 && k.h > 0);
-    addSavedSkus();
-    followRenamed();
+    addSavedSkus(S, SKUS);
+    followRenamed(S, SKUS);
     S.skuIds = S.skuIds.filter((i) => SKUS.some((k) => k.id === i));
     if (!S.skuIds.length && SKUS[0]) S.skuIds = [SKUS[0].id];
     const validLevelSkus = {};
@@ -3391,14 +1954,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     update();
   }
   function setConfig(c) {
-    const old = !!c && c.deckVer !== 2;
-    S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
-    // Configurations saved before wire mesh became the default deck of every level: they come to it.
-    if (old) {
-      S.levelDeck = [];
-      S.deck = "wire";
-    }
-    S.deckVer = 2;
+    S = migrate(c);
     update();
   }
   function describeConfig(c) {
@@ -3407,14 +1963,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       shownSkus = SKUS;
     SKUS = [...SKUS];
     try {
-      S = Object.assign(structuredClone(DEF), structuredClone(c || {}));
-      if (c && c.deckVer !== 2) {
-        S.levelDeck = [];
-        S.deck = "wire";
-      }
-      S.deckVer = 2;
-      normalize();
-      D = derive();
+      S = migrate(c);
+      normalize(S, SKUS);
+      D = derive(S, SKUS);
       D.steel = 0; // the weight of steel comes with the bill of materials, which is not needed here
       // every position of every level, for the measures of the elevation report (not saved with the project)
       const positions = Object.fromEntries(
@@ -3430,7 +1981,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
           ];
         }),
       );
-      return structuredClone({ config: S, derived: { ...derivedModel(), positions } });
+      return structuredClone({ config: S, derived: { ...derivedModel(S, D), positions } });
     } finally {
       S = shownS;
       D = shownD;
@@ -3601,12 +2152,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   function update() {
     if (disposed) return;
-    normalize();
+    normalize(S, SKUS);
     remember();
-    D = derive();
-    buildBOM();
-    CHECKS = buildChecks();
-    SUMMARY = computeSummary();
+    compute();
     schedule3D();
     if (first3D) {
       first3D = false;
@@ -3666,6 +2214,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     removeMeasure,
     getExport,
     describeConfig,
+    exportDXF,
     exportGLB,
     dispose() {
       if (disposed) return;
@@ -3711,7 +2260,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   window.SystemConfigurator = {
     getConfig: () => structuredClone(S),
     setConfig,
-    getDerived: derivedModel,
+    getDerived: () => derivedModel(S, D),
     getBOM: () => BOMROWS.map((r) => ({ ...r })),
     getExport,
     setSkus,
@@ -3726,8 +2275,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     exportGLB,
   };
 
-  normalize();
-  D = derive();
+  normalize(S, SKUS);
+  D = derive(S, SKUS);
   update();
   loop();
   return api;

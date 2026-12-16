@@ -1,8 +1,6 @@
 /** Editing the levels of a bay from the 3D view: moving a beam, adding a level, removing one. Plain changes of the
  *  configuration, so that the forms, the bill of materials and the report follow. */
 export const MIN_OPENING = 12;
-/** The pitch of the holes of the posts: a beam moves from one to the next. */
-export const PITCH = 2;
 
 export type Levels = {
   levels: number;

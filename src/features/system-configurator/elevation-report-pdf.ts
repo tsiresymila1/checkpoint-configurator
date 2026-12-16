@@ -174,7 +174,7 @@ function post(d: jsPDF, x: number, w: number, H: number, k: number): void {
 }
 
 /** A beam seen from the front, its wire mesh deck on top and the connectors on the uprights. */
-function beam(d: jsPDF, x1: number, x2: number, y: number, h: number, pw: number, level: any, holes: number): void {
+function beam(d: jsPDF, x1: number, x2: number, y: number, h: number, pw: number, level: any, bracket: any): void {
   box(d, x1, y, x2 - x1, h, BEAM, rgb(PALETTE.beamEdge), 0.5);
   line(d, x1 + 1, y + h * 0.68, x2 - 1, y + h * 0.68, rgb(PALETTE.beamEdge), 0.4);
   if (level.deck === "wire") {
@@ -188,9 +188,9 @@ function beam(d: jsPDF, x1: number, x2: number, y: number, h: number, pw: number
     bh = h + 3;
   for (const bx of [x1 - bw * 0.7, x2 - bw * 0.3]) {
     box(d, bx, y - 1, bw, bh, [240, 188, 30], [60, 40, 0], 0.35);
-    const n = Math.min(4, Math.max(2, holes));
     d.setFillColor(20, 20, 20);
-    for (let i = 0; i < n; i++) d.circle((bx + bw / 2) * U, (y - 1 + (bh * (i + 0.5)) / n) * U, Math.min(bw / 4, bh / (n * 2.6)) * U, "F");
+    for (const mark of bracket?.marks ?? [])
+      if (mark.type !== "slot") d.circle((bx + bw / 2) * U, (y - 1 + (bh * mark.y) / bracket.height) * U, Math.min(bw / 4, bh / 12) * U, "F");
   }
 }
 
@@ -362,7 +362,7 @@ function elevation(d: jsPDF, s: Shape, x: number, k: number): void {
   const beams = levels.filter((l) => num(l.beamTop, 0) > 0);
   for (const l of beams) {
     const y = Y(num(l.beamTop, 0));
-    beam(d, clearX, clearX + clear, y, beamH, pw, l, num(derived.bracket?.holes, 2));
+    beam(d, clearX, clearX + clear, y, beamH, pw, l, derived.bracket);
     line(d, right + 1.5, y, right + 9, y, DIM, 0.7);
     text(d, `${fmt(num(l.beamTop, 0))}"`, right + 11, y + 4, 11, DIM, { bold: false, max: RIGHT - 11 });
   }

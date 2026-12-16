@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   value: string;
   onValueChange: (value: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
   disabled?: boolean;
   placeholder?: string;
   className?: string;
@@ -53,6 +53,7 @@ export function Select({
               <Primitive.Item
                 key={option.value}
                 value={option.value}
+                disabled={option.disabled}
                 className="ui-select-option"
               >
                 <Primitive.ItemText>{option.label}</Primitive.ItemText>

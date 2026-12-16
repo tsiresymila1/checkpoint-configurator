@@ -127,6 +127,19 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 
 /* Summary + BOM */
 .system-configurator .sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--heading,var(--primary));display:flex;justify-content:space-between;align-items:center}
+.system-configurator .system-configurator-info{margin:0;padding:8px 10px;border:1px dashed var(--border);border-radius:6px;font-size:13px}
+.system-configurator .grp>summary [data-slot="badge"],.system-configurator .grp>summary .ui-badge{margin-left:8px;font-size:10px;vertical-align:middle}
+.system-configurator .more>summary{cursor:pointer;font-size:12px;color:var(--muted-foreground)}
+.system-configurator .more>summary.sh{color:var(--heading,var(--primary))}
+@media(min-width:761px){
+  .system-configurator.no-config main{grid-template-columns:minmax(0,1fr) 320px}
+  .system-configurator.no-side main{grid-template-columns:340px minmax(0,1fr)}
+  .system-configurator.no-config.no-side main{grid-template-columns:minmax(0,1fr)}
+  .system-configurator.no-config #config,.system-configurator.no-side #side{display:none}
+  .system-configurator.no-config #stage,.system-configurator.no-side #stage{grid-column:auto;grid-row:auto}
+  .system-configurator.no-config #side{grid-column:auto;grid-row:auto}
+}
+@media(max-width:760px){.system-configurator .toolbar .panels{display:none}}
 .system-configurator .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .system-configurator .kpi{border:1px solid var(--border);border-radius:6px;background:var(--surface-soft);padding:8px 11px}
 .system-configurator .kpi small{display:block;color:var(--muted-foreground);font-size:11.5px}

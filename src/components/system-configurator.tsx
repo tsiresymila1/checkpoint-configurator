@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -48,6 +48,8 @@ const encode = (value: any) => JSON.stringify(value);
 const decode = (value: string) => JSON.parse(value);
 const num = (value: any) => Math.round(Number(value) || 0);
 const CUSTOM = "__custom__";
+/** A choice that does not go with the rest stays listed, greyed out, with the reason. */
+const choice = ([value, label, why]: [any, string, string?]) => ({ value: encode(value), label: why ? `${label} — ${why}` : label, disabled: !!why });
 const UNIT = /^\s*-?[0-9.]+\s*(in|ft|kg|lb|lbs|mm|cm|m)\b/i;
 
 /** The unit of a select whose choices are measures (inches, feet, kg…): then a value of one's own can be typed. */
@@ -94,18 +96,29 @@ function Field({ field, engine }: FieldProps) {
   const [customOpen, setCustomOpen] = useState(false);
   if (!field.visible) return null;
 
+  if (field.type === "info") {
+    return (
+      <div className="system-configurator-field">
+        <label>{field.label}</label>
+        <p className="system-configurator-info">{(field.options ?? []).find(([option]) => option === value)?.[1]}</p>
+        {field.hint && <p className="hint">{field.hint}</p>}
+      </div>
+    );
+  }
+
   if (field.type === "seg") {
     return (
       <div className="system-configurator-field">
         <label>{field.label}</label>
         <div className="system-configurator-seg">
-          {(field.options ?? []).map(([option, label], i) => (
+          {(field.options ?? []).map(([option, label, why], i) => (
             <Button
               key={i}
               type="button"
               size="sm"
               variant={option === value ? "default" : "outline"}
-              disabled={field.disabled}
+              disabled={field.disabled || !!why}
+              title={why}
               onClick={() => field.key && engine.setField(field.key, option)}
             >
               {label}
@@ -208,7 +221,7 @@ function Field({ field, engine }: FieldProps) {
             engine.setField(field.key, decode(v));
           }}
           options={[
-            ...(field.options ?? []).map(([option, label]) => ({ value: encode(option), label })),
+            ...(field.options ?? []).map(choice),
             ...(unit ? [{ value: CUSTOM, label: "Custom…" }] : []),
           ]}
           disabled={field.disabled}
@@ -384,7 +397,7 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
     <div className="system-configurator-field">
       <label>Levels</label>
       <p className="hint" style={{ margin: "0 0 6px" }}>
-        Clear opening = height from the level surface to the underside of the next beam. Minimum 12 in.
+        Clear opening = height from the level surface to the underside of the next beam, raised to the next hole of the post. Minimum 12 in.
       </p>
       <Table className="lv">
         <TableHeader>
@@ -408,7 +421,7 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
                     min={12}
                     step={1}
                     value={opening}
-                    placeholder={String(snapshot.derived.openAuto ?? "")}
+                    placeholder={String(level.openAuto ?? "")}
                     onChange={(e) => {
                       const raw = e.target.value;
                       if (raw === "") {
@@ -508,18 +521,32 @@ function LevelsPanel({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; eng
   );
 }
 
+/** A card opened next to the part clicked stays whole inside the view: moved up when it would run past the bottom. */
+function useInView(x: number, y: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current,
+      view = card?.offsetParent as HTMLElement | null;
+    if (!card || !view) return;
+    card.style.top = `${Math.max(8, Math.min(y, view.clientHeight - card.offsetHeight - 8))}px`;
+    card.style.left = `${Math.max(8, Math.min(x, view.clientWidth - card.offsetWidth - 8))}px`;
+  });
+  return ref;
+}
+
 /** The settings of the configuration that belong to a frame or to its protector, the same fields as in the form. */
 function FrameCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
   const part = snapshot.selection!;
+  const card = useInView(part.x, part.y);
   const guard = part.type === "guard";
   const title = guard ? "End-of-row protector" : `Frame ${(part.pos ?? 0) + 1} · ${part.frame}"`;
-  const keys = guard ? ["guard", "guardH", "guardWhere"] : ["bayType", "frameH", "frameD", "brace", "braceConn", "profile", "plate", "anchor", "guard"];
+  const keys = guard ? ["guard", "guardH", "guardWhere"] : ["bayType", "topExt", "endFrame", "frameH", "frameD", "profile", "brace", "braceConn", "plate", "anchor", "guard"];
   const all = snapshot.groups.flatMap((g) => g.fields);
   // each field of a measure of its own follows the list that offers "Custom…"
   const custom: Record<string, string> = { profile: "profileCustom", anchor: "anchorCustom" };
   const fields = keys.flatMap((key) => [all.find((f) => f.key === key), all.find((f) => f.type === "custom" && f.customKey === custom[key])]).filter(Boolean) as FieldDescriptor[];
   return (
-    <div className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
+    <div ref={card} className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
       <div className="edit-card-head">
         <b>{title}</b>
         <Button type="button" size="xs" variant="ghost" aria-label="Close" onClick={() => engine.select(null)}>
@@ -558,11 +585,13 @@ function FloorOptions({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; en
 function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engine: ConfiguratorEngine }) {
   const part = snapshot.selection;
   const [typed, setTyped] = useState<string | null>(null);
+  const card = useInView(part?.x ?? 0, part?.y ?? 0);
   useEffect(() => setTyped(null), [part?.level, part?.type, part?.top]);
   if (!part) return null;
   if (part.type === "frame" || part.type === "guard") return <FrameCard snapshot={snapshot} engine={engine} />;
   const products = snapshot.skus.map((sku) => ({ value: sku.id, label: sku.id + " – " + sku.name }));
   const load = part.type === "load";
+  const pitch: number = snapshot.derived.pitch;
   const position = part.pos ?? 0;
   const shown = part.skus[load ? position : 0] ?? "";
   const mixed = new Set(part.skus).size > 1;
@@ -572,7 +601,7 @@ function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; e
     setTyped(null);
   };
   return (
-    <div className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
+    <div ref={card} className="edit-card" style={{ left: part.x, top: part.y }} role="dialog" aria-label={title}>
       <div className="edit-card-head">
         <b>{title}</b>
         <Button type="button" size="xs" variant="ghost" aria-label="Close" onClick={() => engine.select(null)}>
@@ -584,20 +613,20 @@ function SelectionCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; e
           <label>
             Top of the beam (in)
             <span className="edit-card-row">
-              <Button type="button" size="xs" variant="outline" aria-label="Lower the beam by 2 inches" onClick={() => engine.moveLevel(part.level, -2)}>
-                − 2"
+              <Button type="button" size="xs" variant="outline" aria-label={`Lower the beam by ${pitch} inches`} onClick={() => engine.moveLevel(part.level, -pitch)}>
+                − {pitch}"
               </Button>
               <Input
                 type="number"
-                step={2}
+                step={pitch}
                 aria-label="Top of the beam in inches"
                 value={typed ?? Math.round(part.top * 10) / 10}
                 onChange={(e) => setTyped(e.target.value)}
                 onBlur={commit}
                 onKeyDown={(e) => e.key === "Enter" && commit()}
               />
-              <Button type="button" size="xs" variant="outline" aria-label="Raise the beam by 2 inches" onClick={() => engine.moveLevel(part.level, 2)}>
-                + 2"
+              <Button type="button" size="xs" variant="outline" aria-label={`Raise the beam by ${pitch} inches`} onClick={() => engine.moveLevel(part.level, pitch)}>
+                + {pitch}"
               </Button>
             </span>
           </label>
@@ -694,48 +723,44 @@ function SidePanel({
   snapshot: ConfiguratorSnapshot;
   engine: ConfiguratorEngine;
 }) {
-  const [presetName, setPresetName] = useState("");
   const [exportProblem, setExportProblem] = useState("");
-  const [presets, setPresets] = useState<Array<{ name: string; config: any }>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("sysconf.presets.v1") || "[]");
-    } catch {
-      return [];
-    }
-  });
   const derived = snapshot.derived;
-  const exportPayload = useCallback(() => engine.getExport(), [engine]);
-
-  const savePresets = (next: typeof presets) => {
-    setPresets(next);
-    localStorage.setItem("sysconf.presets.v1", JSON.stringify(next));
-  };
+  const problems = [...snapshot.checks].filter((c) => c.s !== "ok").sort((a, b) => Number(b.s === "bad") - Number(a.s === "bad"));
 
   return (
     <>
       <div className="sh">Summary</div>
       <div className="kpis">
-        <div className="kpi"><small>Overall length</small><b>{Math.round(derived.length)}"</b></div>
+        <div className="kpi"><small>Beam length</small><b>{Math.round(derived.beamLength)}"</b></div>
         <div className="kpi"><small>Overall depth</small><b>{Math.round(derived.width)}"</b></div>
-        <div className="kpi"><small>Frame height</small><b>{derived.H}"</b></div>
+        <div className="kpi"><small>Frame (H × D)</small><b>{[...new Set<number>(derived.frameHeights)].join('" / ')}" × {derived.Dp}"</b></div>
+        <div className="kpi"><small>Beam (assumed)</small><b>{derived.beamSize}" {derived.bType === "cchan" ? "C channel" : derived.bType === "step" ? "step" : "box"}</b></div>
+        <div className="kpi"><small>Pallet (L × W × H)</small><b>{derived.pwMax} × {derived.pdMax} × {derived.hMax}"</b></div>
         <div className="kpi"><small>Pallet positions</small><b>{snapshot.summary.positions}</b></div>
         <div className="kpi"><small>Max load per bay</small><b>{snapshot.summary.bayLoad.toLocaleString("en-US")} lb</b></div>
         <div className="kpi"><small>Steel (est.)</small><b>{Math.round(derived.steel).toLocaleString("en-US")} lb</b></div>
       </div>
-      <div className="sh">Checks</div>
-      {snapshot.checks.map((check, i) => (
+      <div className="sh">To fix or confirm</div>
+      {problems.map((check, i) => (
         <div className="chk" key={i}>
           <i className={check.s} />
           <span>{check.t}</span>
         </div>
       ))}
+      {!problems.length && <p className="note">Nothing to fix.</p>}
+      <details className="more">
+        <summary>{snapshot.checks.length - problems.length} checks passed</summary>
+        {snapshot.checks.filter((c) => c.s === "ok").map((check, i) => (
+          <div className="chk" key={i}>
+            <i className={check.s} />
+            <span>{check.t}</span>
+          </div>
+        ))}
+      </details>
       <div className="sh">Export / integrate</div>
       <div className="actions">
-        <Button type="button" size="sm" onClick={() => download("selective-rack-config.json", JSON.stringify(exportPayload(), null, 2), "application/json")}>
-          Config JSON
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(JSON.stringify(exportPayload(), null, 2))}>
-          Copy JSON
+        <Button type="button" size="sm" onClick={() => engine.exportDXF()}>
+          CAD (DXF)
         </Button>
         <Button
           type="button"
@@ -763,42 +788,11 @@ function SidePanel({
           {exportProblem}
         </p>
       )}
-      <div className="sh">Configurations (multi-config)</div>
-      <div className="actions">
-        <Input
-          placeholder="Configuration name"
-          value={presetName}
-          onChange={(e) => setPresetName(e.target.value)}
-          aria-label="Configuration name"
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const name = presetName.trim() || `Configuration ${presets.length + 1}`;
-            savePresets([...presets, { name, config: structuredClone(snapshot.config) }]);
-            setPresetName("");
-          }}
-        >
-          Save current
-        </Button>
-      </div>
-      {presets.map((preset, i) => (
-        <div className="system-configurator-preset" key={i}>
-          <Badge variant="secondary">{preset.name}</Badge>
-          <Button type="button" size="xs" variant="ghost" onClick={() => engine.setConfig(structuredClone(preset.config))}>
-            Apply
-          </Button>
-          <Button type="button" size="xs" variant="ghost" onClick={() => savePresets(presets.filter((_, j) => j !== i))}>
-            Delete
-          </Button>
-        </div>
-      ))}
       <p className="note">
         Quantities are computed from the selected configuration. Beam capacities, steel weights and the checks are indicative only – not an engineered design. Verify against manufacturer load tables / RMI MH16.1 before issuing.
       </p>
-      <div className="sh">Bill of materials</div>
+      <details className="more">
+      <summary className="sh">Bill of materials</summary>
       <Table className="bom">
         <TableHeader>
           <TableRow>
@@ -807,23 +801,25 @@ function SidePanel({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {snapshot.bom.map((row, i) =>
-            row.sec && snapshot.bom.findIndex((r) => r.sec === row.sec) === i ? (
-              <TableRow key={`sec-${i}`} className="sec">
-                <TableCell colSpan={2}>{row.sec}</TableCell>
-              </TableRow>
-            ) : (
-              <TableRow key={i}>
+          {snapshot.bom.map((row, i) => (
+            <Fragment key={i}>
+              {snapshot.bom[i - 1]?.sec !== row.sec && (
+                <TableRow className="sec">
+                  <TableCell colSpan={2}>{row.sec}</TableCell>
+                </TableRow>
+              )}
+              <TableRow>
                 <TableCell>
                   {row.item}
                   <small>{row.spec}</small>
                 </TableCell>
                 <TableCell className="system-configurator-qty">{row.qty}</TableCell>
               </TableRow>
-            ),
-          )}
+            </Fragment>
+          ))}
         </TableBody>
       </Table>
+      </details>
     </>
   );
 }
@@ -835,6 +831,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
   const [error, setError] = useState("");
   const [pane, setPane] = useState("config");
   const [split, setSplit] = useState(false);
+  const [hidden, setHidden] = useState({ config: false, side: false });
   const [bayMenu, setBayMenu] = useState<BayMenuState | null>(null);
   const closeMenu = useCallback(() => setBayMenu(null), []);
   const rightDown = useRef({ x: 0, y: 0 });
@@ -923,7 +920,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
 
   return (
     <div
-      className={`system-configurator pane-${pane}`}
+      className={`system-configurator pane-${pane}${hidden.config ? " no-config" : ""}${hidden.side ? " no-side" : ""}`}
       ref={containerRef}
       data-theme={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
     >
@@ -945,10 +942,13 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       <main>
         <aside id="config">
           {configPanelHeader}
-          {groups.map((group) => (
+          {groups.map((group, index) => (
             <Fragment key={group.title}>
-              <details className="grp" open>
-                <summary>{group.title}</summary>
+              <details className="grp" open={index < 3}>
+                <summary>
+                  {group.title}
+                  {group.owner === "engineering" && <Badge variant="secondary" title="Chosen as an assumption until the engineering study">Engineering</Badge>}
+                </summary>
                 <div className="gb">
                   {group.fields.map((field, i) => {
                     if (field.type === "skus")
@@ -982,6 +982,13 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
           {bayMenu && snapshot && engineRef.current && <BayMenu menu={bayMenu} snapshot={snapshot} engine={engineRef.current} onClose={closeMenu} />}
           <div id="overlay" />
           <div className="toolbar">
+            <div className="tg panels">
+              {(["config", "side"] as const).map((name) => (
+                <Button key={name} type="button" size="xs" variant={hidden[name] ? "outline" : "default"} aria-pressed={!hidden[name]} onClick={() => setHidden((h) => ({ ...h, [name]: !h[name] }))}>
+                  {name === "config" ? "Settings" : "Summary"}
+                </Button>
+              ))}
+            </div>
             <div className="tg">
               <Button type="button" size="xs" variant={split ? "default" : "outline"} aria-pressed={split} onClick={() => setSplit((v) => !v)}>
                 2D + 3D
