@@ -23,7 +23,8 @@ export function connectorSpec(system: string, beamH: number, safety = "none", to
     // An angle with round-headed rivets on 2" centres, a slot near each end.
     const n = Math.max(3, Math.floor((height - 2) / 2));
     const marks: ConnectorMark[] = Array.from({ length: n }, (_, i) => ({ y: 2 + 2 * i, type: "rivet" }));
-    marks.push({ y: 0.7, type: "slot" }, { y: height - 0.7, type: "slot" }, { y: 3, type: lock });
+    // the safety pin goes under the last rivet, where the lower slot would be
+    marks.push({ y: 0.7, type: "slot" }, { y: height - 0.9, type: lock });
     return { height, over: 0.25, marks };
   }
   // Structural: an angle punched every 1", bolted through the two holes, 3" apart, that face a hole of the post. No

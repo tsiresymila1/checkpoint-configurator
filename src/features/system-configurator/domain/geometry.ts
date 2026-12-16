@@ -237,7 +237,7 @@ export function derive(S, SKUS) {
   const autoH = fit(reqH);
   // A frame always holds its top beam: a lower height is raised, as a beam length too short is.
   const frameHAdjusted = S.frameH !== "auto" && +S.frameH < s2 - 1e-6;
-  const H = S.frameH === "auto" ? autoH : frameHAdjusted ? fit(s2) : +S.frameH;
+  const H = S.frameH === "auto" ? autoH : frameHAdjusted ? autoH : +S.frameH;
   const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
   const Hend = S.frameH === "auto" ? fit(reqEnd) : H;
   const b2b = S.rowType === "b2b",

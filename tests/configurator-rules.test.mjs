@@ -115,3 +115,11 @@ test('the two bolts of a structural beam always face holes punched every 3" in t
     for (const h of heights) assert.equal((h - 0.25) % POST_HOLES.bolted, 0)
   }
 })
+
+test('a flush frame and a too short typed height raise no false alarm', () => {
+  const bad = (patch) => run(patch).checks.filter((c) => c.s === 'bad' && /frame height|Beam level/i.test(c.t))
+  assert.equal(bad({ topExt: 0 }).length, 0)
+  const short = bad({ frameH: 96 })
+  assert.equal(short.length, 1)
+  assert.ok(short[0].t.includes('raised'))
+})

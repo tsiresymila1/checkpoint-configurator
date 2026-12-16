@@ -160,7 +160,11 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 
 /* Mobile panes */
 .system-configurator #mnav{display:none}
-@media(max-width:1280px){.system-configurator main{grid-template-columns:340px minmax(0,1fr) 320px}}
+@media(max-width:1500px){
+  .system-configurator main{grid-template-columns:300px minmax(0,1fr) 270px}
+  .system-configurator .toolbar{left:8px;right:8px;top:8px;gap:4px}
+  .system-configurator .tg [data-slot=button]{height:28px;padding:0 8px;font-size:12px}
+}
 @media(max-width:1100px) and (min-width:761px){
   .system-configurator main{grid-template-columns:320px minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,38%)}
   .system-configurator #config{grid-column:1;grid-row:1/3}

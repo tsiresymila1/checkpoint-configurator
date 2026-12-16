@@ -99,7 +99,7 @@ export function buildChecks(S, D) {
       `Overhead ties across ${S.aisle}" aisle at frame tops (opposite row shown as ghost, not in BOM).`,
     );
   for (let i = 1; i <= D.B; i++) {
-    if (D.lv[i].top > D.H - 3) {
+    if (D.lv[i].top > D.H + 0.01) {
       add(
         "bad",
         `Beam level ${i} (top ${D.lv[i].top.toFixed(1)}") exceeds frame height.`,

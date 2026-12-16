@@ -565,8 +565,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       [0, -D.sz / 2 - 0.02, Math.PI, D.sx],
     ];
     // The holes repeat at the pitch of the connection system; a channel is punched on its web only.
-    // The side faces carry the bracing: the connection holes are on the faces that look at the aisle.
-    for (const [dx, dz, ry, w] of channel ? faces.slice(side > 0 ? 2 : 3, side > 0 ? 3 : 4) : faces.slice(2)) {
+    // The side faces carry the bracing: the connection holes are on the face that looks at the aisle.
+    for (const [dx, dz, ry, w] of faces.slice(side > 0 ? 2 : 3, side > 0 ? 3 : 4)) {
       M(g, PLN(w, h, pitch, +shift.toFixed(4)), sm, x + dx, y0 + 2 + h / 2, z + dz, {
         ry,
         ns: 1,
@@ -776,7 +776,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
             M(g, BOX(0.14, plateH, 0.2), mt.beam, xe + e * (cw - 0.07), plateY, zB + s * 0.24, { ns: 1 });
             if (!ghost) {
-              const xh = xe + e * (cw / 2);
+              // rivets and bolts sit on a column of holes of the post; the RediRack hooks go in its middle groove
+              const xh = xe + e * (S.slot === "redirack" ? cw / 2 : sx * 0.21);
               const zh = z + s * (sz / 2 + 0.35);
               const along = { rx: Math.PI / 2, ns: 1 };
               for (const mark of br.marks) {
