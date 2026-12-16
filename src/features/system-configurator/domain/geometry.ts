@@ -239,7 +239,7 @@ export function derive(S, SKUS) {
   const frameHAdjusted = S.frameH !== "auto" && +S.frameH < s2 - 1e-6;
   const H = S.frameH === "auto" ? autoH : frameHAdjusted ? autoH : +S.frameH;
   const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
-  const Hend = S.frameH === "auto" ? fit(reqEnd) : H;
+  const Hend = S.frameH === "auto" ? fit(reqEnd) : reqEnd > reqMid ? Math.max(H, fit(topOfLoad)) : H; // a typed height is the one of the other frames
   const b2b = S.rowType === "b2b",
     rows = b2b ? 2 : 1,
     flue = +S.flue;

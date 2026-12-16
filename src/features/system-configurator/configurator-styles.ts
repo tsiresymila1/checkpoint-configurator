@@ -119,6 +119,8 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .snapmark.k-endpoint{background:#2fbf71}
 .system-configurator .snapmark.k-midpoint{width:15px;height:14px;background:#12b5cb;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .system-configurator .snapmark.k-edge{width:15px;height:15px;background:#e5484d;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.system-configurator .snapmark.k-center{width:11px;height:11px;background:#d946ef;transform-origin:center}
+.system-configurator .lbl.meas.level{background:#2fbf71;border-color:#2fbf71;color:#06210f}
 .system-configurator .snapmark.k-face{width:10px;height:10px;border-radius:50%;background:#3b82f6}
 .system-configurator .snapmark.k-axis{width:11px;height:11px;border-radius:50%;background:#ffc247}
 .system-configurator .snaptip{position:absolute;left:0;top:0;margin-top:44px;display:grid;gap:1px;white-space:nowrap;pointer-events:none;z-index:3;padding:5px 9px;border-radius:6px;font:12px/1.35 Roboto,sans-serif;background:color-mix(in srgb,var(--frame) 96%,transparent);border:1px solid var(--border);color:var(--heading,var(--primary));box-shadow:0 4px 14px rgb(0 0 0 / .18)}
@@ -128,7 +130,8 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 /* Summary + BOM */
 .system-configurator .sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--heading,var(--primary));display:flex;justify-content:space-between;align-items:center}
 .system-configurator .system-configurator-info{margin:0;padding:8px 10px;border:1px dashed var(--border);border-radius:6px;font-size:13px}
-.system-configurator .grp>summary [data-slot="badge"],.system-configurator .grp>summary .ui-badge{margin-left:8px;font-size:10px;vertical-align:middle}
+.system-configurator .grp>summary [data-slot="badge"],.system-configurator .grp>summary .ui-badge{margin-left:8px;font-size:10px;vertical-align:middle;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
+:root[data-theme="dark"] .system-configurator .grp>summary [data-slot="badge"]{color:var(--teal)}
 .system-configurator .more>summary{cursor:pointer;font-size:12px;color:var(--muted-foreground)}
 .system-configurator .more>summary.sh{color:var(--heading,var(--primary))}
 @media(min-width:761px){

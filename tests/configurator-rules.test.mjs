@@ -45,6 +45,12 @@ test('flush frames stop at the top beam, on an end bay too', () => {
   assert.equal(derived.Hend, derived.H)
 })
 
+test('the row-end frame goes up to the load even when the frame height is typed', () => {
+  const { derived } = run({ levels: 3, rowType: 'b2b', topExt: 0, bayType: 'left', endFrame: 'load', frameH: 240 })
+  assert.equal(derived.Hmid, 240)
+  assert.ok(derived.Hend >= derived.topOfLoad && derived.Hend > 240, String(derived.Hend))
+})
+
 test('a chosen brace spacing is kept centre to centre', () => {
   assert.equal(run({ panel: 30, frameH: 240 }).derived.bl.ph, 30)
 })

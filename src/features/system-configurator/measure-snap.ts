@@ -2,7 +2,7 @@
  *  a point along it, one of the three axes from the first point. Plain geometry, without the 3D library. */
 export type V3 = [number, number, number];
 export type V2 = [number, number];
-export type SnapKind = "endpoint" | "midpoint" | "edge" | "face" | "axis";
+export type SnapKind = "endpoint" | "midpoint" | "center" | "edge" | "face" | "axis";
 
 /** The axes of the model: along the beams, up, and across the depth of the frame. */
 export const AXES = [
@@ -11,10 +11,15 @@ export const AXES = [
   { name: "Depth", color: "#30a46c" },
 ] as const;
 
-export const SNAP_NAME: Record<SnapKind, string> = { endpoint: "Endpoint", midpoint: "Midpoint", edge: "On edge", face: "On face", axis: "On axis" };
+/** A measure that is level: both ends at the same height. */
+export const LEVEL_COLOR = "#2fbf71";
+
+export const isLevel = (a: V3, b: V3, tolerance = 0.05) => Math.abs(b[1] - a[1]) <= tolerance && Math.hypot(b[0] - a[0], b[2] - a[2]) > tolerance;
+
+export const SNAP_NAME: Record<SnapKind, string> = { endpoint: "Endpoint", midpoint: "Midpoint", center: "Center line", edge: "On edge", face: "On face", axis: "On axis" };
 
 /** How close the pointer has to be, in pixels, for each of them. */
-export const REACH = { endpoint: 12, midpoint: 10, edge: 7, axis: 9 };
+export const REACH = { endpoint: 12, midpoint: 10, center: 5, edge: 7, axis: 9 };
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -77,12 +82,38 @@ export function inferAxis(rayOrigin: V3, rayDir: V3, first: V3, cursor: V2, proj
   return best && { axis: best.axis, point: best.point };
 }
 
-export type Candidate = { kind: "endpoint" | "midpoint" | "edge"; point: V3; off: number };
+/** `slide`: the direction the point is free to move in, for a point taken along a line; `name` says which line. */
+export type Candidate = { kind: "endpoint" | "midpoint" | "center" | "edge"; point: V3; off: number; slide?: V3; name?: string };
 
 /** The candidates within reach, the best first: an end before a middle, a middle before a point of an edge. */
 export function rankSnaps(list: Candidate[]): Candidate[] {
-  const order = { endpoint: 0, midpoint: 1, edge: 2 };
+  const order = { endpoint: 0, midpoint: 1, center: 2, edge: 3 };
   return list.filter((c) => c.off <= REACH[c.kind]).sort((a, b) => order[a.kind] - order[b.kind] || a.off - b.off);
+}
+
+export type MemberLine = { where: "low" | "center" | "high"; name: string; a: V3; b: V3 };
+
+/** The three lines of the face seen of a long part (a brace, a beam, a post): its two sides and its centre line.
+ *  The part is a box: centre, the three unit directions, the half size along each, and the normal of the face under
+ *  the pointer. Nothing for a part that is not long, or seen on its end. */
+export function memberLines(centre: V3, axes: V3[], half: V3, normal: V3): MemberLine[] {
+  const [u, p, q] = [0, 1, 2].sort((i, j) => half[j] - half[i]);
+  if (half[u] < 3 * half[p] || Math.abs(dot(normal, axes[u])) > 0.7) return [];
+  const [n, w] = Math.abs(dot(normal, axes[p])) >= Math.abs(dot(normal, axes[q])) ? [p, q] : [q, p];
+  const face = add(centre, mul(axes[n], half[n] * Math.sign(dot(normal, axes[n]))));
+  const upright = Math.abs(axes[w][1]) > 0.5;
+  const across = upright && axes[w][1] < 0 ? mul(axes[w], -1) : axes[w];
+  const names = upright ? ["Bottom edge", "Center line", "Top edge"] : ["Side", "Center line", "Side"];
+  return (["low", "center", "high"] as const).map((where, k) => {
+    const middle = add(face, mul(across, (k - 1) * half[w]));
+    return { where, name: names[k], a: add(middle, mul(axes[u], -half[u])), b: add(middle, mul(axes[u], half[u])) };
+  });
+}
+
+/** A point free to move along `slide`, brought to the same coordinate as `first` on that direction: straight under it,
+ *  or level with it on an upright part. */
+export function alignAlong(point: V3, first: V3, slide: V3): V3 {
+  return add(point, mul(slide, dot(sub(first, point), slide)));
 }
 
 /** The distance on the screen from the pointer to a segment. */

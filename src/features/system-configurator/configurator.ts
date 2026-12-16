@@ -17,7 +17,7 @@ import { derivedModel } from "./domain/derived-model.ts";
 import { evaluateNormalized } from "./domain/evaluate.ts";
 import { braceLayout, derive, organizerRows, plateDims } from "./domain/geometry.ts";
 import { describeFields } from "./domain/parameters.ts";
-import { AXES, REACH, SNAP_NAME, axisOf, inferAxis, levelWith, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
+import { AXES, LEVEL_COLOR, REACH, SNAP_NAME, alignAlong, axisOf, inferAxis, isLevel, levelWith, memberLines, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
 
 export type FieldDescriptor = {
   listOnly?: boolean;
@@ -298,8 +298,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   scene.add(sun, sun.target);
   const env = new THREE.Group(),
     content = new THREE.Group(),
-    measG = new THREE.Group();
-  scene.add(env, content, measG);
+    measG = new THREE.Group(),
+    neighbours = new THREE.Group(); // the rest of the row, only shown: not framed, measured or exported
+  scene.add(env, content, neighbours, measG);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000),
     new THREE.MeshStandardMaterial({
@@ -346,6 +347,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     MS[k] = mat(COL[k]);
     MG[k] = mat(COL[k], { transparent: true, opacity: 0.2, depthWrite: false });
   }
+  const faded = (color) => mat(color, { transparent: true, opacity: 0.42, depthWrite: false }),
+    NEXT = { post: faded(COL.post), beam: faded(COL.beam) };
   MS.pallet.roughness = 0.9;
   MS.pallet.metalness = 0;
   MS.palletBlue = mat("#1c6fe0", { roughness: 0.55, metalness: 0.02 });
@@ -408,6 +411,9 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     return t;
   }
   const SLOTTEX = {};
+  // Where the two columns of holes stand across a post face, in a picture 64 wide. The connector takes the same place.
+  const HOLE_COLUMNS = { teardrop: [14, 50], redirack: [13.5, 50.5], bolted: [13, 51] };
+  const columnOf = (type) => (32 - (HOLE_COLUMNS[type] ?? HOLE_COLUMNS.bolted)[0]) / 64; // from the middle of the post
   function slotMat(type) {
     if (SLOTTEX[type]) return SLOTTEX[type];
     const t = tex((g, w, h) => {
@@ -419,20 +425,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       };
       // The picture covers one pitch of a face about 3" wide: two columns of holes, either side of the middle.
       if (type === "teardrop") {
-        for (const cx of [14, 50]) {
+        for (const cx of HOLE_COLUMNS.teardrop) {
           g.beginPath();
           g.arc(cx, 22, 7, 0, 7);
           g.fill();
           rr(cx - 4, 24, 8, 22, 4);
         }
       } else if (type === "redirack") {
-        rr(7, 20, 13, 23, 3);
-        rr(44, 20, 13, 23, 3);
-        // the groove down the middle of the post, where the hooks go in
+        for (const cx of HOLE_COLUMNS.redirack) rr(cx - 6.5, 20, 13, 23, 3);
+        // the groove down the middle of the post
         g.fillStyle = "rgba(0,0,0,0.22)";
         g.fillRect(23, 0, 18, h);
       } else {
-        for (const cx of [13, 51]) {
+        for (const cx of HOLE_COLUMNS.bolted) {
           g.beginPath();
           g.ellipse(cx, 32, 6, 6, 0, 0, 7);
           g.fill();
@@ -778,8 +783,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             M(g, BOX(0.35, plateH, 0.35), mt.beam, xe - e * 0.005, plateY, zB, { ns: 1 });
             M(g, BOX(0.14, plateH, 0.2), mt.beam, xe + e * (cw - 0.07), plateY, zB + s * 0.24, { ns: 1 });
             if (!ghost) {
-              // rivets and bolts sit on a column of holes of the post; the RediRack hooks go in its middle groove
-              const xh = xe + e * (S.slot === "redirack" ? cw / 2 : sx * 0.21);
+              // hooks, rivets and bolts sit on the column of holes of the post that is nearest the beam
+              const xh = xe + e * sx * (0.5 - columnOf(S.slot));
               const zh = z + s * (sz / 2 + 0.35);
               const along = { rx: Math.PI / 2, ns: 1 };
               for (const mark of br.marks) {
@@ -800,9 +805,13 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
                 } else if (mark.type === "pin") {
                   disc(mt.hw, 0.14, 1.2, 0.4, 6);
                   disc(mt.hw, 0.34, 0.14, 1.0, 12);
+                } else if (mark.type === "hdlock") {
+                  // a pin through the hole, held by a flat retainer that hangs under its head
+                  disc(mt.hw, 0.22, 0.4, 0.2, 12);
+                  M(g, BOX(0.24, 1.1, 0.08), mt.hw, xh, yh - 0.55, zh + s * 0.42, { ns: 1 });
                 } else {
+                  // the safety bolt and its nut
                   disc(mt.hw, 0.36, 0.4, 0.2, 6);
-                  if (mark.type === "hdlock") disc(mt.hw, 0.55, 0.12, 0.45, 12);
                 }
               }
             }
@@ -1072,14 +1081,34 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     }
     return { g, xs };
   }
+  /** A faded bay where the row goes on: both sides of a middle bay, one side of an end bay. */
+  function buildNeighbours() {
+    GHOST = true;
+    TAG = null;
+    const pitch = D.beamLen + D.sx,
+      edge = (S.bays / 2) * pitch,
+      zc = D.b2b ? [-(D.Dp + D.flue) / 2, (D.Dp + D.flue) / 2] : [0],
+      sides = S.bayType === "left" ? [1] : S.bayType === "right" ? [-1] : [-1, 1];
+    for (const e of sides)
+      for (const z of zc)
+        for (const s of [-1, 1]) {
+          const zs = z + (s * (D.Dp - D.sz)) / 2;
+          M(neighbours, BOX(D.sx, D.Hmid, D.sz), NEXT.post, e * (edge + pitch), D.Hmid / 2, zs);
+          for (let k = 1; k <= D.B; k++)
+            M(neighbours, BOX(D.beamLen, D.beamH, D.beamW), NEXT.beam, e * (edge + pitch / 2), D.lv[k].top - D.beamH / 2, zs);
+        }
+    GHOST = false;
+  }
   function build() {
     content.clear();
+    neighbours.clear();
     GC.forEach((x) => x.dispose());
     GC.clear();
     clearLabels(autoLabels);
     autoLines.clear();
     const sol = buildAssembly(false);
     content.add(sol.g);
+    buildNeighbours();
     if (D.tie) {
       const gh = buildAssembly(true);
       gh.g.scale.z = -1;
@@ -1152,11 +1181,15 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         [-L2 - D.sx / 2 - 16, 0, zf],
         `Depth ${D.width.toFixed(1)}"`,
       );
+      // one height for the bay, or one for each frame when the row-end frame is taller
+      const [hl, hr] = D.frameHeights;
       dim(
         [-L2 - D.sx / 2 - 16, 0, zf],
-        [-L2 - D.sx / 2 - 16, D.H, zf],
-        `Height ${D.H}"`,
+        [-L2 - D.sx / 2 - 16, hl, zf],
+        `Height ${hl}"`,
       );
+      if (hr !== hl)
+        dim([L2 + D.sx / 2 + 16, 0, zf], [L2 + D.sx / 2 + 16, hr, zf], `Height ${hr}"`);
       dim(
         [-L2 + D.sx, 0, zf + 6],
         [-L2 + D.sx + D.clearOpen, 0, zf + 6],
@@ -1179,6 +1212,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
             "Bay " + (b + 1),
             "tag",
           );
+        if (S.bayType !== "middle")
+          addLabel(autoLabels, new THREE.Vector3((S.bayType === "left" ? -1 : 1) * (S.bays / 2) * pitch, 0.5, z), "Row end", "tag");
       });
     }
   }
@@ -1615,11 +1650,25 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const shapes = new Map();
     for (const [dx, dy] of [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [7, 7], [-7, 7], [7, -7], [-7, -7]]) {
       const hit = firstHit(cursor[0] + dx, cursor[1] + dy, rect);
-      if (hit && !hit.object.userData.floor) shapes.set(`${hit.object.uuid}:${hit.instanceId ?? ""}`, hit);
+      const key = hit && `${hit.object.uuid}:${hit.instanceId ?? ""}`;
+      if (hit && !hit.object.userData.floor && !shapes.has(key)) shapes.set(key, hit); // the one under the pointer first
     }
     const list = [];
     const off = (s) => Math.hypot(s[0] - cursor[0], s[1] - cursor[1]);
-    for (const { object, instanceId } of shapes.values()) {
+    const take = (a, b, kind, name) => {
+      const sa = screenOf(a, rect),
+        sb = screenOf(b, rect);
+      if (!sa || !sb || offSegment(cursor, sa, sb) > REACH.endpoint) return;
+      list.push({ kind: "endpoint", point: a, off: off(sa) }, { kind: "endpoint", point: b, off: off(sb) });
+      const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      const sm = screenOf(middle, rect);
+      if (sm) list.push({ kind: "midpoint", point: middle, off: off(sm) });
+      const near = onSegment(ro, rd, a, b),
+        sn = screenOf(near, rect);
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (sn && length) list.push({ kind, name, point: near, off: off(sn), slide: [0, 1, 2].map((i) => (b[i] - a[i]) / length) });
+    };
+    for (const { object, instanceId, face } of shapes.values()) {
       object.updateWorldMatrix(true, false);
       const matrix = object.matrixWorld.clone();
       if (object.isInstancedMesh && instanceId != null) {
@@ -1631,18 +1680,23 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       for (let i = 0; i + 5 < e.length; i += 6) {
         const a = new THREE.Vector3(e[i], e[i + 1], e[i + 2]).applyMatrix4(matrix).toArray(),
           b = new THREE.Vector3(e[i + 3], e[i + 4], e[i + 5]).applyMatrix4(matrix).toArray();
-        const sa = screenOf(a, rect),
-          sb = screenOf(b, rect);
-        if (!sa || !sb || offSegment(cursor, sa, sb) > REACH.endpoint) continue;
-        list.push({ kind: "endpoint", point: a, off: off(sa) }, { kind: "endpoint", point: b, off: off(sb) });
-        const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-        const sm = screenOf(middle, rect);
-        if (sm) list.push({ kind: "midpoint", point: middle, off: off(sm) });
-        const near = onSegment(ro, rd, a, b),
-          sn = screenOf(near, rect);
-        if (sn) list.push({ kind: "edge", point: near, off: off(sn) });
+        take(a, b, "edge");
       }
+      // A long part also has a centre line, and its sides have a name.
+      if (!face) continue;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      const box = object.geometry.boundingBox,
+        size = box.getSize(new THREE.Vector3()).toArray(),
+        columns = [0, 1, 2].map((i) => new THREE.Vector3().setFromMatrixColumn(matrix, i));
+      for (const line of memberLines(
+        box.getCenter(new THREE.Vector3()).applyMatrix4(matrix).toArray(),
+        columns.map((c) => c.clone().normalize().toArray()),
+        columns.map((c, i) => (size[i] * c.length()) / 2),
+        face.normal.clone().transformDirection(matrix).toArray(),
+      ))
+        take(line.a, line.b, line.where === "center" ? "center" : "edge", line.name);
     }
+    list.sort((a, b) => !!b.name - !!a.name);
     return rankSnaps(list).slice(0, 14).find((c) => inSight(c.point, rect)) ?? null;
   }
   /** What the pointer designates: { p, kind, axis, reference }. */
@@ -1665,8 +1719,25 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       const inferred = inferAxis(ro, rd, from, cursor, (q) => screenOf(q, rect));
       if (inferred) return { p: v3(inferred.point), kind: "axis", axis: inferred.axis };
     }
-    if (snap) return { p: v3(snap.point), kind: snap.kind, axis: from ? axisOf(from, snap.point) : -1 };
-    return under ? { p: under.point.clone(), kind: "face", axis: from ? axisOf(from, under.point.toArray()) : -1 } : null;
+    // A point free to move (along a line, or anywhere on a face) is drawn to straight or level with the first one.
+    const aligned = (point, slide) => {
+      if (!from || !V.snap || !slide) return point;
+      const to = alignAlong(point, from, slide),
+        a = screenOf(point, rect),
+        b = screenOf(to, rect);
+      return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) <= REACH.axis ? to : point;
+    };
+    if (snap) {
+      const point = aligned(snap.point, snap.slide);
+      return { p: v3(point), kind: snap.kind, name: snap.name, axis: from ? axisOf(from, point) : -1 };
+    }
+    if (!under) return null;
+    const point = aligned(under.point.toArray(), [0, 1, 0]);
+    return { p: v3(point), kind: "face", axis: from ? axisOf(from, point) : -1 };
+  }
+  /** Green when level; else the colour of the axis it is on. */
+  function toneOf(a, b, axis) {
+    return isLevel(a.toArray(), b.toArray()) ? LEVEL_COLOR : axis >= 0 ? AXES[axis].color : MCOL;
   }
   function deltaText(a, b) {
     return `Length ${Math.abs(b.x - a.x).toFixed(2)}" · Height ${Math.abs(b.y - a.y).toFixed(2)}" · Depth ${Math.abs(b.z - a.z).toFixed(2)}"`;
@@ -1677,16 +1748,19 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     const mark = addLabel(cursorLabels, h.p, "", "snapmark k-" + h.kind);
     mark.el.className = "snapmark k-" + h.kind;
     const axis = h.axis >= 0 ? AXES[h.axis] : null;
-    if (axis && h.kind === "axis") mark.el.style.background = axis.color;
-    const name =
+    const level = !!first && isLevel(first.toArray(), h.p.toArray());
+    if (level) mark.el.style.background = LEVEL_COLOR;
+    else if (axis && h.kind === "axis") mark.el.style.background = axis.color;
+    let name =
       h.kind === "axis"
         ? `${h.locked ? "Locked on" : "On"} ${axis.name.toLowerCase()} axis${h.reference ? ` · level with ${SNAP_NAME[h.reference].toLowerCase()}` : ""}`
-        : `${SNAP_NAME[h.kind]}${axis ? ` · on ${axis.name.toLowerCase()} axis` : ""}`;
+        : `${h.name ?? SNAP_NAME[h.kind]}${axis ? ` · on ${axis.name.toLowerCase()} axis` : ""}`;
+    if (level) name += " · level (horizontal)";
     const tip = addLabel(cursorLabels, h.p, "", "snaptip");
     tip.el.className = "snaptip";
     const title = document.createElement("b");
     title.textContent = name;
-    if (axis) title.style.color = axis.color;
+    if (level || axis) title.style.color = level ? LEVEL_COLOR : axis.color;
     tip.el.appendChild(title);
     for (const line of first ? [txtOf(first, h.p), deltaText(first, h.p)] : [`${h.p.x.toFixed(1)}", ${h.p.y.toFixed(1)}", ${h.p.z.toFixed(1)}"`]) {
       const span = document.createElement("span");
@@ -1755,7 +1829,8 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   function updateLive(p, axis) {
     clearLive();
-    live = addDim(measG, liveLabels, first, p, axis >= 0 ? AXES[axis].color : MCOL, "meas", txtOf(first, p));
+    const level = isLevel(first.toArray(), p.toArray());
+    live = addDim(measG, liveLabels, first, p, toneOf(first, p, axis), level ? "meas level" : "meas", txtOf(first, p));
   }
   function clearLive() {
     if (live) {
@@ -1777,11 +1852,12 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   function addMeasure(a, b) {
     const axis = axisOf(a.toArray(), b.toArray());
-    const m = addDim(measG, measLabels, a, b, axis >= 0 ? AXES[axis].color : MCOL, "meas", txtOf(a, b));
-    if (axis >= 0) m.lab.el.style.borderColor = AXES[axis].color;
+    const level = isLevel(a.toArray(), b.toArray());
+    const m = addDim(measG, measLabels, a, b, toneOf(a, b, axis), level ? "meas level" : "meas", txtOf(a, b));
+    if (!level && axis >= 0) m.lab.el.style.borderColor = AXES[axis].color;
     m.a = a.clone();
     m.b = b.clone();
-    m.text = `<b>${txtOf(a, b)}</b><small>${axis >= 0 ? `On ${AXES[axis].name.toLowerCase()} axis` : deltaText(a, b)}</small>`;
+    m.text = `<b>${txtOf(a, b)}</b><small>${level ? "Level (horizontal) · " : ""}${axis >= 0 ? `On ${AXES[axis].name.toLowerCase()} axis` : deltaText(a, b)}</small>`;
     meas.push(m);
     notify();
   }
