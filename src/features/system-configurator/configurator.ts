@@ -15,7 +15,7 @@ import { connectorSpec, POST_HOLES } from "./domain/connector.ts";
 import { ENNAT_H, ORG_COLORS } from "./domain/catalog.ts";
 import { DEF, addSavedSkus, followRenamed, migrate, normalize } from "./domain/config.ts";
 import { derivedModel } from "./domain/derived-model.ts";
-import { evaluateNormalized } from "./domain/evaluate.ts";
+import { bomForRun, evaluateNormalized } from "./domain/evaluate.ts";
 import { braceLayout, derive, organizerRows, plateDims } from "./domain/geometry.ts";
 import { describeFields } from "./domain/parameters.ts";
 import { AXES, LEVEL_COLOR, REACH, SNAP_NAME, alignAlong, axisOf, inferAxis, isLevel, levelWith, memberLines, offSegment, onAxis, onSegment, rankSnaps } from "./measure-snap.ts";
@@ -97,6 +97,7 @@ export interface ConfiguratorEngine {
   getExport(): any;
   /** The configuration and its derived model for a saved configuration, without showing it. */
   describeConfig(c: any): { config: any; derived: any };
+  bomOf(config: any, bays?: number): any[];
   exportGLB(onError?: () => void): void;
   exportDXF(): void;
   exportSTEP(): void;
@@ -2059,6 +2060,10 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     S = migrate(c);
     update();
   }
+  /** The bill of materials of a run of a saved configuration, without touching the one on screen. */
+  function bomOf(c, bays = 1) {
+    return bomForRun(c, SKUS, bays);
+  }
   function describeConfig(c) {
     const shownS = S,
       shownD = D,
@@ -2321,6 +2326,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     removeMeasure,
     getExport,
     describeConfig,
+    bomOf,
     exportDXF,
     exportSTEP,
     applyProposal: (config) => {

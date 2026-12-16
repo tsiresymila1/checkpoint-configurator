@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { kindLabel, type BomRow } from "./domain/bom-total.ts";
 import { POST_HOLES } from "./domain/connector.ts";
 import { braceLayout, plateDims } from "./domain/geometry.ts";
 import { PALETTE, rgb } from "./palette.ts";
@@ -11,7 +12,7 @@ export type AssemblyInput = {
   name: string;
   config: any;
   derived: any;
-  bom: Array<{ sec: string; item: string; qty: number; spec: string }>;
+  bom: BomRow[];
 };
 
 type RGB = [number, number, number];
@@ -236,7 +237,7 @@ function partsList(doc: jsPDF, v: AssemblyInput, info: string) {
   head(48);
   v.bom.forEach((row, i) => {
     const what = doc.splitTextToSize(row.spec, W - 170) as string[],
-      name = doc.splitTextToSize(row.item, 108) as string[],
+      name = doc.splitTextToSize(row.kind ? `${row.item} (${kindLabel(row).toLowerCase()})` : row.item, 103) as string[],
       tall = Math.max(what.length, name.length) * 4 + 3;
     if (y + tall > H - 18) {
       doc.addPage("a3", "landscape");
@@ -244,7 +245,7 @@ function partsList(doc: jsPDF, v: AssemblyInput, info: string) {
       head(34);
     }
     text(doc, String(i + 1), 14, y, 9, { bold: true });
-    text(doc, name, 28, y, 9);
+    text(doc, name, row.kind ? 33 : 28, y, 9, row.kind ? { color: [90, 100, 112] } : {});
     text(doc, String(row.qty), 140, y, 9, { bold: true });
     text(doc, what, 156, y, 9);
     line(doc, 8, y + tall - 5, W - 8, y + tall - 5, PALE, 0.15);

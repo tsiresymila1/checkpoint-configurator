@@ -6,8 +6,9 @@ import { braceLayout, organizerRows, plateDims } from "./geometry.ts";
 
 export function buildBOM(S, D) {
   const rows = [],
-    add = (sec, item, qty, spec) => {
-      if (qty > 0) rows.push({ sec, item, qty, spec });
+    // kind: nothing for what is ordered; "component" for what comes with the row ordered above; "work" for shop work
+    add = (sec, item, qty, spec, kind) => {
+      if (qty > 0) rows.push(kind ? { sec, item, qty, spec, kind } : { sec, item, qty, spec });
     };
   const R = D.rows,
     bays = S.bays,
@@ -17,31 +18,29 @@ export function buildBOM(S, D) {
   const gauge = typeof S.gauge === "number" ? S.gauge + '" wall' : S.gauge + " ga";
   const section = S.postType === "roll" ? `Roll-form ${D.sx}"×${D.sz}" · ${gauge}` : `Structural ${S.profile === "custom" ? "channel" : S.profile + " channel"} ${D.sx}"×${D.sz}"`;
   const postTxt = `${section} · ${SLOT_SYSTEMS[S.slot].label}`;
+  // The two frames at the ends of the bays drawn, and between them the frames neighbouring bays share.
+  const between = S.bayType === "left" || S.bayType === "right" ? D.Hmid : D.H;
+  const frameHeights = [...D.frameHeights, ...Array(Math.max(0, bays - 1)).fill(between)];
   // One type per frame height: A, B… with its posts and braces.
-  const heights = [...new Set(D.frameHeights)].sort((a, b) => a - b);
-  let hN = 0,
-    dN = 0,
-    braceLength = 0,
+  const heights = [...new Set(frameHeights)].sort((a, b) => a - b);
+  let braceLength = 0,
     postLength = 0;
   heights.forEach((height, i) => {
-    const frames = D.frameHeights.filter((h) => h === height).length * R;
+    const frames = frameHeights.filter((h) => h === height).length * R;
     const bl = braceLayout(height, D.gap, S.brace, S.panel);
     const h = bl.hs.length * frames,
       d = bl.ds.length * frames,
       diagL = Math.hypot(D.gap, bl.ph);
     const sec = heights.length > 1 ? `Upright frames – type ${"AB"[i]} (${height}")` : "Upright frames";
     add(sec, `Upright frame assemblies (${S.braceConn === "welded" ? "welded" : "bolted"})`, frames, `${height}" H × ${D.Dp}" D · ${BRACE_PAT.find((b) => b[0] === S.brace)[1]}`);
-    add(sec, "Posts", frames * 2, `${height}" long · ${postTxt}`);
-    add(sec, "Horizontal braces", h, `${D.gap.toFixed(1)}" · ${D.bsec.l}`);
-    add(sec, "Diagonal braces", d, `${diagL.toFixed(1)}" · ${D.bsec.l}`);
-    hN += h;
-    dN += d;
+    add(sec, "Posts", frames * 2, `${height}" long · ${postTxt}`, "component");
+    add(sec, "Horizontal braces", h, `${D.gap.toFixed(1)}" · ${D.bsec.l}`, "component");
+    add(sec, "Diagonal braces", d, `${diagL.toFixed(1)}" · ${D.bsec.l}`, "component");
+    if (S.braceConn === "bolted") add(sec, "Brace bolts + nuts", (h + d) * 2, '3/8" Gr.5 × 1" hex bolt, nut & washer (1 per brace end)', "component");
+    else add(sec, "Shop weld joints", (h + d) * 2, "Brace-to-post welds (2 per brace)", "work");
     braceLength += h * D.gap + d * diagL;
     postLength += frames * 2 * height;
   });
-  if (S.braceConn === "bolted")
-    add("Upright frames", "Brace bolts + nuts", (hN + dN) * 2, '3/8" Gr.5 × 1" hex bolt, nut & washer (1 per brace end)');
-  else add("Upright frames", "Shop weld joints", (hN + dN) * 2, "Brace-to-post welds (2 per brace)");
   const pd = plateDims(S, D);
   add(
     "Base plates & anchoring",
@@ -75,6 +74,7 @@ export function buildBOM(S, D) {
     "Beam end connectors",
     beams * 2,
     `${conn}, welded to the beam${D.hybrid ? " (hybrid: connector of the post, beam of the other family)" : ""}`,
+    "component",
   );
   if (S.postType === "struct") add("Beams & connectors", "Beam connection bolts + nuts", beams * 2 * 2, "2 per connector plate");
   else add("Beams & connectors", SAFETY.find((x) => x[0] === S.safety)[1], beams * 2, "1 per connector");

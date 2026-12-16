@@ -29,6 +29,17 @@ export function evaluateNormalized(S, SKUS, site = {}) {
   return { D, bom, checks: buildChecks(S, D, site), summary: computeSummary(S, D) };
 }
 
+/** The bill of materials of several identical bays side by side: they share the frames between them. */
+export function bomForRun(config, skus, bays = 1) {
+  const S = migrate(config);
+  const list = structuredClone(skus || []);
+  normalize(S, list);
+  S.bays = bays;
+  // a configuration with a tunnel has it in each of its bays
+  if (S.tunnelBays.length) S.tunnelBays = [...Array(bays).keys()];
+  return buildBOM(S, derive(S, list));
+}
+
 /** A configuration as saved or proposed, with its products and what is known of the building. Nothing given is changed. */
 export function evaluate(config, skus, site = {}) {
   const S = migrate(config);

@@ -32,6 +32,7 @@ import { Bay2D, BayMenu, type BayMenuState } from "@/features/system-configurato
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
 import { briefFromProject, designFromBrief, type Design, type Requirement } from "@/features/system-configurator/agents/pipeline";
+import { bomCsv, kindLabel, totalBom, totalCsv, type BomRow } from "@/features/system-configurator/domain/bom-total";
 import { buildAssemblyPdf } from "@/features/system-configurator/assembly-pdf";
 import ElevationReportButton, { type ElevationReportSource } from "@/features/system-configurator/elevation-report-dialog";
 
@@ -722,11 +723,15 @@ function SidePanel({
   snapshot,
   engine,
   configName,
+  projectBoms,
 }: {
   snapshot: ConfiguratorSnapshot;
   engine: ConfiguratorEngine;
   configName: string;
+  /** Every designed configuration of the project; absent outside a project. */
+  projectBoms?: { storageKey: string; list: () => ProjectConfig[] };
 }) {
+  const [wholeProject, setWholeProject] = useState(false);
   const [exportProblem, setExportProblem] = useState("");
   const derived = snapshot.derived;
   const problems = [...snapshot.checks].filter((c) => c.s !== "ok").sort((a, b) => Number(b.s === "bad") - Number(a.s === "bad"));
@@ -784,13 +789,7 @@ function SidePanel({
           type="button"
           size="sm"
           variant="outline"
-          onClick={() =>
-            download(
-              "selective-rack-bom.csv",
-              ["﻿Section,Item,Qty,Spec", ...snapshot.bom.map((r) => [r.sec, r.item, r.qty, r.spec].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(","))].join("\n"),
-              "text/csv",
-            )
-          }
+          onClick={() => download("selective-rack-bom.csv", bomCsv(snapshot.bom), "text/csv")}
         >
           BOM CSV
         </Button>
@@ -811,6 +810,19 @@ function SidePanel({
       </p>
       <details className="more">
       <summary className="sh">Bill of materials</summary>
+      {projectBoms && (
+        <div className="actions">
+          <Button type="button" size="sm" variant={wholeProject ? "outline" : "default"} aria-pressed={!wholeProject} onClick={() => setWholeProject(false)}>
+            This configuration
+          </Button>
+          <Button type="button" size="sm" variant={wholeProject ? "default" : "outline"} aria-pressed={wholeProject} onClick={() => setWholeProject(true)}>
+            Whole project
+          </Button>
+        </div>
+      )}
+      {projectBoms && wholeProject ? (
+        <ProjectBom storageKey={projectBoms.storageKey} list={projectBoms.list()} />
+      ) : (
       <Table className="bom">
         <TableHeader>
           <TableRow>
@@ -819,16 +831,17 @@ function SidePanel({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {snapshot.bom.map((row, i) => (
+          {(snapshot.bom as BomRow[]).map((row, i) => (
             <Fragment key={i}>
               {snapshot.bom[i - 1]?.sec !== row.sec && (
                 <TableRow className="sec">
                   <TableCell colSpan={2}>{row.sec}</TableCell>
                 </TableRow>
               )}
-              <TableRow>
+              <TableRow className={row.kind ? "part" : undefined}>
                 <TableCell>
                   {row.item}
+                  {row.kind && <em> · {kindLabel(row).toLowerCase()}</em>}
                   <small>{row.spec}</small>
                 </TableCell>
                 <TableCell className="system-configurator-qty">{row.qty}</TableCell>
@@ -837,7 +850,79 @@ function SidePanel({
           ))}
         </TableBody>
       </Table>
+      )}
       </details>
+    </>
+  );
+}
+
+type ProjectConfig = { id: string; name: string; bom: (bays: number) => BomRow[] };
+
+/** Every configuration of the project added up, for the number of bays of each. */
+function ProjectBom({ storageKey, list }: { storageKey: string; list: ProjectConfig[] }) {
+  const [counts, setCounts] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const baysOf = (id: string) => counts[id] ?? 1;
+  const setBays = (id: string, value: string) => {
+    const next = { ...counts, [id]: Math.min(500, Math.max(0, Math.round(Number(value) || 0))) };
+    setCounts(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      /* the numbers are only for this visit */
+    }
+  };
+  const used = list.filter((c) => baysOf(c.id) > 0);
+  const names = used.map((c) => `${c.name} (${baysOf(c.id)} ${baysOf(c.id) === 1 ? "bay" : "bays"})`);
+  const rows = totalBom(used.map((c) => ({ name: c.name, bom: c.bom(baysOf(c.id)) })));
+  return (
+    <>
+      {list.map((c) => (
+        <label key={c.id} className="bom-bays">
+          {c.name} – number of bays
+          <Input type="number" min={0} max={500} aria-label={`Number of bays of ${c.name}`} value={baysOf(c.id)} onChange={(e) => setBays(c.id, e.target.value)} />
+        </label>
+      ))}
+      <p className="note">
+        Bays of one configuration stand side by side and share their frames. Where two different configurations touch, remove the frame counted twice.
+      </p>
+      <div className="actions">
+        <Button type="button" size="sm" variant="outline" disabled={!rows.length} onClick={() => download("project-bom.csv", totalCsv(names, rows), "text/csv")}>
+          Project BOM CSV
+        </Button>
+      </div>
+      <Table className="bom">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Item</TableHead>
+            <TableHead className="system-configurator-qty">Total</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row, i) => (
+            <Fragment key={i}>
+              {(rows[i - 1]?.sec !== row.sec || !rows[i - 1]?.kind !== !row.kind) && (
+                <TableRow className="sec">
+                  <TableCell colSpan={2}>{row.kind ? `${row.sec} – not ordered separately` : row.sec}</TableCell>
+                </TableRow>
+              )}
+              <TableRow className={row.kind ? "part" : undefined}>
+                <TableCell>
+                  {row.item}
+                  <small>{row.spec}</small>
+                  {used.length > 1 && <small>{used.map((c, n) => (row.by[n] ? `${c.name}: ${row.by[n]}` : "")).filter(Boolean).join(" · ")}</small>}
+                </TableCell>
+                <TableCell className="system-configurator-qty">{row.qty}</TableCell>
+              </TableRow>
+            </Fragment>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }
@@ -1115,7 +1200,10 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
           </div>
           <div className="stat" id="stat">{snapshot?.summary.stat}</div>
         </section>
-        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} configName={sign?.configs.find((c) => c.id === sign.activeId)?.name ?? "Configuration 1"} />}</aside>
+        <aside id="side">{snapshot && <SidePanel snapshot={snapshot} engine={engineRef.current!} configName={sign?.configs.find((c) => c.id === sign.activeId)?.name ?? "Configuration 1"} projectBoms={sign ? { storageKey: "sysconf.bom-bays." + sign.projectId, list: () => sign.configs.flatMap((c) => {
+            const config = c.id === sign.activeId ? snapshot.config : c.config;
+            return config ? [{ id: c.id, name: c.name, bom: (bays: number) => engineRef.current!.bomOf(config, bays) }] : [];
+          }) } : undefined} />}</aside>
       </main>
       <nav id="mnav" aria-label="Panels">
         {(["config", "stage", "side"] as const).map((name) => (

@@ -158,6 +158,10 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .chk i.bad{background:#d64545}
 .system-configurator .bom [data-slot=table-cell]{padding:6px 4px;border-top:1px solid var(--border);vertical-align:top}
 .system-configurator .bom small{display:block;color:var(--muted-foreground);font-size:12px}
+.system-configurator .bom .part [data-slot=table-cell]:first-child{padding-left:18px}
+.system-configurator .bom .part{color:var(--muted-foreground)}
+.system-configurator .bom em{font-style:normal;font-size:11px}
+.system-configurator .bom-bays{display:grid;grid-template-columns:1fr 72px;gap:8px;align-items:center;font-size:12.5px;margin-top:8px}
 .system-configurator .system-configurator-qty{text-align:right!important;font-weight:700;color:var(--teal-ink,var(--teal));white-space:nowrap}
 .system-configurator .bom .sec [data-slot=table-cell]{border-top:0;padding-top:14px;font:600 11px Montserrat;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
 .system-configurator .note{color:var(--muted-foreground);font-size:12px;margin-top:14px;line-height:1.5}
