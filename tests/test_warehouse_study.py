@@ -230,3 +230,14 @@ def test_linked_rack_weight_and_part_prices_are_kept():
     priced["partPrices"] = {"Beams | 96 in": -1}
     with pytest.raises(ServiceError):
         validate_tool_settings("warehouse_budget", priced)
+
+
+def test_budget_lines_and_range_are_kept_and_bounded():
+    priced = budget()
+    priced["extras"] = {"guards": 120, "engineering": 15000}
+    priced["rangeLow"] = 10
+    priced["rangeHigh"] = 30
+    validate_tool_settings("warehouse_budget", priced)
+    priced["extras"] = {"guards": -1}
+    with pytest.raises(ServiceError):
+        validate_tool_settings("warehouse_budget", priced)

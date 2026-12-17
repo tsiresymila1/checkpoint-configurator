@@ -109,6 +109,9 @@ class WarehouseBudget(StrictInput):
     contingency: float = Field(ge=0, le=100)
     effectiveDate: str = Field(max_length=10)
     partPrices: dict[str, float] = Field(default_factory=dict, max_length=200)
+    extras: dict[str, float] = Field(default_factory=dict, max_length=20)
+    rangeLow: float = Field(default=15, ge=0, le=100)
+    rangeHigh: float = Field(default=25, ge=0, le=300)
 
     @model_validator(mode="after")
     def valid_rates(self):
@@ -132,6 +135,8 @@ class WarehouseBudget(StrictInput):
             raise ValueError("Rates exceed the supported range.")
         if any(len(k) > 200 or not 0 <= v <= 1000000 for k, v in self.partPrices.items()):
             raise ValueError("Part prices exceed the supported range.")
+        if any(len(k) > 40 or not 0 <= v <= 10000000 for k, v in self.extras.items()):
+            raise ValueError("Budget line prices exceed the supported range.")
         if self.effectiveDate:
             date.fromisoformat(self.effectiveDate)
         return self

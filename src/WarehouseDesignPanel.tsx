@@ -5,12 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
-import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
+import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowName, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
 import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
 import { productColors } from "./warehouse-preview";
+import WarehouseRowElevation from "./WarehouseRowElevation";
 
 const fmt = (n: number) => n.toLocaleString("en-CA", { maximumFractionDigits: 1 });
 
@@ -537,7 +538,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       )}
       {lead && d.bay?.rowId !== lead.id && (
         <div className="study-design-row">
-          <h4>{mixed ? `${d.selected.length} rows selected` : `Row ${rows.indexOf(lead) + 1}`}</h4>
+          <h4>{mixed ? `${d.selected.length} rows selected` : rowName(rows, rows.indexOf(lead))}</h4>
           <label className="study-field">
             <span>Product on {mixed ? "these rows" : "this racking"}</span>
             <Select
@@ -550,9 +551,14 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
           </label>
           {one && (
             <>
+              <label className="study-field">
+                <span>Row name</span>
+                <Input aria-label="Row name" placeholder={`Row ${rows.indexOf(one) + 1}`} maxLength={40} value={one.name ?? ""} onChange={(e) => d.edit({ name: e.target.value })} />
+              </label>
+              <WarehouseRowElevation study={study} name={rowName(rows, rows.indexOf(one))} bays={result.bays.filter((b) => b.row === rows.indexOf(one) + 1)} />
               <div className="study-fields">
-                <StudyNumber label="Position X" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
-                <StudyNumber label="Position Y" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
+                <StudyNumber label="Distance from the left wall" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
+                <StudyNumber label="Distance from the front wall" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
                 <StudyNumber label="Length" unit="ft" value={Math.round((one.z1 - one.z0) * 100) / 100} min={rowSpec(study, one.productId).unit} max={study.building.length} onChange={(len) => d.edit({ z1: one.z0 + len })} />
               </div>
               {(() => {
@@ -680,7 +686,7 @@ export function BayCard({ designer: d, study }: { designer: RowDesigner; study: 
   const mine = result.bays.filter((b) => b.row === index + 1),
     at = d.bay ? mine.findIndex((b) => Math.abs(b.z - d.bay!.z0) < 0.01) : -1,
     bay = mine[at];
-  const steps: [string, (() => void) | undefined][] = [[`Row ${index + 1}`, () => d.setBay(null)]];
+  const steps: [string, (() => void) | undefined][] = [[rowName(rows, index), () => d.setBay(null)]];
   if (bay) steps.push([`Bay ${at + 1}`, () => d.setShelf(null)]);
   if (bay && d.shelf !== null) steps.push([d.shelf === 0 ? "Floor" : `Level ${d.shelf + 1}`, () => d.setShelf(d.shelf)]);
   if (bay && d.shelf !== null && d.cell !== null) steps.push([`Pallet ${d.cell + 1}`, undefined]);
@@ -824,7 +830,7 @@ function BayControls({ designer: d, study }: { designer: RowDesigner; study: Stu
     channel = ["Pallet Flow", "Push Back", "Drive In", "2 Way Shuttle", "4 Way Shuttle"].includes(study.system);
   return (
     <>
-      <header><strong>Row {index + 1} · bay {at + 1}</strong> <span>{fmt(bay.positions)} positions{d.prices ? ` · ${money(bay.positions * d.rate)}` : ""}</span></header>
+      <header><strong>{rowName(study.rows ?? [], index)} · bay {at + 1}</strong> <span>{fmt(bay.positions)} positions{d.prices ? ` · ${money(bay.positions * d.rate)}` : ""}</span></header>
       {!channel && (
         <>
           <p>Bay width</p>
@@ -1008,7 +1014,7 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
       ) : row && spec ? (
         <>
           <header>
-            <strong>{many ? `${targets.length} rows` : `Row ${rows.indexOf(row) + 1}`}</strong>
+            <strong>{many ? `${targets.length} rows` : rowName(rows, rows.indexOf(row))}</strong>
             <span>{bays.length} bays · {fmt(positions)} positions</span>
             {d.prices && <b>{money(positions * d.rate)}</b>}
           </header>

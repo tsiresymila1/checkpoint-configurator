@@ -18,11 +18,12 @@ function useRows(study: Study) {
         z1 = Math.max(...bays.map((b) => b.z + b.depth)),
         width = row ? rowSpec(study, row.productId).width : bays[0].width,
         levels = Math.max(...bays.map((b) => b.levels)),
-        product = study.products.find((p) => p.id === bays[0].productId)?.name ?? "";
+        product = study.products.find((p) => p.id === bays[0].productId)?.name ?? "",
+        label = row?.name?.trim() || `Row ${n}`;
       return {
         n, x, z0, z1, width, levels,
-        short: `Row ${n} · ${bays.length} bays · ${levels} levels`,
-        long: `Row ${n} · ${product} · ${bays.length} bays · ${levels} levels · ${feet(z1 - z0)} ft`,
+        short: `${label} · ${bays.length} bays · ${levels} levels`,
+        long: `${label} · ${product} · ${bays.length} bays · ${levels} levels · ${feet(z1 - z0)} ft`,
       };
     });
   }, [study]);

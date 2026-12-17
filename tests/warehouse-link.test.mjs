@@ -69,3 +69,18 @@ test('the client PDF has the summary, the plan, the parts and the assumptions, w
   for (const word of ['Warehouse study', 'Floor plan', 'Racking parts', 'Assumptions', 'Aisle A']) assert.ok(all.includes(word), word)
   assert.ok(!all.includes('CAD') && !all.includes('NaN') && !all.includes('undefined'))
 })
+
+test('the budget counts the other lines from the layout and says which ones have no price', async () => {
+  const { layout, newStudy } = await import('../src/warehouse-study.ts')
+  const study = newStudy()
+  const budget = newBudget()
+  const bare = budgetResult(study, budget)
+  assert.equal(bare.others, 0)
+  assert.ok(bare.lines.find((l) => l.id === 'guards').qty === layout(study).rows * 2)
+  assert.ok(bare.unpriced >= 9)
+  budget.extras = { guards: 100, engineering: 5000 }
+  const priced = budgetResult(study, budget)
+  assert.equal(priced.others, layout(study).rows * 2 * 100 + 5000)
+  assert.ok(priced.total > bare.total && priced.low < priced.total && priced.high > priced.total)
+  assert.ok(Math.abs(priced.perPosition * priced.positions - priced.total) < 1e-6)
+})

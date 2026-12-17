@@ -67,6 +67,8 @@ export type Study = {
 /** One row of racks the designer placed: x across the width, z0..z1 along the length, in feet. */
 export type RackRow = {
   id: string;
+  /** What the person calls this row (an aisle, a zone). Absent: "Row n". */
+  name?: string;
   productId: string;
   x: number;
   z0: number;
@@ -86,6 +88,8 @@ export type RackRow = {
   /** Settings of single bays, over those of the row. */
   edits?: BayEdit[];
 };
+/** The name of a row of a layout. */
+export const rowName = (rows: RackRow[], index: number) => rows[index]?.name?.trim() || `Row ${index + 1}`;
 /** `z` is a point inside the first pallet of the bay. */
 export type BayEdit = { z: number; bay?: 1 | 2 | 3; levels?: number; floor?: boolean; shelves?: Record<number, Shelf> };
 /** What a load stands on, on the beams. Absent: the usual pallet supports. */
@@ -926,13 +930,13 @@ export function rowConflicts(s: Study) {
   rows.forEach((r, i) => {
     const w = rowSpec(s, r.productId).width;
     if (r.x < b.left - 1e-6 || r.x + w > b.width - b.right + 1e-6 || r.z0 < b.front - 1e-6 || r.z1 > b.length - b.back + 1e-6)
-      out.set(r.id, `Row ${i + 1} is outside the usable floor.`);
+      out.set(r.id, `${rowName(rows, i)} is outside the usable floor.`);
     rows.forEach((o, j) => {
       if (j <= i) return;
       const ow = rowSpec(s, o.productId).width;
       if (r.x < o.x + ow - 1e-6 && r.x + w > o.x + 1e-6 && r.z0 < o.z1 - 1e-6 && r.z1 > o.z0 + 1e-6) {
-        out.set(r.id, `Row ${i + 1} overlaps row ${j + 1}.`);
-        out.set(o.id, `Row ${j + 1} overlaps row ${i + 1}.`);
+        out.set(r.id, `${rowName(rows, i)} overlaps ${rowName(rows, j)}.`);
+        out.set(o.id, `${rowName(rows, j)} overlaps ${rowName(rows, i)}.`);
       }
     });
   });

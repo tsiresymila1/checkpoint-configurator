@@ -47,3 +47,15 @@ test('a bay longer than the space between columns is said once, and leaves those
   assert.match(r.warnings.join(' '), /does not fit between two columns/)
   assert.doesNotMatch(r.warnings.join(' '), /taller than a level/)
 })
+
+test('a row is called by its name, else by its number, in what is said about it', async () => {
+  const { rowName, rowConflicts } = await import('../src/warehouse-study.ts')
+  const s = study({})
+  const rows = [
+    { id: 'a', name: ' Cold zone ', productId: s.products[0].id, x: 10, z0: 10, z1: 30 },
+    { id: 'b', productId: s.products[0].id, x: 10, z0: 10, z1: 30 },
+  ]
+  assert.equal(rowName(rows, 0), 'Cold zone')
+  assert.equal(rowName(rows, 1), 'Row 2')
+  assert.match(rowConflicts({ ...s, rows }).get('b'), /Row 2 overlaps Cold zone/)
+})

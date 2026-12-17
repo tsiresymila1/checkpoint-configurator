@@ -2,3 +2,5 @@
 .elevation-report-grid{display:grid;gap:14px;align-content:start;padding:2px}
 .elevation-report-field{display:grid;gap:6px;font-size:13px}
 .elevation-report-grid .hint{margin:0}
+.elevation-report-pick{display:flex;gap:6px}
+.elevation-report-config{display:grid;gap:8px;padding:8px 10px;border:1px solid var(--border,#8884);border-radius:8px;font-size:13px}

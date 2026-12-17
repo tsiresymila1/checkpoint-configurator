@@ -1515,6 +1515,21 @@ export default function WarehouseStudy({
                 <Button onClick={() => buildWarehousePdf(study, name, parts).save("warehouse-study.pdf")}>
                   <Download size={15} /> PDF report
                 </Button>
+                <Button
+                  variant="outline"
+                  title="The warehouse as a 3D file for Twinmotion, Blender or any viewer (glTF, metres)"
+                  onClick={async () => {
+                    const { warehouseGlb } = await import("./warehouse-export");
+                    const url = URL.createObjectURL(new Blob([await warehouseGlb(study)], { type: "model/gltf-binary" }));
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "warehouse.glb";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                >
+                  3D model (GLB)
+                </Button>
                 {!!parts?.rows.length && (
                   <Button variant="outline" onClick={() => {
                     const url = URL.createObjectURL(new Blob([totalCsv(parts.names, parts.rows)], { type: "text/csv" }));

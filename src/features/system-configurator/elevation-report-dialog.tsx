@@ -26,6 +26,8 @@ export default function ElevationReportButton({
   const key = "sysconf.elevation-report." + (source.projectId || "none");
   const [list, setList] = useState<ReportElevation[] | null>(null);
   const [draft, setDraft] = useState<Draft>({});
+  /** Which configurations go in the PDF, by name: all of them until the person unticks one. */
+  const [off, setOff] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
 
   function open() {
@@ -36,6 +38,7 @@ export default function ElevationReportButton({
       /* the fields start from the project */
     }
     setError("");
+    setOff(new Set());
     const elevations = source.configs.map(describe).filter((e): e is ReportElevation => !!e);
     const start: Draft = {};
     if (source.prefill.clearHeightIn > 0) for (const e of elevations) start["ceiling:" + e.name] = String(source.prefill.clearHeightIn);
@@ -45,13 +48,15 @@ export default function ElevationReportButton({
     setList(elevations);
   }
 
-  const left = list ? source.configs.length - list.length : 0;
+  const left = list ? source.configs.length - list.length : 0,
+    chosen = list?.filter((e) => !off.has(e.name)) ?? [],
+    undesigned = source.configs.filter((c) => !list?.some((e) => e.name === c.name));
 
   function generate() {
     if (!list) return;
     setError("");
     try {
-      const roofed = list.map((e) => ({ ...e, ceilingIn: Number(draft["ceiling:" + e.name]) || 0 }));
+      const roofed = chosen.map((e) => ({ ...e, ceilingIn: Number(draft["ceiling:" + e.name]) || 0 }));
       const { doc, filename } = buildElevationReportPdf(roofed, {
         clientName: source.prefill.clientName,
         projectId: source.prefill.projectId,
@@ -84,23 +89,41 @@ export default function ElevationReportButton({
       <Dialog open={list !== null} onOpenChange={(v) => { if (!v) setList(null); }}>
         <DialogContent className="modal elevation-report-modal">
           <DialogHeader>
-            <DialogTitle>Elevation report of all configurations</DialogTitle>
+            <DialogTitle>Elevation report</DialogTitle>
             <DialogDescription>
-              One PDF (44 × 24 in) with the elevation of {list?.length === 1 ? "the configuration" : `the ${list?.length ?? 0} configurations`}:{" "}
-              {list?.map((e) => e.name).join(", ")}.{left > 0 ? ` ${left} never designed and left out.` : ""}
+              One PDF (44 × 24 in) with the elevation of each configuration ticked below.
+              {left > 0 ? ` ${undesigned.map((c) => c.name).join(", ")} ${left > 1 ? "were" : "was"} never designed and cannot be printed yet.` : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
             <div className="elevation-report-grid">
-              {list?.map((e) => field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`))}
+              {(list?.length ?? 0) > 1 && (
+                <div className="elevation-report-pick">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setOff(new Set())}>All</Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setOff(new Set(list?.map((e) => e.name)))}>None</Button>
+                </div>
+              )}
+              {list?.map((e) => (
+                <div key={e.name} className="elevation-report-config">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!off.has(e.name)}
+                      onChange={(ev) => setOff((now) => { const next = new Set(now); if (ev.target.checked) next.delete(e.name); else next.add(e.name); return next; })}
+                    />{" "}
+                    {e.name}
+                  </label>
+                  {!off.has(e.name) && field("ceiling:" + e.name, `Building clear height above ${e.name} (in, optional)`)}
+                </div>
+              ))}
               {source.prefill.clearHeightFrom && <p className="hint">Clear height: filled from {source.prefill.clearHeightFrom} ({source.prefill.clearHeightIn} in).</p>}
               {error && <p className="system-configurator-invalid" role="alert">{error}</p>}
             </div>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setList(null)}>Cancel</Button>
-            <Button disabled={!list?.length} onClick={generate}>
-              Download PDF
+            <Button disabled={!chosen.length} onClick={generate}>
+              Download PDF{chosen.length > 1 ? ` (${chosen.length} configurations)` : ""}
             </Button>
           </DialogFooter>
         </DialogContent>
