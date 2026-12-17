@@ -1,0 +1,43 @@
+{
+  "source_url": "https://prototype.omnione.ca/",
+  "observed_on": "2026-11-02",
+  "method": "Manual UI variations from reference R0; values recorded after each change. Budget cases are cumulative. These are observations, not executions of the source engine.",
+  "grid": [
+    {"length":510,"width":400,"height":22,"spacing_x":20,"lines_x":26,"lines_y":21,"posts":546,"area":204000,"volume":4488000,"actual_x_displayed":20.4},
+    {"length":519,"width":400,"height":22,"spacing_x":20,"lines_x":26,"lines_y":21,"posts":546,"area":207600,"volume":4567200,"actual_x_displayed":20.8},
+    {"length":520,"width":400,"height":22,"spacing_x":20,"lines_x":27,"lines_y":21,"posts":567,"area":208000,"volume":4576000,"actual_x_displayed":20.0}
+  ],
+  "operations": [
+    {"id":"FO01","in":[100,80],"out":[300,120],"hours":[8,8],"days":5.5,"per_truck":26,"daily_in":1440,"peak":300,"weekly_hours":88,"trucks":56},
+    {"id":"FO02","in":[100,80],"out":[300,120],"hours":[6,8],"days":5.5,"per_truck":26,"daily_in":1240,"peak":300,"weekly_hours":77,"trucks":48},
+    {"id":"FO03","in":[100,80],"out":[300,120],"hours":[6,8],"days":6,"per_truck":26,"daily_in":1240,"peak":300,"weekly_hours":84,"trucks":48},
+    {"id":"FO04","in":[100,80],"out":[300,120],"hours":[6,8],"days":6,"per_truck":20,"daily_in":1240,"peak":300,"weekly_hours":84,"trucks":62},
+    {"id":"FO05","in":[100,80],"out":[150,120],"hours":[8,8],"days":6,"per_truck":20,"daily_in":1440,"peak":150,"weekly_hours":96,"trucks":72}
+  ],
+  "fleet": [
+    {"peak":154,"cycle":144,"pph":25,"fleet":7,"utilization":88},
+    {"peak":154,"cycle":165,"pph":22,"fleet":7,"utilization":100},
+    {"peak":155,"cycle":165,"pph":22,"fleet":8,"utilization":88}
+  ],
+  "budget": [
+    {"id":"FC01","positions":2000,"storage_rate":120,"fleet":2,"truck_rate":62500,"area":200000,"shell_rate":10,"install_pct":12,"freight_pct":5,"contingency_pct":8,"storage":240000,"mhe":125000,"shell":2000000,"subtotal":2365000,"total":2956250},
+    {"id":"FC02","positions":2000,"storage_rate":120,"fleet":2,"truck_rate":62500,"area":200000,"shell_rate":10,"install_pct":20,"freight_pct":5,"contingency_pct":8,"storage":240000,"mhe":125000,"shell":2000000,"subtotal":2365000,"total":3145450},
+    {"id":"FC03","positions":2000,"storage_rate":150,"fleet":2,"truck_rate":62500,"area":200000,"shell_rate":10,"install_pct":20,"freight_pct":5,"contingency_pct":8,"storage":300000,"mhe":125000,"shell":2000000,"subtotal":2425000,"total":3225250},
+    {"id":"FC04","positions":2000,"storage_rate":150,"fleet":2,"truck_rate":70000,"area":200000,"shell_rate":10,"install_pct":20,"freight_pct":5,"contingency_pct":8,"storage":300000,"mhe":140000,"shell":2000000,"subtotal":2440000,"total":3245200},
+    {"id":"FC05","positions":2000,"storage_rate":150,"fleet":3,"truck_rate":70000,"area":200000,"shell_rate":10,"install_pct":20,"freight_pct":5,"contingency_pct":8,"storage":300000,"mhe":210000,"shell":2000000,"subtotal":2510000,"total":3338300}
+  ],
+  "levels_candidate_only": [
+    {"building_ft":18,"product_in":60,"observed_max":2},
+    {"building_ft":18,"product_in":80,"observed_max":2},
+    {"building_ft":19,"product_in":60,"observed_max":2},
+    {"building_ft":19.5,"product_in":60,"observed_max":2},
+    {"building_ft":20,"product_in":60,"observed_max":3},
+    {"building_ft":21,"product_in":60,"observed_max":3},
+    {"building_ft":22,"product_in":60,"observed_max":3},
+    {"building_ft":22,"product_in":80,"observed_max":2},
+    {"building_ft":22,"product_in":68,"observed_max":3},
+    {"building_ft":22,"product_in":69,"observed_max":2},
+    {"building_ft":30,"product_in":60,"observed_max":4}
+  ],
+  "limitations": ["Not source-code verification.","The level formula is an inferred candidate, including its 24-inch and 12-inch constants.","No proof of exact rack placement, fit thresholds or behavior on invalid and extreme inputs."]
+}

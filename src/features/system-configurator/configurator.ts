@@ -13,6 +13,7 @@ import { toDXF } from "./cad-export.ts";
 import { toSTEP } from "./step-export.ts";
 import { connectorSpec, POST_HOLES } from "./domain/connector.ts";
 import { ENNAT_H, ORG_COLORS } from "./domain/catalog.ts";
+import { chosen } from "./domain/compatibility.ts";
 import { DEF, addSavedSkus, followRenamed, migrate, normalize } from "./domain/config.ts";
 import { derivedModel } from "./domain/derived-model.ts";
 import { bomForRun, evaluateNormalized } from "./domain/evaluate.ts";
@@ -2102,6 +2103,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
       return;
     }
     S[key] = value;
+    chosen(S, key, value, D);
     update();
   }
   function setCustomValue(key, value) {

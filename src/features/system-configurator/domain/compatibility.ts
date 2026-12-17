@@ -60,6 +60,17 @@ export const tieChoices = (S: Config): Choice[] => {
   ];
 };
 
+/** What a choice brings with it. The last choice made is the one that applies: the settings it contradicts follow it.
+ *  `D` (the model before the change) is only used to pick a first value. Changes `S`. */
+export function chosen(S: Config, key: string, value: any, D?: any) {
+  if (key === "topExt") S.frameH = "auto"; // the extension asked for replaces a typed frame height
+  if (key === "bayType") S.endFrame = value === "middle" ? "same" : "load"; // a row-end frame goes up to the load unless told otherwise
+  if (key === "endFrame" && value === "fixed" && !(+S.endFrameH > 0)) {
+    const base = D?.Hend ?? D?.H ?? 240;
+    S.endFrameH = Math.min(432, Math.max(72, Math.ceil(base / 12) * 12));
+  }
+}
+
 /** The value kept when it is allowed, else the first allowed one (the preferred one when it is). */
 function allowed(choices: Choice[], value: any, preferred?: any) {
   const ok = choices.filter((c) => !c[2]);

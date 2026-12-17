@@ -1,0 +1,684 @@
+{
+  "source_url": "https://prototype.omnione.ca/",
+  "observed_on": "2026-11-02",
+  "project_id_displayed": "CPG-4173",
+  "method": "Manual browser exploration. One-factor variations unless explicitly combined; no source-code reconstruction. Registration removed from saved export copies.",
+  "units": {
+    "building": "ft",
+    "sku_dimensions": "in",
+    "loads": "lb",
+    "money": "CAD",
+    "flow": "pallets/hour"
+  },
+  "R0": {
+    "building": {
+      "length": 500,
+      "width": 400,
+      "height": 22,
+      "gridX": 20,
+      "gridY": 20,
+      "columnWidth": 2,
+      "columnDepth": 2,
+      "columnClearance": 1.5,
+      "frontWallClearance": 8,
+      "rearWallClearance": 8,
+      "leftWallClearance": 6,
+      "rightWallClearance": 6
+    },
+    "product": {
+      "palletType": "chep",
+      "products": [
+        {
+          "name": "Product A",
+          "width": 40,
+          "length": 48,
+          "height": 60,
+          "qty": 1200,
+          "levels": 3,
+          "bayMode": "double"
+        },
+        {
+          "name": "Product B",
+          "width": 40,
+          "length": 48,
+          "height": 80,
+          "qty": 800,
+          "levels": 2,
+          "bayMode": "auto"
+        }
+      ]
+    },
+    "operation": {
+      "shiftPlans": [
+        {
+          "name": "Morning",
+          "pphIn": 100,
+          "pphOut": 150,
+          "hours": 8,
+          "operators": 4
+        },
+        {
+          "name": "Afternoon",
+          "pphIn": 80,
+          "pphOut": 120,
+          "hours": 8,
+          "operators": 4
+        }
+      ],
+      "daysPerWeek": 5.5,
+      "palletsPerTruck": 26
+    },
+    "mhe": {
+      "forkliftType": "reach"
+    },
+    "storage": {
+      "systemType": "selective"
+    }
+  },
+  "R0_budget_initial_fleet_observed": 2,
+  "R0_budget_aligned": {
+    "systemRates": {
+      "selective": 120,
+      "doubledeep": 130,
+      "pushback": 250,
+      "drivein": 150,
+      "gravity": 305,
+      "shuttle2way": 485,
+      "shuttle4way": 900
+    },
+    "forkliftRates": {
+      "counterbalance": 48500,
+      "reach": 62500,
+      "doublereach": 72000,
+      "vna": 131500
+    },
+    "fleetSize": 6,
+    "shellRate": 0,
+    "installPct": 12,
+    "freightPct": 5,
+    "contingencyPct": 8
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "selective"
+      },
+      "observed_results": {
+        "system_label": "Single Selective",
+        "density_factor_displayed": 1,
+        "selectivity_pct_displayed": 100,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 18,
+        "bays_per_row_displayed": 23,
+        "levels_global_displayed": 3,
+        "blocked_bays": 400,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 34,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S02",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "doubledeep"
+      },
+      "observed_results": {
+        "system_label": "Double Deep",
+        "density_factor_displayed": 1.6,
+        "selectivity_pct_displayed": 50,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 10,
+        "bays_per_row_displayed": 21,
+        "levels_global_displayed": 3,
+        "blocked_bays": 200,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 18,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S03",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "pushback"
+      },
+      "observed_results": {
+        "system_label": "Push-Back",
+        "density_factor_displayed": 2.2,
+        "selectivity_pct_displayed": 33,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 6,
+        "bays_per_row_displayed": 23,
+        "levels_global_displayed": 3,
+        "blocked_bays": 134,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 10,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S04",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "drivein"
+      },
+      "observed_results": {
+        "system_label": "Drive-In",
+        "density_factor_displayed": 2.8,
+        "selectivity_pct_displayed": 10,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 6,
+        "bays_per_row_displayed": 18,
+        "levels_global_displayed": 3,
+        "blocked_bays": 100,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 10,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S05",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "gravity"
+      },
+      "observed_results": {
+        "system_label": "Pallet Flow",
+        "density_factor_displayed": 2.5,
+        "selectivity_pct_displayed": 20,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 6,
+        "bays_per_row_displayed": 23,
+        "levels_global_displayed": 3,
+        "blocked_bays": 134,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 10,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S06",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "shuttle2way"
+      },
+      "observed_results": {
+        "system_label": "2-Way Shuttle",
+        "density_factor_displayed": 3,
+        "selectivity_pct_displayed": 25,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 6,
+        "bays_per_row_displayed": 18,
+        "levels_global_displayed": 3,
+        "blocked_bays": 100,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 10,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "S07",
+      "basis": "R0",
+      "changes": {
+        "storage.systemType": "shuttle4way"
+      },
+      "observed_results": {
+        "system_label": "4-Way Shuttle",
+        "density_factor_displayed": 3.5,
+        "selectivity_pct_displayed": 40,
+        "pallet_count": 2000,
+        "aisles_displayed": 19,
+        "rack_rows": 4,
+        "bays_per_row_displayed": 21,
+        "levels_global_displayed": 3,
+        "blocked_bays": 80,
+        "blocked_pct_displayed": 49,
+        "single_fallbacks": 6,
+        "volume_ft3": 4400000,
+        "volume_per_pallet_ft3_displayed": 2200,
+        "fit_displayed": "FITS"
+      },
+      "note": "System key is mapped from exported rate dictionary; displayed density is not a capacity guarantee.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "M01",
+      "basis": "R0",
+      "changes": {
+        "mhe.forkliftType": "counterbalance"
+      },
+      "observed_results": {
+        "aisle_ft": 12,
+        "cycle_seconds": 120,
+        "pph_per_truck_displayed": 30,
+        "recommended_fleet": 5,
+        "utilization_pct_displayed": 100,
+        "max_lift_in": 240,
+        "rated_capacity_lb_displayed": 5000,
+        "aisle_area_sqft_displayed": 104544,
+        "aisle_floor_pct_displayed": 52,
+        "pallet_capacity_displayed": 2000,
+        "density_delta_pct_displayed": 0,
+        "building_fit_displayed": "TIGHT"
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "M02",
+      "basis": "R0",
+      "changes": {
+        "mhe.forkliftType": "reach"
+      },
+      "observed_results": {
+        "aisle_ft": 9,
+        "cycle_seconds": 144,
+        "pph_per_truck_displayed": 25,
+        "recommended_fleet": 6,
+        "utilization_pct_displayed": 100,
+        "max_lift_in": 360,
+        "rated_capacity_lb_displayed": 4500,
+        "aisle_area_sqft_displayed": 82764,
+        "aisle_floor_pct_displayed": 41,
+        "pallet_capacity_displayed": 2000,
+        "density_delta_pct_displayed": 0,
+        "building_fit_displayed": "TIGHT"
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "M03",
+      "basis": "R0",
+      "changes": {
+        "mhe.forkliftType": "doublereach"
+      },
+      "observed_results": {
+        "aisle_ft": 9.5,
+        "cycle_seconds": 165,
+        "pph_per_truck_displayed": 22,
+        "recommended_fleet": 7,
+        "utilization_pct_displayed": 97,
+        "max_lift_in": 360,
+        "rated_capacity_lb_displayed": 4000,
+        "aisle_area_sqft_displayed": 87362,
+        "aisle_floor_pct_displayed": 44,
+        "pallet_capacity_displayed": 2000,
+        "density_delta_pct_displayed": 0,
+        "building_fit_displayed": "TIGHT"
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "M04",
+      "basis": "R0",
+      "changes": {
+        "mhe.forkliftType": "vna"
+      },
+      "observed_results": {
+        "aisle_ft": 6,
+        "cycle_seconds": 180,
+        "pph_per_truck_displayed": 20,
+        "recommended_fleet": 8,
+        "utilization_pct_displayed": 94,
+        "max_lift_in": 540,
+        "rated_capacity_lb_displayed": 3500,
+        "aisle_area_sqft_displayed": 58080,
+        "aisle_floor_pct_displayed": 29,
+        "pallet_capacity_displayed": 2000,
+        "density_delta_pct_displayed": 0,
+        "building_fit_displayed": "TIGHT"
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "B01",
+      "basis": "R0",
+      "changes": {
+        "action": "Add X",
+        "building.length": 520
+      },
+      "observed_results": {
+        "grid_lines_x": 27,
+        "grid_lines_y": 21,
+        "posts": 567,
+        "floor_sqft": 208000,
+        "volume_ft3": 4576000,
+        "interior_columns": 475,
+        "blocked_bays": 400,
+        "single_fallbacks": 31
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "B02",
+      "basis": "B01",
+      "changes": {
+        "action": "Remove X",
+        "building.length": 500
+      },
+      "observed_results": {
+        "restored_to_R0": true,
+        "posts": 546,
+        "blocked_bays": 400,
+        "single_fallbacks": 34
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "B03",
+      "basis": "R0",
+      "changes": {
+        "action": "Add Y",
+        "building.width": 420
+      },
+      "observed_results": {
+        "grid_lines_x": 26,
+        "grid_lines_y": 22,
+        "posts": 572,
+        "floor_sqft": 210000,
+        "volume_ft3": 4620000,
+        "interior_columns": 480,
+        "blocked_bays": 400,
+        "single_fallbacks": 34
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "B04",
+      "basis": "B03",
+      "changes": {
+        "action": "Remove Y",
+        "building.width": 400
+      },
+      "observed_results": {
+        "restored_to_R0": true,
+        "posts": 546,
+        "blocked_bays": 400,
+        "single_fallbacks": 34
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "B05",
+      "basis": "R0",
+      "changes": {
+        "building.height": 30
+      },
+      "observed_results": {
+        "volume_ft3": 6000000,
+        "sku_A_max_levels_displayed": 4,
+        "sku_B_max_levels_displayed": 3,
+        "sku_A_levels_selected": 3,
+        "sku_B_levels_selected": 2,
+        "sku_A_rows": 9,
+        "sku_B_rows": 9,
+        "total_rows": 18,
+        "sku_A_estimated_positions_per_row": 276,
+        "sku_B_estimated_positions_per_row": 184
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "P01",
+      "basis": "R0",
+      "changes": {
+        "building.height": 30,
+        "product.products[0].levels": 4
+      },
+      "observed_results": {
+        "sku_A_rows": 7,
+        "sku_B_rows": 9,
+        "total_rows": 16,
+        "sku_A_estimated_positions_per_row": 368
+      },
+      "note": "Combined height + level change.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "P02",
+      "basis": "R0",
+      "changes": {
+        "pallet_selection_label": "Euro (EUR1)"
+      },
+      "observed_results": {
+        "pallet_label": "Euro (EUR1)",
+        "sku_A_width_in": 40,
+        "sku_A_length_in": 48,
+        "sku_B_width_in": 40,
+        "sku_B_length_in": 48,
+        "total_rows": 18
+      },
+      "note": "Other values remained R0; no dimension propagation observed.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "P03",
+      "basis": "P02",
+      "changes": {
+        "pallet_selection_label": "Custom"
+      },
+      "observed_results": {
+        "pallet_label": "Custom",
+        "extra_custom_fields_appeared": false,
+        "sku_dimensions_unchanged": true,
+        "total_rows": 18
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "P04",
+      "basis": "R0",
+      "changes": {
+        "product.products[0].bayMode": "single"
+      },
+      "observed_results": {
+        "sku_A_estimated_positions_per_row": 279,
+        "sku_A_rows": 9,
+        "total_rows": 18
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "P05",
+      "basis": "R0",
+      "changes": {
+        "product.products[0].qty": 2400
+      },
+      "observed_results": {
+        "requested_positions": 3200,
+        "allocated_positions_displayed": 3200,
+        "sku_A_rows": 17,
+        "sku_B_rows": 8,
+        "rack_rows": 25,
+        "aisles_displayed": 19,
+        "bays_per_row_displayed": 25,
+        "blocked_bays": 553,
+        "blocked_pct_displayed": 47,
+        "single_fallbacks": 47,
+        "volume_per_pallet_ft3_displayed": 1375,
+        "fit_displayed": "FITS"
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "O01",
+      "basis": "R0",
+      "changes": {
+        "operation.shiftPlans[0].pphIn": 200
+      },
+      "observed_results": {
+        "daily_inbound": 2240,
+        "peak_pph": 200,
+        "road_trucks_per_day_displayed": 87,
+        "hours_per_week": 88,
+        "operators_total": 8,
+        "reach_recommended_fleet": 8,
+        "reach_utilization_pct_displayed": 100
+      },
+      "note": "",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "O02",
+      "basis": "O01",
+      "changes": {},
+      "observed_results": {
+        "comparison_recommended_fleet": {
+          "counterbalance": 7,
+          "reach": 8,
+          "doublereach": 10,
+          "vna": 10
+        },
+        "comparison_pallet_capacity_each": 2000
+      },
+      "note": "Read from MHE comparison table; classes were not each reselected at 200 PPH.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "C01",
+      "basis": "R0",
+      "changes": {
+        "budget_enabled": true,
+        "budget.fleetSize": 2
+      },
+      "observed_results": {
+        "storage_cost_cad": 240000,
+        "mhe_cost_cad": 125000,
+        "subtotal_cad": 365000,
+        "install_cad": 43800,
+        "freight_cad": 18250,
+        "contingency_cad": 29200,
+        "total_cad": 456250
+      },
+      "note": "Fleet 2 was observed on first opening the budget, not assumed universal default.",
+      "evidence": "browser_ui",
+      "status": "observed"
+    },
+    {
+      "id": "C02",
+      "basis": "C01",
+      "changes": {
+        "action": "Use 6",
+        "budget.fleetSize": 6
+      },
+      "observed_results": {
+        "storage_cost_cad": 240000,
+        "mhe_cost_cad": 375000,
+        "subtotal_cad": 615000,
+        "install_cad": 73800,
+        "freight_cad": 30750,
+        "contingency_cad": 49200,
+        "total_cad": 768750
+      },
+      "note": "",
+      "evidence": "browser_ui_and_downloaded_json",
+      "status": "observed"
+    },
+    {
+      "id": "E01",
+      "basis": "C02",
+      "changes": {
+        "action": "Download internal configuration"
+      },
+      "observed_results": {
+        "format": "json",
+        "has_budget_root": true,
+        "calc_totalCapex": 768750
+      },
+      "note": "",
+      "evidence": "downloaded_json",
+      "status": "observed"
+    },
+    {
+      "id": "E02",
+      "basis": "C02",
+      "changes": {
+        "budget_enabled": false,
+        "action": "Download client configuration"
+      },
+      "observed_results": {
+        "format": "json",
+        "has_budget_root": false,
+        "calc_financial_fields_retained": true,
+        "calc_totalCapex": 768750
+      },
+      "note": "Budget prices are hidden in UI but remain in client export calc.",
+      "evidence": "browser_ui_and_downloaded_json",
+      "status": "observed"
+    }
+  ],
+  "limitations": [
+    "Not a full Cartesian test of every input combination.",
+    "HTML field limits are declared attributes, not confirmed enforcement.",
+    "No proof of engineering safety or commercial quote accuracy.",
+    "No extreme demand result was obtained.",
+    "Do not treat density multipliers as measured physical capacity."
+  ]
+}

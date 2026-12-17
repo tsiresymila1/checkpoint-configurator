@@ -116,7 +116,7 @@ export function editBay(s: Study, rowId: string, z0: number, change: Omit<BayEdi
       // The floor left empty when this bay was narrowed before is part of its place.
       left = (row.gaps ?? []).find((g) => g.trim && g.z0 > old.z && g.z0 < end + 0.01),
       slot = left?.z1 ?? end + space,
-      length = unit * change.bay + (selective ? 0.35 * (change.bay - 1) : 0),
+      length = rowSpec(s, row.productId).lengthOf(change.bay),
       after = old.z + length + space,
       delta = Math.max(0, after - slot),
       move = (z: number) => (z >= slot - 0.01 ? z + delta : z),
@@ -240,7 +240,7 @@ export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: n
   const spec = rowSpec(s, productId),
     product = s.products.find((p) => p.id === productId) ?? s.products[0],
     pallets = product.mode === "single" ? 1 : 2,
-    length = s.system === "Single Selective" ? spec.unit * pallets + 0.35 * (pallets - 1) : spec.unit * pallets,
+    length = spec.lengthOf(pallets),
     start: RackRow = { id: newId(), productId: product.id, x: at.x - spec.width / 2, z0: at.z - length / 2, z1: at.z + length / 2, ...(kind === "bay" ? { bay: pallets as 1 | 2 } : {}) };
   let row = snapMove(s, start, start.x, start.z0);
   // A whole row takes all the free length at this place.
@@ -491,7 +491,7 @@ const FLUE = 1;
 export type BlockSpec = { productId: string; aisle: number; paired: boolean; count: number };
 export function blockRows(s: Study, rect: { x0: number; z0: number; x1: number; z1: number }, spec: BlockSpec): RackRow[] {
   const b = s.building,
-    { width: w, unit } = rowSpec(s, spec.productId),
+    { width: w, unit, overhang } = rowSpec(s, spec.productId),
     x0 = Math.max(b.left, round(Math.min(rect.x0, rect.x1))),
     x1 = Math.min(b.width - b.right, Math.max(rect.x0, rect.x1)),
     z0 = Math.max(b.front, round(Math.min(rect.z0, rect.z1))),
@@ -506,7 +506,7 @@ export function blockRows(s: Study, rect: { x0: number; z0: number; x1: number; 
     const row: RackRow = { id: newId(), productId: spec.productId, x, z0, z1 };
     if (!rowConflicts({ ...s, rows: [...existing, ...out, row] }).has(row.id)) out.push(row);
     // Back to back: the second row of a pair touches the first; the aisle follows the pair.
-    x += w + (spec.paired && i % 2 === 0 ? FLUE : spec.aisle);
+    x += w + (spec.paired && i % 2 === 0 ? FLUE : spec.aisle + 2 * overhang);
   }
   return out;
 }

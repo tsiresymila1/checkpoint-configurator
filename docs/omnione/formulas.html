@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Omnione — Vérification des formules</title><style>body{font:15px/1.6 Segoe UI,Arial,sans-serif;color:#173440;background:#eef2f4;margin:0}main{max-width:1100px;margin:24px auto;padding:40px;background:white}h1,h2{color:#003144;line-height:1.3}h2{margin-top:36px;border-top:2px solid #2eb9b1;padding-top:18px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #d3dfe3;padding:10px;text-align:left;vertical-align:top}th{background:#003144;color:white}code,pre{background:#edf4f5;font-family:Consolas,monospace}pre{padding:16px;white-space:pre-wrap}.note{background:#fff6e5;border-left:4px solid #b77516;padding:16px}a{color:#087579}@media(max-width:700px){main{margin:0;padding:18px}table{font-size:12px}}@media print{main{margin:0;padding:0}body{background:white}tr{break-inside:avoid}h2{break-after:avoid}}</style></head><body><main>
+<p>CPG Studio · Complément à la <a href="reference.html">référence fonctionnelle</a> · 2 novembre 2026</p>
+<h1>Vérification expérimentale des formules Omnione</h1>
+<p>Source : <a href="https://prototype.omnione.ca/">Warehouse Wizard</a>, session CPG-4173. Vérification par variations contrôlées de l’interface et rapprochement avec l’export R0 conservé. Le code source de calcul n’a pas été obtenu. « Vérifiée sur les cas testés » signifie que les résultats reproduisent exactement ces essais ; cela ne démontre pas tous les comportements aux limites.</p>
+<p>Les nouvelles observations sont enregistrées dans <a href="formula-observations.json">formula-observations.json</a>. Le script <a href="check_formulas.py">check_formulas.py</a> recalcule les résultats attendus et échoue en cas d’écart. Il compare des observations figées ; il n’automatise pas le site distant.</p>
+<h2>1. Formules vérifiées sur les cas testés</h2>
+<table><thead><tr><th>Calcul</th><th>Formule compatible et vérifiée</th><th>Preuve discriminante</th></tr></thead><tbody>
+<tr><td>Surface et volume</td><td>A = L × W ; V = A × H.</td><td>Longueurs 510, 519, 520 avec W=400 et H=22 donnent A=204 000 / 207 600 / 208 000 sqft et V=4 488 000 / 4 567 200 / 4 576 000 ft³.</td></tr>
+<tr><td>Grille X</td><td>Travées X = floor(L / spacingX). Lignes X = travées X + 1. Espacement réel X = L / travées X.</td><td>510 et 519 ft avec spacingX=20 restent à 26 lignes ; 520 passe à 27. Cela distingue floor de round et ceil. Espacement réel affiché 20,4 / 20,8 / 20,0 ft.</td></tr>
+<tr><td>Poteaux</td><td>Poteaux = lignes X × lignes Y ; intérieurs = (lignes X − 2) × (lignes Y − 2).</td><td>546 puis 567 poteaux ; 456 puis 475 intérieurs. L’axe Y est corroboré par l’ancien essai Add Y ; un seuil non divisible Y n’a pas été testé.</td></tr>
+<tr><td>Entrées/jour</td><td>Somme des PPH IN de chaque équipe × sa durée.</td><td>Morning réduit à 6 h : 100×6 + 80×8 = 1 240, au lieu de 1 440. L’augmentation de PPH OUT seule n’affecte pas cette sortie.</td></tr>
+<tr><td>Heures/semaine</td><td>Somme des durées × jours/semaine.</td><td>6+8 h et 5,5 jours donnent 77 h ; passer à 6 jours donne 84 h ; retour à 8+8 h avec 6 jours donne 96 h.</td></tr>
+<tr><td>Pointe de débit</td><td>max de tous les PPH IN et PPH OUT des équipes.</td><td>Morning OUT=300 donne une pointe 300 ; ancien essai IN=200 donne 200. Les flux entrants et sortants ne sont pas additionnés dans la pointe affichée.</td></tr>
+<tr><td>Camions/jour</td><td>ceil(totalDailyInbound / palletsPerTruck).</td><td>Doubler OUT de 150 à 300 laisse 56 camions/j. Avec 1 240 entrées et 26 palettes/camion : 48. Avec 20 : 62. Avec 1 440 et 20 : 72.</td></tr>
+<tr><td>PPH par chariot</td><td>round(3 600 / cycleSeconds), pour les quatre cycles du catalogue.</td><td>120→30, 144→25, 165→22, 180→20. Les autres cycles ne sont pas éditables dans le parcours observé.</td></tr>
+<tr><td>Flotte recommandée</td><td>ceil(peakPph / PPH arrondi).</td><td>Double Reach à 154 PPH : 7 chariots ; à 155 : 8. Avec le débit non arrondi 3 600/165, 154 aurait nécessité 8 : cet essai distingue les deux calculs.</td></tr>
+<tr><td>Utilisation MHE</td><td>round(100 × peakPph / (fleet × PPH arrondi)).</td><td>Double Reach à 154 : 100 % ; à 155 : 88 %. Single Reach à 154 : 7 chariots, 88 %. Comportement à pointe zéro non testé.</td></tr>
+</tbody></table>
+<h2>2. Budget : contrôles croisés</h2>
+<p>Base initiale de cette session : 2 000 positions, stockage 120 CAD/position, flotte budgétaire 2, Single Reach 62 500 CAD/unité, shellRate=0, majorations 12/5/8 %. Les changements suivants sont <strong>cumulatifs</strong>.</p>
+<table><thead><tr><th>Essai</th><th>Changement</th><th>Stockage</th><th>MHE</th><th>Bâtiment</th><th>Sous-total</th><th>Total CAD</th></tr></thead><tbody>
+<tr><td>FC01</td><td>shellRate = 10 CAD/sqft</td><td>240 000</td><td>125 000</td><td>2 000 000</td><td>2 365 000</td><td>2 956 250</td></tr>
+<tr><td>FC02</td><td>Installation = 20 %</td><td>240 000</td><td>125 000</td><td>2 000 000</td><td>2 365 000</td><td>3 145 450</td></tr>
+<tr><td>FC03</td><td>Tarif Selective = 150</td><td>300 000</td><td>125 000</td><td>2 000 000</td><td>2 425 000</td><td>3 225 250</td></tr>
+<tr><td>FC04</td><td>Tarif Single Reach = 70 000</td><td>300 000</td><td>140 000</td><td>2 000 000</td><td>2 440 000</td><td>3 245 200</td></tr>
+<tr><td>FC05</td><td>Flotte budgétaire = 3</td><td>300 000</td><td>210 000</td><td>2 000 000</td><td>2 510 000</td><td>3 338 300</td></tr>
+</tbody></table>
+<pre>storageCost = totalPallets × systemRate
+mheCost = budgetFleet × forkliftRate
+shellCost = floorArea × shellRate
+subtotal = storageCost + mheCost + shellCost
+installCost = subtotal × installPct / 100
+freightCost = subtotal × freightPct / 100
+contingency = subtotal × contingencyPct / 100
+total = subtotal + installCost + freightCost + contingency
+costPerPallet = total / totalPallets
+costPerSqft = total / floorArea</pre>
+<p>Les essais confirment que le bâtiment est inclus dans l’assiette des majorations et que celles-ci ne sont pas composées. FC05 : installation 502 000, transport 125 500, provision 200 800. Les tarifs et la flotte ont ensuite été restaurés aux valeurs initiales de cette session.</p>
+<h2>3. Niveaux : hypothèse renforcée, pas formule source certifiée</h2>
+<pre>maxLevels candidat = floor((buildingHeightFt × 12 − 24) / (productHeightIn + 12))
+effectiveLevels candidat = min(levelsDemandés, maxLevels)</pre>
+<p>La formule candidate réserve 24 pouces au bâtiment et ajoute 12 pouces par niveau. Elle reproduit <strong>11 points</strong> relevés pour A/B, mais plusieurs formules pourraient encore reproduire un échantillon fini. Les constantes 24 et 12 sont inférées, pas lues dans le code.</p>
+<table><thead><tr><th>Bâtiment ft</th><th>Produit in</th><th>Maximum observé</th><th>Résultat candidat</th></tr></thead><tbody>
+<tr><td>18</td><td>60 / 80</td><td>2 / 2</td><td>2 / 2</td></tr><tr><td>19</td><td>60</td><td>2</td><td>2</td></tr><tr><td>19,5</td><td>60</td><td>2</td><td>2</td></tr><tr><td>20</td><td>60</td><td>3</td><td>3</td></tr><tr><td>21</td><td>60</td><td>3</td><td>3</td></tr><tr><td>22</td><td>60 / 80</td><td>3 / 2</td><td>3 / 2</td></tr><tr><td>22</td><td>68 / 69</td><td>3 / 2</td><td>3 / 2</td></tr><tr><td>30</td><td>60</td><td>4</td><td>4</td></tr>
+</tbody></table>
+<p>À 18 ft, le champ A reste saisi à 3 niveaux mais le maximum indiqué est 2, et l’estimation tombe de 276 à 184 positions par rangée. Cela indique une limitation effective du calcul sans réécriture visible du champ. Le plan détaillé n’a pas été exporté pour ce cas : la limitation de sa géométrie reste à vérifier. Les hauteurs très faibles, le minimum de niveaux et le traitement des valeurs invalides ne sont pas couverts.</p>
+<h2>4. Géométrie vérifiable dans l’export de référence</h2>
+<pre>usableLength = 500 − front8 − rear8 = 484 ft
+usableWidth = 400 − left6 − right6 = 388 ft
+bayDepth = SKU.width / 12 = 40 / 12 ft
+aislePitch = 2 × bayDepth + aisleWidth = 15,666… ft
+rowCapacity = somme(palletsPerBeam × levels × depthMultiplier)
+blockedPct = 100 × blockedBays / (blockedBays + totalRackBays)
+            = 100 × 400 / (400 + 418) = 48,899755… %</pre>
+<p>Les 418 positions de baie exportées totalisent 2 003 places de capacité et 2 000 allouées. Les sommes par rangée et par baie concordent. Le pourcentage de baies bloquées est donc compatible avec ce dénominateur sur R0 ; il n’a pas été recoupé avec un deuxième export géométrique.</p>
+<h2>5. Ce qui reste à établir</h2>
+<ul><li>Placement complet des baies, tests d’intersection et ordre de repli simple/double autour des poteaux.</li><li>Affectation exacte des rangées entre SKU, estimations avant placement et nombre d’allées potentiel/réel.</li><li>Profondeurs effectives et géométrie des six stockages autres que Selective ; les facteurs de densité affichés ne suffisent pas à les reconstruire.</li><li>Seuils FITS/TIGHT, manque de place, compatibilités chariot/stockage, dépassement de charge et comportement aux limites.</li><li>Formule source des niveaux et origine métier des marges inférées.</li><li>Arrondis monétaires contractuels, taxes et validation des tarifs réels.</li></ul>
+<p class="note"><strong>Conclusion utilisable pour le développement :</strong> les calculs de surface, exploitation, flotte et budget sont reproduits sur les cas testés. Les niveaux disposent d’une hypothèse testable. Le placement des racks n’est pas encore reproduit ni certifié. Il faut l’accès aux fonctions de calcul ou des cas de référence supplémentaires approuvés pour revendiquer une équivalence exacte.</p>
+</main></body></html>

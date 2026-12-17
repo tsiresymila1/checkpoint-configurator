@@ -1,6 +1,7 @@
 /** The tools of the agents: plain functions over the domain, without screen or 3D. An agent reads what it may choose,
  *  evaluates, and proposes changes; a change that is not its decision or does not go with the rest is refused with the
  *  reason, never applied in silence. */
+import { chosen } from "../domain/compatibility.ts";
 import { evaluate } from "../domain/evaluate.ts";
 import { describeFields } from "../domain/parameters.ts";
 import { migrate, normalize } from "../domain/config.ts";
@@ -42,7 +43,11 @@ export function applyChanges(role: AgentRole, config: Config, skus: unknown[], c
           ? choice.unavailable
           : "";
     if (why) rejected.push({ ...change, why });
-    else next = evaluate({ ...next, [change.key]: change.value }, skus).config;
+    else {
+      const set = { ...next, [change.key]: change.value };
+      chosen(set, change.key, change.value);
+      next = evaluate(set, skus).config;
+    }
   }
   return { config: next, rejected };
 }

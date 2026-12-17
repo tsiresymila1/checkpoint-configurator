@@ -54,6 +54,10 @@ import WarehouseStudyView, {
 } from "./WarehouseStudyView";
 import "./warehouse-study.css";
 import WarehouseBudget from "./WarehouseBudget";
+import { applyBrief, partKey, type Requirement } from "./warehouse-link";
+import type { warehouseBom } from "./warehouse-link";
+import { buildWarehousePdf } from "./warehouse-report";
+import { kindLabel, totalCsv } from "./features/system-configurator/domain/bom-total";
 import { budgetResult, newBudget, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
 import { storageRules } from "./warehouse-systems";
@@ -89,7 +93,13 @@ export default function WarehouseStudy({
   design = false,
   title = "WH Wizard",
   planKey,
+  link,
+  requirements,
 }: {
+  /** The System Configurator of the project: its bays, and the parts of a layout built with them. */
+  link?: { racks: NonNullable<Product["rack"]>[]; bom: (study: Study) => ReturnType<typeof warehouseBom> };
+  /** The figures read from the client's brief. */
+  requirements?: Requirement[];
   /** Design mode (Warehouse Wizard Lite): the storage step is edited in the 3D view, row by row. */
   design?: boolean;
   title?: string;
@@ -120,7 +130,7 @@ export default function WarehouseStudy({
       };
     }
     const study = newStudy();
-    return {
+    const started: Study = {
       ...study,
       products: skuProducts.some((p) => skuProductValues(p))
         ? skuProducts.flatMap((item) => {
@@ -129,7 +139,19 @@ export default function WarehouseStudy({
           })
         : study.products.map((p) => ({ ...p, ...productDefaults })),
     };
+    return applyBrief(started, requirements).study;
   });
+  // A linked bay follows its configuration; one that was deleted keeps its last figures.
+  useEffect(() => {
+    if (!link) return;
+    setStudy((s) => {
+      const products = s.products.map((p) => {
+        const now = p.rack && link.racks.find((r) => r.configId === p.rack!.configId);
+        return now && JSON.stringify(now) !== JSON.stringify(p.rack) ? { ...p, rack: now } : p;
+      });
+      return products.every((p, i) => p === s.products[i]) ? s : { ...s, products };
+    });
+  }, [link]);
   useEffect(() => {
     setStudy((s) => {
       const products = syncSkuProducts(
@@ -254,6 +276,9 @@ export default function WarehouseStudy({
     at = stepIds[step],
     /** The steps about the layout itself, once building, products, trucks and operations are given. */
     onLayout = at === "storage" || at === "budget" || at === "report";
+  const brief = applyBrief(study, requirements);
+  const parts = useMemo(() => (link && (step === stepIds.indexOf("budget") || step === stepIds.indexOf("report")) ? link.bom(study) : undefined), [link, study, step]);
+  const orderParts = parts && !parts.unlinked.length ? parts.rows.filter((r) => !r.kind).map((r) => ({ key: partKey(r), label: r.item, spec: r.spec, qty: r.qty })) : [];
   const operations = activity(study),
     truck = trucks.find((t) => t.id === study.truck)!,
     handling = fleet(operations.peak, truck);
@@ -389,7 +414,7 @@ export default function WarehouseStudy({
                   ...report,
                   budget: {
                     inputs: budget,
-                    results: budgetResult(study, budget),
+                    results: budgetResult(study, budget, orderParts),
                   },
                 }
               : report,
@@ -775,6 +800,14 @@ export default function WarehouseStudy({
                 Describe the building before placing racks. Changes update the
                 view and are saved in this project.
               </p>
+              {brief.applied.length > 0 && (
+                <p className="study-note">
+                  Confirmed in the client's brief: {brief.applied.join(", ")}.{" "}
+                  <button type="button" className="catalog-link-button" onClick={() => setStudy(brief.study)}>
+                    Use these figures
+                  </button>
+                </p>
+              )}
               <section>
                 <h3>Building envelope</h3>
                 <div className="study-fields">
@@ -989,6 +1022,21 @@ export default function WarehouseStudy({
                         - {Math.round(summary.weight / 0.45359237).toLocaleString("en-US")} lb loaded - {summary.pattern}.
                         Configuration managed in SKU Wizard.
                       </p>
+                    )}
+                    {link && study.system === "Single Selective" && (
+                      <label className="study-field">
+                        <span>Rack bay</span>
+                        <Select
+                          aria-label={`${p.name} rack bay`}
+                          value={p.rack?.configId ?? "standard"}
+                          options={[
+                            { value: "standard", label: link.racks.length ? "Standard bay (automatic)" : "Standard bay - no configuration yet" },
+                            ...link.racks.map((r) => ({ value: r.configId, label: `${r.name} - ${r.pallets} pallets, ${fmt(r.beam)} in beam` })),
+                            ...(p.rack && !link.racks.some((r) => r.configId === p.rack!.configId) ? [{ value: p.rack.configId, label: `${p.rack.name} (deleted)` }] : []),
+                          ]}
+                          onValueChange={(id) => updateProduct(p.id, { rack: id === "standard" ? undefined : link.racks.find((r) => r.configId === id) })}
+                        />
+                      </label>
                     )}
                     <div className="study-fields">
                       {(["width", "length", "height"] as const).map((key) => (
@@ -1427,6 +1475,7 @@ export default function WarehouseStudy({
               initial={budget}
               onChange={(b) => onBudgetChange?.(b)}
               onValue={setBudget}
+              parts={orderParts}
             />
           )}
           {steps[step] === "Report" && (
@@ -1462,10 +1511,49 @@ export default function WarehouseStudy({
                   </Button>
                 )}
               </div>
-              <p className="study-note">
-                Client reports exclude internal pricing. PDF export is outside
-                this delivery.
-              </p>
+              <div className="study-actions">
+                <Button onClick={() => buildWarehousePdf(study, name, parts).save("warehouse-study.pdf")}>
+                  <Download size={15} /> PDF report
+                </Button>
+                {!!parts?.rows.length && (
+                  <Button variant="outline" onClick={() => {
+                    const url = URL.createObjectURL(new Blob([totalCsv(parts.names, parts.rows)], { type: "text/csv" }));
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "warehouse-racking-parts.csv";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}>
+                    Racking parts CSV
+                  </Button>
+                )}
+              </div>
+              <p className="study-note">Client reports exclude internal pricing.</p>
+              {link && (
+                <section>
+                  <h3>Racking parts</h3>
+                  {parts?.unlinked.length ? (
+                    <p className="study-note">
+                      Not counted: {parts.unlinked.join(", ")}. Choose a rack bay for each product in the Product step (single selective).
+                    </p>
+                  ) : null}
+                  {!!parts?.rows.length && (
+                    <table className="study-table">
+                      <thead>
+                        <tr><th>Part</th><th>Qty</th></tr>
+                      </thead>
+                      <tbody>
+                        {parts.rows.map((r) => (
+                          <tr key={partKey(r)}>
+                            <td>{r.item}{r.kind ? ` (${kindLabel(r).toLowerCase()})` : ""}<br /><small>{r.spec}</small></td>
+                            <td>{fmt(r.qty)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              )}
             </>
           )}
           <div className="study-step-footer">

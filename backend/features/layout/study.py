@@ -30,6 +30,18 @@ class Building(StrictInput):
         return self
 
 
+class Rack(StrictInput):
+    configId: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80)
+    pallets: int = Field(ge=1, le=4)
+    beam: float = Field(gt=0, le=600)
+    post: float = Field(gt=0, le=12)
+    depth: float = Field(gt=0, le=240)
+    flue: float = Field(ge=0, le=120)
+    heights: list[float] = Field(max_length=40)
+    floor: bool
+
+
 class Product(StrictInput):
     sourceSkuId: str | None = Field(default=None, min_length=1, max_length=80)
     id: str = Field(min_length=1, max_length=80)
@@ -44,6 +56,8 @@ class Product(StrictInput):
     pallet: Literal["CHEP GMA", "Euro", "Plastic", "Industrial", "Custom"]
     palletWidth: float = Field(gt=0, le=240)
     palletLength: float = Field(gt=0, le=240)
+    weight: float | None = Field(default=None, ge=0, le=100000)
+    rack: Rack | None = None
 
 
 class Shift(StrictInput):
@@ -94,6 +108,7 @@ class WarehouseBudget(StrictInput):
     freight: float = Field(ge=0, le=100)
     contingency: float = Field(ge=0, le=100)
     effectiveDate: str = Field(max_length=10)
+    partPrices: dict[str, float] = Field(default_factory=dict, max_length=200)
 
     @model_validator(mode="after")
     def valid_rates(self):
@@ -115,6 +130,8 @@ class WarehouseBudget(StrictInput):
             not 0 <= v <= 10000000 for v in self.truckRates.values()
         ):
             raise ValueError("Rates exceed the supported range.")
+        if any(len(k) > 200 or not 0 <= v <= 1000000 for k, v in self.partPrices.items()):
+            raise ValueError("Part prices exceed the supported range.")
         if self.effectiveDate:
             date.fromisoformat(self.effectiveDate)
         return self

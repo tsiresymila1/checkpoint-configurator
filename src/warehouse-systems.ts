@@ -95,7 +95,8 @@ export const storageRules: Record<string, SystemRules> = {
     crossTransfer: false,
     assumptions: [
       "Back-to-back rack faces with shared service aisles. Rows are assigned to the product with the largest unmet demand.",
-      "Pallet length runs along the beam. Single beam allowance: 0.85 ft (minimum 4.5 ft); double beam: twice the single beam plus 0.35 ft. Adjacent bays have a 0.35 ft gap.",
+      "Each pallet shows its width to the aisle. Beams are standard lengths holding the pallets with 4 in clearances; frames are 42 in deep for a 48 in pallet; bays of a row share their frames.",
+      "Rows back to back keep 6 in between their loads; the aisle is measured between loads.",
       "Column exclusions apply to bays. Service aisles are shifted away from column lines; engineering access and end connections still require review.",
     ],
   },

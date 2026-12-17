@@ -34,16 +34,21 @@ export function buildChecks(S, D, site = {}) {
       "bad",
       `Pallets do not fit: ${D.n} pallet(s) of ${D.pwMax}" with ${D.c}" clearance need a ${D.reqLen.toFixed(1)}" beam; ${D.beamLenRaw.toFixed(1)}" is too short (calculated with ${D.beamLen.toFixed(1)}").`,
     );
-  if (D.H < D.reqH - 0.01)
+  // a typed height is the one of the frames that are not the row end, which have their own rule
+  const frameH = S.frameH === "auto" ? D.H : D.Hmid,
+    need = S.frameH === "auto" ? D.reqH : D.reqMid;
+  if (frameH < need - 0.01)
     add(
       "bad",
-      `Frame height ${D.H}" is less than the ${D.reqH.toFixed(1)}" required for the selected levels / openings.`,
+      `Frame height ${frameH}" is less than the ${need.toFixed(1)}" required for the selected levels / openings.`,
     );
   else
     add(
       "ok",
-      `Frame height ${D.H}" covers all levels (required ${D.reqH.toFixed(1)}").`,
+      `Frame height ${frameH}" covers all levels (required ${need.toFixed(1)}").`,
     );
+  if (D.endBay && S.endFrame === "fixed" && D.Hend < D.topOfLoad - 0.01)
+    add("warn", `The row-end frame (${D.Hend}") is lower than the top of the load (${D.topOfLoad.toFixed(1)}").`);
   // Stability of a single row: how high the load stands against how deep the frame is.
   const ratio = D.tieRatio.toFixed(1);
   if (S.rowType === "b2b") add("ok", `Top of load : frame depth = ${ratio} : 1 (back-to-back rows hold each other).`);

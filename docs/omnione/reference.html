@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Wizard — Référence fonctionnelle pour CPG Studio</title>
+<style>
+:root{font-family:Segoe UI,Arial,sans-serif;color:#173440;background:#eef2f4;line-height:1.6}*{box-sizing:border-box}body{margin:0}main{max-width:1160px;margin:32px auto;background:white;padding:48px 56px}h1,h2,h3{color:#003144;line-height:1.25}h1{font-size:36px;max-width:900px}h2{font-size:25px;margin-top:52px;border-top:2px solid #2eb9b1;padding-top:20px}h3{font-size:19px;margin-top:28px}p,li{max-width:100ch}.eyebrow{color:#167a75;font-size:13px;letter-spacing:.08em;text-transform:uppercase}a{color:#086e77}nav{background:#f1f6f6;padding:20px 24px}nav a{display:inline-block;margin:4px 18px 4px 0}.note{border-left:4px solid #2eb9b1;padding:12px 20px;background:#eff9f8;margin:20px 0}.warning{border-left-color:#b77516;background:#fff7e9}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;margin:20px 0}th{text-align:left;background:#003144;color:white;font-weight:600}th,td{padding:10px 12px;border:1px solid #d7e2e6;vertical-align:top}tbody tr:nth-child(even){background:#f7f9fa}code{font-family:Consolas,monospace;background:#eef3f5;padding:1px 4px;overflow-wrap:anywhere}pre{white-space:pre-wrap;padding:20px;background:#edf4f5;font-size:13px}.small{font-size:13px;color:#526974}footer{margin-top:48px;border-top:1px solid #ccd9de;padding-top:16px;font-size:13px}@media(max-width:760px){main{margin:0;padding:24px 18px}h1{font-size:28px}table{font-size:12px}th,td{padding:8px}}@media print{body{background:white}main{margin:0;max-width:none;padding:0}nav{display:none}h2,h3{break-after:avoid}tr,.note{break-inside:avoid}thead{display:table-header-group}a{color:inherit}h2{margin-top:28px}@page{size:A4 landscape;margin:16mm}}
+</style>
+</head>
+<body><main>
+<p class="eyebrow">CPG Studio · Référence de développement · Version 1</p>
+<h1>Warehouse Wizard : fonctionnalités, configurations et résultats observés</h1>
+<div class="note"><strong>Complément de vérification disponible :</strong> lire <a href="formulas.html">la vérification des formules</a> pour les essais supplémentaires sur la grille, les flux, les seuils de flotte, les niveaux et le budget. Ce complément met à jour les mentions « non testé » ou « à confirmer » ci-dessous pour ces cas précis ; les tableaux de ce document conservent le relevé initial.</div>
+<p><strong>Source :</strong> <a href="https://prototype.omnione.ca/">prototype.omnione.ca</a>, application « Warehouse Wizard by Checkpoint Group ». Relevé effectué le <strong>2 novembre 2026</strong> dans la session de démonstration accessible. Projet affiché pendant les essais : <strong>CPG-4173</strong>.</p>
+<p>Ce dossier décrit le comportement accessible du prototype pour préparer notre warehouse configurator. Les intitulés anglais permettent de retrouver les contrôles à l’écran ; les explications sont en français. Aucune IA n’est nécessaire pour les fonctions décrites.</p>
+<div class="note"><strong>Comment lire les preuves.</strong> « Observé » = valeur lue dans l’interface après une action. « Exporté » = donnée présente dans un JSON téléchargé avec le bouton de l’application. « Déduit » = relation arithmétique cohérente avec les résultats, sans accès à son implémentation. « À valider » = règle métier ou comportement non établi. Les valeurs présentes à l’ouverture sont une référence de session, pas une garantie de valeurs par défaut pour tous les utilisateurs.</div>
+<nav aria-label="Sommaire"><a href="#scope">1. Périmètre</a><a href="#baseline">2. Référence R0</a><a href="#inputs">3. Paramètres</a><a href="#storage">4. Stockage</a><a href="#mhe">5. MHE</a><a href="#tests">6. Essais</a><a href="#calculations">7. Calculs</a><a href="#budget">8. Budget</a><a href="#scene">9. Vue 3D</a><a href="#exports">10. Exports</a><a href="#issues">11. Points à clarifier</a><a href="#build">12. Reprise CPG Studio</a><a href="#evidence">13. Fichiers et couverture</a></nav>
+
+<h2 id="scope">1. Périmètre fonctionnel</h2>
+<p>Il s’agit d’un configurateur de solutions de stockage et de manutention. Le parcours couvre aussi bien le stockage conventionnel que des options de navettes automatisées. Il ne se limite donc pas à un calculateur de palettes ni à un configurateur d’automatisation.</p>
+<table><thead><tr><th>Étape</th><th>Fonction visible</th><th>Sorties principales</th></tr></thead><tbody>
+<tr><td>00 Register</td><td>Nom, entreprise, email, téléphone optionnel ; personnalisation du rapport.</td><td>Coordonnées reprises dans le récapitulatif. La validation de l’inscription n’a pas été soumise.</td></tr>
+<tr><td>01 Building</td><td>Dimensions, grille de poteaux, section des poteaux, dégagements.</td><td>Surface, volume, poteaux, grille, collisions bloquantes.</td></tr>
+<tr><td>02 Product</td><td>Type de palette et plusieurs SKU : dimensions, demande, niveaux, poutres.</td><td>Demande totale, hauteur maximale, rangées automatiques par SKU.</td></tr>
+<tr><td>03 Operation Data</td><td>Équipes nommées, flux entrants/sortants, durée, opérateurs, jours/semaine, palettes/camion.</td><td>Heures/semaine, pointe PPH, opérateurs, camions/jour, entrées/jour.</td></tr>
+<tr><td>04 MHE</td><td>Quatre classes de chariots ; comparaison dans le même bâtiment.</td><td>Allée, cycle, débit par chariot, flotte, occupation des allées, compatibilité affichée.</td></tr>
+<tr><td>05 Storage System</td><td>Sept systèmes, affectation des rangées par SKU et repli en poutres courtes.</td><td>Positions, rangées, baies, niveaux, blocages, densité et sélectivité.</td></tr>
+<tr><td>06 Budget</td><td>Visible après activation de « Show CPG Budget » ; tarifs CAD, flotte facturée, bâtiment, majorations.</td><td>Coûts détaillés, total, coût/position et coût/sqft.</td></tr>
+<tr><td>07 Report</td><td>Récapitulatif client ou interne selon le budget activé.</td><td>Téléchargement JSON vérifié pour les deux modes.</td></tr>
+</tbody></table>
+<p>La navigation par onglets et les boutons Back/Next sont visibles. Le budget désactivé retire l’étape 06, d’où le passage de 05 à 07. La dernière étape désactive Next. Une modification est répercutée dans les résultats sans bouton « Calculer ».</p>
+
+<h2 id="baseline">2. Configuration de référence R0</h2>
+<p>Toutes les comparaisons ci-dessous partent de cette configuration, sauf indication explicite. Après chaque famille d’essais, les entrées ont été restaurées. Le budget est traité à part : sa flotte initialement observée était de 2, puis elle a été alignée sur 6 par le bouton « Use 6 ».</p>
+<table><thead><tr><th>Bloc</th><th>Entrées R0</th><th>Résultats R0</th></tr></thead><tbody>
+<tr><td>Bâtiment</td><td>500 × 400 × 22 ft ; grille X/Y 20/20 ft ; poteaux 2 × 2 ft ; dégagement poteaux 1,5 ft ; murs avant/arrière/gauche/droite 8/8/6/6 ft.</td><td>200 000 sqft ; 4 400 000 ft³ ; 26 × 21 lignes ; 546 poteaux, dont 456 intérieurs. Enveloppe utile exportée : 484 × 388 ft.</td></tr>
+<tr><td>Palette et SKU A</td><td>CHEP GMA 40 × 48 in. Product A : 40 × 48 × 60 in ; 1 200 positions ; 3 niveaux ; Double bay.</td><td>9 rangées allouées ; estimation affichée 276 positions/rangée ; maximum affiché 3 niveaux.</td></tr>
+<tr><td>SKU B</td><td>Product B : 40 × 48 × 80 in ; 800 positions ; 2 niveaux ; Auto fit.</td><td>9 rangées allouées ; estimation affichée 184 positions/rangée ; maximum affiché 2 niveaux.</td></tr>
+<tr><td>Opérations</td><td>Morning : 100 in/h, 150 out/h, 8 h, 4 opérateurs. Afternoon : 80 in/h, 120 out/h, 8 h, 4 opérateurs. 5,5 j/semaine ; 26 palettes/camion.</td><td>16 h/j ; 88 h/semaine ; pointe 150 palettes/h ; 8 opérateurs cumulés ; 4 au maximum par équipe ; 1 440 entrées/j ; 2 160 sorties/j exportées ; 56 camions/j affichés.</td></tr>
+<tr><td>MHE</td><td>Single Reach.</td><td>Allée 9 ft ; cycle 144 s ; 25 palettes/h/chariot ; flotte recommandée 6 ; utilisation 100 % ; allées 82 764 sqft, soit 41 % affichés.</td></tr>
+<tr><td>Stockage</td><td>Single Selective.</td><td>2 000 positions allouées ; AISLES 19 ; 18 rangées de racks ; BAYS/ROW 23 ; 3 niveaux globaux ; 400 baies bloquées (49 %) ; 34 conversions courtes.</td></tr>
+</tbody></table>
+<div class="note warning"><strong>Demande, capacité et occupation sont distinctes.</strong> L’export R0 donne <code>totalQty=2000</code>, <code>totalPallets=2000</code>, mais la somme des capacités des rangées vaut <strong>2 003</strong> et celle des positions allouées vaut <strong>2 000</strong>. Le compteur « Pallet count » décrit ici l’allocation obtenue. Il ne démontre pas la capacité maximale possible du bâtiment.</div>
+
+<h2 id="inputs">3. Catalogue des paramètres</h2>
+<h3>3.1 Bâtiment et dégagements</h3>
+<p>Les bornes ci-dessous sont celles déclarées par les champs HTML visibles. Une borne déclarée n’établit pas à elle seule un blocage à la saisie ou une validation serveur. Les dépassements et valeurs négatives n’ont pas été testés.</p>
+<table><thead><tr><th>Champ / clé exportée</th><th>Unité</th><th>R0</th><th>Min / max déclarés</th><th>Pas</th><th>Effet / dépendance</th></tr></thead><tbody>
+<tr><td>Length / building.length</td><td>ft</td><td>500</td><td>50 / non déclaré</td><td>1</td><td>Surface, volume, grille X, espace de racks.</td></tr>
+<tr><td>Width / building.width</td><td>ft</td><td>400</td><td>50 / non déclaré</td><td>1</td><td>Surface, volume, grille Y, place des allées.</td></tr>
+<tr><td>Clear Height / building.height</td><td>ft</td><td>22</td><td>10 / 80</td><td>1</td><td>Volume et maximum de niveaux par SKU ; ne change pas automatiquement les niveaux sélectionnés lors de l’essai 22 → 30 ft.</td></tr>
+<tr><td>Spacing X / gridX</td><td>ft</td><td>20</td><td>10 / non déclaré</td><td>1</td><td>Espacement demandé dans l’axe X ; l’interface distingue espacement réel et saisi.</td></tr>
+<tr><td>Spacing Y / gridY</td><td>ft</td><td>20</td><td>10 / non déclaré</td><td>1</td><td>Équivalent pour l’axe Y.</td></tr>
+<tr><td>Column Width / columnWidth</td><td>ft</td><td>2</td><td>0,5 / non déclaré</td><td>0,5</td><td>Section de poteau et obstacle de placement.</td></tr>
+<tr><td>Column Depth / columnDepth</td><td>ft</td><td>2</td><td>0,5 / non déclaré</td><td>0,5</td><td>Autre dimension du poteau.</td></tr>
+<tr><td>Rack Clearance / columnClearance</td><td>ft</td><td>1,5</td><td>0 / non déclaré</td><td>0,5</td><td>Zone d’exclusion autour des poteaux ; calcul exact non établi.</td></tr>
+<tr><td>Front / Rear Wall Clearance</td><td>ft</td><td>8 / 8</td><td>0 / non déclaré</td><td>0,5</td><td>L’export R0 soustrait ces deux valeurs de la longueur : 500 − 8 − 8 = 484 ft.</td></tr>
+<tr><td>Left / Right Wall Clearance</td><td>ft</td><td>6 / 6</td><td>0 / non déclaré</td><td>0,5</td><td>L’export R0 donne 400 − 6 − 6 = 388 ft de largeur utile.</td></tr>
+</tbody></table>
+<p><strong>Add X</strong> ajoute une travée de grille X en allongeant le bâtiment de l’espacement courant ; <strong>Add Y</strong> élargit le bâtiment de la même façon. Les boutons Remove associés inversent l’ajout dans les essais réalisés. Ils ne servent pas à supprimer individuellement un poteau sélectionné dans la scène.</p>
+<h3>3.2 Produits et palettes</h3>
+<table><thead><tr><th>Palette visible</th><th>Dimensions affichées W × L</th><th>Identifiant confirmé par export</th></tr></thead><tbody>
+<tr><td>CHEP (GMA)</td><td>40 × 48 in</td><td>chep</td></tr><tr><td>Euro (EUR1)</td><td>31,5 × 47,2 in</td><td>Non relevé</td></tr><tr><td>Plastic</td><td>40 × 48 in</td><td>Non relevé</td></tr><tr><td>Industrial</td><td>48 × 48 in</td><td>Non relevé</td></tr><tr><td>Custom</td><td>40 × 48 in dans la session</td><td>Non relevé ; aucun champ supplémentaire apparu pendant la sélection.</td></tr>
+</tbody></table>
+<p>Chaque SKU possède <code>name, width, length, height, qty, levels, bayMode</code>. W/L/H sont en pouces ; qty représente des <strong>positions palettes demandées</strong>, pas le nombre d’articles contenus sur une palette. Les dimensions et qty n’ont pas de min/max HTML déclaré dans les contrôles observés ; levels déclare un minimum de 1, sans maximum HTML. L’application affiche toutefois un nombre maximal de niveaux adapté au bâtiment.</p>
+<p>Les modes de poutres sont <strong>Auto fit</strong> (<code>auto</code>), <strong>Single bay</strong> (<code>single</code>) et <strong>Double bay</strong> (<code>double</code>). Le texte de l’interface décrit Auto comme une tentative en double puis un repli court près des colonnes ou des espaces résiduels. En R0, même Product A en Double bay obtient des baies simples de repli : le choix n’interdit donc pas toute conversion.</p>
+<p>Le bouton Add et un bouton sans libellé par SKU sont visibles ; les limites du nombre de SKU et la suppression n’ont pas été exercées. La sélection Euro puis Custom change le nom du type dans les résultats, sans modifier les dimensions des SKU ni les 18 rangées dans les essais réalisés.</p>
+<h3>3.3 Données opérationnelles</h3>
+<table><thead><tr><th>Champ</th><th>Unité / structure</th><th>Bornes HTML observées</th><th>Commentaire</th></tr></thead><tbody>
+<tr><td>Shift plan</td><td>Liste de name, pphIn, pphOut, hours, operators</td><td>Nombre d’équipes non établi</td><td>Add Shift et bouton par équipe visibles ; ajout/suppression non testés.</td></tr>
+<tr><td>PPH IN / OUT</td><td>Palettes/h, par équipe</td><td>Min 0 ; max non déclaré</td><td>Entrants et sortants saisis séparément.</td></tr>
+<tr><td>Hours</td><td>h par équipe</td><td>Min 1 ; max non déclaré</td><td>Validation d’un total journalier supérieur à 24 h non testée.</td></tr>
+<tr><td>Operators</td><td>Personnes par équipe</td><td>Min 0 ; max non déclaré</td><td>Somme et maximum par équipe exportés séparément.</td></tr>
+<tr><td>Days/week</td><td>j/semaine</td><td>1 à 7 ; pas 0,5</td><td>5,5 en R0.</td></tr>
+<tr><td>Pallets per truck</td><td>Palettes/camion routier</td><td>1 à 60 ; pas 1</td><td>26 en R0. À distinguer des chariots MHE également appelés trucks.</td></tr>
+</tbody></table>
+
+<h2 id="storage">4. Comparaison des sept stockages</h2>
+<p><strong>Protocole S01–S07 :</strong> entrées R0 inchangées ; seul le système est sélectionné. Pour chaque ligne : Pallet count = <strong>2 000</strong>, AISLES = <strong>19</strong>, Levels = <strong>3</strong>, volume = <strong>4 400 000 ft³</strong>, volume par palette affiché = <strong>2 200,0 ft³</strong>, état <strong>FITS</strong>. Ces invariants ont été lus après chaque sélection. Les multiplicateurs de densité sont les valeurs présentées par le prototype, pas des garanties de capacité réelle.</p>
+<table><thead><tr><th>Test / système</th><th>ID export / densité</th><th>Sélectivité affichée</th><th>Rack rows</th><th>Bays/row</th><th>Blocked bays</th><th>Short beams</th><th>Principe présenté</th></tr></thead><tbody>
+<tr><td>S01 Single Selective</td><td>selective / ×1,0</td><td>100 %</td><td>18</td><td>23</td><td>400 / 49 %</td><td>34</td><td>Accès direct à chaque palette.</td></tr>
+<tr><td>S02 Double Deep</td><td>doubledeep / ×1,6</td><td>50 %</td><td>10</td><td>21</td><td>200 / 49 %</td><td>18</td><td>Deux palettes en profondeur ; reach requis selon le texte.</td></tr>
+<tr><td>S03 Push-Back</td><td>pushback / ×2,2</td><td>33 %</td><td>6</td><td>23</td><td>134 / 49 %</td><td>10</td><td>LIFO ; profondeur présentée de 2 à 5 palettes.</td></tr>
+<tr><td>S04 Drive-In</td><td>drivein / ×2,8</td><td>10 %</td><td>6</td><td>18</td><td>100 / 49 %</td><td>10</td><td>Haute densité, LIFO.</td></tr>
+<tr><td>S05 Pallet Flow</td><td>gravity / ×2,5</td><td>20 %</td><td>6</td><td>23</td><td>134 / 49 %</td><td>10</td><td>FIFO, rouleaux gravitaires.</td></tr>
+<tr><td>S06 2-Way Shuttle</td><td>shuttle2way / ×3,0</td><td>25 %</td><td>6</td><td>18</td><td>100 / 49 %</td><td>10</td><td>Semi-automatique, un axe de déplacement présenté.</td></tr>
+<tr><td>S07 4-Way Shuttle</td><td>shuttle4way / ×3,5</td><td>40 %</td><td>4</td><td>21</td><td>80 / 49 %</td><td>6</td><td>Automatique, omnidirectionnel.</td></tr>
+</tbody></table>
+<p>Les IDs des sept systèmes proviennent du dictionnaire de tarifs exporté ; seul <code>storage.systemType=selective</code> est conservé dans l’export de référence. Ne pas calculer les rangées par une simple division par le facteur de densité : les résultats observés ne suivent pas cette règle. Les profondeurs effectives hors Selective ne sont pas établies par ce relevé.</p>
+<h3>Lecture de l’affectation des rangées R0</h3>
+<p>18 rangées sont affectées, 9 à A et 9 à B. Le premier groupe de rangées complètes A a 2 baies simples + 23 doubles à 3 niveaux : <code>(2 × 1 + 23 × 2) × 3 = 144</code> positions par rangée. Pour B, le même assemblage à 2 niveaux vaut 96. La dernière rangée A a 51 positions de capacité pour 48 allouées ; la dernière B, 32 pour 32 allouées. Cela explique les 2 003 positions de capacité contre 2 000 allouées.</p>
+<p>Le libellé « Bays/row 23 » ne signifie donc pas 23 baies dans chaque rangée : une rangée complète R0 contient 25 baies physiques (2 simples + 23 doubles). L’estimation « 276 positions per row » de A ne correspond pas à la capacité détaillée 144 d’une rangée R0 après placement. Le moteur exact d’estimation et le sens de chaque compteur doivent être clarifiés.</p>
+
+<h2 id="mhe">5. Comparaison des quatre classes MHE</h2>
+<p><strong>Protocole M01–M04 :</strong> bâtiment, SKU, opérations et stockage R0 ; seule la classe du chariot change. La capacité affichée reste 2 000 positions et le gain de densité vs Counter Balance reste +0 %. Les quatre profils affichent « Building fit: TIGHT » dans ce scénario.</p>
+<table><thead><tr><th>Classe / ID</th><th>Allée ft</th><th>Cycle s</th><th>PPH/chariot</th><th>Flotte</th><th>Utilisation</th><th>Levée max</th><th>Charge lb</th><th>Sol</th><th>Surface allées sqft / % affiché</th></tr></thead><tbody>
+<tr><td>M01 Counter Balance / counterbalance</td><td>12</td><td>120</td><td>30</td><td>5</td><td>100 %</td><td>240 in / 20 ft</td><td>5 000</td><td>Standard</td><td>104 544 / 52 %</td></tr>
+<tr><td>M02 Single Reach / reach</td><td>9</td><td>144</td><td>25</td><td>6</td><td>100 %</td><td>360 in / 30 ft</td><td>4 500</td><td>FM3 minimum</td><td>82 764 / 41 %</td></tr>
+<tr><td>M03 Double Reach / doublereach</td><td>9,5</td><td>165</td><td>22</td><td>7</td><td>97 %</td><td>360 in / 30 ft</td><td>4 000</td><td>FM3 minimum</td><td>87 362 / 44 %</td></tr>
+<tr><td>M04 VNA / vna</td><td>6</td><td>180</td><td>20</td><td>8</td><td>94 %</td><td>540 in / 45 ft</td><td>3 500</td><td>Rails de guidage + FM2</td><td>58 080 / 29 %</td></tr>
+</tbody></table>
+<p>Le profil Counter Balance présente un déplacement vers l’avant. Les Reach et VNA présentent un déplacement dans l’allée et une prise latérale. Les exigences de sol et charges sont des caractéristiques affichées du prototype, à confirmer avec les équipements réels de Checkpoint.</p>
+
+<h2 id="tests">6. Autres configurations réellement testées</h2>
+<p>Chaque ligne précise le changement par rapport à R0. Les configurations combinées sont explicitement indiquées. Les résultats non relevés ne sont pas extrapolés.</p>
+<table><thead><tr><th>Test</th><th>Action / entrée</th><th>Résultat observé</th><th>Interprétation</th></tr></thead><tbody>
+<tr><td>B01</td><td>Add X, espacement X 20.</td><td>Longueur 520 ; largeur 400 ; hauteur 22 ; grille 27 × 21 ; 567 poteaux ; surface 208 000 ; volume 4 576 000 ; 475 poteaux intérieurs ; blocages 400 ; repli 31.</td><td>L’ajout étend la longueur, sans changer l’espacement.</td></tr>
+<tr><td>B02</td><td>Remove X immédiatement après B01.</td><td>Retour à 500 × 400 × 22, 546 poteaux, 400 blocages et 34 replis.</td><td>Réversibilité confirmée dans ce cas.</td></tr>
+<tr><td>B03</td><td>Add Y depuis R0.</td><td>Largeur 420 ; grille 26 × 22 ; 572 poteaux ; 210 000 sqft ; 4 620 000 ft³ ; 480 intérieurs ; 400 blocages ; 34 replis.</td><td>L’ajout étend la largeur de 20 ft.</td></tr>
+<tr><td>B04</td><td>Remove Y après B03.</td><td>Retour aux dimensions, grille et compteurs R0.</td><td>Réversibilité confirmée.</td></tr>
+<tr><td>B05</td><td>Hauteur 22 → 30 ft ; niveaux A/B inchangés à 3/2.</td><td>Volume 6 000 000 ft³ ; maximum A 4 niveaux, B 3 ; toujours 18 rangées et estimations A/B 276/184.</td><td>Le maximum disponible change, les niveaux choisis restent inchangés.</td></tr>
+<tr><td>P01</td><td>Après B05, A passe de 3 à 4 niveaux.</td><td>A : 7 rangées, estimation 368 positions/rangée ; B : 9 rangées ; total 16.</td><td>Essai combiné hauteur 30 + niveaux A 4.</td></tr>
+<tr><td>P02</td><td>Euro sélectionné depuis R0.</td><td>Nom Euro dans les résultats ; SKU restent 40 × 48 ; total 18 rangées.</td><td>Pas de propagation automatique des dimensions aux SKU observée.</td></tr>
+<tr><td>P03</td><td>Custom sélectionné après Euro.</td><td>Nom Custom ; aucune saisie supplémentaire apparue ; dimensions SKU et rangées inchangées.</td><td>Personnalisation effective du type non établie.</td></tr>
+<tr><td>P04</td><td>R0, A : Double bay → Single bay.</td><td>Estimation A 279 au lieu de 276 ; A reste à 9 rangées, total 18.</td><td>Le mode influence l’estimation, mais pas le nombre de rangées dans cet essai.</td></tr>
+<tr><td>P05</td><td>R0, demande A 1 200 → 2 400 ; B reste à 800.</td><td>Demande et allocation 3 200 ; rangées A 17, B 8, total 25 ; AISLES 19 ; Bays/row 25 ; blocages 553 (47 %) ; replis 47 ; volume/palette 1 375 ft³ ; FITS.</td><td>L’affectation B change même si sa demande reste constante.</td></tr>
+<tr><td>O01</td><td>R0, Morning PPH IN 100 → 200.</td><td>Entrées/j 2 240 ; pointe 200 ; camions/j 87 ; heures/semaine 88 et opérateurs 8 inchangés. Single Reach recommande 8 chariots à 100 %.</td><td>La pointe affichée considère au moins le maximum des flux individuels.</td></tr>
+<tr><td>O02</td><td>Même O01, tableau comparatif MHE lu.</td><td>Flotte : CB 7 ; Single Reach 8 ; Double Reach 10 ; VNA 10. Positions 2 000 pour chaque classe.</td><td>Ce sont les valeurs du comparatif ; les quatre classes n’ont pas été chacune re-sélectionnées à 200 PPH.</td></tr>
+<tr><td>C01</td><td>R0, budget activé, flotte budgétaire observée 2.</td><td>Stockage 240 000 ; MHE 125 000 ; sous-total 365 000 ; total 456 250 CAD.</td><td>La flotte facturée ne suit pas initialement la recommandation 6.</td></tr>
+<tr><td>C02</td><td>Depuis C01, clic Use 6.</td><td>MHE 375 000 ; sous-total 615 000 ; installation 73 800 ; transport 30 750 ; provision 49 200 ; total 768 750 CAD.</td><td>Alignement explicite de la flotte budgétaire sur la recommandation.</td></tr>
+<tr><td>E01</td><td>R0, budget ON et flotte 6 ; export interne.</td><td>Fichier JSON téléchargé ; clés budget et calc présentes ; totalCapex 768750.</td><td>Export interne vérifié sur disque.</td></tr>
+<tr><td>E02</td><td>Budget OFF ; rapport puis export client.</td><td>Étape budget et prix masqués dans l’interface ; JSON client téléchargé sans clé budget, mais avec coûts conservés dans calc.</td><td>Défaut d’exclusion des données financières dans le fichier client.</td></tr>
+</tbody></table>
+
+<h2 id="calculations">7. Relations de calcul et niveau de certitude</h2>
+<table><thead><tr><th>Indicateur</th><th>Relation / constat</th><th>Statut</th></tr></thead><tbody>
+<tr><td>Surface et volume</td><td>L × W ; L × W × H. R0 : 500 × 400 = 200 000 ; × 22 = 4 400 000.</td><td>Déduit et corroboré par B01, B03, B05.</td></tr>
+<tr><td>Poteaux</td><td>Nombre de lignes X × lignes Y. R0 : 26 × 21 = 546. Export : cols=25 et rows=20 décrivent des intervalles, différents des lignes.</td><td>Exporté ; add/remove corroborés. Arrondi pour dimensions non divisibles non testé.</td></tr>
+<tr><td>Poteaux intérieurs</td><td>R0 : (26 − 2) × (21 − 2) = 456.</td><td>Déduit, corroboré par B01/B03.</td></tr>
+<tr><td>Heures/j et /semaine</td><td>Somme des durées des équipes ; multiplication par jours/semaine. R0 : (8 + 8) × 5,5 = 88.</td><td>Déduit, export compatible.</td></tr>
+<tr><td>Volumes journaliers</td><td>Somme PPH entrant × durée de chaque équipe, et séparément sortant × durée. R0 : 1 440 / 2 160.</td><td>Déduit, export et O01 compatibles.</td></tr>
+<tr><td>Pointe</td><td>R0 = 150 ; O01 = 200. Compatible avec le maximum des PPH IN/OUT de toutes les équipes, sans addition des deux flux.</td><td>Déduit sur deux cas ; règle générale à confirmer.</td></tr>
+<tr><td>Camions/jour</td><td>R0 56 = plafond(1 440 / 26) ; O01 87 = plafond(2 240 / 26). Une base entrante explique les deux résultats, pas la somme entrées + sorties.</td><td>Déduit ; ne pas nommer cet indicateur « total camions entrant et sortant » sans validation.</td></tr>
+<tr><td>Débit par chariot</td><td>Compatible avec arrondi(3 600 / cycle). 120 → 30 ; 144 → 25 ; 165 → 22 ; 180 → 20.</td><td>Déduit ; précision interne non prouvée.</td></tr>
+<tr><td>Flotte</td><td>L’interface affiche plafond(pointe / PPH par chariot). Utilisation cohérente avec pointe / (flotte × PPH arrondi), puis arrondi en %.</td><td>Relation présentée ; essais M01–M04 et O01/O02 compatibles.</td></tr>
+<tr><td>Volume/palette</td><td>R0 : 4 400 000 / 2 000 = 2 200 ; P05 : / 3 200 = 1 375.</td><td>Déduit ; ce quotient n’est pas un taux de remplissage volumétrique des produits.</td></tr>
+<tr><td>Baies, rangées, collisions</td><td>Export fournit positions détaillées, rangées, capacités et replis. Pas de formule générale reconstruite pour tous les systèmes.</td><td>Sorties observées/exportées uniquement.</td></tr>
+<tr><td>FITS / TIGHT</td><td>FITS dans les essais stockage ; TIGHT dans les essais MHE R0. Seuils et logique exacts non accessibles dans l’interface.</td><td>À valider ; ne pas transformer ces états en certification de faisabilité.</td></tr>
+</tbody></table>
+
+<h2 id="budget">8. Budget interne CAD</h2>
+<p>Le texte de l’application indique que les valeurs CAD proviennent d’anciens montants USD provisoires, convertis avec un taux <strong>1 USD = 1,3852 CAD</strong>, et demande de les remplacer par les chiffres CPG avant devis. Ce taux est une information affichée du prototype, pas un taux de change actuel vérifié.</p>
+<table><thead><tr><th>Stockage</th><th>CAD / position</th><th>MHE</th><th>CAD / unité</th></tr></thead><tbody>
+<tr><td>Single Selective</td><td>120</td><td>Counter Balance</td><td>48 500</td></tr><tr><td>Double Deep</td><td>130</td><td>Single Reach</td><td>62 500</td></tr><tr><td>Push-Back</td><td>250</td><td>Double Reach</td><td>72 000</td></tr><tr><td>Drive-In</td><td>150</td><td>VNA</td><td>131 500</td></tr><tr><td>Pallet Flow</td><td>305</td><td colspan="2" rowspan="3">Autres entrées R0 : fleetSize 2 à l’ouverture du budget, puis 6 après Use 6 ; shellRate 0 CAD/sqft ; installPct 12 ; freightPct 5 ; contingencyPct 8.</td></tr><tr><td>2-Way Shuttle</td><td>485</td></tr><tr><td>4-Way Shuttle</td><td>900</td></tr>
+</tbody></table>
+<p>Les coûts R0 exportés après alignement sur 6 chariots vérifient :</p>
+<pre>Stockage = positions allouées × tarif stockage = 2 000 × 120 = 240 000 CAD
+MHE = flotte budgétaire × tarif chariot = 6 × 62 500 = 375 000 CAD
+Bâtiment optionnel = surface × shellRate = 200 000 × 0 = 0 CAD
+Sous-total = 615 000 CAD
+Installation = sous-total × 12 % = 73 800 CAD
+Transport = sous-total × 5 % = 30 750 CAD
+Provision = sous-total × 8 % = 49 200 CAD
+Total = 768 750 CAD
+Par position = 384,375 CAD → 384 affiché
+Par sqft = 3,84375 CAD → 3,84 affiché</pre>
+<p>Les trois majorations s’appliquent au même sous-total dans cet exemple ; elles ne sont pas composées. Le shellRate non nul et la modification individuelle des tarifs/pourcentages n’ont pas été testés. Taxes, devis officiel, frais récurrents et règles d’arrondi contractuelles ne sont pas établis par ce relevé.</p>
+
+<h2 id="scene">9. Aperçu 3D et mouvements</h2>
+<p>La scène représente des racks, produits différenciés par couleur et structure du bâtiment sur fond sombre. Une vue Top a été ouverte et observée visuellement. Le panneau de contrôle présente les fonctions suivantes :</p>
+<ul><li>Préréglages Orbit, Iso, Top, Front, Right, Left, Rear.</li><li>Vues d’ingénierie Eng Top, Eng Side, Eng Front.</li><li>Reset view et affichage/masquage du panneau.</li><li>Pause Rotation et Moving Items ; état Motion ON ; vitesse initiale affichée 0,0004.</li><li>Déplacement de cible : Center, Up, Left, Down, Right.</li><li>Aides : glisser pour orbiter, Shift ou bouton droit pour déplacer, molette ou pincement pour zoomer.</li></ul>
+<p><strong>Couverture :</strong> existence des contrôles relevée ; activation Top vérifiée. La trajectoire, vitesse réelle, cinématique de fourches, gestion des collisions des objets animés et respect du débit opérationnel n’ont pas été mesurés. Le libellé « Scale 1:1 FT » ne suffit pas à établir une échelle imprimable.</p>
+
+<h2 id="exports">10. Rapports et structure de données</h2>
+<p>Les deux boutons téléchargent un <strong>JSON</strong>, pas un PDF dans les essais réalisés. Le nom du fichier reprend l’entreprise de démonstration et le suffixe internal/client. L’export est utilisable comme jeu d’essai pour notre modèle de données.</p>
+<table><thead><tr><th>Bloc JSON</th><th>Contenu vérifié</th><th>Utilisation pour CPG Studio</th></tr></thead><tbody>
+<tr><td>registration</td><td>Coordonnées ; retirées des copies de référence livrées.</td><td>Associer le scénario à un workspace et à ses droits, selon notre propre modèle.</td></tr>
+<tr><td>building / product / operation / mhe / storage</td><td>Entrées détaillées correspondant à R0.</td><td>Persister les entrées avec leurs unités et une version de schéma.</td></tr>
+<tr><td>budget</td><td>Dictionnaires de tarifs, flotte choisie et majorations ; absent comme bloc racine dans l’export client.</td><td>Accès interne contrôlé côté backend.</td></tr>
+<tr><td>calc</td><td>Indicateurs opérationnels, comparatif MHE, coûts, affectations SKU, résumés de rangées et géométrie.</td><td>Résultats recalculables à partir d’entrées validées ; versionner le moteur.</td></tr>
+<tr><td>calc.storageLayout</td><td>418 entrées positions en R0 ; x/z, dimensions de baie, niveaux, capacité, allocation, SKU, couleur, mode de baie ; pairPlacements, enveloppe utile et métriques.</td><td>Une même géométrie calculée doit alimenter les compteurs, la vue et le rapport.</td></tr>
+</tbody></table>
+<div class="note warning"><strong>Défaut d’export client confirmé.</strong> Le fichier client retire <code>budget</code> à la racine mais conserve <code>calc.storageRate, storageCost, forkliftRate, mheCost, shellCost, subtotal, installCost, freightCost, contingency, totalCapex, costPerPallet, costPerSqft</code>. Le masquage visuel n’assure donc pas l’exclusion financière. La future sortie client devra être construite avec une liste explicite de champs autorisés.</div>
+
+<h2 id="issues">11. Points à clarifier avant d’adopter les calculs</h2>
+<table><thead><tr><th>Priorité</th><th>Constat vérifié</th><th>Décision à obtenir</th></tr></thead><tbody>
+<tr><td>Haute</td><td>Coûts présents dans le JSON client malgré le budget masqué.</td><td>Définir les champs client et internes ; appliquer l’exclusion à l’export et aux API.</td></tr>
+<tr><td>Haute</td><td>Flotte budgétaire initiale 2, recommandée 6.</td><td>Synchronisation automatique, ou dérogation explicite avec alerte et justification.</td></tr>
+<tr><td>Haute</td><td>Aucune preuve du traitement d’une demande impossible ou du manque de positions dans ce relevé.</td><td>Retourner demande, capacité, alloué, déficit et raisons de blocage séparément.</td></tr>
+<tr><td>Haute</td><td>Tarifs provisoires annoncés par le prototype.</td><td>Tarifs CPG approuvés, devise, date d’effet, taxes et portée de l’estimation.</td></tr>
+<tr><td>Moyenne</td><td>AISLES reste 19 lorsque Rack rows varie de 18 à 4 ; export Selective a pairPlacements de longueur 19.</td><td>Définir s’il s’agit de positions potentielles, d’allées occupées ou d’un autre compteur.</td></tr>
+<tr><td>Moyenne</td><td>Bays/row 23 mais rangée complète à 25 baies ; estimateur A 276 vs rangée détaillée 144.</td><td>Définir baies simples/doubles, rangée, paire de rangées et estimation avant/après collisions.</td></tr>
+<tr><td>Moyenne</td><td>Changement de palette sans modification des dimensions SKU.</td><td>Palette globale, dimensions de charge et orientation doivent être distinctes et explicites.</td></tr>
+<tr><td>Moyenne</td><td>56 et 87 camions/j cohérents avec les seules entrées.</td><td>Afficher séparément camions entrants et sortants, ou renommer l’indicateur.</td></tr>
+<tr><td>Moyenne</td><td>États FITS/TIGHT sans seuil expliqué ; aucun poids de charge par SKU visible.</td><td>Compatibilité sol, levée, charge, hauteur libre, système/chariot et dégagements : règles approuvées.</td></tr>
+<tr><td>Moyenne</td><td>Les multiplicateurs commerciaux de densité diffèrent de la réduction réelle des rangées.</td><td>Ne pas les utiliser seuls pour une implantation géométrique ou un engagement de capacité.</td></tr>
+<tr><td>Faible</td><td>Register dit « All fields required » alors que le téléphone est optionnel.</td><td>Libellés et validation des champs cohérents.</td></tr>
+</tbody></table>
+
+<h2 id="build">12. Reprise proposée pour notre warehouse configurator</h2>
+<p>Les éléments suivants sont des <strong>recommandations de développement</strong>, pas des fonctionnalités ajoutées pendant cette analyse.</p>
+<ol><li><strong>Étape 1 — Modèle et placement Selective.</strong> Bâtiment, poteaux, dégagements ; SKU multiples ; demande ; niveaux ; baies simples/doubles ; placement hors obstacles. Afficher demande, capacité physique, positions allouées et déficit. Commencer par un système dont Checkpoint valide les règles.</li>
+<li><strong>Étape 2 — Opérations et MHE.</strong> Équipes et flux, quatre profils configurables, comparaison, compatibilités explicites. Rendre les hypothèses de calcul visibles.</li>
+<li><strong>Étape 3 — Autres stockages.</strong> Ajouter les six autres systèmes avec leur profondeur, leur logique de flux, leurs équipements et leur géométrie validés. Ne pas simuler leur capacité par un simple multiplicateur.</li>
+<li><strong>Étape 4 — Budget et rapports.</strong> Tarifs versionnés, recommandation vs flotte budgétaire distinguées, export client filtré et export interne autorisé. Une fiche lisible pourra compléter le JSON.</li></ol>
+<p>Dans l’architecture actuelle : routers → handlers → services Python, entrées/sorties validées, persistance SQLModel des configurations dans chaque workspace. Le calcul géométrique doit être isolé et déterministe. Le frontend consomme la même sortie pour les résultats, la scène et le rapport ; ses unités d’affichage restent distinctes des unités de calcul. Les droits workspace et les autorisations budget doivent être vérifiés côté backend.</p>
+<h3>Critères de recette à transformer en tests</h3>
+<ul><li>Les cas R0, B01–B05, P01–P05, O01–O02 et C01–C02 peuvent devenir des comparaisons de référence après validation des règles ; ne pas figer les incohérences du prototype comme exigences.</li><li>La somme des allocations détaillées égale le total annoncé ; aucune allocation ne dépasse la capacité d’une baie.</li><li>Aucun rack, produit ou chemin nécessaire n’empiète sur les zones exclues validées.</li><li>Demande excessive : résultat explicite insuffisant et déficit chiffré ; pas de faux FITS.</li><li>Modification d’un SKU : réallocation expliquée et stable ; conservation des paramètres par workspace.</li><li>Contrôle des bornes côté serveur, y compris champs vides, valeurs négatives et combinaisons incompatibles.</li><li>Export client sans champs financiers à tous les niveaux ; utilisateur non autorisé sans accès au budget.</li><li>Unités et arrondis cohérents entre formulaires, calculs, cotes 3D et exports.</li><li>Animations mesurées séparément : aucun mouvement ne doit être interprété comme une simulation de débit tant que ce lien n’est pas validé.</li></ul>
+
+<h2 id="evidence">13. Livrables et couverture réelle</h2>
+<ul><li><a href="scenarios.json">scenarios.json</a> : entrées de référence et variations testées, sorties observées, provenance et statut.</li><li><a href="reference-internal.json">reference-internal.json</a> : export interne de référence, identique pour les données techniques ; coordonnées retirées.</li><li><a href="reference-client.json">reference-client.json</a> : export client de référence ; coordonnées retirées ; conserve le défaut financier pour permettre sa vérification.</li><li><a href="verification.json">verification.json</a> : contrôles de cohérence effectués sur les exports livrés.</li></ul>
+<p><strong>Vérifié :</strong> toutes les étapes visibles, 7 sélections stockage, 4 sélections MHE, ajout/retrait de travée X/Y, hauteur 30 ft et niveaux, Euro/Custom, poutres Single/Double, demande 3 200, pointe 200 PPH, budget activé/désactivé, alignement flotte, téléchargements internes et clients, cohérence des totaux exportés.</p>
+<p><strong>Non vérifié :</strong> toutes les combinaisons croisées ; limites extrêmes ; demande supérieure à la capacité ; formule générale de placement et d’arrondi ; ajout/suppression de SKU et d’équipes ; persistance après rechargement ; authentification et permissions du prototype ; vues/animations complètes ; export PDF ; fonctionnement mobile. L’essai extrême envisagé n’a pas été exécuté et n’a aucun résultat documenté.</p>
+<p>La session de démonstration était déjà préremplie. Aucune coordonnée utilisateur réelle n’a été saisie, aucune inscription n’a été validée, aucune proposition n’a été envoyée. Les données de configuration ont été modifiées pour les essais puis les entrées techniques R0 ont été restaurées ; la flotte budgétaire est restée alignée sur 6 et le budget a été désactivé.</p>
+<footer>Source primaire : <a href="https://prototype.omnione.ca/">Warehouse Wizard by Checkpoint Group</a> — consultation du 2 novembre 2026. Ce relevé documente un prototype observé ; l’approbation des hypothèses d’ingénierie et des tarifs reste à obtenir auprès de Checkpoint avant leur utilisation commerciale.</footer>
+</main></body></html>

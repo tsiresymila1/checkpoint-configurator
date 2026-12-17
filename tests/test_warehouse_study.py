@@ -207,3 +207,26 @@ def test_workspace_isolation_budget_access_and_conflicts(workspace):
             ).status_code
             == 409
         )
+
+
+def test_linked_rack_weight_and_part_prices_are_kept():
+    value = study()
+    value["products"][0]["weight"] = 1555
+    value["products"][0]["rack"] = {
+        "configId": "c1",
+        "name": "Aisle A",
+        "pallets": 2,
+        "beam": 96,
+        "post": 3.25,
+        "depth": 42,
+        "flue": 6,
+        "heights": [72, 144],
+        "floor": True,
+    }
+    validate_tool_settings("warehouse", value)
+    priced = budget()
+    priced["partPrices"] = {"Beams | 96 in": 40.5}
+    validate_tool_settings("warehouse_budget", priced)
+    priced["partPrices"] = {"Beams | 96 in": -1}
+    with pytest.raises(ServiceError):
+        validate_tool_settings("warehouse_budget", priced)

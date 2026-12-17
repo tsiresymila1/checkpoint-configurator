@@ -154,16 +154,22 @@ test("building grid uses floor and actual pitch, clearances remain explicit", ()
 test("selective reference uses paired faces, column-free service aisles and no empty trailing bays", () => {
   const s = newStudy(),
     r = layout(s);
-  assert.equal(r.capacity, 2003);
+  assert.equal(r.capacity, 2000);
   assert.equal(r.allocated, 2000);
-  assert.equal(r.rows, 18);
-  assert.equal(r.bays.length, 418);
-  assert.equal(r.blocked, 400);
-  assert(Math.max(...r.bays.map((b) => b.x + b.width)) > 140);
-  assert(r.bays.every((b) => b.crosswise && b.allocated > 0));
+  assert.equal(r.rows, 12);
+  assert.equal(r.bays.length, 526);
+  assert.equal(r.blocked, 262);
+  // as in the System Configurator: 40 in along the beam, a standard 96 in beam, a 42 in frame
+  assert(r.bays.every((b) => Math.abs(b.width - 42 / 12) < 1e-9));
+  const double = r.bays.find((b) => b.palletsAcross === 2);
+  assert(Math.abs((double.depth + 0.35) * 12 - 99.25) < 1e-6);
+  // shorter bays: the same demand takes fewer rows, so less of the floor
+  assert(Math.max(...r.bays.map((b) => b.x + b.width)) > 100);
+  assert(r.bays.every((b) => b.allocated > 0));
   const rows = [...new Map(r.bays.map((b) => [b.row, b])).values()];
   for (let i = 0; i + 1 < rows.length; i += 2)
-    assert(Math.abs(rows[i + 1].x - rows[i].x - rows[i].width) < 1e-7);
+    // back to back with a flue: the loads stick 3 in out of each frame and stay 6 in apart
+    assert(Math.abs(rows[i + 1].x - rows[i].x - rows[i].width - 1) < 1e-7);
   for (const aisle of r.accessAisles)
     for (const c of buildingResult(s.building).columns) {
       const hx = s.building.columnWidth / 2 + s.building.columnGap,

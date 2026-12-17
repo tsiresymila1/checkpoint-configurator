@@ -4,6 +4,11 @@ import { skuCatalog } from "@/features/projects/sku-products";
 import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
 import { Link, useLocation, useSearchParams } from "react-router";
 import WarehouseStudy from "@/WarehouseStudy";
+import { rackOf, warehouseBom } from "@/warehouse-link";
+import type { Study } from "@/warehouse-study";
+import { layout } from "@/warehouse-study";
+import { configuratorSkus } from "@/features/system-configurator/skus";
+import { systemConfiguratorCatalog } from "@/features/system-configurator/systems";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import { palletProductDefaults } from "@/features/projects/pallet-product";
@@ -26,6 +31,16 @@ export default function ConfiguratorPage() {
     () => skuCatalog(project?.tool_settings.pallet, project?.name),
     [project?.tool_settings.pallet, project?.name],
   );
+  // The configurations designed in the System Configurator: a product of the study can be stored in one of them.
+  const link = useMemo(() => {
+    const skus = configuratorSkus(catalog.products);
+    const saved = project?.tool_settings.system_configurator;
+    const sources = saved ? systemConfiguratorCatalog(saved).configs.filter((c) => c.config) : [];
+    return {
+      racks: sources.map((c) => rackOf(c, skus)),
+      bom: (study: Study) => warehouseBom(study, layout(study), sources, skus),
+    };
+  }, [catalog, project?.tool_settings.system_configurator]);
   if (!project && busy) return <WorkspaceLoader />;
   return project ? (
     <ToolInteractionProvider key={`${project.id}:${mode}`}>
@@ -51,6 +66,8 @@ export default function ConfiguratorPage() {
           planKey={`checkpoint.warehouse-plan:${user!.id}:${project.id}`}
           initialSettings={project.tool_settings.warehouse}
           skuProducts={catalog.products}
+          link={link}
+          requirements={project.requirements}
           productDefaults={palletProductDefaults(
             catalog.products.find((p) => p.id === catalog.activeProductId)
               ?.settings,

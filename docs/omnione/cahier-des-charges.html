@@ -1,0 +1,222 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cahier des charges du configurateur entrepôt CPG Studio</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#eef2f4;color:#183440;font:16px/1.65 "Segoe UI",Arial,sans-serif}main{max-width:1080px;margin:32px auto;background:white;padding:48px 56px}h1,h2,h3{color:#003144;line-height:1.3}h1{font-size:34px}h2{font-size:26px;margin-top:56px;padding-top:20px;border-top:2px solid #2eb9b1;scroll-margin-top:24px}h3{font-size:19px;margin-top:28px}nav{background:#f3f7f8;padding:20px 28px;margin:24px 0}nav li{margin:5px 0}a{color:#087579}p,li{max-width:95ch}li{margin-bottom:8px}.table{overflow-x:auto;margin:20px 0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid #d4dfe3;padding:12px 14px;text-align:left;vertical-align:top}th{background:#003144;color:white}tbody tr:nth-child(even){background:#f4f7f8}footer{border-top:1px solid #d4dfe3;margin-top:40px;padding-top:18px;font-size:14px}.download{font-size:14px}@media(max-width:720px){main{margin:0;padding:24px 18px}h1{font-size:27px}h2{font-size:23px}th,td{padding:9px;font-size:13px}}@media print{body{background:white;font-size:11pt}main{margin:0;padding:0;max-width:none}nav,.download{display:none}h2{break-before:page;border:none;padding:0;margin:0 0 20px}h3{break-after:avoid}tr{break-inside:avoid}thead{display:table-header-group}a{color:inherit}table{font-size:10pt}@page{size:A4;margin:18mm}}</style></head><body><main><h1>Cahier des charges du configurateur entrepôt CPG Studio</h1><p class="download"><a href="cahier-des-charges.md">Version Markdown</a></p><nav aria-label="Sommaire"><strong>Sommaire</strong><ol><li><a href="#part-1">Vue du parcours et mots à connaître</a></li><li><a href="#part-2">Étape 1 Décrire le bâtiment</a></li><li><a href="#part-3">Étape 1 Placer les poteaux et respecter les distances</a></li><li><a href="#part-4">Étape 2 Décrire les produits à stocker</a></li><li><a href="#part-5">Étape 3 Décrire les activités de la journée</a></li><li><a href="#part-6">Étape 4 Comparer les chariots de manutention</a></li><li><a href="#part-7">Étape 5 Choisir le système de stockage</a></li><li><a href="#part-8">Vue 3D Comprendre le résultat</a></li><li><a href="#part-9">Étape 6 Estimer le budget interne</a></li><li><a href="#part-10">Étape 7 Relire et exporter le rapport</a></li><li><a href="#part-11">Organisation du développement et sauvegarde</a></li><li><a href="#part-12">Annexe Calculs et décisions à faire approuver</a></li></ol></nav>
+<p>Fonctionnalités à développer étape par étape</p>
+<p>Version 1 • 2 novembre 2026 • Document de travail à valider avec Checkpoint</p>
+<h3>Pourquoi ce document existe</h3>
+<p>Nous voulons permettre à un utilisateur de décrire un entrepôt, ses produits et son activité, puis de comparer des solutions de stockage. L’outil doit présenter un aménagement 3D, des résultats compréhensibles et un rapport. Ce document explique ce qu’il faut construire et comment vérifier que chaque partie fonctionne.</p>
+<h3>Décision de périmètre</h3>
+<p>Le parcours commence directement par le bâtiment. Il ne contient aucune étape Register, aucun formulaire de coordonnées et aucune collecte de prospects. L’utilisateur utilise son compte et un workspace déjà existants dans CPG Studio. La connexion à l’application reste distincte du configurateur.</p>
+<p>Aucune fonctionnalité IA, aucun import PDF ou DWG et aucun paiement ne sont inclus dans ce cahier des charges. Ces besoins pourront faire l’objet d’un autre document.</p>
+<h3>Comment utiliser ce cahier des charges</h3>
+<ul><li>Lire les étapes dans l’ordre. Chaque étape présente le but, les saisies, les résultats et un test simple.</li><li>Développer une étape puis faire valider ses critères avant de passer à la suivante.</li><li>Les exemples chiffrés servent à tester les calculs. Ils ne sont pas des valeurs par défaut obligatoires.</li><li>Les points portant la mention À valider nécessitent une décision de Checkpoint avant utilisation commerciale.</li></ul>
+<h3>Origine des règles</h3>
+<p>Le relevé du prototype Warehouse Wizard de prototype.omnione.ca sert de référence fonctionnelle. Les calculs de base ont été confrontés à des résultats observés. Les règles d’ingénierie, les tarifs et le placement complet doivent être approuvés ; une observation du prototype ne vaut pas approbation métier.</p>
+<h2 id="part-1">Vue du parcours et mots à connaître</h2>
+<div class="table"><table><thead><tr><th scope="col">Ordre</th><th scope="col">Étape</th><th scope="col">Ce que fait l’utilisateur</th></tr></thead><tbody>
+<tr><td>1</td><td>Bâtiment</td><td>Décrit l’espace et les obstacles.</td></tr>
+<tr><td>2</td><td>Produits</td><td>Décrit les palettes à stocker.</td></tr>
+<tr><td>3</td><td>Activité</td><td>Décrit les entrées et sorties de palettes.</td></tr>
+<tr><td>4</td><td>Manutention</td><td>Compare les types de chariots.</td></tr>
+<tr><td>5</td><td>Stockage</td><td>Choisit et compare les aménagements.</td></tr>
+<tr><td>6</td><td>Budget interne</td><td>Estime les coûts si son rôle l’autorise.</td></tr>
+<tr><td>7</td><td>Rapport</td><td>Relit et exporte sa configuration.</td></tr>
+</tbody></table></div>
+<p>La vue 3D reste disponible pendant la configuration. L’étape Budget est masquée aux utilisateurs non autorisés. Le passage du stockage au rapport reste possible sans budget.</p>
+<h3>Glossaire simple</h3>
+<div class="table"><table><thead><tr><th scope="col">Mot</th><th scope="col">Signification dans cet outil</th></tr></thead><tbody>
+<tr><td>Workspace</td><td>Dossier de travail partagé contenant une configuration enregistrée.</td></tr>
+<tr><td>SKU</td><td>Référence de produit. Exemple : un modèle de carton sur palette.</td></tr>
+<tr><td>Position palette</td><td>Une place de stockage pour une palette complète.</td></tr>
+<tr><td>Baie</td><td>Un module de rack entre deux cadres verticaux.</td></tr>
+<tr><td>Niveau</td><td>Une hauteur de stockage dans une baie.</td></tr>
+<tr><td>Rangée</td><td>Un ensemble de baies alignées.</td></tr>
+<tr><td>Allée</td><td>Le passage réservé à la circulation ou à la manutention.</td></tr>
+<tr><td>PPH</td><td>Nombre de palettes déplacées en une heure.</td></tr>
+<tr><td>MHE</td><td>Équipements de manutention, notamment les chariots.</td></tr>
+<tr><td>Capacité et allocation</td><td>Capacité : places physiquement disponibles. Allocation : places attribuées aux produits.</td></tr>
+</tbody></table></div>
+<h3>Unités et lecture des chiffres</h3>
+<p>Première version de référence : bâtiment en pieds, produits en pouces, charges en livres, budget en dollars canadiens. Chaque champ et chaque résultat porte son unité. Un changement futur vers les mètres devra convertir les valeurs sans changer la géométrie réelle. Les symboles et les arrondis doivent rester cohérents dans les formulaires, la 3D et le rapport.</p>
+<h2 id="part-2">Étape 1 Décrire le bâtiment</h2>
+<p>But : connaître la place disponible avant d’installer des racks. L’utilisateur saisit les dimensions du bâtiment ; les résultats se mettent à jour sans bouton Calculer.</p>
+<h3>Champs à prévoir</h3>
+<div class="table"><table><thead><tr><th scope="col">Champ</th><th scope="col">Explication simple</th><th scope="col">Règle proposée</th></tr></thead><tbody>
+<tr><td>Longueur et largeur</td><td>Dimensions du sol.</td><td>Minimum 50 ft pour chacune.</td></tr>
+<tr><td>Hauteur libre</td><td>Hauteur réellement utilisable sous les obstacles du plafond.</td><td>De 10 à 80 ft.</td></tr>
+<tr><td>Espacement X et Y</td><td>Distance souhaitée entre deux lignes de poteaux dans chaque direction.</td><td>Minimum 10 ft.</td></tr>
+<tr><td>Largeur et profondeur du poteau</td><td>Dimensions de la section de chaque poteau.</td><td>Minimum 0,5 ft ; pas de 0,5.</td></tr>
+<tr><td>Dégagement autour du poteau</td><td>Distance à garder libre entre un rack et un poteau.</td><td>Minimum 0 ; pas de 0,5 ft.</td></tr>
+<tr><td>Dégagement des quatre murs</td><td>Distance à garder entre les racks et les murs avant, arrière, gauche et droit.</td><td>Minimum 0 ; pas de 0,5 ft.</td></tr>
+</tbody></table></div>
+<p>Ces bornes reprennent les champs observés du prototype et constituent une proposition à approuver. Les limites manquantes doivent être fixées avant de publier le formulaire. Après approbation, une nouvelle configuration démarre aux valeurs minimales valides ; les valeurs sauvegardées d’un workspace sont conservées.</p>
+<h3>Résultats à montrer</h3>
+<ul><li>Surface du sol et volume du bâtiment.</li><li>Nombre de lignes de poteaux dans chaque direction, nombre total de poteaux et espacement réel.</li><li>Espace utilisable après retrait des distances aux murs.</li><li>Avertissement si les dégagements ne laissent plus de place pour un rack.</li></ul>
+<h3>Exemple facile à vérifier</h3>
+<p>Pour 500 × 400 ft et 22 ft de hauteur : surface = 200 000 sqft ; volume = 4 400 000 ft³. Avec 8 ft devant et derrière, la longueur utile est 484 ft. Avec 6 ft à gauche et à droite, la largeur utile est 388 ft.</p>
+<h3>Critères de validation</h3>
+<p>BAT01 — Modifier une dimension actualise les chiffres et la scène. BAT02 — Une valeur vide ou invalide affiche un message près du champ. BAT03 — Une enveloppe utile nulle ou négative bloque la génération d’un aménagement. BAT04 — Le serveur applique les mêmes contrôles que le formulaire.</p>
+<h2 id="part-3">Étape 1 Placer les poteaux et respecter les distances</h2>
+<p>But : éviter que les racks traversent les poteaux ou occupent un espace qui doit rester libre. Cette partie utilise les valeurs saisies à l’étape Bâtiment.</p>
+<h3>Fonctionnement attendu</h3>
+<ul><li>Afficher les poteaux à leur position réelle dans la scène et dans une vue de dessus.</li><li>Add X ajoute une travée dans le sens de la longueur ; Add Y ajoute une travée dans le sens de la largeur.</li><li>Le bouton de retrait associé enlève une travée et réduit la dimension correspondante, sans dépasser le minimum autorisé.</li><li>Conserver l’espacement demandé lors de ces ajouts et retraits.</li><li>Réserver autour de chaque poteau une zone interdite aux racks ; réserver également les dégagements des murs.</li></ul>
+<h3>Formule de grille observée</h3>
+<p>Le nombre de travées X est la partie entière inférieure de longueur ÷ espacement demandé. Le nombre de lignes est ce résultat + 1. L’espacement réel est longueur ÷ nombre de travées. Appliquer la même convention à Y après validation du cas non divisible dans cet axe.</p>
+<div class="table"><table><thead><tr><th scope="col">Exemple avec espacement X de 20 ft</th><th scope="col">Lignes X</th><th scope="col">Espacement réel</th></tr></thead><tbody>
+<tr><td>Longueur 510 ft</td><td>26</td><td>20,4 ft</td></tr>
+<tr><td>Longueur 519 ft</td><td>26</td><td>20,76 ft, affiché 20,8</td></tr>
+<tr><td>Longueur 520 ft</td><td>27</td><td>20 ft</td></tr>
+</tbody></table></div>
+<h3>Exemple de poteaux</h3>
+<p>Avec 26 lignes X et 21 lignes Y, il y a 546 poteaux. Si les poteaux de bord sont exclus, les poteaux intérieurs sont 24 × 19 = 456. Ces deux compteurs doivent porter des noms différents.</p>
+<h3>Critères de validation</h3>
+<p>BAT05 — Add X sur le bâtiment 500 × 400 avec espacement 20 produit une longueur 520 et 567 poteaux. Le retrait restaure le bâtiment initial. BAT06 — Aucun rack ne traverse une zone de poteau interdite. BAT07 — Une vue de dessus permet de comprendre les zones bloquées.</p>
+<h3>À valider avant développement du placement</h3>
+<p>Checkpoint doit confirmer les distances métier, les exceptions éventuelles, les voies de sécurité et les règles de repli des baies doubles en simples. Le moteur complet de collision du prototype n’a pas été reproduit ; ce cahier exige un placement vérifiable, sans présumer que sa formule est connue.</p>
+<h2 id="part-4">Étape 2 Décrire les produits à stocker</h2>
+<p>But : savoir quelles palettes doivent entrer dans les racks et combien de places elles nécessitent. L’utilisateur peut créer plusieurs lignes de produits, les modifier et les retirer.</p>
+<div class="table"><table><thead><tr><th scope="col">Saisie</th><th scope="col">Ce que cela signifie</th><th scope="col">Contrôle attendu</th></tr></thead><tbody>
+<tr><td>Nom du produit</td><td>Nom lisible, par exemple Produit A.</td><td>Obligatoire ; longueur maximale à fixer.</td></tr>
+<tr><td>Largeur et longueur</td><td>Dimensions de la charge sur palette.</td><td>Strictement positives ; pouces affichés.</td></tr>
+<tr><td>Hauteur</td><td>Hauteur de charge utilisée pour le calcul des niveaux.</td><td>Strictement positive ; convention palette comprise ou non à approuver.</td></tr>
+<tr><td>Positions demandées</td><td>Nombre de places à réserver pour ce produit.</td><td>Entier positif ; ne pas confondre avec les cartons par palette.</td></tr>
+<tr><td>Niveaux souhaités</td><td>Nombre de hauteurs de stockage demandé.</td><td>Entier au moins égal à 1 ; vérifier le maximum disponible.</td></tr>
+<tr><td>Mode de baie</td><td>Simple, double ou automatique.</td><td>Choix obligatoire ; comportement de repli expliqué.</td></tr>
+</tbody></table></div>
+<h3>Type de palette</h3>
+<p>Proposer CHEP GMA 40 × 48 in, Euro 31,5 × 47,2 in, Plastic 40 × 48 in, Industrial 48 × 48 in et Custom. Pour Custom, demander les dimensions. Afficher séparément le type de palette et la taille de la charge. Ne pas écraser silencieusement une dimension produit déjà saisie.</p>
+<h3>Résultats et exemple</h3>
+<p>Afficher le nombre de produits, la demande totale, les niveaux disponibles et l’affectation par produit. Exemple : A demande 1 200 places et B 800 ; la demande totale est 2 000. L’allocation finale et le déficit éventuel apparaissent après le calcul du stockage.</p>
+<h3>Cas où la hauteur ne suffit pas</h3>
+<p>Afficher clairement « 3 niveaux demandés, 2 possibles ». Demander une correction ou expliquer explicitement la réduction appliquée. La formule candidate de niveaux, encore à approuver, se trouve dans l’annexe technique ; elle ne doit pas être présentée comme une règle d’ingénierie certaine.</p>
+<h3>Critères de validation</h3>
+<p>PRO01 — Ajouter ou retirer un produit met à jour la demande. PRO02 — Réduire la hauteur du bâtiment recalcule les niveaux possibles et indique les incompatibilités. PRO03 — Les dimensions de palette et de charge restent explicites. PRO04 — Chaque rangée est rattachée au produit qui l’occupe.</p>
+<h2 id="part-5">Étape 3 Décrire les activités de la journée</h2>
+<p>But : estimer les mouvements à traiter et les besoins en chariots. Une équipe correspond ici à une période de travail, par exemple Matin ou Après midi.</p>
+<h3>Saisies</h3>
+<ul><li>Créer, renommer et retirer une période de travail.</li><li>Pour chaque période : palettes entrantes par heure, palettes sortantes par heure, heures de travail et opérateurs présents.</li><li>Pour l’ensemble : jours de travail par semaine et palettes transportées par camion routier.</li></ul>
+<p>Les flux et opérateurs sont des entiers positifs ou nuls. La durée doit être positive ; les jours sont compris entre 1 et 7. Empêcher un total de durées supérieur à 24 heures si les périodes sont successives. Le traitement de périodes simultanées est hors première version, sauf décision de Checkpoint.</p>
+<h3>Exemple de référence</h3>
+<div class="table"><table><thead><tr><th scope="col">Période</th><th scope="col">Entrées par heure</th><th scope="col">Sorties par heure</th><th scope="col">Durée</th><th scope="col">Opérateurs</th></tr></thead><tbody>
+<tr><td>Matin</td><td>100</td><td>150</td><td>8 h</td><td>4</td></tr>
+<tr><td>Après midi</td><td>80</td><td>120</td><td>8 h</td><td>4</td></tr>
+</tbody></table></div>
+<p>Avec 5,5 jours/semaine et 26 palettes/camion : 16 h/jour, 88 h/semaine, 1 440 palettes entrantes et 2 160 sortantes par jour. La pointe observée est 150 palettes/h. Il y a 8 opérateurs cumulés dans la journée, mais au maximum 4 dans une période.</p>
+<h3>Ne pas confondre les indicateurs</h3>
+<p>Le compteur du prototype donne 56 camions/jour en calculant uniquement les entrées : 1 440 ÷ 26, arrondi au supérieur. Notre libellé doit donc être Camions entrants estimés. Si les sorties sont ajoutées, afficher un deuxième compteur avec sa propre formule approuvée.</p>
+<p>La pointe du prototype est le maximum des débits entrants et sortants de chaque période. Ce choix ne cumule pas les deux flux. Checkpoint doit confirmer si cette convention représente le travail réel attendu des chariots.</p>
+<h3>Critères de validation</h3>
+<p>ACT01 — Modifier un débit actualise les volumes et la pointe. ACT02 — Avec 6 h le matin et 8 h l’après midi, les entrées deviennent 1 240/jour. ACT03 — Passer à 6 jours donne 84 h/semaine. ACT04 — Le libellé des camions précise le sens du flux compté.</p>
+<h2 id="part-6">Étape 4 Comparer les chariots de manutention</h2>
+<p>But : comparer la place nécessaire à la circulation et le nombre de chariots permettant de traiter le débit. Ces chiffres sont des hypothèses de catalogue à approuver, pas une promesse de performance réelle.</p>
+<div class="table"><table><thead><tr><th scope="col">Type</th><th scope="col">Allée</th><th scope="col">Cycle</th><th scope="col">Débit par heure</th><th scope="col">Levée maximale</th><th scope="col">Charge</th></tr></thead><tbody>
+<tr><td>Counter Balance</td><td>12 ft</td><td>120 s</td><td>30</td><td>240 in</td><td>5 000 lb</td></tr>
+<tr><td>Single Reach</td><td>9 ft</td><td>144 s</td><td>25</td><td>360 in</td><td>4 500 lb</td></tr>
+<tr><td>Double Reach</td><td>9,5 ft</td><td>165 s</td><td>22</td><td>360 in</td><td>4 000 lb</td></tr>
+<tr><td>VNA</td><td>6 ft</td><td>180 s</td><td>20</td><td>540 in</td><td>3 500 lb</td></tr>
+</tbody></table></div>
+<h3>Informations à afficher</h3>
+<ul><li>Une fiche du chariot choisi : allée, cycle, levée, charge et exigences de sol.</li><li>Un comparatif dans le même bâtiment pour les quatre types.</li><li>Le débit par chariot, la flotte recommandée et son utilisation théorique.</li><li>Les incompatibilités avec le stockage, la hauteur de levée ou les exigences de sol. Une alerte ne doit pas se limiter à un mot sans explication.</li></ul>
+<h3>Calcul à reproduire après approbation</h3>
+<p>Débit par chariot = 3 600 ÷ durée du cycle, arrondi à l’entier le plus proche. Flotte = pointe ÷ débit par chariot, arrondi au supérieur. Utilisation = pointe ÷ capacité horaire totale de la flotte, affichée en pourcentage.</p>
+<p>Exemple : avec Single Reach, 150 palettes/h et 25 par chariot, la recommandation est 6. Avec Double Reach, le prototype utilise 22 après arrondi : 154 palettes/h donnent 7 chariots et 155 en donnent 8. Le cas sans mouvement doit être défini : proposition, 0 chariot et utilisation non applicable.</p>
+<h3>Critères de validation</h3>
+<p>MHE01 — Les mêmes entrées d’activité servent à tous les chariots. MHE02 — Les seuils 154 et 155 du Double Reach sont couverts par des tests. MHE03 — La sélection modifie la largeur des allées dans le calcul géométrique. MHE04 — Les restrictions sont expliquées et les combinaisons interdites sont bloquées.</p>
+<h3>Décisions Checkpoint nécessaires</h3>
+<p>Confirmer cycles, sol, marges opérationnelles, précision avant arrondi et compatibilités. La charge admissible ne peut pas être validée par produit tant que le poids de sa palette n’est pas saisi ; l’ajout de ce champ doit être décidé avant de revendiquer cette vérification.</p>
+<h2 id="part-7">Étape 5 Choisir le système de stockage</h2>
+<p>But : comparer différentes façons de ranger les palettes. Chaque option doit produire une géométrie et des résultats cohérents avec ses règles propres.</p>
+<div class="table"><table><thead><tr><th scope="col">Système</th><th scope="col">Explication simple</th><th scope="col">Donnée observée à confirmer</th></tr></thead><tbody>
+<tr><td>Single Selective</td><td>Accès direct à chaque palette.</td><td>Densité ×1 ; sélectivité 100 %.</td></tr>
+<tr><td>Double Deep</td><td>Deux palettes en profondeur.</td><td>×1,6 ; 50 % ; équipement compatible requis.</td></tr>
+<tr><td>Push Back</td><td>Les palettes sont poussées sur une file. La dernière entrée ressort d’abord.</td><td>×2,2 ; 33 %.</td></tr>
+<tr><td>Drive In</td><td>Stockage dense en profondeur, avec accès du chariot dans les couloirs de stockage.</td><td>×2,8 ; 10 %.</td></tr>
+<tr><td>Pallet Flow</td><td>Les palettes avancent sur des rouleaux par gravité. La première entrée ressort d’abord.</td><td>×2,5 ; 20 %.</td></tr>
+<tr><td>2 Way Shuttle</td><td>Navette se déplaçant sur un axe principal.</td><td>×3 ; 25 %.</td></tr>
+<tr><td>4 Way Shuttle</td><td>Navette capable de changer d’axe de déplacement.</td><td>×3,5 ; 40 %.</td></tr>
+</tbody></table></div>
+<p>La sélectivité décrit la facilité d’accès direct aux palettes. Les multiplicateurs de densité sont des données affichées du prototype. Ils ne suffisent pas à calculer un plan réel : ne pas multiplier une capacité Selective pour annoncer celle d’un autre système.</p>
+<h3>Résultats obligatoires</h3>
+<ul><li>Demande totale, capacité physique, positions allouées et positions manquantes.</li><li>Rangées occupées et baies par rangée, en distinguant simples et doubles.</li><li>Niveaux par produit, baies bloquées et conversions en baies courtes.</li><li>Nombre d’allées réellement utilisé et surface de circulation, avec définition claire.</li></ul>
+<h3>Critères de validation</h3>
+<p>STO01 — La somme des positions par baie égale le total annoncé. STO02 — L’allocation ne dépasse jamais la capacité. STO03 — Une demande impossible affiche un déficit et ses raisons. STO04 — Aucun rack n’occupe les dégagements interdits. STO05 — Le changement de système recalcule la géométrie et les résultats, pas seulement son nom.</p>
+<p>Livrer d’abord Single Selective avec des règles validées. Ajouter chaque autre système séparément après approbation de sa profondeur, de ses contraintes et de ses jeux d’essai.</p>
+<h2 id="part-8">Vue 3D Comprendre le résultat</h2>
+<p>But : permettre à une personne non spécialiste de comprendre l’aménagement et de retrouver visuellement les résultats chiffrés. La vue occupe la majorité de l’espace disponible dans l’interface.</p>
+<h3>Ce que la scène doit représenter</h3>
+<ul><li>Le bâtiment à ses proportions réelles, les poteaux et les espaces laissés libres.</li><li>Les racks, leurs niveaux et les palettes affectées à chaque produit.</li><li>Les zones de circulation et les équipements propres au système choisi.</li><li>Des couleurs lisibles, une légende des produits et des dimensions accompagnées de leur unité.</li></ul>
+<h3>Commandes de navigation</h3>
+<p>Prévoir rotation libre, vue isométrique, dessus, avant, arrière, gauche et droite. Ajouter les vues techniques dessus, côté et façade. Fournir Recentrer, Zoom et Réinitialiser la vue. Les commandes doivent fonctionner avec la souris et disposer de libellés compréhensibles.</p>
+<h3>Mouvements</h3>
+<p>Permettre de mettre en pause la rotation et les objets mobiles. Les chariots et navettes doivent suivre des chemins compatibles avec les allées. Une animation illustrative doit être présentée comme telle ; elle ne prouve pas que le débit horaire sera atteint. Une simulation opérationnelle détaillée n’est pas incluse dans cette version.</p>
+<h3>Cas de contrôle visuel</h3>
+<p>Afficher un petit bâtiment avec un seul produit pour vérifier les proportions. Ajouter ensuite un poteau au voisinage d’une baie : la baie doit être déplacée, raccourcie selon une règle approuvée, ou supprimée du plan avec une explication. Changer la caméra ne doit pas déformer les dimensions du bâtiment.</p>
+<h3>Critères de validation</h3>
+<p>VUE01 — Les chiffres, les racks visibles et les données du rapport proviennent du même calcul. VUE02 — Les trois dimensions restent lisibles. VUE03 — Réinitialiser la caméra affiche l’ensemble du bâtiment. VUE04 — Les objets ne traversent pas les racks ou poteaux. VUE05 — La pause arrête effectivement les mouvements concernés.</p>
+<h3>Performance et accessibilité</h3>
+<p>Prévoir un état de chargement et une erreur compréhensible si la 3D ne peut pas démarrer. Les résultats chiffrés restent consultables. Le nombre maximal de baies et le temps de recalcul acceptable doivent être fixés avec un cas de référence matériel avant la recette finale.</p>
+<h2 id="part-9">Étape 6 Estimer le budget interne</h2>
+<p>But : obtenir une estimation lisible pour les personnes autorisées. Cette étape est interne. Le rôle administrateur de l’application est proposé comme premier rôle autorisé ; Checkpoint doit approuver ce choix ou demander un droit spécifique.</p>
+<h3>Champs et règles</h3>
+<ul><li>Tarif CAD par position, propre à chaque système de stockage.</li><li>Tarif CAD par chariot, propre à chaque classe.</li><li>Flotte budgétaire initialisée depuis la recommandation MHE.</li><li>Tarif optionnel du bâtiment en CAD par sqft ; 0 signifie exclu.</li><li>Pourcentages d’installation, de transport et de provision.</li></ul>
+<p>Si la flotte budgétaire est modifiée manuellement, afficher l’écart avec la recommandation. Lorsqu’une entrée d’activité change, proposer le réalignement sans supprimer silencieusement une dérogation. Les tarifs réels doivent être fournis par Checkpoint, avec leur date d’effet.</p>
+<h3>Exemple de calcul appréhendable</h3>
+<div class="table"><table><thead><tr><th scope="col">Poste</th><th scope="col">Calcul de référence</th><th scope="col">Montant CAD</th></tr></thead><tbody>
+<tr><td>Stockage</td><td>2 000 positions × 120</td><td>240 000</td></tr>
+<tr><td>Chariots</td><td>6 × 62 500</td><td>375 000</td></tr>
+<tr><td>Bâtiment</td><td>Tarif 0 donc exclu</td><td>0</td></tr>
+<tr><td>Sous total</td><td>Somme des trois postes</td><td>615 000</td></tr>
+<tr><td>Installation</td><td>12 % du sous total</td><td>73 800</td></tr>
+<tr><td>Transport</td><td>5 % du sous total</td><td>30 750</td></tr>
+<tr><td>Provision</td><td>8 % du sous total</td><td>49 200</td></tr>
+<tr><td>Total</td><td>Sous total et trois majorations</td><td>768 750</td></tr>
+</tbody></table></div>
+<p>Chaque pourcentage s’applique au même sous-total, y compris le bâtiment lorsqu’il est inclus. Les pourcentages ne sont pas appliqués les uns après les autres. Les taxes et conditions de devis doivent être approuvées séparément.</p>
+<h3>Critères de validation</h3>
+<p>BUD01 — L’exemple donne 768 750 CAD. BUD02 — Ajouter un tarif bâtiment le fait entrer dans le sous-total et dans l’assiette des majorations. BUD03 — Un utilisateur non autorisé ne peut obtenir les coûts ni par l’écran, ni par l’API, ni par un export. BUD04 — Une dérogation de flotte reste visible.</p>
+<h2 id="part-10">Étape 7 Relire et exporter le rapport</h2>
+<p>But : présenter une configuration compréhensible et partageable. Le rapport reprend le nom du workspace ; il ne demande pas de remplir une nouvelle inscription.</p>
+<h3>Contenu commun</h3>
+<ul><li>Bâtiment, grille de poteaux et dégagements.</li><li>Produits, dimensions, demande, niveaux et modes de baie.</li><li>Périodes de travail, flux, volumes et hypothèses de pointe.</li><li>Chariot retenu, largeur d’allée et flotte recommandée.</li><li>Système de stockage, capacité, allocation, déficit et contraintes.</li><li>Date, unités, version des règles de calcul et avertissements restant à résoudre.</li></ul>
+<h3>Deux sorties différentes</h3>
+<p>Rapport client : données techniques et hypothèses utiles à la compréhension, sans tarifs ni coûts internes. Rapport interne : mêmes informations avec les tarifs, la flotte budgétaire et les montants détaillés. Chaque sortie doit être construite avec une liste explicite de champs autorisés.</p>
+<p>Première livraison : récapitulatif lisible à l’écran et téléchargement JSON. Un PDF mis en page pourra être livré ensuite si Checkpoint le demande. Le prototype fournit du JSON dans les essais réalisés ; ne pas annoncer un PDF déjà disponible.</p>
+<h3>Défaut du prototype à éviter</h3>
+<p>Le budget masqué à l’écran reste présent dans son export client, à l’intérieur des résultats de calcul. Notre export doit exclure ces champs à tous les niveaux. Cacher un bouton ou retirer seulement le bloc Budget ne suffit pas.</p>
+<h3>Critères de validation</h3>
+<p>RAP01 — Les valeurs du rapport correspondent exactement à la configuration enregistrée. RAP02 — Le JSON client ne contient aucun coût, tarif ou total financier. RAP03 — Le téléchargement interne est réservé au rôle autorisé. RAP04 — Un déficit ou une incompatibilité reste visible dans le rapport. RAP05 — Les fichiers indiquent les unités et la version du moteur.</p>
+<h3>Présentation des avertissements</h3>
+<p>Écrire par exemple « 120 places manquent pour le produit B » ou « Le chariot choisi ne peut pas atteindre le niveau demandé ». Éviter un simple FITS ou TIGHT sans définition. Ne jamais annoncer une implantation approuvée si des règles ou des contraintes restent non validées.</p>
+<h2 id="part-11">Organisation du développement et sauvegarde</h2>
+<p>Cette page s’adresse au développeur. Elle transforme le parcours utilisateur en lots livrables sans imposer une réécriture des fonctionnalités déjà présentes.</p>
+<div class="table"><table><thead><tr><th scope="col">Lot</th><th scope="col">Travail à réaliser</th><th scope="col">Condition pour passer au suivant</th></tr></thead><tbody>
+<tr><td>1</td><td>Configuration versionnée et sauvegarde par workspace.</td><td>Rechargement et changement de workspace fiables.</td></tr>
+<tr><td>2</td><td>Bâtiment, grille, poteaux et dégagements.</td><td>Tests BAT01 à BAT07 validés.</td></tr>
+<tr><td>3</td><td>Produits et placement Single Selective.</td><td>Comptage cohérent et déficit explicite.</td></tr>
+<tr><td>4</td><td>Activité et chariots de manutention.</td><td>Formules et compatibilités approuvées.</td></tr>
+<tr><td>5</td><td>Autres systèmes de stockage un par un.</td><td>Chaque système a ses règles et ses cas de recette.</td></tr>
+<tr><td>6</td><td>Vue 3D complète et mouvements.</td><td>Scène cohérente avec le calcul.</td></tr>
+<tr><td>7</td><td>Budget autorisé et rapports filtrés.</td><td>Tests d’accès et d’export validés.</td></tr>
+</tbody></table></div>
+<h3>Persistance et droits</h3>
+<p>Sauvegarder les entrées dans le workspace sélectionné. Une réouverture restaure les paramètres. Un changement de workspace n’écrase pas celui que l’utilisateur quitte. Conserver les règles owner et utilisateurs partagés existantes ; une lecture ou écriture non autorisée est refusée côté serveur. Afficher l’état de sauvegarde uniquement si nécessaire, notamment en cas d’erreur.</p>
+<h3>Séparation technique attendue</h3>
+<p>Frontend : une page par étape dans le layout existant, avec composants de champs réutilisés. Backend Python : router reçoit la requête, handler coordonne, service applique les règles et accède aux modèles SQLModel. Le moteur de calcul reste séparé des accès à la base pour pouvoir être testé indépendamment.</p>
+<p>La scène, les indicateurs et le rapport consomment le même résultat calculé. Les dépendances FastAPI contrôlent la session et le rôle ; les opérations sur un workspace utilisent les contrôles de propriétaire ou de membre déjà prévus. Ajouter une permission interne au budget après approbation du modèle de rôles.</p>
+<h3>Contrôles indispensables</h3>
+<p>Valider les champs et leurs combinaisons côté serveur. Versionner le schéma et les règles. Protéger les mises à jour concurrentes pour éviter qu’un utilisateur écrase silencieusement les changements d’un autre. Prévoir une erreur de calcul lisible et conserver la dernière configuration valide.</p>
+<h2 id="part-12">Annexe Calculs et décisions à faire approuver</h2>
+<h3>Calculs de référence vérifiés sur les essais</h3>
+<div class="table"><table><thead><tr><th scope="col">Indicateur</th><th scope="col">Règle de référence</th></tr></thead><tbody>
+<tr><td>Surface et volume</td><td>Longueur × largeur ; puis surface × hauteur.</td></tr>
+<tr><td>Entrées et sorties par jour</td><td>Somme du débit de chaque période × sa durée, séparément par sens.</td></tr>
+<tr><td>Heures par semaine</td><td>Somme des heures de période × jours par semaine.</td></tr>
+<tr><td>Pointe observée</td><td>Maximum de tous les débits entrants et sortants.</td></tr>
+<tr><td>Camions entrants</td><td>Entrées journalières ÷ palettes par camion, arrondi au supérieur.</td></tr>
+<tr><td>Débit et flotte MHE</td><td>Débit = 3 600 ÷ cycle arrondi ; flotte = pointe ÷ débit arrondi au supérieur.</td></tr>
+<tr><td>Capacité de baie</td><td>Palettes par poutre × niveaux effectifs × profondeur réelle en palettes.</td></tr>
+</tbody></table></div>
+<h3>Formule candidate des niveaux</h3>
+<p>Prendre la hauteur du bâtiment en pouces, retirer 24 pouces, puis diviser par la hauteur du produit augmentée de 12 pouces. Garder la partie entière inférieure. Cette formule correspond aux seuils observés ; les marges de 24 et 12 pouces sont inférées et doivent être approuvées.</p>
+<p>Exemple : bâtiment 22 ft, produit 60 in : (264 − 24) ÷ (60 + 12) donne 3 niveaux après arrondi inférieur. Le traitement des cas trop bas et le minimum admis restent à définir. Aucun résultat invalide ne doit être masqué par un niveau forcé sans explication.</p>
+<h3>Questions précises pour Checkpoint</h3>
+<ul><li>Quelles dimensions, distances aux murs et marges autour des poteaux faut-il imposer pour chaque solution ?</li><li>La hauteur produit inclut-elle la palette ? Quelles réserves verticales appliquer ?</li><li>Comment placer les baies et attribuer les rangées entre produits ? Quelles règles de repli sont autorisées ?</li><li>Quelles profondeurs, contraintes FIFO ou LIFO et compatibilités MHE faut-il appliquer aux sept stockages ?</li><li>La pointe doit-elle prendre le maximum des flux ou additionner certains mouvements ? Quelle marge de productivité prévoir ?</li><li>Quels tarifs CAD, taxes, dates d’effet et rôles autorisés au budget faut-il utiliser ?</li></ul>
+<p>Le cahier des charges est prêt à être utilisé comme plan de réalisation. Les points ci-dessus doivent être tranchés avant de qualifier les résultats de validés pour un projet client. Les sources techniques détaillées sont conservées dans reference.html, formulas.html et les fichiers JSON du même dossier.</p><footer>Sources : <a href="reference.html">référence fonctionnelle</a> · <a href="formulas.html">vérification des formules</a> · <a href="scenarios.json">scénarios observés</a></footer></main></body></html>

@@ -65,11 +65,12 @@ test("editing a product keeps the rows; removing a product hands its rows to ano
 import { rotateTunnel, tunnelRect } from "../src/warehouse-study.ts";
 import { setFrameFoot, addTunnel, applyProduct, deletePicks, removeLevel, editCell, editShelf, placeAt, detach, editBay, overBays, removeBay, shiftRow } from "../src/warehouse-design.ts";
 test("a bay taken out and a tunnel across a row remove positions; the gap follows a moved row", () => {
-  const base = study(), row = { ...base.rows[0], gaps: undefined }, s = { ...base, rows: [row] };
-  const full = layout(s).capacity, bay = layout(s).bays[3];
+  const base = study(), row = { ...base.rows[0], gaps: undefined, z1: base.rows[0].z0 + 200 }, s = { ...base, rows: [row] };
+  const full = layout(s).capacity, bay = layout(s).bays[3], b0 = s.building;
   const cut = { ...s, rows: [removeBay(row, bay.z, bay.z + bay.depth)] };
   assert.ok(layout(cut).capacity < full);
-  const moved = shiftRow(cut.rows[0], 10);
+  // one column spacing further, so that the columns fall on the same bays
+  const moved = shiftRow(cut.rows[0], b0.spacingX);
   assert.equal(layout({ ...s, rows: [moved] }).capacity, layout(cut).capacity);
   const tunnel = addTunnel(s, [row.id]);
   assert.ok(layout({ ...s, tunnels: [tunnel] }).capacity < full);
@@ -113,11 +114,12 @@ test("a block fills the drawn zone with whole bays and keeps the aisle", () => {
   assert.ok(rows.length > 1);
   assert.equal(rowConflicts({ ...s, rows }).size, 0);
   assert.ok(rows.every((r) => r.x >= b.left && r.z0 >= b.front && r.z1 <= 90));
-  assert.ok(Math.abs(sideGaps({ ...s, rows }, rows[0]).right.gap - 12) < 1e-9);
+  // the aisle is measured between the loads, which stick 3 in out of the frames on each side
+  assert.ok(Math.abs(sideGaps({ ...s, rows }, rows[0]).right.gap - 12.5) < 1e-9);
   assert.equal(blockRows(s, { x0: 0, z0: 0, x1: 60, z1: 90 }, { productId, aisle: 12, paired: false, count: 2 }).length, 2);
   const paired = blockRows(s, { x0: 0, z0: 0, x1: 90, z1: 90 }, { productId, aisle: 12, paired: true, count: 3 });
   assert.ok(Math.abs(sideGaps({ ...s, rows: paired }, paired[0]).right.gap - 1) < 1e-9);
-  assert.ok(Math.abs(sideGaps({ ...s, rows: paired }, paired[1]).right.gap - 12) < 1e-9);
+  assert.ok(Math.abs(sideGaps({ ...s, rows: paired }, paired[1]).right.gap - 12.5) < 1e-9);
   assert.deepEqual(blockRows(s, { x0: 0, z0: 0, x1: 2, z1: 2 }, { productId, aisle: 12, paired: false, count: 0 }), []);
 });
 

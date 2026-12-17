@@ -15,7 +15,10 @@ export type Budget = {
   freight: number;
   contingency: number;
   effectiveDate: string;
+  /** Unit price of the parts of the racking, by part (see partKey). */
+  partPrices?: Record<string, number>;
 };
+export type PricedPart = { key: string; qty: number };
 export const newBudget = (): Budget => ({
   positionRates: {
     "Single Selective": 120,
@@ -34,14 +37,16 @@ export const newBudget = (): Budget => ({
   contingency: 8,
   effectiveDate: "",
 });
-export function budgetResult(s: Study, b: Budget) {
+/** `parts` are what has to be ordered for the whole layout: when each has its price, the storage is their sum. */
+export function budgetResult(s: Study, b: Budget, parts: PricedPart[] = []) {
   const recommended = fleet(
       activity(s).peak,
       trucks.find((t) => t.id === s.truck)!,
     ).count,
     count = b.fleet ?? recommended;
+  const byParts = parts.length > 0 && parts.every((p) => (b.partPrices?.[p.key] ?? 0) > 0);
   const storage = Math.round(
-      layout(s).capacity * b.positionRates[s.system] * 100,
+      (byParts ? parts.reduce((n, p) => n + p.qty * b.partPrices![p.key], 0) : layout(s).capacity * b.positionRates[s.system]) * 100,
     ),
     handling = Math.round(count * b.truckRates[s.truck] * 100),
     building = Math.round(
@@ -53,6 +58,7 @@ export function budgetResult(s: Study, b: Budget) {
     contingency = Math.round((subtotal * b.contingency) / 100);
   return {
     currency: "CAD",
+    basis: byParts ? ("parts" as const) : ("position" as const),
     scope: storageRules[s.system]?.mechanism.startsWith("shuttle")
       ? "Storage positions and feeding forklifts; excludes shuttle cars, lifts, conveyors and control software."
       : "Storage positions, handling trucks and optional building allowance.",

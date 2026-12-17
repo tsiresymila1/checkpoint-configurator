@@ -1,0 +1,40 @@
+{
+  "source_url": "https://prototype.omnione.ca/",
+  "observed_on": "2026-11-02",
+  "scenario_count": 27,
+  "checks": {
+    "floor_area_matches_dimensions": true,
+    "volume_matches_dimensions": true,
+    "posts_matches_grid_lines": true,
+    "row_allocations_match_total": true,
+    "physical_row_capacity_is_2003": true,
+    "positions_length_matches_total_bays": true,
+    "position_allocations_match_total": true,
+    "position_capacity_matches_rows": true,
+    "budget_sum_matches_total": true,
+    "client_root_excludes_budget": true,
+    "client_still_contains_financial_fields": true,
+    "saved_exports_exclude_registration": true,
+    "scenario_ids_unique": true
+  },
+  "warning": "A true check for client_still_contains_financial_fields confirms the prototype export defect, not a successful financial-access restriction.",
+  "financial_fields_in_client": [
+    "storageRate",
+    "storageCost",
+    "forkliftRate",
+    "mheCost",
+    "shellCost",
+    "subtotal",
+    "installCost",
+    "freightCost",
+    "contingency",
+    "totalCapex",
+    "costPerPallet",
+    "costPerSqft"
+  ],
+  "saved_file_sha256": {
+    "reference-internal.json": "e6fb971b9e403c91fefd37fa3f5e680dd75b3a5bd5cd52dbfffe02bf9bfaecc2",
+    "reference-client.json": "b0d72289528e2d4f4c1f5e130ee2114a386d972bed07f1572d85cf774712a299",
+    "scenarios.json": "03d4b3f30ad3b2eb7f30da3da9da2f2458a772c14c187f847ed1afe1da5ef4c0"
+  }
+}

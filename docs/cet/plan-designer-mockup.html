@@ -1,0 +1,536 @@
+<title>Plan Designer Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout concept: one-screen working app. Tool strip left, plan in the middle, tabbed work panels right. The plan is the hero. */
+:root {
+  --bg: #11171d; --panel: #171e24; --panel2: #202a32; --line: #303e48; --fg: #e1e8eb; --mut: #9aa9b3;
+  --head: #bbdfeb; --acc: #2ec4b6; --acc-ink: #05231f; --warn: #f2b84b; --bad: #ff7070; --ok: #5bd48a;
+  --plan: #0e1419; --grid: #1c262e; --under: #3a4a56; --t1: #2ec4b6; --t2: #f2b84b; --t3: #9aa4ff;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --disp: "Space Grotesk", "Inter", system-ui, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #e9eef1; --panel: #ffffff; --panel2: #f3f6f7; --line: #d3dce1; --fg: #14232c; --mut: #566872;
+  --head: #003144; --acc: #00727f; --acc-ink: #ffffff; --warn: #9b5d00; --bad: #c62828; --ok: #1b7f46;
+  --plan: #fbfcfc; --grid: #e4eaed; --under: #b6c3cb; --t1: #00727f; --t2: #b97800; --t3: #4b57d6; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #e9eef1; --panel: #ffffff; --panel2: #f3f6f7; --line: #d3dce1; --fg: #14232c; --mut: #566872;
+  --head: #003144; --acc: #00727f; --acc-ink: #ffffff; --warn: #9b5d00; --bad: #c62828; --ok: #1b7f46;
+  --plan: #fbfcfc; --grid: #e4eaed; --under: #b6c3cb; --t1: #00727f; --t2: #b97800; --t3: #4b57d6; color-scheme: light; }
+:root[data-theme="dark"] {
+  --bg: #11171d; --panel: #171e24; --panel2: #202a32; --line: #303e48; --fg: #e1e8eb; --mut: #9aa9b3;
+  --head: #bbdfeb; --acc: #2ec4b6; --acc-ink: #05231f; --warn: #f2b84b; --bad: #ff7070; --ok: #5bd48a;
+  --plan: #0e1419; --grid: #1c262e; --under: #3a4a56; --t1: #2ec4b6; --t2: #f2b84b; --t3: #9aa4ff; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--font); padding-block: 0;
+  padding-left: max(0px, env(safe-area-inset-left, 0px)); padding-right: max(0px, env(safe-area-inset-right, 0px)); }
+button, select, input { font: inherit; color: inherit; }
+.app { display: grid; grid-template-rows: auto auto 1fr; height: 100%; min-height: 560px; }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { font: 600 15px var(--disp); color: var(--head); letter-spacing: .01em; }
+.proj { color: var(--mut); }
+.proj b { color: var(--fg); font-weight: 500; }
+.flag { margin-left: auto; font-size: 11px; padding: 3px 8px; border: 1px solid var(--warn); color: var(--warn); border-radius: 4px; }
+.strip { display: flex; gap: 14px; align-items: center; padding: 6px 16px; background: var(--panel2); border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: 12px; }
+.strip label { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+.strip select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { background: var(--panel); border: 0; padding: 4px 12px; cursor: pointer; color: var(--mut); }
+.seg button[aria-pressed="true"] { background: var(--acc); color: var(--acc-ink); font-weight: 600; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--acc); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.pri { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+.work { display: grid; grid-template-columns: 52px minmax(0, 1fr) 360px; min-height: 0; }
+.tools { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; }
+.tool { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; color: var(--mut); position: relative; }
+.tool:hover { background: var(--panel2); color: var(--fg); }
+.tool[aria-pressed="true"] { background: var(--panel2); border-color: var(--acc); color: var(--acc); }
+.tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tool .k { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: var(--mut); }
+.sep { height: 1px; background: var(--line); margin: 4px 2px; }
+
+.canvas { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.stage { position: relative; background: var(--plan); min-height: 0; overflow: hidden; }
+.stage svg { width: 100%; height: 100%; display: block; touch-action: none; }
+.hint { position: absolute; left: 12px; top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font-size: 12px; color: var(--mut); max-width: calc(100% - 24px); }
+.legend { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 24px); }
+.chip { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer; color: var(--fg); }
+.chip i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.chip[aria-pressed="true"] { border-color: var(--acc); }
+.status { display: flex; gap: 16px; padding: 5px 14px; background: var(--panel); border-top: 1px solid var(--line); color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.status b { color: var(--fg); font-weight: 500; }
+
+.side { background: var(--panel); border-left: 1px solid var(--line); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; cursor: pointer; color: var(--mut); white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--acc); }
+.pane { padding: 12px 14px 20px; overflow: auto; min-height: 0; }
+.pane h3 { margin: 0 0 8px; font: 600 14px var(--disp); color: var(--head); display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.spec { font: 500 10px var(--font); color: var(--mut); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-bottom: 12px; }
+.grid2 label { display: grid; gap: 3px; color: var(--mut); font-size: 11px; }
+.grid2 select, .grid2 input { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; width: 100%; color: var(--fg); }
+.warn { display: grid; grid-template-columns: 8px 1fr; gap: 8px; padding: 7px 8px; background: var(--panel2); border-radius: 5px; margin-bottom: 6px; cursor: pointer; font-size: 12px; }
+.warn:before { content: ""; border-radius: 2px; background: var(--bad); }
+.warn.w:before { background: var(--warn); }
+.warn.ok:before { background: var(--ok); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--mut); font-weight: 500; font-size: 11px; padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); }
+td { padding: 5px 6px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.n, th.n { text-align: right; padding-right: 0; }
+.tw { overflow-x: auto; }
+.miss { color: var(--warn); }
+.tot td { font-weight: 600; border-bottom: 0; }
+.note { color: var(--mut); font-size: 11px; margin: 8px 0; }
+.tagrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ratio { display: inline-block; min-width: 44px; text-align: center; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+.ratio.ok { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); }
+.ratio.bad { background: color-mix(in srgb, var(--bad) 25%, transparent); color: var(--bad); }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 12px; z-index: 20; }
+.sheetwrap { background: #fff; border-radius: 4px; padding: 4px; }
+.sheetwrap svg { width: 100%; height: auto; display: block; }
+
+@media (max-width: 900px) {
+  html, body { height: auto; } .app { height: auto; }
+  .work { grid-template-columns: 1fr; }
+  .tools { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; padding: 6px 16px; }
+  .sep { width: 1px; height: 28px; margin: 6px 2px; }
+  .stage { height: 62vw; min-height: 300px; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .pane { overflow: visible; }
+  header, .strip { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .flag { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <header>
+    <span class="brand">Plan Designer</span>
+    <span class="proj">Project <b>Laval distribution centre</b> · Plan <b>Level 1</b></span>
+    <span class="seg" role="group" aria-label="View">
+      <button id="v2d" aria-pressed="true">2D plan</button><button id="v3d" aria-pressed="false">3D</button>
+    </span>
+    <button class="btn" id="undo">Undo</button><button class="btn" id="redo">Redo</button>
+    <span class="flag">Mockup · sample data and sample prices · not connected</span>
+  </header>
+  <div class="strip">
+    <label>Units <select id="units"><option value="ft">feet / inches</option><option value="m">metres</option></select></label>
+    <label>Truck <select id="truck"><option value="12">Counterbalance (aisle 12 ft)</option><option value="10" selected>Reach truck (aisle 10 ft)</option><option value="6">VNA (aisle 6 ft)</option></select></label>
+    <label>Role <select id="role"><option value="admin">Administrator</option><option value="sales">Sales</option><option value="agent">Outside agent (prices hidden)</option></select></label>
+    <label><input type="checkbox" id="underlay" checked> Underlay (PDF, locked)</label>
+    <label><input type="checkbox" id="snap" checked> Snap</label>
+  </div>
+  <div class="work">
+    <nav class="tools" aria-label="Tools" id="tools"></nav>
+    <section class="canvas">
+      <div class="stage" id="stage">
+        <svg id="svg" role="img" aria-label="Warehouse plan"></svg>
+        <div class="hint" id="hint"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+    <aside class="side">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="pane" id="pane"></div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var BW = 200, BH = 120, ROWD = 3.5, SVGNS = "http://www.w3.org/2000/svg";
+  var TAGS = { p1: { name: "Phase 1", c: "var(--t1)" }, p2: { name: "Phase 2", c: "var(--t2)" }, p3: { name: "Phase 3", c: "var(--t3)" } };
+  var CAP = { 96: 7200, 120: 6000, 144: 5000 };
+  var BEAMP = { 96: 58, 120: 69, 144: 82 }, DECKP = { 96: 36, 120: 44, 144: 52 };
+  var BEAMW = { 96: 20, 120: 24, 144: 28 }, DECKW = { 96: 15, 120: 19, 144: 23 };
+  var COLS = []; for (var cx = 25; cx <= 175; cx += 25) for (var cy = 20; cy <= 100; cy += 40) COLS.push({ x: cx, y: cy, n: "C" + (cx / 25) + "-" + ((cy - 20) / 40 + 1) });
+
+  var S = {
+    rows: [
+      { id: 1, x: 20, y: 8, bays: 12, levels: 4, beam: 96, tag: "p1" },
+      { id: 2, x: 20, y: 24, bays: 12, levels: 4, beam: 96, tag: "p1" },
+      { id: 3, x: 20, y: 58.5, bays: 10, levels: 3, beam: 120, tag: "p1" },
+      { id: 4, x: 112, y: 24, bays: 8, levels: 4, beam: 96, tag: "p2" },
+      { id: 5, x: 112, y: 36, bays: 8, levels: 4, beam: 96, tag: "p2" }
+    ],
+    nextId: 6, sel: 1, tool: "select", view: "2d", tab: "props", units: "ft", truck: 10, role: "admin",
+    underlay: true, snap: true, filter: "all", lasso: null, need: 600,
+    f: { disc: 5, freight: 3, hrs: 0.75, rate: 85 }, load: 4200, mStart: null, rStart: null, cur: { x: 0, y: 0, label: "" }
+  };
+  var undoS = [], redoS = [];
+  function snapshot() { return JSON.stringify({ rows: S.rows, nextId: S.nextId, sel: S.sel }); }
+  function push() { undoS.push(snapshot()); if (undoS.length > 60) undoS.shift(); redoS = []; }
+  function restore(j) { var o = JSON.parse(j); S.rows = o.rows; S.nextId = o.nextId; S.sel = o.sel; }
+  function undo() { if (!undoS.length) return; redoS.push(snapshot()); restore(undoS.pop()); renderAll(); }
+  function redo() { if (!redoS.length) return; undoS.push(snapshot()); restore(redoS.pop()); renderAll(); }
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, parent) { var e = document.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function money(v) { return "$" + v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function num(v) { return v.toLocaleString("en-CA"); }
+  function len(ft) {
+    if (S.units === "m") return (ft * 0.3048).toFixed(2) + " m";
+    var i = Math.round(ft * 12), f = Math.floor(i / 12); return f + "' " + (i % 12) + '"';
+  }
+  function rect(r) { return { x: r.x, y: r.y, w: r.bays * r.beam / 12, h: ROWD }; }
+  function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+  function toast(t) { var e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 2200); }
+
+  /* ---------- checks (Package 3 and 6) ---------- */
+  function checks() {
+    var out = [], R = S.rows;
+    R.forEach(function (r, i) {
+      var a = rect(r), name = "Row " + r.id;
+      COLS.forEach(function (c) {
+        if (hit(a, { x: c.x - .5, y: c.y - .5, w: 1, h: 1 })) out.push({ sev: "e", row: r.id, t: name + " touches column " + c.n + ". Move the row or remove the conflicting positions." });
+      });
+      if (a.x < 0 || a.y < 0 || a.x + a.w > BW || a.y + a.h > BH) out.push({ sev: "e", row: r.id, t: name + " is outside the building." });
+      for (var j = i + 1; j < R.length; j++) {
+        var b = rect(R[j]);
+        if (hit(a, b)) { out.push({ sev: "e", row: r.id, t: name + " overlaps row " + R[j].id + "." }); continue; }
+        var ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        if (ox > 0) {
+          var gap = a.y < b.y ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
+          if (gap < S.truck) out.push({ sev: "w", row: r.id, t: "Aisle between rows " + r.id + " and " + R[j].id + " is " + len(gap) + ". The truck needs " + len(S.truck) + "." });
+        }
+      }
+      var cap = CAP[r.beam];
+      if (S.load / cap >= 1) out.push({ sev: "e", row: r.id, t: name + ": load per beam pair is above the indicative capacity (ratio " + (S.load / cap).toFixed(2) + ")." });
+    });
+    return out;
+  }
+
+  /* ---------- bill of materials (Package 1 and 4) ---------- */
+  function inScope(r) {
+    if (S.filter !== "all" && r.tag !== S.filter) return false;
+    if (S.lasso) { var a = rect(r), cx = a.x + a.w / 2, cy = a.y + a.h / 2, L = S.lasso; if (!(cx >= L.x && cx <= L.x + L.w && cy >= L.y && cy <= L.y + L.h)) return false; }
+    return true;
+  }
+  function bom() {
+    var rows = S.rows.filter(inScope), M = {}, pos = 0;
+    function add(pn, desc, qty, price, w) { var m = M[pn] || (M[pn] = { pn: pn, desc: desc, qty: 0, price: price, w: w }); m.qty += qty; }
+    rows.forEach(function (r) {
+      var frames = r.bays + 1, H = r.levels * 48 + 24, beams = r.bays * r.levels * 2;
+      add("FR-42-" + H, 'Upright frame 42" x ' + H + '"', frames, +(70 + H * 0.45).toFixed(2), +(H * 0.19).toFixed(1));
+      add("BM-" + r.beam, 'Step beam ' + r.beam + '"', beams, BEAMP[r.beam], BEAMW[r.beam]);
+      add("WD-" + r.beam, 'Wire deck ' + r.beam + '" x 42"', r.bays * r.levels, DECKP[r.beam], DECKW[r.beam]);
+      add("AN-050", 'Wedge anchor 1/2" x 4.5"', frames * 4, 5.8, 0.5);
+      add("EG-PR100", "End-of-row protector", 2, 118, 22);
+      pos += r.bays * r.levels * 2;
+    });
+    if (rows.length) add("SG-AISLE", "Aisle sign set", 1, null, 3);
+    var list = Object.keys(M).map(function (k) { return M[k]; });
+    var sub = 0, wt = 0, miss = 0, frames = 0;
+    list.forEach(function (m) { if (m.price == null) miss++; else sub += m.qty * m.price; wt += m.qty * m.w; if (/^FR-/.test(m.pn)) frames += m.qty; });
+    return { rows: rows, list: list, sub: sub, wt: wt, miss: miss, frames: frames, pos: pos };
+  }
+  function quote(b) {
+    var disc = b.sub * S.f.disc / 100, after = b.sub - disc, fr = after * S.f.freight / 100, inst = b.frames * S.f.hrs * S.f.rate;
+    return { disc: disc, fr: fr, inst: inst, total: after + fr + inst };
+  }
+  function hidePrice() { return S.role === "agent"; }
+
+  /* ---------- plan rendering ---------- */
+  var svg = $("svg");
+  function render() { S.view === "2d" ? render2d() : render3d(); renderHint(); renderStatus(); renderLegend(); }
+  function tagColor(r) { return TAGS[r.tag].c; }
+
+  function render2d() {
+    svg.setAttribute("viewBox", "-8 -8 216 136"); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); svg.innerHTML = "";
+    var g = el("g", {}, svg), u = { "vector-effect": "non-scaling-stroke" };
+    for (var x = 0; x <= BW; x += 10) el("line", { x1: x, y1: 0, x2: x, y2: BH, stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }, g);
+    for (var y = 0; y <= BH; y += 10) el("line", { x1: 0, y1: y, x2: BW, y2: y, stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }, g);
+    if (S.underlay) {
+      var ug = el("g", { opacity: .9 }, g);
+      el("rect", { x: 0, y: 0, width: BW, height: BH, fill: "none", stroke: "var(--under)", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }, ug);
+      el("rect", { x: 150, y: 92, width: 48, height: 26, fill: "none", stroke: "var(--under)", "stroke-width": 1.2, "stroke-dasharray": "4 3", "vector-effect": "non-scaling-stroke" }, ug);
+      var t0 = el("text", { x: 174, y: 106, "text-anchor": "middle", fill: "var(--under)", "font-size": 3 }, ug); t0.textContent = "Offices";
+      for (var d = 0; d < 6; d++) el("rect", { x: 14 + d * 22, y: BH - 1, width: 12, height: 2, fill: "var(--under)" }, ug);
+      var t1 = el("text", { x: 4, y: BH + 5.5, fill: "var(--under)", "font-size": 2.6 }, g); t1.textContent = "Underlay: batiment_laval.pdf · page 2 · scale 1:200 · locked";
+    }
+    COLS.forEach(function (c) {
+      el("rect", { x: c.x - .5, y: c.y - .5, width: 1, height: 1, fill: "var(--mut)" }, g);
+    });
+    var bad = {}; checks().forEach(function (c) { if (c.sev === "e") bad[c.row] = 1; });
+    S.rows.forEach(function (r) {
+      var a = rect(r), rg = el("g", { "data-id": r.id, style: "cursor:" + (S.tool === "select" ? "move" : "default"), opacity: inScope(r) ? 1 : .3 }, g);
+      el("rect", { x: a.x, y: a.y, width: a.w, height: a.h, fill: tagColor(r), "fill-opacity": .28, stroke: bad[r.id] ? "var(--bad)" : tagColor(r), "stroke-width": r.id === S.sel ? 3 : 1.6, "vector-effect": "non-scaling-stroke" }, rg);
+      var step = r.beam / 12;
+      for (var i = 0; i <= r.bays; i++) el("line", { x1: a.x + i * step, y1: a.y, x2: a.x + i * step, y2: a.y + a.h, stroke: bad[r.id] ? "var(--bad)" : tagColor(r), "stroke-width": 1.4, "vector-effect": "non-scaling-stroke" }, rg);
+      var lb = el("text", { x: a.x + a.w / 2, y: a.y - 1.2, "text-anchor": "middle", fill: "var(--fg)", "font-size": 2.7 }, rg);
+      lb.textContent = "Row " + r.id + " · " + r.bays + " bays · " + r.levels + " lv";
+      if (bad[r.id]) { var w = el("text", { x: a.x + a.w + 1.2, y: a.y + 2.6, fill: "var(--bad)", "font-size": 2.8, "font-weight": 600 }, rg); w.textContent = "conflict"; }
+    });
+    if (S.lasso) { var L = S.lasso; el("rect", { x: L.x, y: L.y, width: L.w, height: L.h, fill: "var(--acc)", "fill-opacity": .08, stroke: "var(--acc)", "stroke-width": 1.5, "stroke-dasharray": "5 4", "vector-effect": "non-scaling-stroke" }, g); }
+    if (S.rStart) {
+      var gx = Math.max(S.cur.x, S.rStart.x + .5), bt = 96 / 12, n = Math.max(1, Math.round((gx - S.rStart.x) / bt));
+      el("rect", { x: S.rStart.x, y: S.rStart.y, width: n * bt, height: ROWD, fill: "var(--acc)", "fill-opacity": .2, stroke: "var(--acc)", "stroke-dasharray": "4 3", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }, g);
+      var gt = el("text", { x: S.rStart.x, y: S.rStart.y - 1.2, fill: "var(--acc)", "font-size": 2.8 }, g); gt.textContent = n + " bays · " + len(n * bt);
+    }
+    if (S.mStart) {
+      var p = S.cur;
+      el("line", { x1: S.mStart.x, y1: S.mStart.y, x2: p.x, y2: p.y, stroke: "var(--warn)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" }, g);
+      var mt = el("text", { x: (S.mStart.x + p.x) / 2 + 1, y: (S.mStart.y + p.y) / 2 - 1.2, fill: "var(--warn)", "font-size": 3, "font-weight": 600 }, g);
+      mt.textContent = len(Math.hypot(p.x - S.mStart.x, p.y - S.mStart.y)) + "  (dx " + len(Math.abs(p.x - S.mStart.x)) + ", dy " + len(Math.abs(p.y - S.mStart.y)) + ")";
+    }
+    if (S.tool !== "select") el("circle", { cx: S.cur.x, cy: S.cur.y, r: 1.1, fill: "none", stroke: "var(--acc)", "stroke-width": 1.6, "vector-effect": "non-scaling-stroke" }, g);
+  }
+
+  function iso(x, y, z) { return [(x - y) * 0.866, (x + y) * 0.5 - z * 0.95]; }
+  function pts(a) { return a.map(function (p) { return p[0].toFixed(2) + "," + p[1].toFixed(2); }).join(" "); }
+  function render3d() {
+    svg.setAttribute("viewBox", "-125 -28 312 196"); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); svg.innerHTML = "";
+    var g = el("g", {}, svg);
+    el("polygon", { points: pts([iso(0, 0, 0), iso(BW, 0, 0), iso(BW, BH, 0), iso(0, BH, 0)]), fill: "var(--grid)", stroke: "var(--under)", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }, g);
+    if (S.underlay) {
+      var o1 = iso(150, 92, 0), o2 = iso(198, 92, 0), o3 = iso(198, 118, 0), o4 = iso(150, 118, 0);
+      el("polygon", { points: pts([o1, o2, o3, o4]), fill: "none", stroke: "var(--under)", "stroke-dasharray": "4 3", "vector-effect": "non-scaling-stroke" }, g);
+    }
+    var items = [];
+    COLS.forEach(function (c) { items.push({ d: c.x + c.y, k: "c", c: c }); });
+    S.rows.forEach(function (r) { var a = rect(r); items.push({ d: a.x + a.w + a.y + a.h, k: "r", r: r }); });
+    items.sort(function (a, b) { return a.d - b.d; });
+    var bad = {}; checks().forEach(function (c) { if (c.sev === "e") bad[c.row] = 1; });
+    items.forEach(function (it) {
+      if (it.k === "c") { var p = iso(it.c.x, it.c.y, 0), q = iso(it.c.x, it.c.y, 22); el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "var(--mut)", "stroke-width": 2.4, "stroke-linecap": "round" }, g); return; }
+      var r = it.r, a = rect(r), H = r.levels * 4 + 2, col = bad[r.id] ? "var(--bad)" : tagColor(r), rg = el("g", { "data-id": r.id, opacity: inScope(r) ? 1 : .3 }, g);
+      el("polygon", { points: pts([iso(a.x + a.w, a.y, 0), iso(a.x + a.w, a.y + a.h, 0), iso(a.x + a.w, a.y + a.h, H), iso(a.x + a.w, a.y, H)]), fill: col, "fill-opacity": .55 }, rg);
+      el("polygon", { points: pts([iso(a.x, a.y + a.h, 0), iso(a.x + a.w, a.y + a.h, 0), iso(a.x + a.w, a.y + a.h, H), iso(a.x, a.y + a.h, H)]), fill: col, "fill-opacity": .4, stroke: col, "stroke-width": r.id === S.sel ? 2.4 : 1, "vector-effect": "non-scaling-stroke" }, rg);
+      for (var l = 1; l <= r.levels; l++) { var e1 = iso(a.x, a.y + a.h, l * 4), e2 = iso(a.x + a.w, a.y + a.h, l * 4); el("line", { x1: e1[0], y1: e1[1], x2: e2[0], y2: e2[1], stroke: "var(--plan)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }, rg); }
+      for (var f = 0; f <= r.bays; f++) { var s1 = iso(a.x + f * r.beam / 12, a.y + a.h, 0), s2 = iso(a.x + f * r.beam / 12, a.y + a.h, H); el("line", { x1: s1[0], y1: s1[1], x2: s2[0], y2: s2[1], stroke: col, "stroke-width": 1.1, "vector-effect": "non-scaling-stroke" }, rg); }
+      el("polygon", { points: pts([iso(a.x, a.y, H), iso(a.x + a.w, a.y, H), iso(a.x + a.w, a.y + a.h, H), iso(a.x, a.y + a.h, H)]), fill: col, "fill-opacity": .75 }, rg);
+    });
+  }
+
+  function renderHint() {
+    var h = {
+      select: "Select: click a row, drag to move it. Snaps to columns and row ends. Delete removes it.",
+      row: S.rStart ? "Row: click the end point. The length rounds to whole bays." : "Row: click the start point on the plan.",
+      lasso: "Lasso: drag around an area. The BOM and the quote show that area only.",
+      measure: S.mStart ? "Measure: click the second point." : "Measure: click two points. Columns and row corners catch the pointer.",
+      tag: "Tag: click a row to apply the active tag (Phase 1)."
+    };
+    $("hint").textContent = S.view === "3d" ? "3D view: same data as the plan. Switch back to 2D to draw." : h[S.tool];
+  }
+  function renderStatus() {
+    var b = bom(), c = checks(), e = c.filter(function (x) { return x.sev === "e"; }).length, w = c.length - e;
+    $("status").innerHTML = "<span>x <b>" + len(S.cur.x) + "</b> y <b>" + len(S.cur.y) + "</b></span><span>" + (S.cur.label ? "Snap <b>" + S.cur.label + "</b>" : "No snap") + "</span><span><b>" + S.rows.length + "</b> rows · <b>" + num(b.pos) + "</b> positions in scope</span><span style=\"color:" + (e ? "var(--bad)" : w ? "var(--warn)" : "var(--ok)") + "\">" + e + " conflicts · " + w + " warnings</span>";
+  }
+  function renderLegend() {
+    var h = '<button class="chip" data-f="all" aria-pressed="' + (S.filter === "all") + '">All phases</button>';
+    Object.keys(TAGS).forEach(function (k) { h += '<button class="chip" data-f="' + k + '" aria-pressed="' + (S.filter === k) + '"><i style="background:' + TAGS[k].c + '"></i>' + TAGS[k].name + "</button>"; });
+    if (S.lasso) h += '<button class="chip" data-f="clear">Clear lasso</button>';
+    $("legend").innerHTML = h;
+  }
+
+  /* ---------- tool strip ---------- */
+  var TOOLS = [
+    ["select", "Select (V)", "V", "M5 3l12 6-5 2-2 5z"],
+    ["row", "Row (R)", "R", "M3 7h14v6H3zM7 7v6M11 7v6M15 7v6"],
+    ["lasso", "Lasso (L)", "L", "M10 3c4 0 7 2 7 5s-3 5-7 5-7-2-7-5 3-5 7-5zM8 13c0 3 2 4 4 4"],
+    ["measure", "Measure (M)", "M", "M3 14L14 3l3 3L6 17zM8 9l2 2M11 6l2 2"],
+    ["tag", "Tag (T)", "T", "M3 10V4h6l8 8-6 6zM7 7h.01"]
+  ];
+  function renderTools() {
+    var h = "";
+    TOOLS.forEach(function (t, i) { h += '<button class="tool" data-t="' + t[0] + '" aria-pressed="' + (S.tool === t[0]) + '" title="' + t[1] + '" aria-label="' + t[1] + '"><svg viewBox="0 0 20 20"><path d="' + t[3] + '"/></svg><span class="k">' + t[2] + "</span></button>"; if (i === 0) h += '<div class="sep"></div>'; });
+    $("tools").innerHTML = h;
+  }
+
+  /* ---------- side panels ---------- */
+  var TABS = [["props", "Row"], ["bom", "Bill of materials"], ["quote", "Quote"], ["struct", "Structure"], ["sheet", "Sheet"]];
+  function renderTabs() {
+    var h = ""; TABS.forEach(function (t) { h += '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + "</button>"; });
+    $("tabs").innerHTML = h;
+  }
+  function sel() { return S.rows.filter(function (r) { return r.id === S.sel; })[0]; }
+  function paneProps() {
+    var r = sel(), c = checks(), h = '<h3>Row settings <span class="spec">Package 3 · L3-1 to L3-12</span></h3>';
+    if (!r) h += '<p class="note">Select a row on the plan, or draw one with the Row tool.</p>';
+    else {
+      h += '<div class="grid2">' +
+        '<label>Bays<input type="number" id="p-bays" min="1" max="60" value="' + r.bays + '"></label>' +
+        '<label>Levels<input type="number" id="p-levels" min="1" max="8" value="' + r.levels + '"></label>' +
+        '<label>Beam length<select id="p-beam">' + [96, 120, 144].map(function (b) { return '<option value="' + b + '"' + (r.beam === b ? " selected" : "") + ">" + b + '"</option>'; }).join("") + "</select></label>" +
+        '<label>Phase tag<select id="p-tag">' + Object.keys(TAGS).map(function (k) { return '<option value="' + k + '"' + (r.tag === k ? " selected" : "") + ">" + TAGS[k].name + "</option>"; }).join("") + "</select></label>" +
+        "</div>";
+      var a = rect(r); h += '<p class="note">Length <b>' + len(a.w) + "</b> · depth <b>" + len(a.h) + "</b> · frame height <b>" + len((r.levels * 48 + 24) / 12) + "</b> · positions <b>" + r.bays * r.levels * 2 + "</b></p>";
+    }
+    h += '<h3 style="margin-top:14px">Warnings <span class="spec">' + c.length + "</span></h3>";
+    if (!c.length) h += '<div class="warn ok">No conflict. The layout respects columns, walls and aisles.</div>';
+    c.forEach(function (x) { h += '<div class="warn ' + (x.sev === "w" ? "w" : "") + '" data-row="' + x.row + '">' + x.t + "</div>"; });
+    if (S.lasso) h += '<h3 style="margin-top:14px">Lasso</h3><button class="btn" id="tag-lasso">Tag rows in lasso as Phase 3</button>';
+    h += '<p class="note">Rows touching a column show a red outline on the plan. Aisle width follows the truck chosen above.</p>';
+    return h;
+  }
+  function paneBom() {
+    var b = bom(), hp = hidePrice(), sc = S.lasso ? "Lasso area" : S.filter === "all" ? "Whole project" : TAGS[S.filter].name;
+    var h = '<h3>Bill of materials <span class="spec">Package 4 · L4-1 to L4-8</span></h3><p class="note">Scope: <b>' + sc + "</b> · " + b.rows.length + " rows. Use the lasso or the phase chips to change it.</p>";
+    var legendOk = b.pos >= S.need;
+    h += '<div class="warn ' + (legendOk ? "ok" : "w") + '">Legend: <b>' + num(b.pos) + "</b> positions drawn, <input id=\"need\" type=\"number\" value=\"" + S.need + '" style="width:70px;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:inherit;padding:1px 4px"> needed. ' + (legendOk ? "Enough." : "<b>" + (S.need - b.pos) + " missing.</b>") + "</div>";
+    if (b.miss) h += '<div class="warn w"><b>' + b.miss + " line without price.</b> The total is incomplete until the price is set.</div>";
+    h += '<div class="tw"><table><tr><th>Part</th><th>Description</th><th class="n">Qty</th>' + (hp ? "" : '<th class="n">Unit</th><th class="n">Total</th>') + "</tr>";
+    b.list.forEach(function (m) {
+      h += "<tr><td>" + m.pn + "</td><td>" + m.desc + '</td><td class="n">' + num(m.qty) + "</td>" + (hp ? "" : m.price == null ? '<td class="n miss" colspan="2">no price</td>' : '<td class="n">' + money(m.price) + '</td><td class="n">' + money(m.qty * m.price) + "</td>") + "</tr>";
+    });
+    h += '<tr class="tot"><td colspan="2">Subtotal · weight ' + num(Math.round(b.wt)) + ' lb</td><td class="n">' + num(b.list.reduce(function (s, m) { return s + m.qty; }, 0)) + "</td>" + (hp ? "" : '<td></td><td class="n">' + money(b.sub) + "</td>") + "</tr></table></div>";
+    h += '<p class="note">' + (hp ? "Prices are hidden for this role. The server would not send them." : "Sample prices. A real price list is imported by an administrator.") + '</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-toast="CSV export (accents readable in Excel) is not wired in the mockup.">Export CSV</button><button class="btn" data-toast="Excel export is not wired in the mockup.">Export Excel</button></div>';
+    return h;
+  }
+  function paneQuote() {
+    var b = bom(), q = quote(b), hp = hidePrice();
+    var h = '<h3>Quote <span class="spec">Package 1 · L1-1 to L1-11</span></h3>';
+    if (hp) return h + '<div class="warn w">This role does not see prices. Switch the role above to see the quote.</div>';
+    h += '<div class="grid2"><label>Discount %<input type="number" id="f-disc" value="' + S.f.disc + '" min="0" max="50" step="0.5"></label><label>Freight %<input type="number" id="f-fr" value="' + S.f.freight + '" min="0" max="30" step="0.5"></label><label>Install hours / frame<input type="number" id="f-hrs" value="' + S.f.hrs + '" min="0" step="0.05"></label><label>Install rate $/h<input type="number" id="f-rate" value="' + S.f.rate + '" min="0" step="1"></label></div>';
+    h += '<table><tr><td>Subtotal (' + b.rows.length + ' rows)</td><td class="n">' + money(b.sub) + "</td></tr>" +
+      "<tr><td>Discount " + S.f.disc + '%</td><td class="n">-' + money(q.disc) + "</td></tr>" +
+      "<tr><td>Freight " + S.f.freight + '%</td><td class="n">' + money(q.fr) + "</td></tr>" +
+      "<tr><td>Installation (" + b.frames + " frames x " + S.f.hrs + ' h x $' + S.f.rate + ')</td><td class="n">' + money(q.inst) + "</td></tr>" +
+      '<tr class="tot"><td>Total CAD' + (b.miss ? ' <span class="miss">(incomplete: ' + b.miss + " line without price)</span>" : "") + '</td><td class="n">' + money(q.total) + "</td></tr></table>";
+    h += '<p class="note">Applied in this order: discount, freight, installation. Taxes and terms come with the quote template approved by sales.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-toast="Quote PDF is not wired in the mockup.">Create quote PDF</button><button class="btn" data-toast="Price list import is not wired in the mockup.">Import price list</button></div>';
+    return h;
+  }
+  function paneStruct() {
+    var h = '<h3>Structure <span class="spec">Package 6 · L6-1 to L6-9</span></h3><div class="grid2"><label>Load per beam pair (lb)<input type="number" id="s-load" value="' + S.load + '" step="100" min="0"></label><label>Design code<select id="s-code"><option>CSA A344 (to validate)</option><option>ANSI MH16.1 (to validate)</option></select></label></div>';
+    h += '<div class="tw"><table><tr><th>Row</th><th>Beam</th><th class="n">Capacity lb</th><th class="n">Ratio</th></tr>';
+    S.rows.forEach(function (r) { var ra = S.load / CAP[r.beam]; h += "<tr><td>Row " + r.id + "</td><td>" + r.beam + '"</td><td class="n">' + num(CAP[r.beam]) + '</td><td class="n"><span class="ratio ' + (ra >= 1 ? "bad" : "ok") + '">' + ra.toFixed(2) + "</span></td></tr>"; });
+    h += '</table></div><div class="warn w">Result is <b>indicative</b>: no manufacturer capacity table is loaded. Every report and PDF carries this mention.</div><p class="note">Ratio below 1 is valid, 1 or more is red. Site parameters (seismic zone, soil, importance class) and the approval lock would sit here.</p><button class="btn" data-toast="Structural report is not wired in the mockup.">Create structural report</button>';
+    return h;
+  }
+  function paneSheet() {
+    var r = sel() || S.rows[0], sc = 0.5, h = '<h3>Sheet A-101 <span class="spec">Package 5 · L5-1 to L5-10</span></h3><div class="sheetwrap"><svg viewBox="0 0 420 300" font-family="Inter, sans-serif">';
+    h += '<rect x="4" y="4" width="412" height="292" fill="#fff" stroke="#111" stroke-width="1.5"/>';
+    h += '<rect x="14" y="14" width="260" height="170" fill="none" stroke="#999"/><text x="20" y="26" font-size="8" fill="#555">Installation plan · scale 1:200</text>';
+    S.rows.forEach(function (q) { var a = rect(q); h += '<rect x="' + (20 + a.x * 1.2) + '" y="' + (32 + a.y * 1.2) + '" width="' + a.w * 1.2 + '" height="' + a.h * 1.2 + '" fill="#cfe9ec" stroke="#0a6" stroke-width=".8"/>'; });
+    COLS.forEach(function (c) { h += '<rect x="' + (20 + c.x * 1.2 - 1) + '" y="' + (32 + c.y * 1.2 - 1) + '" width="2" height="2" fill="#555"/>'; });
+    h += '<rect x="282" y="14" width="124" height="170" fill="none" stroke="#999"/><text x="288" y="26" font-size="8" fill="#555">Elevation · row ' + r.id + "</text>";
+    var hh = r.levels * 28 + 12, bx = 296;
+    h += '<line x1="' + bx + '" y1="170" x2="' + bx + '" y2="' + (170 - hh) + '" stroke="#111" stroke-width="2"/><line x1="' + (bx + 90) + '" y1="170" x2="' + (bx + 90) + '" y2="' + (170 - hh) + '" stroke="#111" stroke-width="2"/>';
+    for (var l = 1; l <= r.levels; l++) h += '<line x1="' + bx + '" y1="' + (170 - l * 28) + '" x2="' + (bx + 90) + '" y2="' + (170 - l * 28) + '" stroke="#06a" stroke-width="2"/><text x="' + (bx + 94) + '" y="' + (173 - l * 28) + '" font-size="6" fill="#555">' + len(l * 4) + "</text>";
+    h += '<rect x="14" y="192" width="392" height="98" fill="none" stroke="#999"/>';
+    var b = bom(), y = 204; h += '<text x="20" y="' + y + '" font-size="8" fill="#555">Bill of materials (project)</text>';
+    b.list.slice(0, 5).forEach(function (m) { y += 11; h += '<text x="20" y="' + y + '" font-size="7.5" fill="#222">' + m.pn + "   " + m.desc + '</text><text x="260" y="' + y + '" font-size="7.5" fill="#222" text-anchor="end">' + num(m.qty) + "</text>"; });
+    h += '<rect x="290" y="226" width="116" height="60" fill="none" stroke="#111"/><text x="296" y="238" font-size="7" fill="#111">Laval distribution centre</text><text x="296" y="250" font-size="7" fill="#555">Sheet A-101 · Rev B</text><text x="296" y="262" font-size="7" fill="#555">Scale 1:200 · 8 Dec 2026</text><text x="296" y="274" font-size="7" fill="#555">Checkpoint Group</text></svg></div>';
+    h += '<p class="note">Page with title block, plan, elevation and BOM. The plan and the elevation come from the model, so the dimensions match.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-toast="Sheet PDF is not wired in the mockup.">Export sheet PDF</button><button class="btn" data-toast="Section lines are not wired in the mockup.">Add section line</button></div>';
+    return h;
+  }
+  function renderPane() {
+    var p = $("pane"), h = { props: paneProps, bom: paneBom, quote: paneQuote, struct: paneStruct, sheet: paneSheet }[S.tab]();
+    var keep = p.scrollTop; p.innerHTML = h; p.scrollTop = keep;
+    bindPane();
+  }
+  function bindPane() {
+    function chg(id, fn) { var e = $(id); if (e) e.addEventListener("change", function () { fn(e); }); }
+    var r = sel();
+    chg("p-bays", function (e) { push(); r.bays = Math.max(1, Math.min(60, +e.value || 1)); renderAll(); });
+    chg("p-levels", function (e) { push(); r.levels = Math.max(1, Math.min(8, +e.value || 1)); renderAll(); });
+    chg("p-beam", function (e) { push(); r.beam = +e.value; renderAll(); });
+    chg("p-tag", function (e) { push(); r.tag = e.value; renderAll(); });
+    chg("need", function (e) { S.need = +e.value || 0; renderAll(); });
+    chg("f-disc", function (e) { S.f.disc = +e.value || 0; renderAll(); });
+    chg("f-fr", function (e) { S.f.freight = +e.value || 0; renderAll(); });
+    chg("f-hrs", function (e) { S.f.hrs = +e.value || 0; renderAll(); });
+    chg("f-rate", function (e) { S.f.rate = +e.value || 0; renderAll(); });
+    chg("s-load", function (e) { S.load = +e.value || 0; renderAll(); });
+    var tl = $("tag-lasso"); if (tl) tl.addEventListener("click", function () { push(); S.rows.forEach(function (q) { if (inScopeLasso(q)) q.tag = "p3"; }); renderAll(); });
+    document.querySelectorAll(".warn[data-row]").forEach(function (w) { w.addEventListener("click", function () { S.sel = +w.getAttribute("data-row"); renderAll(); }); });
+    document.querySelectorAll("[data-toast]").forEach(function (b) { b.addEventListener("click", function () { toast(b.getAttribute("data-toast")); }); });
+  }
+  function inScopeLasso(r) { var a = rect(r), L = S.lasso, cx = a.x + a.w / 2, cy = a.y + a.h / 2; return L && cx >= L.x && cx <= L.x + L.w && cy >= L.y && cy <= L.y + L.h; }
+
+  function renderAll() { render(); renderTools(); renderTabs(); renderPane(); }
+
+  /* ---------- pointer interaction on the plan ---------- */
+  function toFt(e) {
+    var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    var m = svg.getScreenCTM(); if (!m) return { x: 0, y: 0 };
+    var p = pt.matrixTransform(m.inverse()); return { x: p.x, y: p.y };
+  }
+  function snapAt(p) {
+    if (!S.snap) return { x: p.x, y: p.y, label: "" };
+    var best = null, bd = 1.8;
+    function test(x, y, l) { var d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { x: x, y: y, label: l }; } }
+    COLS.forEach(function (c) { test(c.x, c.y, "column " + c.n); });
+    S.rows.forEach(function (r) { var a = rect(r); test(a.x, a.y, "row " + r.id + " corner"); test(a.x + a.w, a.y, "row " + r.id + " corner"); test(a.x, a.y + a.h, "row " + r.id + " corner"); test(a.x + a.w, a.y + a.h, "row " + r.id + " corner"); });
+    test(0, 0, "building corner"); test(BW, 0, "building corner"); test(0, BH, "building corner"); test(BW, BH, "building corner");
+    return best || { x: Math.round(p.x * 2) / 2, y: Math.round(p.y * 2) / 2, label: "grid 6\"" };
+  }
+  var drag = null;
+  svg.addEventListener("pointerdown", function (e) {
+    if (S.view !== "2d") { var t3 = e.target.closest("[data-id]"); if (t3) { S.sel = +t3.getAttribute("data-id"); renderAll(); } return; }
+    var p = snapAt(toFt(e)); S.cur = p;
+    if (S.tool === "select" || S.tool === "tag") {
+      var t = e.target.closest("[data-id]");
+      if (t) {
+        var id = +t.getAttribute("data-id"), r = S.rows.filter(function (q) { return q.id === id; })[0];
+        S.sel = id;
+        if (S.tool === "tag") { push(); r.tag = "p1"; renderAll(); return; }
+        drag = { id: id, dx: p.x - r.x, dy: p.y - r.y, pushed: false }; svg.setPointerCapture(e.pointerId); renderAll();
+      } else { S.sel = null; renderAll(); }
+    } else if (S.tool === "row") {
+      if (!S.rStart) { S.rStart = { x: p.x, y: p.y }; }
+      else {
+        var n = Math.max(1, Math.round((Math.max(p.x, S.rStart.x + .5) - S.rStart.x) / 8)); push();
+        S.rows.push({ id: S.nextId, x: S.rStart.x, y: S.rStart.y, bays: n, levels: 4, beam: 96, tag: "p1" }); S.sel = S.nextId++; S.rStart = null; S.tool = "select";
+      }
+      renderAll();
+    } else if (S.tool === "lasso") {
+      drag = { lasso: true, x0: p.x, y0: p.y }; S.lasso = { x: p.x, y: p.y, w: 0, h: 0 }; svg.setPointerCapture(e.pointerId); renderAll();
+    } else if (S.tool === "measure") {
+      if (!S.mStart) S.mStart = { x: p.x, y: p.y }; else { S.mStart = null; }
+      render();
+    }
+  });
+  svg.addEventListener("pointermove", function (e) {
+    if (S.view !== "2d") return;
+    var raw = toFt(e), p = snapAt(raw);
+    if (drag && drag.lasso) { S.cur = p; S.lasso = { x: Math.min(drag.x0, raw.x), y: Math.min(drag.y0, raw.y), w: Math.abs(raw.x - drag.x0), h: Math.abs(raw.y - drag.y0) }; render(); return; }
+    if (drag && drag.id) {
+      var r = S.rows.filter(function (q) { return q.id === drag.id; })[0];
+      if (!drag.pushed) { push(); drag.pushed = true; }
+      r.x = Math.round((raw.x - drag.dx) * 2) / 2; r.y = Math.round((raw.y - drag.dy) * 2) / 2; S.cur = { x: raw.x, y: raw.y, label: "" };
+      render(); return;
+    }
+    S.cur = p; render();
+  });
+  svg.addEventListener("pointerup", function () {
+    if (drag && drag.lasso) { if (S.lasso && (S.lasso.w < 2 || S.lasso.h < 2)) S.lasso = null; drag = null; renderAll(); return; }
+    if (drag) { drag = null; renderAll(); }
+  });
+
+  /* ---------- controls ---------- */
+  $("tools").addEventListener("click", function (e) { var b = e.target.closest("[data-t]"); if (!b) return; S.tool = b.getAttribute("data-t"); S.rStart = null; S.mStart = null; if (S.view !== "2d") setView("2d"); else renderAll(); });
+  $("tabs").addEventListener("click", function (e) { var b = e.target.closest("[data-tab]"); if (!b) return; S.tab = b.getAttribute("data-tab"); renderTabs(); renderPane(); });
+  $("legend").addEventListener("click", function (e) { var b = e.target.closest("[data-f]"); if (!b) return; var f = b.getAttribute("data-f"); if (f === "clear") S.lasso = null; else S.filter = f; renderAll(); });
+  function setView(v) { S.view = v; $("v2d").setAttribute("aria-pressed", v === "2d"); $("v3d").setAttribute("aria-pressed", v === "3d"); renderAll(); }
+  $("v2d").onclick = function () { setView("2d"); }; $("v3d").onclick = function () { setView("3d"); };
+  $("undo").onclick = undo; $("redo").onclick = redo;
+  $("units").onchange = function (e) { S.units = e.target.value; renderAll(); };
+  $("truck").onchange = function (e) { S.truck = +e.target.value; renderAll(); };
+  $("role").onchange = function (e) { S.role = e.target.value; renderAll(); };
+  $("underlay").onchange = function (e) { S.underlay = e.target.checked; render(); };
+  $("snap").onchange = function (e) { S.snap = e.target.checked; };
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "select" || tag === "textarea") return;
+    var k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); redo(); return; }
+    var map = { v: "select", r: "row", l: "lasso", m: "measure", t: "tag" };
+    if (map[k] && !e.ctrlKey && !e.metaKey) { S.tool = map[k]; S.rStart = null; S.mStart = null; renderAll(); }
+    if ((k === "delete" || k === "backspace") && S.sel) { push(); S.rows = S.rows.filter(function (r) { return r.id !== S.sel; }); S.sel = null; renderAll(); }
+    if (k === "escape") { S.rStart = null; S.mStart = null; S.lasso = null; S.tool = "select"; renderAll(); }
+  });
+
+  renderAll();
+})();
+</script>

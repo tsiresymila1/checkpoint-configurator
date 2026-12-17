@@ -141,7 +141,8 @@ export function normalize(S, SKUS) {
   if (!["ends", "all", "both"].includes(S.guardWhere)) S.guardWhere = "ends";
   if (!["single", "b2b"].includes(S.rowType)) S.rowType = "single";
   if (!["auto", "none", "overhead"].includes(S.tie)) S.tie = "auto";
-  if (!["same", "load"].includes(S.endFrame)) S.endFrame = "same";
+  if (!["same", "load", "fixed"].includes(S.endFrame)) S.endFrame = "same";
+  S.endFrameH = Number(S.endFrameH) > 0 ? Number(S.endFrameH) : 240;
   if (!["long", "short"].includes(S.orient)) S.orient = "long";
   if (!hasOpt(BEAMS, S.beamType)) S.beamType = "box";
   if (S.anchor !== "custom" && !Object.keys(ANCHORS).includes(S.anchor)) S.anchor = "w50";

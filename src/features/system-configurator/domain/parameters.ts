@@ -90,18 +90,31 @@ const groups = (S, D) => [
       {
         k: "topExt",
         t: "select",
-        l: "Top of the frame",
+        l: S.bayType === "middle" || S.endFrame === "same" ? "Top of the frame" : "Top of the other frame",
         o: [[0, "Flush with the top beam"], ...[6, 12, 18, 24].map((v) => [v, `${v} in above the top beam`])],
         u: "in",
-        h: D.tie ? "A cross tie passes over the load, so the frames go up to it." : undefined,
+        h:
+          S.frameH !== "auto"
+            ? `Height typed below: ${D.Hmid}" (${+(D.Hmid - D.lv[D.B].top).toFixed(1)} in above the top beam). Choosing here gives the height back to this rule.`
+            : D.tie
+              ? "A cross tie passes over the load, so the frames go up to it."
+              : undefined,
       },
-      { k: "endFrame", t: "select", l: "Row-end frame", o: [["same", "Same as the other frames"], ["load", "Up to the top of the load"]], show: S.bayType !== "middle" },
+      {
+        k: "endFrame",
+        t: "select",
+        l: "Row-end frame",
+        o: [["same", "Same as the other frames"], ["load", "Up to the top of the load"], ["fixed", "A height of its own"]],
+        show: S.bayType !== "middle",
+        h: `Row-end frame: ${D.Hend}" – ${+(D.Hend - D.lv[D.B].top).toFixed(1)} in above the top beam; the load reaches ${+D.topOfLoad.toFixed(1)}".`,
+      },
+      { k: "endFrameH", t: "select", l: "Height of the row-end frame", o: STD_H.map((v) => [v, v + " in"]), show: S.bayType !== "middle" && S.endFrame === "fixed" },
       {
         k: "frameH",
         t: "select",
-        l: "Frame height",
-        o: [["auto", `From the rule above (${D.autoH} in)`], ...STD_H.map((v) => [v, v + " in"])],
-        h: D.H < D.reqH - 0.01 ? `⚠ Below the ${D.reqH}" required.` : `Top beam ${D.lv[D.B].top}" · required ${D.reqH}".`,
+        l: S.bayType === "middle" || S.endFrame === "same" ? "Frame height" : "Height of the other frame",
+        o: [["auto", `From the rule above (${D.endBay && S.endFrame !== "same" ? D.Hmid : D.autoH} in)`], ...STD_H.map((v) => [v, v + " in"])],
+        h: D.Hmid < D.reqMid - 0.01 ? `⚠ Below the ${D.reqMid}" required.` : `Top beam ${D.lv[D.B].top}" · required ${D.reqMid}".`,
       },
       {
         k: "frameD",

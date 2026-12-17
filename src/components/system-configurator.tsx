@@ -543,7 +543,7 @@ function FrameCard({ snapshot, engine }: { snapshot: ConfiguratorSnapshot; engin
   const card = useInView(part.x, part.y);
   const guard = part.type === "guard";
   const title = guard ? "End-of-row protector" : `Frame ${(part.pos ?? 0) + 1} · ${part.frame}"`;
-  const keys = guard ? ["guard", "guardH", "guardWhere"] : ["bayType", "topExt", "endFrame", "frameH", "frameD", "profile", "brace", "braceConn", "plate", "anchor", "guard"];
+  const keys = guard ? ["guard", "guardH", "guardWhere"] : ["bayType", "topExt", "endFrame", "endFrameH", "frameH", "frameD", "profile", "brace", "braceConn", "plate", "anchor", "guard"];
   const all = snapshot.groups.flatMap((g) => g.fields);
   // each field of a measure of its own follows the list that offers "Custom…"
   const custom: Record<string, string> = { profile: "profileCustom", anchor: "anchorCustom" };

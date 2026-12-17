@@ -299,7 +299,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setPlace(null);
     setTape(null);
     setMeasure(null);
-    setBlock({ rect: null, spec: { productId: s.products[0].id, aisle: trucks.find((t) => t.id === s.truck)?.aisle ?? 9, paired: s.system === "Selective Racking", count: 0 } });
+    setBlock({ rect: null, spec: { productId: s.products[0].id, aisle: trucks.find((t) => t.id === s.truck)?.aisle ?? 9, paired: s.system === "Single Selective", count: 0 } });
     setSelected([]);
     askView();
   };

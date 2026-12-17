@@ -1,4 +1,10 @@
 import { storageRules } from "./warehouse-systems.ts";
+import { beamFor, selectiveBay, type Rack } from "./warehouse-rack.ts";
+export type { Rack };
+/** The space left between two bays of a row (ft): a bay and it make one frame pitch. */
+const GAP = 0.35;
+/** Kept free under the roof over the load of a linked rack (ft), for the sprinklers. */
+const ROOF = 1.5;
 export const RULES = "warehouse-concept-3";
 export type Building = {
   length: number;
@@ -28,6 +34,10 @@ export type Product = {
   pallet: string;
   palletWidth: number;
   palletLength: number;
+  /** Weight of the loaded pallet (lb), from the SKU Wizard. */
+  weight?: number;
+  /** The System Configurator configuration this product is stored in (single selective). */
+  rack?: Rack;
 };
 export type Shift = {
   id: string;
@@ -368,6 +378,20 @@ export function rackBlocks(bay: Bay) {
       ]
     : [{ x: bay.x, width: bay.width }];
 }
+/** The storage levels this product can have here, floor included. */
+function possibleLevels(s: Study, p: Product) {
+  if (s.system === "Single Selective" && p.rack)
+    return rackShelves(p, s.building.height, trucks.find((t) => t.id === s.truck)!.lift).length;
+  return Math.max(0, Math.floor((s.building.height - 2) / levelPitch(p, s.system)));
+}
+
+/** The levels of a linked rack that fit here (the floor counts as one), bottom up. */
+export function rackShelves(p: Product, height: number, lift: number) {
+  const rack = p.rack!;
+  const beams = rack.heights.filter((top) => top <= lift && (top + p.height) / 12 <= height - ROOF + 1e-9);
+  return [0, ...beams].map((top) => ({ y: top / 12, productId: p.id }));
+}
+
 export function autoLayout(s: Study) {
   const b = s.building,
     building = buildingResult(b),
@@ -388,7 +412,7 @@ export function autoLayout(s: Study) {
     name: p.name,
     demand: p.demand,
     allocated: 0,
-    possible: Math.max(0, Math.floor((b.height - 2) / levelPitch(p, s.system))),
+    possible: possibleLevels(s, p),
     levels: 0,
     blocked: 0,
     short: 0,
@@ -455,20 +479,27 @@ export function autoLayout(s: Study) {
     return false;
   };
   if (s.system === "Single Selective") {
-    const faceDepth =
-      Math.max(...s.products.map((p) => Math.max(p.width, p.palletWidth))) / 12;
+    const specs = s.products.map(selectiveBay),
+      faceDepth = Math.max(...specs.map((x) => x.depth)) / 12,
+      // loads stick out of the frames: the aisle is measured between loads, the rows back to back keep a flue
+      overhang = Math.max(...specs.map((x) => x.overhang)) / 12,
+      flue = Math.max(...specs.map((x) => x.flue)) / 12;
     const plans = s.products.map((p, index) => {
       const a = allocations[index],
-        levels = fitLevels(p, a.possible, s.system, t.lift, 0),
-        single = Math.max(Math.max(p.length, p.palletLength) / 12 + 0.85, 4.5),
-        double = single * 2 + 0.35;
+        shelves = p.rack ? rackShelves(p, b.height, t.lift) : undefined,
+        levels = shelves ? Math.min(shelves.length, p.levels || shelves.length) : fitLevels(p, a.possible, s.system, t.lift, 0),
+        stored = shelves ? levels - (p.rack!.floor ? 0 : 1) : levels,
+        lengthOf = (n: number) => specs[index].pitch(n) / 12 - GAP,
+        wide = p.rack?.pallets;
       a.levels = levels;
+      if (p.rack && levels - 1 < p.rack.heights.length && !p.levels)
+        warnings.push(`${p.name}: ${p.rack.heights.length + 1 - levels} level(s) of ${p.rack.name} do not fit under this height or truck reach.`);
       if (p.levels > a.possible)
         warnings.push(
           `${p.name}: ${p.levels} levels requested, ${a.possible} possible under the candidate height rule.`,
         );
       const eligible =
-        levels > 0 && (levels - 1) * levelPitch(p, s.system) * 12 <= t.lift;
+        stored > 0 && (!!shelves || (levels - 1) * levelPitch(p, s.system) * 12 <= t.lift);
       if (!eligible)
         warnings.push(
           `${p.name}: insufficient clear height or truck lift reach. No positions allocated.`,
@@ -477,20 +508,23 @@ export function autoLayout(s: Study) {
         p,
         a,
         levels,
-        single,
-        double,
+        shelves: shelves?.slice(0, levels),
+        stored,
+        lengthOf,
+        wide,
         remaining: eligible ? p.demand : 0,
       };
     });
+    const empty = new Map<string, number[]>();
     // Back-to-back faces share service aisles; keep a full aisle before the first pair.
-    let moduleStart = b.left + t.aisle,
+    let moduleStart = b.left + t.aisle + overhang,
       firstAisle = true;
     while (
-      moduleStart + 2 * faceDepth + t.aisle <= b.width - b.right + 1e-8 &&
+      moduleStart + 2 * faceDepth + flue + overhang + t.aisle <= b.width - b.right + 1e-8 &&
       plans.some((p) => p.remaining > 0) &&
       bays.length < 25000
     ) {
-      const aisleStart = moduleStart + 2 * faceDepth,
+      const aisleStart = moduleStart + 2 * faceDepth + flue + overhang,
         margin = b.columnWidth / 2 + b.columnGap + 0.35;
       const columnLine = building.columns.find(
         (c) =>
@@ -502,13 +536,13 @@ export function autoLayout(s: Study) {
       if (columnLine) {
         moduleStart = Math.max(
           moduleStart + 0.15,
-          columnLine.x + margin + 0.15 - 2 * faceDepth,
+          columnLine.x + margin + 0.15 - 2 * faceDepth - flue - overhang,
         );
         continue;
       }
       if (firstAisle) {
         accessAisles.push({
-          x: moduleStart - t.aisle,
+          x: moduleStart - overhang - t.aisle,
           z: b.front,
           width: t.aisle,
           depth: Math.max(0, building.usableLength),
@@ -518,77 +552,80 @@ export function autoLayout(s: Study) {
         firstAisle = false;
       }
       for (let side = 0; side < 2; side++) {
-        const plan = plans
+        const waiting = plans
           .filter((p) => p.remaining > 0)
-          .sort((a, b) => b.remaining - a.remaining)[0];
-        if (!plan) break;
+          .sort((a, b) => b.remaining - a.remaining);
+        if (!waiting.length) break;
         row++;
-        const { p, a, levels } = plan,
-          x = moduleStart + side * faceDepth;
-        let z = b.front,
-          placed = 0;
-        while (
-          plan.remaining > 0 &&
-          z + plan.single <= b.length - b.back + 1e-8 &&
-          bays.length < 25000
-        ) {
-          const shortFirst =
-              p.mode === "single" ||
-              (p.mode === "auto" && plan.remaining <= levels),
-            candidates =
-              p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
-          const count = candidates.find((n) => {
-            const length = n === 1 ? plan.single : plan.double;
-            return (
-              z + length <= b.length - b.back + 1e-8 &&
-              !collides(x, z, faceDepth, length)
-            );
-          });
-          if (!count) {
-            a.blocked++;
-            const nextColumn = building.columns
-              .filter((c) => c.z > z)
-              .reduce<{ z: number } | undefined>(
-                (next, c) => (!next || c.z < next.z ? c : next),
-                undefined,
+        // A row one product cannot use (its bay does not fit between the columns) goes to the next one.
+        for (const plan of waiting) {
+          const { p, a, levels, stored, lengthOf, wide, shelves } = plan,
+            from = p.rack && !p.rack.floor ? 1 : 0,
+            x = moduleStart + side * (faceDepth + flue);
+          let z = b.front,
+            placed = 0;
+          while (
+            plan.remaining > 0 &&
+            z + lengthOf(wide ?? 1) <= b.length - b.back + 1e-8 &&
+            bays.length < 25000
+          ) {
+            const shortFirst =
+                p.mode === "single" ||
+                (p.mode === "auto" && plan.remaining <= stored),
+              candidates =
+                wide ? [wide] : p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
+            const count = candidates.find((n) => {
+              const length = lengthOf(n);
+              return (
+                z + length <= b.length - b.back + 1e-8 &&
+                !collides(x, z, faceDepth, length)
               );
-            if (!nextColumn) break;
-            z = Math.max(
-              z + 0.5,
-              nextColumn.z + b.columnDepth / 2 + b.columnGap + 0.35,
-            );
-            continue;
+            });
+            if (!count) {
+              a.blocked++;
+              const nextColumn = building.columns
+                .filter((c) => c.z > z)
+                .reduce<{ z: number } | undefined>(
+                  (next, c) => (!next || c.z < next.z ? c : next),
+                  undefined,
+                );
+              if (!nextColumn) break;
+              z = Math.max(
+                z + 0.5,
+                nextColumn.z + b.columnDepth / 2 + b.columnGap + 0.35,
+              );
+              continue;
+            }
+            const depth = lengthOf(count),
+              positions = count * stored,
+              allocated = Math.min(plan.remaining, positions);
+            if (count === 1 && !wide && p.mode !== "single") a.short++;
+            bays.push({
+              x,
+              z,
+              width: faceDepth,
+              depth,
+              levels,
+              positions,
+              allocated,
+              productId: p.id,
+              row,
+              palletsDeep: 1,
+              palletsAcross: count,
+              cellDepth: faceDepth,
+              transferGap: 0,
+              incline: 0,
+              ...(shelves ? { shelves } : {}),
+              ...(from ? { from } : {}),
+            });
+            a.allocated += allocated;
+            plan.remaining -= allocated;
+            placed++;
+            z += depth + GAP;
           }
-          const depth = count === 1 ? plan.single : plan.double,
-            positions = count * levels,
-            allocated = Math.min(plan.remaining, positions);
-          if (count === 1 && p.mode !== "single") a.short++;
-          bays.push({
-            x,
-            z,
-            width: faceDepth,
-            depth,
-            levels,
-            positions,
-            allocated,
-            productId: p.id,
-            row,
-            palletsDeep: 1,
-            palletsAcross: count,
-            cellDepth: faceDepth,
-            transferGap: 0,
-            incline: 0,
-            crosswise: true,
-          });
-          a.allocated += allocated;
-          plan.remaining -= allocated;
-          placed++;
-          z += depth + 0.35;
+          if (placed) break;
+          empty.set(p.name, [...(empty.get(p.name) ?? []), row]);
         }
-        if (!placed)
-          warnings.push(
-            `${p.name}: row ${row} blocked by columns or bay dimensions.`,
-          );
       }
       accessAisles.push({
         x: aisleStart,
@@ -598,8 +635,13 @@ export function autoLayout(s: Study) {
         row,
         side: "service",
       });
-      moduleStart += 2 * faceDepth + t.aisle;
+      moduleStart = aisleStart + t.aisle + overhang;
     }
+    // One line per product: dozens of identical row messages hide the others.
+    for (const [name, rows] of empty)
+      warnings.push(
+        `${name}: ${rows.length === 1 ? `row ${rows[0]}` : `${rows.length} rows`} blocked by columns or bay dimensions.`,
+      );
     for (const a of allocations)
       if (a.demand > a.allocated)
         warnings.push(
@@ -857,16 +899,22 @@ export function collider(b: Building) {
 export function rowSpec(s: Study, productId: string) {
   const p = s.products.find((x) => x.id === productId) ?? s.products[0],
     rules = storageRules[s.system];
-  if (!p || !rules) return { width: 4, unit: 4 };
-  if (s.system === "Single Selective")
+  if (!p || !rules) return { width: 4, unit: 4, overhang: 0, lengthOf: (n: number) => n * 4 };
+  if (s.system === "Single Selective") {
+    const lengthOf = (n: number) => selectiveBay(p).pitch(n) / 12 - GAP;
     return {
-      width: Math.max(...s.products.map((x) => Math.max(x.width, x.palletWidth))) / 12,
-      unit: Math.max(Math.max(p.length, p.palletLength) / 12 + 0.85, 4.5),
+      width: Math.max(...s.products.map((x) => selectiveBay(x).depth)) / 12,
+      unit: lengthOf(p.rack?.pallets ?? 1),
+      overhang: Math.max(...s.products.map((x) => selectiveBay(x).overhang)) / 12,
+      lengthOf,
     };
+  }
   const cell = Math.max(p.length, p.palletLength) / 12 + 0.5;
   return {
     width: cell * rules.palletsDeep + (rules.crossTransfer ? Math.max(4, cell) : 0),
     unit: (Math.max(p.width, p.palletWidth) + 6) / 12,
+    overhang: 0,
+    lengthOf: (n: number) => (n * (Math.max(p.width, p.palletWidth) + 6)) / 12,
   };
 }
 
@@ -911,7 +959,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
     name: p.name,
     demand: p.demand,
     allocated: 0,
-    possible: Math.max(0, Math.floor((b.height - 2) / levelPitch(p, s.system))),
+    possible: possibleLevels(s, p),
     levels: 0,
     blocked: 0,
     short: 0,
@@ -925,8 +973,9 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       cell = Math.max(p.length, p.palletLength) / 12 + 0.5,
       rise = selective ? 0 : (rules.palletsDeep - 1) * cell * (rules.incline ?? 0),
       shuttle = rules.mechanism.startsWith("shuttle");
-    a.levels = fitLevels(p, a.possible, s.system, shuttle ? Infinity : t.lift, rise);
-    const reachable = a.levels > 0 && (shuttle || ((a.levels - 1) * levelPitch(p, s.system) + rise) * 12 <= t.lift);
+    const linked = selective && !!p.rack;
+    a.levels = linked ? Math.min(a.possible, p.levels || a.possible) : fitLevels(p, a.possible, s.system, shuttle ? Infinity : t.lift, rise);
+    const reachable = a.levels > 0 && (linked || shuttle || ((a.levels - 1) * levelPitch(p, s.system) + rise) * 12 <= t.lift);
     if (!reachable) warnings.push(`${p.name}: insufficient clear height or truck lift reach. No positions allocated.`);
     remaining.set(p.id, reachable ? p.demand : 0);
   });
@@ -938,8 +987,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       spec = rowSpec(s, p.id),
       end = Math.min(row.z1, b.length - b.back),
       cell = Math.max(p.length, p.palletLength) / 12 + 0.5,
-      single = spec.unit,
-      lengthOf = (n: number) => single * n + 0.35 * (n - 1),
+      lengthOf = rowSpec(s, p.id).lengthOf,
       transferGap = !selective && rules.crossTransfer ? Math.max(4, cell) : 0;
     // The levels asked for a row or a bay, never above the clear height or the truck's reach.
     const levelsFor = (asked?: number) => {
@@ -966,12 +1014,12 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       const own = row.edits?.find((e) => e.z >= z && e.z < z + spec.unit),
         wide = own?.bay ?? row.bay,
         levels = own?.levels ? levelsFor(own.levels) : rowLevels,
-        floor = own?.floor ?? row.floor,
+        floor = own?.floor ?? row.floor ?? (selective ? p.rack?.floor : undefined),
         stored = Math.max(0, levels - (floor === false ? 1 : 0));
       let count: number;
       if (selective) {
         const shortFirst = p.mode === "single" || (p.mode === "auto" && (remaining.get(p.id) ?? 0) <= stored),
-          options = wide ? [wide] : p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
+          options = p.rack ? [p.rack.pallets] : wide ? [wide] : p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
         count = options.find((n) => {
           const length = lengthOf(n);
           return z + length <= end + 1e-8 && !collides(row.x, z, spec.width, length) && !gapAhead(row, z, length);
@@ -995,7 +1043,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
         from = Math.max(floor === false ? 1 : 0, Math.ceil(passage / levelPitch(p, s.system) - 1e-9));
       // Levels set one by one: each beam stands where it was put, never lower than the load under it.
       const each = selective ? count : count * rules.palletsDeep;
-      let shelves: Bay["shelves"];
+      let shelves: Bay["shelves"] = selective && p.rack ? rackShelves(p, b.height, t.lift).slice(0, levels) : undefined;
       if (own?.shelves) {
         shelves = [];
         let under = 0;
@@ -1018,7 +1066,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
         first = shelves ? Math.max(floor === false ? 1 : 0, shelves.filter((x) => x.y < passage - 1e-9).length) : from;
       // A tunnel higher than the rack leaves no bay at all.
       if (first >= high && first > (floor === false ? 1 : 0)) {
-        z += length + (selective ? 0.35 : 0);
+        z += length + (selective ? GAP : 0);
         continue;
       }
       const // A position left empty on purpose is not counted.
@@ -1058,9 +1106,8 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
         cellDepth: selective ? spec.width : cell,
         transferGap,
         incline: selective ? 0 : (rules.incline ?? 0),
-        ...(selective ? { crosswise: true } : {}),
       });
-      z += length + (selective ? 0.35 : 0);
+      z += length + (selective ? GAP : 0);
     }
   });
   // An access aisle runs along the side of a row that no other row blocks.
@@ -1103,6 +1150,29 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
 /** The layout of a study: the rows placed by hand when they are still current, otherwise the generated one. */
 export function layout(s: Study) {
   const rules = storageRules[s.system];
-  if (s.rows && s.rowsKey === rowsKey(s) && rules && rules.trucks.includes(s.truck)) return manualLayout(s);
-  return autoLayout(s);
+  const result = s.rows && s.rowsKey === rowsKey(s) && rules && rules.trucks.includes(s.truck) ? manualLayout(s) : autoLayout(s);
+  result.warnings.push(...inputWarnings(s));
+  return result;
+}
+
+/** What is wrong or still to confirm in the inputs, whatever the layout. */
+export function inputWarnings(s: Study) {
+  const truck = trucks.find((t) => t.id === s.truck)!,
+    out: string[] = [];
+  for (const p of s.products) {
+    if (p.weight && p.weight > truck.load)
+      out.push(`${p.name}: a loaded pallet of ${Math.round(p.weight).toLocaleString("en-CA")} lb is over the ${truck.load.toLocaleString("en-CA")} lb of the ${truck.name}.`);
+    if (p.sourceSkuId && p.demand === 500) out.push(`${p.name}: 500 positions is the default quantity. Confirm it with the client.`);
+    const rack = s.system === "Single Selective" ? p.rack : undefined;
+    if (!rack) continue;
+    const bay = selectiveBay(p).pitch(rack.pallets) / 12 - GAP,
+      clear = s.building.spacingX - s.building.columnDepth - 2 * s.building.columnGap;
+    if (bay > clear && buildingResult(s.building).columns.length)
+      out.push(`${p.name}: a ${bay.toFixed(1)} ft bay of ${rack.name} does not fit between two columns (${Math.max(0, clear).toFixed(1)} ft clear), so rows on a column line stay empty. Use a shorter beam or wider column spacing.`);
+    if (beamFor(p, rack.pallets) > rack.beam) out.push(`${p.name}: ${rack.pallets} pallets do not fit on the ${rack.beam} in beam of ${rack.name}.`);
+    // the room of each level: from the floor or a beam to the next beam, less its 4 in face
+    const tight = rack.heights.some((top, i) => (i > 0 || rack.floor) && top - (rack.heights[i - 1] ?? 0) - 4 < p.height);
+    if (tight) out.push(`${p.name}: the load is taller than a level of ${rack.name}.`);
+  }
+  return out;
 }

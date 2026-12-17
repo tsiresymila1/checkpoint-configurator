@@ -41,7 +41,8 @@ export function skuProductValues(
 ): Partial<Product> | undefined {
   const dimensions = palletProductDefaults(item.settings);
   if (!dimensions) return;
-  return { ...dimensions, name: item.name, sourceSkuId: item.id };
+  const loaded = skuSummary(item);
+  return { ...dimensions, name: item.name, sourceSkuId: item.id, ...(loaded ? { weight: Math.round(loaded.weight / 0.45359237) } : {}) };
 }
 export function syncSkuProducts(
   products: Product[],

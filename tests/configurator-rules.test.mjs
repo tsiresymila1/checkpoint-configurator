@@ -139,3 +139,39 @@ test('a flush frame and a too short typed height raise no false alarm', () => {
   assert.equal(short.length, 1)
   assert.ok(short[0].t.includes('raised'))
 })
+
+test('the last choice made applies and the settings it contradicts follow it', async () => {
+  const { chosen } = await import('../src/features/system-configurator/domain/compatibility.ts')
+  const { migrate } = await import('../src/features/system-configurator/domain/config.ts')
+  const S = migrate({ skuIds: ['A'], frameH: 228 })
+  chosen(S, 'topExt', 12)
+  assert.equal(S.frameH, 'auto', 'an extension asked for replaces a typed height')
+  chosen(S, 'bayType', 'left')
+  assert.equal(S.endFrame, 'load', 'a row-end frame goes up to the load unless told otherwise')
+  chosen(S, 'bayType', 'middle')
+  assert.equal(S.endFrame, 'same')
+})
+
+test('the row-end frame can have a height of its own, without moving the other frames', () => {
+  const base = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: 168 }).derived
+  const fixed = run({ levels: 2, bayType: 'left', endFrame: 'fixed', endFrameH: 300, frameH: 168 }).derived
+  assert.equal(fixed.frameHeights[0], 300)
+  assert.equal(fixed.frameHeights[1], base.frameHeights[1], 'the other frame keeps its height')
+  assert.ok(base.frameHeights[0] >= base.topOfLoad)
+  // below the top beam, a frame is raised to hold it
+  assert.ok(run({ levels: 2, bayType: 'right', endFrame: 'fixed', endFrameH: 72 }).derived.frameHeights[1] >= 100)
+  assert.ok(run({ levels: 2, bayType: 'left', endFrame: 'fixed', endFrameH: 150, frameH: 'auto' }).checks.some((c) => c.s === 'warn' && /row-end frame/.test(c.t)))
+})
+
+test('a typed frame height is checked against the frames it is for, not against the row end', () => {
+  const need = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: 'auto' }).derived
+  const typed = Math.ceil((need.frameHeights[1]) / 12) * 12
+  const { checks, derived } = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: typed })
+  assert.ok(derived.frameHeights[0] > typed || derived.frameHeights[0] >= need.topOfLoad)
+  assert.ok(!checks.some((c) => c.s === 'bad' && /Frame height/.test(c.t)), JSON.stringify(checks.filter((c) => c.s === 'bad')))
+})
+
+test('an agent that changes the bay type gets the row-end frame that goes with it', () => {
+  const { config } = applyChanges('design', { skuIds: ['A'] }, skus, [{ key: 'bayType', value: 'right' }])
+  assert.equal(config.endFrame, 'load')
+})

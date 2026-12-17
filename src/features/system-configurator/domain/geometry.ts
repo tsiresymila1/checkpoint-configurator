@@ -232,14 +232,16 @@ export function derive(S, SKUS) {
   const tieH = tie ? topOfLoad + TIE_CLEARANCE : 0;
   const reqMid = Math.max(s2 + +S.topExt, tieH);
   const endBay = S.bayType === "left" || S.bayType === "right";
-  const reqEnd = endBay && S.endFrame === "load" ? Math.max(reqMid, topOfLoad) : reqMid;
+  // the row-end frame: as the others, up to the top of the load, or at a height of its own (it still holds the top beam)
+  const endFixed = endBay && S.endFrame === "fixed";
+  const reqEnd = endBay && S.endFrame === "load" ? Math.max(reqMid, topOfLoad) : endFixed ? Math.max(s2, +S.endFrameH) : reqMid;
   const reqH = endBay ? reqEnd : reqMid;
   const autoH = fit(reqH);
   // A frame always holds its top beam: a lower height is raised, as a beam length too short is.
   const frameHAdjusted = S.frameH !== "auto" && +S.frameH < s2 - 1e-6;
   const H = S.frameH === "auto" ? autoH : frameHAdjusted ? autoH : +S.frameH;
   const Hmid = S.frameH === "auto" ? fit(reqMid) : H;
-  const Hend = S.frameH === "auto" ? fit(reqEnd) : reqEnd > reqMid ? Math.max(H, fit(topOfLoad)) : H; // a typed height is the one of the other frames
+  const Hend = endFixed ? reqEnd : S.frameH === "auto" ? fit(reqEnd) : reqEnd > reqMid ? Math.max(H, fit(topOfLoad)) : H; // a typed height is the one of the other frames
   const b2b = S.rowType === "b2b",
     rows = b2b ? 2 : 1,
     flue = +S.flue;
@@ -299,6 +301,8 @@ export function derive(S, SKUS) {
     lv,
     B,
     reqH,
+    reqMid,
+    topOfLoad,
     autoH,
     H,
     frameHAdjusted,

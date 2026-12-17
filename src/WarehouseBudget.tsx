@@ -10,7 +10,10 @@ export default function WarehouseBudget({
   initial,
   onChange,
   onValue,
+  parts = [],
 }: {
+  /** What has to be ordered for the layout; empty when a product has no configuration linked. */
+  parts?: Array<{ key: string; label: string; spec: string; qty: number }>;
   study: Study;
   initial?: Budget;
   onChange: (b: Budget) => void;
@@ -25,12 +28,31 @@ export default function WarehouseBudget({
     callback.current(budget);
     valueCallback.current(budget);
   }, [budget]);
-  const r = budgetResult(study, budget),
+  const r = budgetResult(study, budget, parts),
     money = (n: number) =>
       n.toLocaleString("en-CA", { style: "currency", currency: "CAD" });
   return (
     <>
       <p className="study-note">{r.scope}</p>
+      {parts.length > 0 && (
+        <details className="study-warnings">
+          <summary>Price by parts ({r.basis === "parts" ? "used" : `${parts.filter((p) => (budget.partPrices?.[p.key] ?? 0) > 0).length} of ${parts.length} priced`})</summary>
+          <p className="study-note">Once every part has its price, the storage is their sum instead of the price per position.</p>
+          <div className="study-fields">
+            {parts.map((p) => (
+              <StudyNumber
+                key={p.key}
+                label={`${p.label} x ${p.qty.toLocaleString("en-CA")} - ${p.spec}`}
+                unit="CAD"
+                value={budget.partPrices?.[p.key] ?? 0}
+                max={1000000}
+                step={0.01}
+                onChange={(v) => setBudget((b) => ({ ...b, partPrices: { ...b.partPrices, [p.key]: v } }))}
+              />
+            ))}
+          </div>
+        </details>
+      )}
       <p className="study-note">
         Internal estimate · administrator access. Prototype reference rates are
         prefilled. Confirm project rates and their effective date. Taxes are
