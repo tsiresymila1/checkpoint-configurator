@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useThree, type ThreeElements } from "@react-three/fiber";
+import { useThree, type ThreeElements, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { bayHeight, bayShelves, layout, levelPitch, nearestCell, palletCells, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
 import { GUARD_DRAG, useRowDrag, type Design } from "./warehouse-drag";
@@ -274,6 +274,13 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
     return () => { el.removeEventListener("dragover", over); el.removeEventListener("drop", drop); };
   }, [gl, camera, study]);
 
+  // The first click of a double click puts a node under the pointer: the second still picks the whole row.
+  const node = (e: ThreeEvent<MouseEvent>, pick: () => void) => {
+    e.stopPropagation();
+    if (e.nativeEvent.detail > 1 && design.bay) wholeRow(design.bay.rowId);
+    else pick();
+  };
+
   return (
     <group name="design-layer">
       {rows.map((row, index) => {
@@ -373,8 +380,9 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                 position={[bay.x + bay.width / 2, topOf(lone) + 0.8, bay.z + bay.depth / 2]}
                 color={on ? AMBER : YELLOW}
                 pixels={on ? 18 : 14}
-                onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
-                onClick={(e) => e.stopPropagation()}
+                // The nodes cover a row seen from far: a drag from one moves the row, a click picks its bay.
+                onPointerDown={(e) => { e.stopPropagation(); gesture.row("move", lone, e); }}
+                onClick={(e) => { e.stopPropagation(); if (e.delta < 5 && !e.shiftKey) gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
                 onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })}
                 onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }}
                 onPointerOut={() => cursor("")}
@@ -399,14 +407,14 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                   return (
                     <Dot key={i} through={on || picked.palletsDeep === 1} position={[spot.x, shelf.y + 0.45 + (own?.height ?? product.height) / 24 + spot.rise, spot.z]} color={mine ? AMBER : own ? YELLOW : "#ffffff"} pixels={mine ? 19 : 13}
                       onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => { e.stopPropagation(); design.onCell(level, i); }}
+                      onClick={(e) => node(e, () => design.onCell(level, i))}
                       onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }} onPointerOut={() => cursor("")} />
                   );
                 })}
               {level > 0 && (
                 <Dot position={[x, shelf.y + 0.2, z]} color={on && design.cell === null ? AMBER : "#ffffff"} ring="#c96f00" pixels={on && design.cell === null ? 19 : 14}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); design.onShelf(level); }}
+                  onClick={(e) => node(e, () => design.onShelf(level))}
                   onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }} onPointerOut={() => cursor("")} />
               )}
               {on && face === 0 && design.cell !== null && palletCells(picked)[design.cell] && (() => {
@@ -439,7 +447,7 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
         ([0, 1] as const).map((side) => (
           <Dot key={`foot-${side}`} through position={[picked.x + picked.width / 2, 1.1 + (footLift?.side === side ? Math.max(0, footLift.y - 1.1) : (picked.feet?.[side] ?? 0)), side === 0 ? picked.z : picked.z + picked.depth]} ring="#1432d8" color={design.foot === side ? AMBER : "#7aa2ff"} pixels={design.foot === side ? 24 : 20}
             onPointerDown={(e) => { e.stopPropagation(); startFoot(side, new THREE.Vector3(picked.x + picked.width / 2, 1.1 + (picked.feet?.[side] ?? 0), side === 0 ? picked.z : picked.z + picked.depth)); }}
-            onClick={(e) => { e.stopPropagation(); design.onFoot(side); }}
+            onClick={(e) => node(e, () => design.onFoot(side))}
             onPointerOver={(e) => { e.stopPropagation(); cursor("ns-resize"); }} onPointerOut={() => cursor("")} />
         ))}
       {design.multi.length > 1 && design.multi.map((pick, n) => {

@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
 import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowName, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope, shiftRow } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -570,7 +570,11 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
               </label>
               <div className="study-fields">
                 <StudyNumber label="Distance from the left wall" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
-                <StudyNumber label="Distance from the front wall" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
+                <StudyNumber label="Distance from the front wall" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => {
+                  // The row moves and keeps its length, as with the distance from the left wall.
+                  const by = Math.min(z0 - one.z0, study.building.length - one.z1);
+                  d.setRows(rows.map((r) => (r.id === one.id ? shiftRow(r, by) : r)), rows);
+                }} />
                 <StudyNumber label="Length" unit="ft" value={Math.round((one.z1 - one.z0) * 100) / 100} min={rowSpec(study, one.productId).unit} max={study.building.length} onChange={(len) => d.edit({ z1: one.z0 + len })} />
               </div>
               {(() => {

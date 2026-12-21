@@ -1,0 +1,794 @@
+// Clicks through the warehouse tools in a real browser, with a real mouse (3D included).
+//
+//   npm run build && node scripts/ui-test.mjs          local: starts its own server and throwaway database
+//   UI_URL=https://host node scripts/ui-test.mjs lite  a deployed site, public Warehouse Wizard Lite only
+//   UI_URL=... UI_EMAIL=... UI_PASSWORD=... node scripts/ui-test.mjs      a deployed site, Studio too
+//
+// The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+
+const remote = process.env.UI_URL?.replace(/\/$/, "");
+const only = process.argv[2];
+const PORT = 8010;
+const BASE = remote ?? `http://127.0.0.1:${PORT}`;
+const OUT = process.env.UI_OUT ?? mkdtempSync(join(tmpdir(), "cpg-ui-"));
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const results = [];
+async function check(name, run) {
+  try {
+    await run();
+    results.push([true, name]);
+    console.log("PASS", name);
+  } catch (error) {
+    results.push([false, name, error.message.split("\n")[0]]);
+    console.log("FAIL", name, "-", error.message.split("\n")[0]);
+    await current?.screenshot({ path: join(OUT, `fail-${results.length}.png`) }).catch(() => {});
+  }
+}
+const expect = (ok, what) => { if (!ok) throw new Error(what); };
+let current;
+
+let server;
+async function startServer() {
+  const data = mkdtempSync(join(tmpdir(), "cpg-ui-data-"));
+  const python = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
+  server = spawn(existsSync(python) ? python : "python", ["-m", "granian", "--interface", "asgi", "--factory", "--host", "127.0.0.1", "--port", String(PORT), "backend.app:create_app"], {
+    env: { ...process.env, CHECKPOINT_DATA_DIR: data, DATABASE_URL: `sqlite:///${data.replaceAll("\\", "/")}/studio.sqlite`, ALLOWED_ORIGINS: BASE, CHECKPOINT_SETUP_ENABLED: "true", COOKIE_SECURE: "false" },
+    stdio: "ignore",
+  });
+  for (let i = 0; i < 90; i++) {
+    if (await fetch(`${BASE}/api/auth/status`).then((r) => r.ok, () => false)) return;
+    await sleep(1000);
+  }
+  throw new Error("The test server did not start.");
+}
+
+// On Windows the listener is a child process: the whole tree goes, or the port stays taken.
+function stopServer() {
+  if (!server) return;
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"]);
+  else server.kill();
+}
+
+/** A page of its own, with the errors it logs. */
+async function openPage(browser) {
+  const context = await browser.newContext({ viewport: { width: 1800, height: 1000 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  page.setDefaultTimeout(20000);
+  current = page;
+  return page;
+}
+
+const api = async (page, method, path, data) => {
+  const response = await page.request.fetch(BASE + path, { method, data, headers: { "X-Requested-With": "checkpoint", Origin: BASE } });
+  if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${(await response.text()).slice(0, 200)}`);
+  return response.json().catch(() => null);
+};
+
+const step = (page, name) => page.locator(".study-steps button", { hasText: name }).click();
+const view = async (page, name) => { await page.locator(".study-viewer button", { hasText: new RegExp(`^${name.replace("+", "\\+")}$`) }).click(); await sleep(1200); };
+const rowRect = (page, i) => page.locator(".plan-editor > g > rect:first-child").nth(i);
+const card = (page) => page.locator(".study-baycard");
+const tool = (page, name) => page.getByRole("button", { name, exact: true }).click();
+const near = (a, b) => Math.abs(a - b) < 0.02;
+
+async function download(page, click) {
+  const [file] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), click()]);
+  const path = join(OUT, file.suggestedFilename());
+  await file.saveAs(path);
+  expect(statSync(path).size > 1000, `${file.suggestedFilename()} is empty`);
+}
+
+/** Where a row is on the 2D plan: screen centre of its rectangle. */
+async function rowPoint(page, i, along = 0.33) {
+  await page.locator(".plan-editor").evaluate((e) => e.closest("svg").scrollIntoView({ block: "center" }));
+  const box = await rowRect(page, i).boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height * along };
+}
+
+async function drag(page, from, dx, dy) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** A point of the named row in the 3D view. Scanned from the bottom up: the foot of a rack is clear of its nodes. */
+async function rackIn3d(page, name) {
+  const canvas = page.locator(".study-viewer canvas").first();
+  await canvas.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await sleep(1500);
+  const box = await canvas.boundingBox();
+  for (let fy = 0.76; fy >= 0.3; fy -= 0.025)
+    for (let fx = 0.68; fx >= 0.3; fx -= 0.012) {
+      const at = { x: box.x + box.width * fx, y: box.y + box.height * fy };
+      await page.mouse.click(at.x, at.y);
+      await sleep(80);
+      if (await card(page).count()) {
+        const row = await card(page).locator("header button").first().innerText();
+        await card(page).getByRole("button", { name: "Close" }).click();
+        await sleep(450); // not read as a double click with the next try
+        if (row === name) return at;
+      }
+    }
+  throw new Error(`${name} was not found in the 3D view.`);
+}
+
+/** The design tools, the same in Studio and in Lite. `saved` reads the study as it was kept. */
+async function designTools(page, label, saved) {
+  const rows = async () => (await saved()).rows;
+  const until = async (test, what) => {
+    for (let i = 0; i < 40; i++) {
+      if (test(await rows())) return;
+      await sleep(250);
+    }
+    throw new Error(what);
+  };
+  let last;
+
+  await check(`${label}: storage step draws the rows`, async () => {
+    await step(page, "Storage System");
+    await view(page, "Plan");
+    await until((r) => r?.length > 3, "No rows were saved.");
+    last = (await rows()).length - 1;
+    expect((await page.locator(".plan-editor > g > rect:first-child").count()) === last + 1, "The plan does not show every row.");
+  });
+
+  await check(`${label}: one click on the plan opens the elevation, on screen`, async () => {
+    const at = await rowPoint(page, last);
+    await page.mouse.click(at.x, at.y);
+    const figure = card(page).locator(".study-elevation svg");
+    await figure.waitFor();
+    const box = await figure.boundingBox();
+    expect(box.y + box.height < 1000 && box.width > 120, `Elevation out of sight or tiny (${Math.round(box.y)}, ${Math.round(box.width)}).`);
+  });
+
+  await check(`${label}: move by a typed distance, the four ways`, async () => {
+    const field = page.locator(".study-move input");
+    await field.fill("4");
+    await field.press("Tab");
+    for (const [name, dx, dz] of [["Right", 4, 0], ["Back", 0, 4], ["Left", -4, 0], ["Front", 0, -4]]) {
+      const before = (await rows())[last];
+      await page.locator(".study-move button", { hasText: name }).click();
+      await until((r) => near(r[last].x, before.x + dx) && near(r[last].z0, before.z0 + dz), `${name} did not move by 4 ft.`);
+    }
+  });
+
+  await check(`${label}: a move with no room is refused and says why`, async () => {
+    const before = (await rows())[last];
+    const field = page.locator(".study-move input");
+    await field.fill("900");
+    await field.press("Tab");
+    await page.locator(".study-move button", { hasText: "Right" }).click();
+    await page.getByText("Not enough room to move that far").first().waitFor();
+    expect(near((await rows())[last].x, before.x), "The row moved anyway.");
+    await field.fill("4");
+    await field.press("Tab");
+  });
+
+  await check(`${label}: a row can be named`, async () => {
+    await page.getByRole("textbox", { name: "Row name" }).fill("Aisle A");
+    await until((r) => r[last].name === "Aisle A", "The name was not saved.");
+    await card(page).getByText("Aisle A").first().waitFor();
+  });
+
+  await check(`${label}: undo takes back the last change`, async () => {
+    const before = (await rows())[last];
+    await page.locator(".study-move button", { hasText: "Right" }).click();
+    await until((r) => near(r[last].x, before.x + 4), "The move did not happen.");
+    await tool(page, "Undo (Ctrl+Z)");
+    await until((r) => near(r[last].x, before.x), "Undo did not put the row back.");
+  });
+
+  await check(`${label}: a press that barely moves changes nothing`, async () => {
+    const before = JSON.stringify(await rows());
+    await drag(page, await rowPoint(page, last), 2, 1);
+    await sleep(1200);
+    expect(JSON.stringify(await rows()) === before, "The row moved on a click.");
+  });
+
+  await check(`${label}: a row drags directly on the 2D plan`, async () => {
+    await page.keyboard.press("Escape");
+    const before = (await rows())[last];
+    await drag(page, await rowPoint(page, last), 70, 30);
+    await until((r) => r[last].x > before.x + 5, "The row did not follow the mouse.");
+  });
+
+  await check(`${label}: two rows move together`, async () => {
+    const first = await rowPoint(page, last);
+    await page.mouse.click(first.x, first.y);
+    const other = await rowPoint(page, last - 1);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(other.x, other.y);
+    await page.keyboard.up("Shift");
+    await page.getByText("2 rows selected").first().waitFor();
+    const before = await rows();
+    const shift = (now, i) => [now[i].x - before[i].x, now[i].z0 - before[i].z0];
+    let moved = false;
+    for (const name of ["Back", "Front", "Right", "Left"]) {
+      await page.locator(".study-move button", { hasText: name }).click();
+      await sleep(1500);
+      const now = await rows(),
+        [ax, az] = shift(now, last),
+        [bx, bz] = shift(now, last - 1);
+      if (!near(ax, 0) || !near(az, 0)) {
+        expect(near(Math.abs(ax) + Math.abs(az), 4) && near(ax, bx) && near(az, bz), "The two rows did not move by the same 4 ft.");
+        moved = true;
+        break;
+      }
+    }
+    expect(moved, "Neither way had room for both rows.");
+    await tool(page, "Undo (Ctrl+Z)");
+    await page.keyboard.press("Escape");
+  });
+
+  await check(`${label}: one click in 3D opens the elevation; double-click then drag moves the row`, async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.down("Shift");
+    for (let i = 1; i < last; i++) {
+      const at = await rowPoint(page, i);
+      await page.mouse.click(at.x, at.y);
+    }
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("Delete");
+    await until((r) => r.length === 2, "The other rows were not deleted.");
+    await page.keyboard.press("Escape");
+    await view(page, "3D");
+    const rack = await rackIn3d(page, "Aisle A");
+    await page.mouse.click(rack.x, rack.y);
+    await card(page).locator(".study-elevation svg").waitFor();
+    await card(page).getByRole("button", { name: "Close" }).click();
+    await sleep(600);
+    await page.mouse.dblclick(rack.x, rack.y);
+    await card(page).getByText(/Whole row/).waitFor();
+    const before = await rows();
+    let moved = false;
+    // The way with room depends on the camera: the first direction the floor accepts is kept.
+    for (const [dx, dy] of [[-90, -45], [90, 45], [-50, -25], [50, 25], [120, 0]]) {
+      await drag(page, rack, dx, dy);
+      await sleep(1500);
+      const now = await rows();
+      if (now.some((r, i) => !near(r.x, before[i].x) || !near(r.z0, before[i].z0))) { moved = true; break; }
+    }
+    expect(moved, "No row moved in 3D.");
+    expect((await rows()).filter((r, i) => !near(r.x, before[i].x) || !near(r.z0, before[i].z0)).length === 1, "More than the one row moved.");
+    await page.screenshot({ path: join(OUT, `${label}-3d.png`) });
+  });
+
+  await check(`${label}: 2D + 3D shows both`, async () => {
+    await view(page, "2D + 3D");
+    expect((await page.locator(".plan-editor").count()) === 1 && (await page.locator(".study-viewer canvas").count()) >= 1, "A view is missing.");
+    await view(page, "Plan");
+  });
+
+  await check(`${label}: a tunnel is added and kept`, async () => {
+    await page.keyboard.press("Escape");
+    await page.locator(".study-viewer").getByRole("button", { name: "Tunnel", exact: true }).click();
+    const at = await rowPoint(page, 1, 0.5);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    for (let i = 0; i < 40 && !(await saved()).tunnels?.length; i++) await sleep(250);
+    expect((await saved()).tunnels?.length === 1, "No tunnel was saved.");
+    await page.keyboard.press("Escape");
+  });
+}
+
+/** The rest of the design tools: toolbar, panel, catalogue, right-click menu, bays, tunnels, and the 3D handles. */
+async function moreTools(page, label, saved) {
+  const rows = async () => (await saved()).rows ?? [];
+  const tunnels = async () => (await saved()).tunnels ?? [];
+  const state = async () => JSON.stringify([await rows(), await tunnels()]);
+  const until = async (test, what) => {
+    for (let i = 0; i < 40; i++) {
+      if (await test()) return;
+      await sleep(250);
+    }
+    throw new Error(what);
+  };
+  const count = (n, what) => until(async () => (await rows()).length === n, what + ": expected " + n + " rows.");
+  const changes = async (act, what) => {
+    const before = await state();
+    await act();
+    await until(async () => (await state()) !== before, what + " changed nothing.");
+  };
+  /** A place of the floor (feet) on the screen. */
+  const floor = async (x, z) => {
+    const plan = page.locator(".plan-editor");
+    await plan.evaluate((e) => e.closest("svg").scrollIntoView({ block: "center" }));
+    return plan.evaluate((e, [fx, fz]) => { const p = new DOMPoint(fx, fz).matrixTransform(e.getScreenCTM()); return { x: p.x, y: p.y }; }, [x, z]);
+  };
+  const clickFloor = async (x, z, options) => { const p = await floor(x, z); await page.mouse.click(p.x, p.y, options); await sleep(250); };
+  const rowMiddle = async (i = 0, along = 0.5) => { const r = (await rows())[i]; return [r.x + 1, r.z0 + (r.z1 - r.z0) * along]; };
+  const reset = async () => { for (let i = 0; i < 4; i++) await page.keyboard.press("Escape"); };
+  const pickRow = async (i = 0, along = 0.5) => { await reset(); await clickFloor(...(await rowMiddle(i, along))); };
+  const pickBay = async (n = 1) => {
+    await pickRow(0, 0.02);
+    await page.locator(".plan-editor circle").nth(n).click();
+    await card(page).getByText("Delete the whole bay").waitFor();
+  };
+  const field = (name) => page.locator(".study-field", { hasText: new RegExp("^" + name) }).locator("input").first();
+  const type = async (name, value) => { await field(name).fill(String(value)); await field(name).press("Tab"); await sleep(300); };
+  const length = async (i = 0) => { const r = (await rows())[i]; return r.z1 - r.z0; };
+  const t = (name, run) => check(label + ": " + name, run);
+  let home;
+
+  await t("select all, delete, undo and redo", async () => {
+    await view(page, "Plan");
+    await reset();
+    await tool(page, "Start again from demand");
+    await until(async () => (await rows()).length > 3, "No rows.");
+    await sleep(800);
+    const n = (await rows()).length;
+    await tool(page, "Select all rows");
+    await page.getByText(n + " rows selected").first().waitFor();
+    await page.keyboard.down("Shift");
+    await clickFloor(...(await rowMiddle(0)));
+    await page.keyboard.up("Shift");
+    await tool(page, "Delete rows (Del)");
+    await count(1, "Delete");
+    await tool(page, "Undo (Ctrl+Z)");
+    await count(n, "Undo");
+    await tool(page, "Redo (Ctrl+Y)");
+    await count(1, "Redo");
+  });
+
+  await t("length, wall distances, levels and pallets per beam of a row", async () => {
+    await pickRow();
+    await type("Length", 60);
+    await until(async () => near(await length(), 60), "Length not applied.");
+    await type("Distance from the left wall", 100);
+    await until(async () => near((await rows())[0].x, 100), "Left distance not applied.");
+    await type("Distance from the front wall", 60);
+    await until(async () => near((await rows())[0].z0, 60), "Front distance not applied.");
+    await changes(() => type("Rack levels", 2), "Rack levels");
+    await changes(async () => {
+      await page.getByRole("combobox", { name: "Pallets per beam" }).click();
+      await page.getByRole("option", { name: "1 pallet" }).click();
+    }, "Pallets per beam");
+    home = (await rows())[0];
+  });
+
+  await t("auto span, then dragging an end handle", async () => {
+    await pickRow();
+    await tool(page, "Auto span");
+    await until(async () => (await length()) > 100, "Auto span did not lengthen the row.");
+    await type("Length", 60);
+    await until(async () => near(await length(), 60), "Length not applied.");
+    const r = (await rows())[0];
+    const from = await floor(r.x + 2, r.z1 + 1);
+    await changes(() => drag(page, from, 0, 80), "The end handle");
+    expect((await length()) > 60, "The row did not get longer.");
+  });
+
+  await t("duplicate (button and Ctrl+D), Delete key, arrow keys", async () => {
+    await pickRow();
+    await type("Length", 60);
+    await tool(page, "Duplicate (Ctrl+D)");
+    await count(2, "Duplicate");
+    await page.keyboard.press("Control+d");
+    await count(3, "Ctrl+D");
+    await page.keyboard.press("Delete");
+    await count(2, "Delete key");
+    await pickRow(0);
+    const x = (await rows())[0].x;
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await until(async () => near((await rows())[0].x, x - 0.5), "The arrows did not nudge.");
+    await pickRow(1);
+    await page.keyboard.press("Delete");
+    await count(1, "Delete key");
+  });
+
+  await t("measure a distance", async () => {
+    await reset();
+    await tool(page, "Measure a distance");
+    await sleep(500);
+    await clickFloor(20, 20);
+    await clickFloor(70, 20);
+    await page.locator(".plan-editor text", { hasText: "ft (X" }).waitFor();
+    await tool(page, "Measure a distance");
+  });
+
+  await t("catalogue: place a row, a bay and a block", async () => {
+    await reset();
+    await page.getByTitle("Place a row over the free length").click();
+    await clickFloor(40, 40);
+    await count(2, "Row tile");
+    await reset();
+    await page.getByTitle("Place one rack bay").click();
+    for (let x = 150; x < 190 && (await rows()).length < 3; x += 4) {
+      await clickFloor(x, 112);
+      await sleep(1500);
+    }
+    await count(3, "Bay tile");
+    await reset();
+    await page.getByTitle("Draw a zone and fill it with rows").click();
+    await sleep(600);
+    const a = await floor(200, 80), b = await floor(300, 200);
+    await drag(page, a, b.x - a.x, b.y - a.y);
+    await page.getByRole("button", { name: /^Place \d+ rows$/ }).click();
+    await until(async () => (await rows()).length > 4, "The block was not placed.");
+    await tool(page, "Undo (Ctrl+Z)");
+    await count(3, "Undo of the block");
+  });
+
+  await t("right-click menu: protectors, duplicate, delete", async () => {
+    await pickRow();
+    const open = async () => {
+      const p = await floor(...(await rowMiddle(0, 0.02)));
+      await page.mouse.click(p.x, p.y, { button: "right" });
+      await page.locator(".study-menu").waitFor();
+    };
+    const item = (text) => page.locator(".study-menu button", { hasText: text });
+    const n = (await rows()).length;
+    await open();
+    await changes(() => item("Row protectors").click(), "Row protectors");
+    await changes(() => item("+ 1 bay").click(), "+ 1 bay");
+    await item("Duplicate").click();
+    await count(n + 1, "Menu duplicate");
+    await page.keyboard.press("Escape");
+    await open();
+    await item("Delete row").click();
+    await count(n, "Menu delete");
+  });
+
+  await t("a bay: levels, width, floor pallets", async () => {
+    await reset();
+    await tool(page, "Start again from demand");
+    await sleep(800);
+    await pickBay(2);
+    const panel = page.locator(".study-bay-card").first();
+    await changes(() => panel.getByRole("button", { name: "One level less" }).click(), "One level less");
+    await changes(() => panel.getByRole("button", { name: "One level more" }).click(), "One level more");
+    await changes(async () => {
+      const before = await state();
+      for (const bay of [2, 3, 4, 5]) {
+        await pickBay(bay);
+        await panel.getByRole("button", { name: "1 plt" }).click();
+        await sleep(1500);
+        if ((await state()) !== before) break;
+      }
+    }, "Bay width");
+    await changes(() => panel.getByRole("menuitemcheckbox", { name: /Pallets on the floor/ }).click(), "Floor pallets");
+  });
+
+  await t("a level and a pallet: product, beam height, deck, delete", async () => {
+    await pickBay(3);
+    const box = card(page);
+    await box.locator(".study-shelves button", { hasText: "Level 2" }).click();
+    await changes(() => box.locator(".study-shelf button", { hasText: "Product B" }).click(), "Level product");
+    await changes(() => box.locator(".study-shelf button", { hasText: "Solid deck" }).click(), "Deck");
+    const beam = box.locator(".study-shelf input").last();
+    await changes(async () => { await beam.fill(String(Math.round(Number((await beam.inputValue()).replace(",", ".")) + 6))); await beam.press("Tab"); }, "Beam height");
+    await changes(() => box.getByText("Delete this level").click(), "Delete this level");
+  });
+
+  await t("frame feet of a bay, and move a bay alone", async () => {
+    await pickBay(4);
+    await changes(() => card(page).getByText("Cut both feet (100 in)").click(), "Cut both feet");
+    await changes(() => card(page).getByText("Put them back").click(), "Put them back");
+    const n = (await rows()).length;
+    await page.locator(".study-bay-card").getByRole("button", { name: "Move this bay alone" }).first().click();
+    await until(async () => (await rows()).length > n, "The bay did not become a row of its own.");
+    await tool(page, "Undo (Ctrl+Z)");
+    await count(n, "Undo");
+  });
+
+  await t("catalogue on a bay: levels, products, decks, remove bay, row guard", async () => {
+    await reset();
+    await tool(page, "Start again from demand");
+    await sleep(800);
+    await pickRow(0, 0.02);
+    const nodes = await page.locator(".plan-editor circle").all();
+    const bays = [];
+    for (const node of nodes) {
+      const b = await node.boundingBox();
+      bays.push({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    }
+    // [tile, bay]: a level is added where one was just taken off; the rest each take a bay of their own.
+    for (const [title, bay] of [["Click a bay to take its top level off", 1], ["Click a bay to add a level", 1], ["Put Product B on a level", 2], ["Wire mesh deck on a level", 3], ["Solid deck on a level", 4], ["Pallet supports on a level", 4], ["Nothing between the beams", 5], ["Click a bay to take it out", 6], ["Protectors at both ends of a row", 7]]) {
+      await reset();
+      await page.getByTitle(title).click();
+      await changes(() => page.mouse.click(bays[bay].x, bays[bay].y), title);
+    }
+    await reset();
+  });
+
+  await t("drag the protectors chip onto a row", async () => {
+    await pickRow();
+    const r = (await rows())[0];
+    if (r.guards) {
+      const p = await floor(...(await rowMiddle(0, 0.02)));
+      await page.mouse.click(p.x, p.y, { button: "right" });
+      await page.locator(".study-menu button", { hasText: "Row protectors" }).click();
+      await page.keyboard.press("Escape");
+      await until(async () => !(await rows())[0].guards, "Protectors not removed.");
+    }
+    await changes(() => page.locator(".study-chip").dragTo(page.locator(".plan-editor > g > rect:first-child").first()), "The chip");
+  });
+
+  await t("a tunnel: from a bay, moved, sized, rotated, deleted", async () => {
+    await reset();
+    await tool(page, "Start again from demand");
+    await sleep(800);
+    await pickBay(5);
+    const n = (await tunnels()).length;
+    await tool(page, "Tunnel in this bay");
+    await until(async () => (await tunnels()).length === n + 1, "No tunnel from the bay.");
+    await changes(() => type("Tunnel height", 100), "Tunnel height");
+    await changes(() => type("Tunnel width", 120), "Tunnel width");
+    await changes(() => type("Tunnel length", 400), "Tunnel length");
+    await changes(() => page.locator(".study-tools").getByRole("button", { name: "Rotate tunnel (R)" }).click(), "Rotate");
+    await changes(() => page.keyboard.press("r"), "The R key");
+    const u = (await tunnels())[n];
+    const from = await floor(u.x + 1, u.z + 1);
+    await changes(() => drag(page, from, 60, 40), "Dragging the tunnel");
+    await page.locator(".study-tools").getByRole("button", { name: "Delete tunnel" }).click();
+    await until(async () => (await tunnels()).length === n, "The tunnel was not deleted.");
+  });
+
+  // 3D, on a short row in the middle of the floor, seen close.
+  const canvas = page.locator(".study-viewer canvas").first();
+  const zoom3d = async () => {
+    await view(page, "3D");
+    await canvas.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const box = await canvas.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, -200); await sleep(150); }
+    await sleep(1500);
+    return canvas.boundingBox();
+  };
+  /** Points of the 3D view whose cursor says they can be pulled up or along. */
+  const handles = async (box) => {
+    const found = [];
+    for (let y = box.y + box.height * 0.12; y < box.y + box.height * 0.9; y += 9)
+      for (let x = box.x + box.width * 0.22; x < box.x + box.width * 0.78; x += 9) {
+        await page.mouse.move(x, y);
+        if ((await canvas.evaluate((e) => e.style.cursor)) === "ns-resize" && !found.some((p) => Math.hypot(p.x - x, p.y - y) < 22)) found.push({ x, y });
+      }
+    return found;
+  };
+  const oneShortRow = async () => {
+    await view(page, "Plan");
+    await reset();
+    await tool(page, "Select all rows");
+    await page.keyboard.down("Shift");
+    await clickFloor(...(await rowMiddle(0)));
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("Delete");
+    await count(1, "Delete");
+    await pickRow();
+    await type("Length", 48);
+    await type("Distance from the left wall", 190);
+    await type("Distance from the front wall", 220);
+    await until(async () => near((await rows())[0].z0, 220), "The row is not in the middle.");
+  };
+
+  await t("3D: yellow node picks a bay, and drags the row", async () => {
+    await oneShortRow();
+    const box = await zoom3d();
+    // Whole row selected: a click on a node gives a bay without a level.
+    let node;
+    for (let pass = 0; pass < 2 && !node; pass++)
+    for (let y = box.y + box.height * 0.2; !node && y < box.y + box.height * 0.8; y += 12)
+      for (let x = box.x + box.width * 0.3; !node && x < box.x + box.width * 0.7; x += 12) {
+        await page.mouse.click(x, y);
+        await sleep(100);
+        if (!(await card(page).count())) continue;
+        const header = await card(page).locator("header").innerText();
+        if (/Bay \d/.test(header)) {
+          if (!/Level|Floor/.test(header)) node = { x, y };
+          await card(page).locator("header nav button").first().click();
+          await sleep(450);
+        }
+      }
+    expect(node, "No yellow node answered.");
+    const before = (await rows())[0];
+    for (const [dx, dy] of [[90, 45], [-90, -45]]) {
+      await drag(page, node, dx, dy);
+      await sleep(1500);
+      if (!near((await rows())[0].x, before.x) || !near((await rows())[0].z0, before.z0)) return;
+    }
+    throw new Error("Dragging from the node did not move the row.");
+  });
+
+  await t("3D: right click opens the menu, a product tile paints a level", async () => {
+    await oneShortRow();
+    const box = await zoom3d();
+    await reset(); // the nodes of a selected row float above it: the point must be on the rack itself
+    let hit;
+    for (let y = box.y + box.height * 0.95; !hit && y > box.y + box.height * 0.35; y -= 14)
+      for (let x = box.x + box.width * 0.3; !hit && x < box.x + box.width * 0.72; x += 14) {
+        await page.mouse.click(x, y, { button: "right" });
+        await sleep(60);
+        if (await page.locator(".study-menu").count()) hit = { x, y };
+      }
+    expect(hit, "No menu.");
+    await page.keyboard.press("Escape");
+    await reset();
+    await page.getByTitle("Put Product B on a level").click();
+    // The first point that opened the menu may be the very edge of the rack: a little further in is tried too.
+    await changes(async () => {
+      const before = await state();
+      for (const [dx, dy] of [[0, 0], [8, 10], [14, 18], [0, 16], [24, 8]]) {
+        await page.mouse.click(hit.x + dx, hit.y + dy);
+        await sleep(600);
+        if ((await state()) !== before) break;
+      }
+    }, "The product tile in 3D");
+    await reset();
+  });
+
+  await t("3D: the end handles lengthen the row", async () => {
+    await oneShortRow();
+    const box = await zoom3d();
+    const points = await handles(box);
+    expect(points.length, "No handle found.");
+    const before = await length();
+    for (const p of points)
+      for (const [dx, dy] of [[60, -30], [-60, 30]]) {
+        await drag(page, p, dx, dy);
+        await sleep(1200);
+        if (!near(await length(), before)) return;
+      }
+    throw new Error("No handle changed the length (" + points.length + " tried).");
+  });
+
+  await t("3D: a beam and a frame foot drag up", async () => {
+    await oneShortRow();
+    await pickBay(2);
+    const box = await zoom3d();
+    const seen = new Set();
+    let tried = 0;
+    // The handles move with what they change: they are looked for again after each change.
+    for (let round = 0; round < 6 && seen.size < 2; round++) {
+      const points = await handles(box);
+      tried = points.length;
+      for (const p of points) {
+        const before = (await rows())[0];
+        await drag(page, p, 0, -45);
+        await sleep(1200);
+        const now = (await rows())[0];
+        const kind = JSON.stringify(now.frames ?? []) !== JSON.stringify(before.frames ?? []) ? "foot" : JSON.stringify(now.edits ?? []) !== JSON.stringify(before.edits ?? []) ? "beam" : null;
+        if (!kind) continue;
+        const fresh = !seen.has(kind);
+        seen.add(kind);
+        if (fresh) break;
+      }
+    }
+    expect(seen.size === 2, "Changed only: " + ([...seen].join(", ") || "nothing") + " (" + tried + " handles).");
+    await view(page, "Plan");
+  });
+}
+
+async function studio(browser) {
+  const page = await openPage(browser);
+  const made = [];
+  if (remote) await api(page, "POST", "/api/auth/login", { email: process.env.UI_EMAIL, password: process.env.UI_PASSWORD });
+  else await api(page, "POST", "/api/auth/setup", { name: "UI Test", email: "uitest@example.com", password: "Ui-Test-Password-2026" });
+  const project = await api(page, "POST", "/api/projects", { name: "UI test (delete me)" });
+  made.push(project.id);
+  const read = async () => (await api(page, "GET", `/api/projects/${project.id}`)).tool_settings;
+  const at = (tail) => page.goto(`${BASE}/workspaces/${project.id}/${tail}`);
+  try {
+    await check("Studio: an untouched configuration is sent to the Warehouse Wizard", async () => {
+      await at("system-configurator");
+      await page.getByRole("button", { name: "Use in Warehouse Wizard" }).click();
+      await page.getByLabel("Product A rack bay").getByText("Configuration 1").waitFor();
+      await page.getByLabel("Product B rack bay").getByText("Configuration 1").waitFor();
+      expect(!page.url().includes("rack="), "The address still asks for the configuration.");
+    });
+
+    await check("Studio: the pallet type of the design view is accepted by the server", async () => {
+      await page.getByRole("combobox", { name: /pallet type/i }).first().click();
+      await page.getByRole("option", { name: "Chip pallet" }).click();
+      for (let i = 0; i < 40 && (await read()).warehouse?.products[0].pallet !== "Chip pallet"; i++) await sleep(250);
+      expect((await read()).warehouse.products[0].pallet === "Chip pallet", "Not saved.");
+    });
+
+    await designTools(page, "Studio", async () => (await read()).warehouse ?? {});
+    await moreTools(page, "Studio", async () => (await read()).warehouse ?? {});
+
+    await check("Studio: everything is still there after a reload", async () => {
+      await sleep(1500);
+      const before = JSON.stringify((await read()).warehouse.rows);
+      await at("configurator?step=storage");
+      await view(page, "Plan");
+      await sleep(2000);
+      expect(JSON.stringify((await read()).warehouse.rows) === before, "The rows changed on reload.");
+      expect((await page.locator(".plan-editor").count()) === 1, "The plan did not open.");
+    });
+
+    await check("Studio: Start again from demand redraws the rows", async () => {
+      const before = JSON.stringify((await read()).warehouse.rows);
+      await tool(page, "Start again from demand");
+      for (let i = 0; i < 40 && JSON.stringify((await read()).warehouse.rows) === before; i++) await sleep(250);
+      expect(JSON.stringify((await read()).warehouse.rows) !== before, "Nothing changed.");
+    });
+
+    await check("Studio: every step opens", async () => {
+      for (const name of ["Building", "Product", "Operation Data", "MHE", "Storage System", "Budget", "Report"]) {
+        const button = page.locator(".study-steps button", { hasText: name });
+        if (!(await button.count())) continue;
+        await button.click();
+        await page.locator(".study-workspace, aside").getByRole("heading", { name, exact: false }).first().waitFor();
+      }
+    });
+
+    await check("Studio: the PDF report and the 3D model download", async () => {
+      await step(page, "Report");
+      await download(page, () => page.getByRole("button", { name: "PDF report" }).click());
+      await download(page, () => page.getByRole("button", { name: "3D model (GLB)" }).last().click());
+    });
+
+    await check("Studio: the elevation report ticks only the configuration on screen, and All prints both", async () => {
+      await at("system-configurator");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+      await sleep(2000);
+      await page.getByRole("button", { name: "Elevation report" }).click();
+      const boxes = page.getByRole("dialog").getByRole("checkbox");
+      expect((await boxes.count()) === 2, "Two configurations are expected.");
+      expect(!(await boxes.nth(0).isChecked()) && (await boxes.nth(1).isChecked()), "Only the one on screen should be ticked.");
+      await page.getByRole("dialog").getByRole("button", { name: "All", exact: true }).click();
+      await download(page, () => page.getByRole("button", { name: "Download PDF (2 configurations)" }).click());
+    });
+
+    await check("Studio: no page error", async () => expect(!page.errors.length, page.errors[0]));
+  } finally {
+    for (const id of made) await api(page, "DELETE", `/api/projects/${id}`).catch((e) => console.log("Not deleted:", e.message));
+    await page.context().close();
+  }
+}
+
+async function lite(browser) {
+  const page = await openPage(browser);
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.study ?? {});
+  await page.goto(`${BASE}/wizard-lite`);
+  await page.locator(".study-steps button").first().waitFor();
+  await designTools(page, "Lite", stored);
+  await moreTools(page, "Lite", stored);
+
+  await check("Lite: a shared link brings the moved rows back", async () => {
+    const before = await stored();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const field = page.getByRole("dialog").locator("input[readonly]");
+    await page.waitForFunction(() => document.querySelector("[role=dialog] input[readonly]")?.value);
+    const link = await field.inputValue();
+    const other = await openPage(browser);
+    await other.goto(link);
+    await other.locator(".study-steps button").first().waitFor();
+    await sleep(1500);
+    const got = await other.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.study ?? {});
+    expect(JSON.stringify(got.rows) === JSON.stringify(before.rows), "The rows of the link differ.");
+    expect(JSON.stringify(got.tunnels) === JSON.stringify(before.tunnels), "The tunnels of the link differ.");
+    await other.context().close();
+    current = page;
+  });
+
+  await check("Lite: no page error", async () => expect(!page.errors.length, page.errors[0]));
+  await page.context().close();
+}
+
+let browser;
+try {
+  if (!remote) await startServer();
+  browser = await chromium.launch({ channel: process.env.UI_BROWSER ?? "msedge", args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  if (only !== "lite" && (!remote || process.env.UI_EMAIL)) await studio(browser);
+  if (only !== "studio") await lite(browser);
+} finally {
+  await browser?.close();
+  stopServer();
+}
+const failed = results.filter(([ok]) => !ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed on ${BASE}. Files in ${OUT}`);
+process.exit(failed.length ? 1 : 0);
