@@ -160,14 +160,17 @@ export function derive(S, SKUS) {
     );
   });
   const palletXAt = (i) => levelPalletX[i] || palletX;
-  const autoD = STD_D.find((v) => v >= pdMax - 2) || Math.ceil(pdMax);
   // A pallet must rest on both beams: the distance between the beams (frame depth minus the posts) can never be
   // greater than the depth of the shallowest pallet. A deeper frame is not allowed: it is brought back to the limit.
   const palletDepthMin = Math.min(...skus.map((k) => k.palB ?? k.pd));
   const maxDp = Math.max(2 * sz + 4, palletDepthMin + sz - 1);
+  // Automatic: the standard depth for the deepest pallet, or the deepest standard one the shallowest pallet allows.
+  const wanted = STD_D.find((v) => v >= pdMax - 2) || Math.ceil(pdMax);
+  const deepest = [...STD_D].reverse().find((v) => v <= maxDp) || maxDp;
+  const autoD = wanted <= maxDp ? wanted : deepest;
   const DpRequested = S.frameD === "auto" ? autoD : +S.frameD;
-  const Dp = Math.min(DpRequested, maxDp);
-  const frameDAdjusted = DpRequested > maxDp + 1e-6;
+  const Dp = DpRequested > maxDp + 1e-6 ? deepest : DpRequested;
+  const frameDAdjusted = S.frameD !== "auto" && DpRequested > maxDp + 1e-6; // only a chosen depth is brought back
   // Wire mesh panels: the published depth closest to the frame depth; the width that needs the fewest panels
   // (then the least waste) unless one is chosen. A width that is not published for this depth is flagged.
   const deckDepth = DECK_DEPTHS.reduce((best, d) => (Math.abs(d - Dp) < Math.abs(best - Dp) ? d : best), DECK_DEPTHS[0]);

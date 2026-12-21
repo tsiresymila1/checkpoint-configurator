@@ -1048,7 +1048,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
   }, [snapshot]);
 
   const groups = useMemo(() => snapshot?.groups ?? [], [snapshot]);
-  const setVisibility = (key: "loads" | "dims" | "tags") => {
+  const setVisibility = (key: "loads" | "dims" | "tags" | "row") => {
     const engine = engineRef.current;
     if (engine && snapshot) engine.setVisibility(key, !snapshot.visibility[key]);
   };
@@ -1167,7 +1167,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
               </Button>
             </div>
             <div className="tg">
-              {(["loads", "dims", "tags"] as const).map((key) => (
+              {(["loads", "dims", "tags", "row"] as const).map((key) => (
                 <Button
                   key={key}
                   type="button"
@@ -1175,7 +1175,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
                   variant={snapshot?.visibility[key] ? "default" : "outline"}
                   onClick={() => setVisibility(key)}
                 >
-                  {key === "loads" ? "Loads" : key === "dims" ? "Dimensions" : "Bay tags"}
+                  {{ loads: "Loads", dims: "Dimensions", tags: "Bay tags", row: "Other bays" }[key]}
                 </Button>
               ))}
             </div>

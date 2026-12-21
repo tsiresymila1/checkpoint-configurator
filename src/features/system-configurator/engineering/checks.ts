@@ -68,7 +68,7 @@ export function buildChecks(S, D, site = {}) {
   if (D.frameDAdjusted)
     add(
       "bad",
-      `Frame depth ${D.DpRequested}" is too deep for a ${D.palletDepthMin}" pallet: it would fall between the beams. The frame is limited to ${D.maxDp}" so that the pallet rests on both beams.`,
+      `Frame depth ${D.DpRequested}" is too deep for a ${D.palletDepthMin}" pallet: it would fall between the beams. The frame is brought back to ${D.Dp}" so that the pallet rests on both beams.`,
     );
   if (D.pdMax < D.Dp - D.sz + 1)
     add(

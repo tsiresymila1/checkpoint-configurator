@@ -66,7 +66,7 @@ export type ConfiguratorSnapshot = {
     help: string;
     list: Array<{ i: number; text: string; delta: string }>;
   };
-  visibility: { loads: boolean; dims: boolean; tags: boolean };
+  visibility: { loads: boolean; dims: boolean; tags: boolean; row: boolean };
 };
 export interface ConfiguratorEngine {
   getSnapshot(): ConfiguratorSnapshot;
@@ -90,7 +90,7 @@ export interface ConfiguratorEngine {
   reset(): void;
   setTheme(t: "light" | "dark"): void;
   view(v: "iso" | "front" | "side" | "top" | "fit"): void;
-  setVisibility(k: "loads" | "dims" | "tags", on: boolean): void;
+  setVisibility(k: "loads" | "dims" | "tags" | "row", on: boolean): void;
   setMeasure(on: boolean): void;
   setSnap(on: boolean): void;
   clearMeasure(): void;
@@ -216,6 +216,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     loads: true,
     dims: true,
     tags: true,
+    row: true, // the faded bays next to this one
     snap: true,
     measure: false,
     help: "<b>Measure</b> – click the first point. The marker says what is caught.",
@@ -263,7 +264,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
         help: V.help,
         list: measureList(),
       },
-      visibility: { loads: V.loads, dims: V.dims, tags: V.tags },
+      visibility: { loads: V.loads, dims: V.dims, tags: V.tags, row: V.row },
       selection: selectionInfo(),
       history: { undo: past.length > 0, redo: future.length > 0 },
     };
@@ -1089,6 +1090,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
   }
   /** A faded bay where the row goes on: both sides of a middle bay, one side of an end bay. */
   function buildNeighbours() {
+    if (!V.row) return;
     GHOST = true;
     TAG = null;
     const pitch = D.beamLen + D.sx,
@@ -1986,7 +1988,7 @@ export function createConfiguratorEngine(root: HTMLElement): ConfiguratorEngine 
     notify();
   }
   function setVisibility(k, on) {
-    if (k !== "loads" && k !== "dims" && k !== "tags") return;
+    if (k !== "loads" && k !== "dims" && k !== "tags" && k !== "row") return;
     V[k] = !!on;
     schedule3D();
     notify();

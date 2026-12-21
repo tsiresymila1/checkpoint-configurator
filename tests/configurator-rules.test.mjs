@@ -181,3 +181,14 @@ test('a too short typed height raises each frame to its own need, not to the row
   const short = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: 72 }).derived
   assert.deepEqual(short.frameHeights, auto.frameHeights)
 })
+
+test('the automatic frame depth is a standard one the pallet allows, and raises no alarm', () => {
+  const shallow = [{ ...skus[0], l: 39.4, w: 39.4 }]
+  const { derived, checks } = evaluate({ skuIds: ['A'], frameD: 'auto' }, shallow, {})
+  assert.equal(derived.palletDepthMin, 39.4)
+  assert.equal(derived.Dp, 36)
+  assert.equal(derived.frameDAdjusted, false)
+  assert.ok(!checks.some((c) => /Frame depth/.test(c.t)))
+  // a depth too great (42 in is the saved default) is brought back to a standard one, and said
+  assert.equal(evaluate({ skuIds: ['A'], frameD: 42 }, shallow, {}).derived.Dp, 36)
+})
