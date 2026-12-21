@@ -583,10 +583,12 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
                 return (
                   <div className="study-fields">
                     <StudyNumber label="Rack levels" value={levels} min={1} max={Math.max(1, levelLimit(study, one.productId).max)} step={1} onChange={(v) => d.edit({ levels: v })} />
+                    {rackOf(study, one.productId) ? <p className="study-note">{RACK_NOTE}</p> : (
                     <label className="study-field">
                       <span>Pallets per beam</span>
                       <Select aria-label="Pallets per beam" value={String(one.bay ?? 0)} onValueChange={(v) => d.edit({ bay: (Number(v) || undefined) as RackRow["bay"] })} options={[{ value: "0", label: "Automatic" }, { value: "1", label: "1 pallet" }, { value: "2", label: "2 pallets" }, { value: "3", label: "3 pallets" }]} />
                     </label>
+                    )}
                     <LevelLimit study={study} productId={one.productId} />
                     <p className="study-note">Rack height: about {fmt(levels * levelPitch(study.products.find((p) => p.id === one.productId) ?? study.products[0], study.system))} ft</p>
                   </div>
@@ -819,6 +821,10 @@ function Shelves({ designer: d, study, bay }: { designer: RowDesigner; study: St
   );
 }
 
+/** With a configured rack bay the beam has its length: there is no width to choose. */
+const rackOf = (study: Study, productId: string) => (study.system === "Single Selective" ? study.products.find((p) => p.id === productId)?.rack : undefined);
+const RACK_NOTE = "The bay width comes from the rack bay chosen in the Product step.";
+
 /** Said beside the levels, so a number that will not go higher is not a mystery: what to change, in plain words. */
 function LevelLimit({ study, productId }: { study: Study; productId: string }) {
   const limit = levelLimit(study, productId);
@@ -848,7 +854,8 @@ function BayControls({ designer: d, study }: { designer: RowDesigner; study: Stu
   return (
     <>
       <header><strong>{rowName(study.rows ?? [], index)} · bay {at + 1}</strong> <span>{fmt(bay.positions)} positions{d.prices ? ` · ${money(bay.positions * d.rate)}` : ""}</span></header>
-      {!channel && (
+      {rackOf(study, bay.productId) && <p className="study-note">{RACK_NOTE}</p>}
+      {!channel && !rackOf(study, bay.productId) && (
         <>
           <p>Bay width</p>
           <div className="study-menu-row">
@@ -1063,7 +1070,8 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
               <i style={{ background: productColors[i % 4] }} />{p.name}
             </button>
           ))}
-          {!channel && (
+          {rackOf(study, row.productId) && <p className="study-note">{RACK_NOTE}</p>}
+          {!channel && !rackOf(study, row.productId) && (
             <>
               <p>Bay width</p>
               <div className="study-menu-row">

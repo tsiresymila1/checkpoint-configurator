@@ -349,10 +349,11 @@ async function moreTools(page, label, saved) {
     await type("Distance from the front wall", 60);
     await until(async () => near((await rows())[0].z0, 60), "Front distance not applied.");
     await changes(() => type("Rack levels", 2), "Rack levels");
-    await changes(async () => {
-      await page.getByRole("combobox", { name: "Pallets per beam" }).click();
-      await page.getByRole("option", { name: "1 pallet" }).click();
-    }, "Pallets per beam");
+    if (!(await saved()).products[0].rack)
+      await changes(async () => {
+        await page.getByRole("combobox", { name: "Pallets per beam" }).click();
+        await page.getByRole("option", { name: "1 pallet" }).click();
+      }, "Pallets per beam");
     home = (await rows())[0];
   });
 
@@ -449,15 +450,22 @@ async function moreTools(page, label, saved) {
     const panel = page.locator(".study-bay-card").first();
     await changes(() => panel.getByRole("button", { name: "One level less" }).click(), "One level less");
     await changes(() => panel.getByRole("button", { name: "One level more" }).click(), "One level more");
-    await changes(async () => {
-      const before = await state();
-      for (const bay of [2, 3, 4, 5]) {
-        await pickBay(bay);
-        await panel.getByRole("button", { name: "1 plt" }).click();
-        await sleep(1500);
-        if ((await state()) !== before) break;
-      }
-    }, "Bay width");
+    if ((await saved()).products[0].rack) {
+      // A configured rack bay sets the width: none is offered that could not be kept.
+      expect((await panel.getByRole("button", { name: "1 plt" }).count()) === 0, "Widths are offered on a configured rack.");
+      await panel.getByText("The bay width comes from the rack bay").waitFor();
+    } else {
+      // A bay beside a column takes no other width: the next one is tried.
+      await changes(async () => {
+        const before = await state();
+        for (const bay of [2, 3, 4, 5]) {
+          await pickBay(bay);
+          await panel.getByRole("button", { name: "1 plt" }).click();
+          await sleep(1500);
+          if ((await state()) !== before) break;
+        }
+      }, "Bay width");
+    }
     await changes(() => panel.getByRole("menuitemcheckbox", { name: /Pallets on the floor/ }).click(), "Floor pallets");
   });
 
@@ -538,12 +546,12 @@ async function moreTools(page, label, saved) {
 
   // 3D, on a short row in the middle of the floor, seen close.
   const canvas = page.locator(".study-viewer canvas").first();
-  const zoom3d = async () => {
+  const zoom3d = async (steps = 7) => {
     await view(page, "3D");
     await canvas.evaluate((e) => e.scrollIntoView({ block: "center" }));
     const box = await canvas.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, -200); await sleep(150); }
+    for (let i = 0; i < steps; i++) { await page.mouse.wheel(0, -200); await sleep(150); }
     await sleep(1500);
     return canvas.boundingBox();
   };
@@ -559,6 +567,14 @@ async function moreTools(page, label, saved) {
   };
   const oneShortRow = async () => {
     await view(page, "Plan");
+    // The tunnels of earlier checks go: in 3D they answer the pointer like a handle.
+    for (let i = (await tunnels()).length; i > 0; i--) {
+      await reset();
+      const u = (await tunnels())[0];
+      await clickFloor(u.x + 1, u.z + 1);
+      await page.keyboard.press("Delete");
+      await until(async () => (await tunnels()).length === i - 1, "A tunnel was not deleted.");
+    }
     await reset();
     await tool(page, "Select all rows");
     await page.keyboard.down("Shift");
@@ -568,28 +584,34 @@ async function moreTools(page, label, saved) {
     await count(1, "Delete");
     await pickRow();
     await type("Length", 48);
-    await type("Distance from the left wall", 190);
-    await type("Distance from the front wall", 220);
-    await until(async () => near((await rows())[0].z0, 220), "The row is not in the middle.");
+    const { width, length: deep } = (await saved()).building;
+    const x = Math.round(width / 2) - 2, z = Math.round(deep / 2) - 24;
+    await type("Distance from the left wall", x);
+    await type("Distance from the front wall", z);
+    await until(async () => near((await rows())[0].z0, z), "The row is not in the middle.");
   };
 
   await t("3D: yellow node picks a bay, and drags the row", async () => {
     await oneShortRow();
-    const box = await zoom3d();
-    // Whole row selected: a click on a node gives a bay without a level.
+    // A large building is seen from further off: the camera goes closer, or the nodes are too small to hit.
+    const box = await zoom3d((await saved()).building.width > 250 ? 11 : 7);
+    // With the whole row selected its racks show the "grab" hand and the nodes above them the "pointer" one, so
+    // the nodes are found by hovering, near the middle where the row stands (an earlier tunnel has the hand too).
+    // A hand left over from an earlier hover would be read as a node.
+    await page.mouse.move(box.x + 5, box.y + 5);
+    await canvas.evaluate((e) => { e.style.cursor = ""; });
     let node;
-    for (let pass = 0; pass < 2 && !node; pass++)
-    for (let y = box.y + box.height * 0.2; !node && y < box.y + box.height * 0.8; y += 12)
-      for (let x = box.x + box.width * 0.3; !node && x < box.x + box.width * 0.7; x += 12) {
+    for (let y = box.y + box.height * 0.2; !node && y < box.y + box.height * 0.8; y += 6)
+      for (let x = box.x + box.width * 0.4; !node && x < box.x + box.width * 0.6; x += 6) {
+        await page.mouse.move(x, y);
+        if ((await canvas.evaluate((e) => e.style.cursor)) !== "pointer") continue;
         await page.mouse.click(x, y);
-        await sleep(100);
-        if (!(await card(page).count())) continue;
+        await sleep(150);
         const header = await card(page).locator("header").innerText();
-        if (/Bay \d/.test(header)) {
-          if (!/Level|Floor/.test(header)) node = { x, y };
-          await card(page).locator("header nav button").first().click();
-          await sleep(450);
-        }
+        expect(/Bay \d/.test(header) && !/Level|Floor/.test(header), "The node did not pick a bay: " + header);
+        node = { x, y };
+        await card(page).locator("header nav button").first().click();
+        await sleep(450);
       }
     expect(node, "No yellow node answered.");
     const before = (await rows())[0];
@@ -764,6 +786,7 @@ async function lite(browser) {
     const field = page.getByRole("dialog").locator("input[readonly]");
     await page.waitForFunction(() => document.querySelector("[role=dialog] input[readonly]")?.value);
     const link = await field.inputValue();
+    expect(link.startsWith(`${BASE}/wizard-lite#v1.`), "Unexpected link: " + link.slice(0, 80));
     const other = await openPage(browser);
     await other.goto(link);
     await other.locator(".study-steps button").first().waitFor();
