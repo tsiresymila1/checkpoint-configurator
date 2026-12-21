@@ -8,7 +8,7 @@ from sqlmodel import Session
 
 from backend.core.errors import ServiceError
 from backend.features.analysis.service import record_result, reserve_attempt
-from backend.features.chat import provider
+from backend.features.chat import provider, skills
 from backend.features.chat.connections import resolve
 from backend.features.chat.files import public_attachment
 from backend.features.chat.memory import model_context
@@ -234,6 +234,8 @@ async def generate(
             output_text = stored_message.content
             usage = {key: stored_message.usage.get(key, 0) for key in usage}
             resolve(session, settings, session.get(User, owner), model)
+        if skills.installed(settings.data_dir):
+            gateway = skills.SkillsGateway(gateway, settings.data_dir)
         if workspace_id:
             from backend.features.chat.workspace_tools import WorkspaceGateway
 
@@ -301,6 +303,10 @@ async def generate(
                         connection["workspace_context"] += (
                             " This is the Data & Operation Analysis tool: the user analyzes the project's Client Data files (CSV, Excel, PDF) kept in Zoho WorkDrive, and the get_active_tool zoho_link has a client_data summary listing them. You can only read: use the read-only WorkDrive tools to find and read those files. The analysis engine that computes figures and draws charts is not connected yet, so state only numbers you actually read in a file, say which file and sheet they come from, and never invent or estimate figures."
                         )
+            if reference := skills.instructions(settings.data_dir):
+                connection["workspace_context"] = (
+                    connection.get("workspace_context", "") + reference
+                )
             answered = {
                 v.get("call_id")
                 for v in context

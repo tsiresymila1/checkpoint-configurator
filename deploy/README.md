@@ -83,3 +83,16 @@ this changes the image, not the database schema.
 - `deploy/backup.sh` makes a consistent compressed copy of the SQLite database in `~/backups/studio` (kept 14 days).
   Schedule it on the server: `crontab -e` → `15 3 * * * bash $HOME/apps/studio/deploy/backup.sh >> $HOME/backups/backup.log 2>&1`
 - `scripts/deploy-manual.sh` deploys without GitHub Actions (tests, image build, transfer over SSH, backup, restart, check).
+
+## Reference skills for the chat assistant
+
+The assistant reads Markdown skills from the server's data folder: `.cpg-studio/skills/<name>/SKILL.md`
+(front matter `name` and `description`) plus optional `.md` files beside it. They are not part of the
+repository or the image, so private and licensed notes go here. No restart is needed. Copy one with:
+
+```bash
+ssh <host> 'mkdir -p ~/apps/studio/.cpg-studio/skills'
+scp -r .claude/skills/<name> <host>:apps/studio/.cpg-studio/skills/
+```
+
+Scripts in a skill are never run by the server.
