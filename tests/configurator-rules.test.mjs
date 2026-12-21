@@ -175,3 +175,9 @@ test('an agent that changes the bay type gets the row-end frame that goes with i
   const { config } = applyChanges('design', { skuIds: ['A'] }, skus, [{ key: 'bayType', value: 'right' }])
   assert.equal(config.endFrame, 'load')
 })
+
+test('a too short typed height raises each frame to its own need, not to the row end', () => {
+  const auto = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: 'auto' }).derived
+  const short = run({ levels: 2, bayType: 'left', endFrame: 'load', frameH: 72 }).derived
+  assert.deepEqual(short.frameHeights, auto.frameHeights)
+})

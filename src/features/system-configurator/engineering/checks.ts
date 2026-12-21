@@ -19,7 +19,7 @@ export function buildChecks(S, D, site = {}) {
   if (S.anchor === "custom" && S.anchorCustom.emb > S.anchorCustom.len)
     add("bad", `Anchor embedment ${S.anchorCustom.emb}" is longer than the anchor (${S.anchorCustom.len}").`);
   if (D.frameHAdjusted)
-    add("bad", `Frame height ${S.frameH}" cannot hold the top beam (${D.lv[D.B].top.toFixed(1)}"): raised to ${D.H}".`);
+    add("bad", `Frame height ${S.frameH}" cannot hold the top beam (${D.lv[D.B].top.toFixed(1)}"): raised to ${D.Hmid}".`);
   // A load taller than its opening goes through the beam above.
   for (let i = S.floorLoad ? 0 : 1; i < D.B; i++) {
     if (D.lv[i].org) continue;

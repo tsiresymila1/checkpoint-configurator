@@ -94,7 +94,7 @@ const groups = (S, D) => [
         o: [[0, "Flush with the top beam"], ...[6, 12, 18, 24].map((v) => [v, `${v} in above the top beam`])],
         u: "in",
         h:
-          S.frameH !== "auto"
+          S.frameH !== "auto" && !D.frameHAdjusted
             ? `Height typed below: ${D.Hmid}" (${+(D.Hmid - D.lv[D.B].top).toFixed(1)} in above the top beam). Choosing here gives the height back to this rule.`
             : D.tie
               ? "A cross tie passes over the load, so the frames go up to it."
