@@ -535,7 +535,6 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       {d.selected.length === 0 && <p className="study-note">No row selected · {rows.length} rows in the layout.</p>}
       {d.bay && lead?.id === d.bay.rowId && (
         <div className="study-design-row study-bay-card">
-          <WarehouseRowElevation study={study} name={rowName(rows, rows.indexOf(lead))} bays={result.bays.filter((b) => b.row === rows.indexOf(lead) + 1 && Math.abs(b.z - d.bay!.z0) < 0.01)} />
           <label className="study-field">
             <span>Row name</span>
             <Input aria-label="Row name" placeholder={`Row ${rows.indexOf(lead) + 1}`} maxLength={40} value={lead.name ?? ""} onChange={(e) => d.edit({ name: e.target.value })} />
@@ -569,7 +568,6 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
                 <span>Row name</span>
                 <Input aria-label="Row name" placeholder={`Row ${rows.indexOf(one) + 1}`} maxLength={40} value={one.name ?? ""} onChange={(e) => d.edit({ name: e.target.value })} />
               </label>
-              <WarehouseRowElevation study={study} name={rowName(rows, rows.indexOf(one))} bays={result.bays.filter((b) => b.row === rows.indexOf(one) + 1)} />
               <div className="study-fields">
                 <StudyNumber label="Distance from the left wall" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
                 <StudyNumber label="Distance from the front wall" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => d.edit({ z0, z1: Math.max(one.z1, z0 + rowSpec(study, one.productId).unit) })} />
@@ -716,6 +714,7 @@ export function BayCard({ designer: d, study }: { designer: RowDesigner; study: 
         </nav>
         <button type="button" aria-label="Close" onClick={() => { d.setBay(null); d.setSelected([]); }}>✕</button>
       </header>
+      <WarehouseRowElevation study={study} name={rowName(rows, index)} bays={bay ? [bay] : mine} />
       {bay ? (
         <>
           <Shelves designer={d} study={study} bay={bay} />

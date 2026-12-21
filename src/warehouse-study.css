@@ -778,3 +778,4 @@
 .study-frame.is-picked{outline:2px solid #e8890c;outline-offset:2px;border-radius:6px}
 .study-baycard .study-menu-row{display:flex;gap:6px}
 .study-baycard .study-menu-row button{flex:1;border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;padding:5px 6px;font:inherit;font-size:11px;cursor:pointer}
+.study-elevation{margin:0}

@@ -87,10 +87,18 @@ export default function SystemConfiguratorPage() {
     });
   };
 
-  // The Warehouse Wizard stores products in selective bays only, and takes a configuration that was designed.
+  // The Warehouse Wizard stores products in selective bays only.
   const canSend =
-    !!project && system === "selective" && !!active && Object.keys(active.config ?? {}).length > 0 &&
-    (user?.role === "admin" || !!user?.tools.includes("configurator"));
+    !!project && system === "selective" && !!active && (user?.role === "admin" || !!user?.tools.includes("configurator"));
+  const sendToWizard = () => {
+    // A bay never changed is not saved yet: it is kept as it stands, or the wizard would not find it.
+    if (!active.config)
+      persistCatalog({ ...catalog, activeConfigId: active.id, configs: catalog.configs.map((c) => (c.id === active.id ? { ...c, config: {} } : c)) });
+    navigate({
+      pathname: pathname.replace(/system-configurator$/, "configurator"),
+      search: "?" + new URLSearchParams({ step: "product", rack: active.id }),
+    });
+  };
 
   if (!project && busy) return <WorkspaceLoader />;
   return (
@@ -112,12 +120,7 @@ export default function SystemConfiguratorPage() {
               size="sm"
               variant="outline"
               title="Store every product of the warehouse study in this configuration"
-              onClick={() =>
-                navigate({
-                  pathname: pathname.replace(/system-configurator$/, "configurator"),
-                  search: "?" + new URLSearchParams({ step: "product", rack: active.id }),
-                })
-              }
+              onClick={sendToWizard}
             >
               <Warehouse size={15} /> Use in Warehouse Wizard
             </Button>

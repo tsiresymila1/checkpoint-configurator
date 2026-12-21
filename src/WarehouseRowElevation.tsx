@@ -16,11 +16,13 @@ export default function WarehouseRowElevation({ study, name, bays }: { study: St
     ground = 214,
     w = bay.depth * k,
     y = (feet: number) => ground - feet * k,
-    from = bay.from ?? 0;
+    from = bay.from ?? 0,
+    // The box stops where the drawing and its figures stop, so they are as large as the card allows.
+    view = Math.max(150, left + w + 66);
   return (
     <figure className="study-elevation" aria-label={`Elevation of ${name}`}>
-      <svg viewBox="0 0 330 240" role="img" style={{ width: "100%", height: "auto" }}>
-        <line x1={0} x2={330} y1={ground} y2={ground} stroke="currentColor" opacity={0.5} />
+      <svg viewBox={`0 0 ${view} 240`} role="img" style={{ width: "100%", maxHeight: 260 }}>
+        <line x1={0} x2={view} y1={ground} y2={ground} stroke="currentColor" opacity={0.5} />
         {[left, left + w].map((x) => (
           <rect key={x} x={x - 2} y={y(top)} width={4} height={top * k} fill="currentColor" opacity={0.55} />
         ))}
