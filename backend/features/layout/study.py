@@ -53,7 +53,7 @@ class Product(StrictInput):
     # 0 = automatic: as many levels as the clear height and the truck's reach allow.
     levels: int = Field(ge=0, le=40)
     mode: Literal["single", "double", "auto"]
-    pallet: Literal["CHEP GMA", "Euro", "Plastic", "Industrial", "Custom"]
+    pallet: Literal["CHEP GMA", "Chip pallet", "Euro", "Plastic", "Industrial", "Custom"]
     palletWidth: float = Field(gt=0, le=240)
     palletLength: float = Field(gt=0, le=240)
     weight: float | None = Field(default=None, ge=0, le=100000)
@@ -67,6 +67,61 @@ class Shift(StrictInput):
     outbound: int = Field(ge=0, le=100000)
     hours: float = Field(gt=0, le=24)
     operators: int = Field(ge=0, le=10000)
+
+
+class Gap(StrictInput):
+    z0: float
+    z1: float
+    trim: bool | None = None
+
+
+class Frame(StrictInput):
+    z: float
+    clear: float = Field(ge=0, le=80)
+
+
+class Shelf(StrictInput):
+    productId: str | None = Field(default=None, max_length=80)
+    at: float | None = Field(default=None, ge=0, le=80)
+    deck: Literal["mesh", "solid", "none"] | None = None
+    # Keys are positions on the level; JSON keys are text.
+    cells: dict[str, str] | None = Field(default=None, max_length=40)
+
+
+class BayEdit(StrictInput):
+    z: float
+    bay: Literal[1, 2, 3] | None = None
+    levels: int | None = Field(default=None, ge=0, le=40)
+    floor: bool | None = None
+    shelves: dict[str, Shelf] | None = Field(default=None, max_length=41)
+
+
+class RackRow(StrictInput):
+    """A row of racks placed by hand in the design view (feet)."""
+
+    id: str = Field(min_length=1, max_length=80)
+    name: str | None = Field(default=None, max_length=40)
+    productId: str = Field(min_length=1, max_length=80)
+    x: float
+    z0: float
+    z1: float
+    gaps: list[Gap] | None = Field(default=None, max_length=500)
+    bay: Literal[1, 2, 3] | None = None
+    levels: int | None = Field(default=None, ge=0, le=40)
+    floor: bool | None = None
+    guards: bool | None = None
+    frames: list[Frame] | None = Field(default=None, max_length=1000)
+    edits: list[BayEdit] | None = Field(default=None, max_length=500)
+
+
+class Tunnel(StrictInput):
+    id: str = Field(min_length=1, max_length=80)
+    x: float
+    z: float
+    length: float = Field(gt=0, le=1000)
+    width: float = Field(gt=0, le=1000)
+    dir: Literal["x", "z"]
+    clear: float | None = Field(default=None, ge=0, le=80)
 
 
 class WarehouseStudy(StrictInput):
@@ -88,6 +143,9 @@ class WarehouseStudy(StrictInput):
     ]
     # SKU Wizard products taken off the study on purpose: the link does not bring them back.
     dismissedSkuIds: list[str] = Field(default_factory=list, max_length=100)
+    rows: list[RackRow] | None = Field(default=None, max_length=1000)
+    rowsKey: str | None = Field(default=None, max_length=2000)
+    tunnels: list[Tunnel] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def consistent(self):

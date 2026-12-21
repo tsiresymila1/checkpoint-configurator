@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
-import { addRow, autoRows, autoSpan, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
+import { addRow, autoRows, autoSpan, moveRows, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
 
@@ -328,4 +328,10 @@ test("one level of one bay takes its own product, beam height and deck", () => {
   assert.equal(raised.shelves[1].productId, other.id);
   const low = layout({ ...s, rows: editShelf({ ...s, rows }, row.id, bay.z, 1, { at: 0.1 }) }).bays.filter((b) => b.row === 1)[1];
   assert.ok(low.shelves[1].y > 1);
+});
+test("rows move by a typed distance, and stay where they are when there is no room", () => {
+  const s = study(), row = { ...s.rows[0], z1: s.rows[0].z0 + 30 }, one = { ...s, rows: [row] };
+  const moved = moveRows(one, [row.id], 4, 6);
+  assert.deepEqual([moved[0].x, moved[0].z0, moved[0].z1], [row.x + 4, row.z0 + 6, row.z1 + 6]);
+  assert.equal(moveRows(one, [row.id], -1000, 0), undefined);
 });

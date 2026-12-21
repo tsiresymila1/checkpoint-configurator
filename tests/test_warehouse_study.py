@@ -241,3 +241,28 @@ def test_budget_lines_and_range_are_kept_and_bounded():
     priced["extras"] = {"guards": -1}
     with pytest.raises(ServiceError):
         validate_tool_settings("warehouse_budget", priced)
+
+
+def test_study_keeps_the_rows_and_tunnels_placed_by_hand():
+    value = study()
+    value["rowsKey"] = "[]"
+    value["rows"] = [
+        {
+            "id": "r",
+            "name": "Aisle A",
+            "productId": "p",
+            "x": 6,
+            "z0": 8,
+            "z1": 80,
+            "gaps": [{"z0": 20, "z1": 29, "trim": True}],
+            "frames": [{"z": 8, "clear": 5}],
+            "guards": True,
+            "edits": [{"z": 10, "levels": 3, "floor": False, "shelves": {"1": {"deck": "mesh", "at": 6, "cells": {"0": "p"}}}}],
+        }
+    ]
+    value["tunnels"] = [{"id": "t", "x": 6, "z": 40, "length": 20, "width": 9, "dir": "x", "clear": 14}]
+    validate_tool_settings("warehouse", value)
+
+    value["rows"][0]["unknown"] = 1
+    with pytest.raises(ServiceError):
+        validate_tool_settings("warehouse", value)

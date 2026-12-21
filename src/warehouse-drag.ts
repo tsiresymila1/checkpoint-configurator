@@ -55,10 +55,14 @@ type Drag =
 type Grab = { shiftKey: boolean; nativeEvent: MouseEvent };
 type Click = { nativeEvent: MouseEvent; preventDefault?: () => void; stopPropagation: () => void };
 
+/** A press that travels less than this (pixels) is a click: nothing moves. */
+const SLACK = 4;
+
 /** The gestures of the design mode, the same in the 2D plan and in 3D: move a row or a tunnel, drag the end of a row.
  *  `toPoint` turns a pointer into a place on the floor (feet); `grab` tells the view that a drag is on. */
 export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEvent) => Point | null, grab: (on: boolean) => void) {
   const drag = useRef<Drag | null>(null);
+  const press = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef({ study, design, toPoint, grab });
   latest.current = { study, design, toPoint, grab };
 
@@ -68,6 +72,10 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
         { study: s, design: ds, toPoint: at } = latest.current,
         p = d && at(event);
       if (!d || !p) return;
+      if (press.current) {
+        if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) < SLACK) return;
+        press.current = null;
+      }
       if (d.type === "tunnel") {
         const base = d.before.find((t) => t.id === d.id);
         if (base) ds.onTunnels(d.before.map((t) => (t.id === d.id ? moveTunnel(s, base, p.x - d.dx, p.z - d.dz) : t)));
@@ -131,7 +139,8 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       if (about.tunnelId) ds.onSelect([]);
       ds.onMenu({ x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, ...about });
     },
-    row(kind: "move" | "start" | "end", row: RackRow, e: Grab) {
+    /** `direct`: the press that selects also drags (the 2D plan, where nothing else is dragged from a row). */
+    row(kind: "move" | "start" | "end", row: RackRow, e: Grab, direct = false) {
       // Only the main button drags; the right one opens the menu.
       if (e.nativeEvent.button !== 0) return;
       const { design: ds, study: s } = latest.current;
@@ -143,10 +152,11 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
         return;
       }
       const picked = ds.selectedIds.includes(row.id) && ds.bay?.rowId !== row.id;
-      if (kind === "move" && !picked) return ds.onSelect([row.id]);
-      const ids = kind === "move" ? ds.selectedIds : [row.id];
+      if (kind === "move" && !picked && !direct) return ds.onSelect([row.id]);
+      const ids = kind === "move" && picked ? ds.selectedIds : [row.id];
       ds.onSelect(ids);
       const p = latest.current.toPoint(e.nativeEvent as PointerEvent);
+      press.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
       drag.current = { type: "row", kind, id: row.id, ids, before: s.rows ?? [], dx: p ? p.x - row.x : 0, dz: p ? p.z - row.z0 : 0 };
       latest.current.grab(true);
     },
@@ -159,6 +169,7 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       ds.onTunnel(t.id);
       if (!picked) return;
       const p = latest.current.toPoint(e.nativeEvent as PointerEvent);
+      press.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
       drag.current = { type: "tunnel", id: t.id, before: s.tunnels ?? [], dx: p ? p.x - t.x : 0, dz: p ? p.z - t.z : 0 };
       latest.current.grab(true);
     },

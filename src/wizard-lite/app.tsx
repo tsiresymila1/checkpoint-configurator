@@ -132,6 +132,7 @@ export default function App() {
             onChange={(study) => persist({ study })}
             canBudget
             design
+            layoutFirst
             title="WH Wizard Lite"
             initialBudget={saved.budget}
             onBudgetChange={(budget) => persist({ budget })}

@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
 import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowName, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, overBays, removeBay, scopeIds, setSideGap, shiftRow, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -326,6 +326,14 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     if (!moved) return setNote("The row cannot stand at that distance: it would overlap another row or leave the floor.");
     setRows(s.rows.map((r) => (r.id === row.id ? moved : r)), s.rows);
   };
+  /** The selected rows moved by a typed distance, towards one of the walls. */
+  const moveBy = (dx: number, dz: number) => {
+    const { study: s, selected: sel } = live.current;
+    if (!s.rows) return;
+    const moved = moveRows(s, sel, dx, dz);
+    if (!moved) return setNote("Not enough room to move that far: it would overlap another row or leave the floor.");
+    setRows(moved, s.rows);
+  };
   /** The building read on a plan: its rows are drawn again, around the areas kept free. */
   const applyPlan = (building: Study["building"], zones: Tunnel[]) => {
     setStudy((s) => ({ ...withRows({ ...s, building, rows: undefined }), tunnels: zones }));
@@ -368,9 +376,8 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
         const d = e.shiftKey ? 5 : 0.5,
           dx = key === "arrowleft" ? -d : key === "arrowright" ? d : 0,
           dz = key === "arrowup" ? -d : key === "arrowdown" ? d : 0,
-          next = s.rows.map((r) => (sel.includes(r.id) ? { ...shiftRow(r, dz), x: r.x + dx } : r)),
-          bad = rowConflicts({ ...s, rows: next });
-        if (!sel.some((id) => bad.has(id))) setRows(next, s.rows);
+          next = moveRows(s, sel, dx, dz);
+        if (next) setRows(next, s.rows);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -383,7 +390,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     rate, prices, setPrices, menu: active ? menu : null, setMenu,
     tunnelId, bay, detachPart, changeBay, shelf, setShelf, changeShelf, cell, pickCell, changeCell, deletePicked, dropLevel, multi, applyToPicks, deleteMulti, foot, setFoot, changeFoot, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
-    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, viewAsked: ruler.asked,
+    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, viewAsked: ruler.asked,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
     tape, toggleTape, place, hold, setPlaceProduct: (productId: string) => setPlace((now) => (now ? { ...now, productId } : now)), stopPlacing: () => setPlace(null), productHeld,
@@ -518,7 +525,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       <TunnelCard designer={d} study={study} />
       <h3>Design the layout</h3>
       <p className="study-note">
-        Click a pallet or beam to change it; Shift-click a row to select it whole. Drag a selected row to move, drag the end handles to span. Ctrl+D copies, Delete removes,
+        Click a rack to see its elevation, move it by a distance or change it. On the 2D plan, drag a row to move it; in 3D, double-click it first. Drag the end handles to span. Ctrl+D copies, Delete removes,
         Ctrl+Z undoes, arrows nudge. Rows snap to the walls, to neighbours and an aisle away.
       </p>
       <StudyNumber label="Copies per Duplicate" value={d.copies} min={1} max={30} step={1} onChange={d.setCopies} />
@@ -528,6 +535,12 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       {d.selected.length === 0 && <p className="study-note">No row selected · {rows.length} rows in the layout.</p>}
       {d.bay && lead?.id === d.bay.rowId && (
         <div className="study-design-row study-bay-card">
+          <WarehouseRowElevation study={study} name={rowName(rows, rows.indexOf(lead))} bays={result.bays.filter((b) => b.row === rows.indexOf(lead) + 1 && Math.abs(b.z - d.bay!.z0) < 0.01)} />
+          <label className="study-field">
+            <span>Row name</span>
+            <Input aria-label="Row name" placeholder={`Row ${rows.indexOf(lead) + 1}`} maxLength={40} value={lead.name ?? ""} onChange={(e) => d.edit({ name: e.target.value })} />
+          </label>
+          <MoveBy designer={d} />
           <BayControls designer={d} study={study} />
           {d.note && <p role="status" className="study-note">{d.note}</p>}
           <Button variant="outline" onClick={d.tunnelBay}><Plus size={14} /> Add tunnel here</Button>
@@ -549,6 +562,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
               options={study.products.map((p) => ({ value: p.id, label: p.name }))}
             />
           </label>
+          <MoveBy designer={d} />
           {one && (
             <>
               <label className="study-field">
@@ -924,6 +938,22 @@ function SideGaps({ designer: d, study, row }: { designer: RowDesigner; study: S
       {(["left", "right"] as const).map((side) => (
         <StudyNumber key={side} label={`${side === "left" ? "Left" : "Right"}: to ${gaps[side].id ? "next row" : "wall clearance"}`} unit="ft" value={Math.round(gaps[side].gap * 100) / 100} min={0} max={study.building.width} step={0.5} onChange={(gap) => d.moveSide(row, side, gap)} />
       ))}
+    </div>
+  );
+}
+
+/** A distance to type and a wall to move towards. */
+function MoveBy({ designer: d }: { designer: RowDesigner }) {
+  const [feet, setFeet] = useState(4);
+  const ways: [string, number, number][] = [["← Left", -1, 0], ["Right →", 1, 0], ["↑ Front", 0, -1], ["Back ↓", 0, 1]];
+  return (
+    <div className="study-move">
+      <StudyNumber label={d.selected.length > 1 ? "Move these rows by" : "Move this row by"} unit="ft" value={feet} min={0.5} max={1000} step={0.5} onChange={setFeet} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "6px 0" }}>
+        {ways.map(([label, x, z]) => (
+          <Button key={label} variant="outline" size="sm" onClick={() => d.moveBy(x * feet, z * feet)}>{label}</Button>
+        ))}
+      </div>
     </div>
   );
 }

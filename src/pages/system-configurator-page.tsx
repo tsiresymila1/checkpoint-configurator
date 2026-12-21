@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { Warehouse } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/auth-provider";
 import { useProject } from "@/features/projects/project-provider";
 import { useCatalog } from "@/features/catalog/use-catalog";
 import { systemOfProduct } from "@/features/system-configurator/systems";
@@ -19,6 +22,9 @@ export default function SystemConfiguratorPage() {
   const { project, updateTool, busy } = useProject();
   const { catalog: catalogData } = useCatalog();
   const [system, setSystem] = useState("selective");
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
   const skus = useMemo(
     () => configuratorSkus(skuCatalog(project?.tool_settings.pallet, project?.name).products),
@@ -81,6 +87,11 @@ export default function SystemConfiguratorPage() {
     });
   };
 
+  // The Warehouse Wizard stores products in selective bays only, and takes a configuration that was designed.
+  const canSend =
+    !!project && system === "selective" && !!active && Object.keys(active.config ?? {}).length > 0 &&
+    (user?.role === "admin" || !!user?.tools.includes("configurator"));
+
   if (!project && busy) return <WorkspaceLoader />;
   return (
     <div className="main-content system-configurator-page">
@@ -96,6 +107,21 @@ export default function SystemConfiguratorPage() {
         <div className="system-configurator-heading-actions">
           {project && <SystemConfiguratorConfigEditor catalog={catalog} onChange={persistCatalog} />}
           <span ref={setExportSlot} />
+          {canSend && (
+            <Button
+              size="sm"
+              variant="outline"
+              title="Store every product of the warehouse study in this configuration"
+              onClick={() =>
+                navigate({
+                  pathname: pathname.replace(/system-configurator$/, "configurator"),
+                  search: "?" + new URLSearchParams({ step: "product", rack: active.id }),
+                })
+              }
+            >
+              <Warehouse size={15} /> Use in Warehouse Wizard
+            </Button>
+          )}
         </div>
       </div>
       {!project && (

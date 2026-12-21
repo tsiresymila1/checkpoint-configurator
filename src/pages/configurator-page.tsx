@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AutomationConfigurator from "@/AutomationConfigurator";
 import { skuCatalog } from "@/features/projects/sku-products";
 import { ToolInteractionProvider } from "@/features/chat/tool-interaction";
@@ -18,13 +18,19 @@ export default function ConfiguratorPage() {
   const [mode, setMode] = useState<"study" | "automation">("study");
   // Budget Hub deep links here with ?step=budget so the study opens on that step.
   // Without a step parameter the wizard starts at its first step.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { key } = useLocation();
   const stepParam = searchParams.get("step");
   const initialStep = stepParam ?? "building";
   useEffect(() => {
     if (stepParam) setMode("study");
   }, [stepParam, key]);
+  // The System Configurator sends a configuration here once: the address does not keep asking for it.
+  const useRack = searchParams.get("rack") ?? undefined;
+  const rackUsed = useCallback(
+    () => setSearchParams((now) => { const next = new URLSearchParams(now); next.delete("rack"); return next; }, { replace: true }),
+    [setSearchParams],
+  );
   const { user } = useAuth(),
     { project, updateTool, busy, toolEpoch } = useProject();
   const catalog = useMemo(
@@ -67,6 +73,9 @@ export default function ConfiguratorPage() {
           initialSettings={project.tool_settings.warehouse}
           skuProducts={catalog.products}
           link={link}
+          design
+          useRack={useRack}
+          onRackUsed={rackUsed}
           requirements={project.requirements}
           productDefaults={palletProductDefaults(
             catalog.products.find((p) => p.id === catalog.activeProductId)

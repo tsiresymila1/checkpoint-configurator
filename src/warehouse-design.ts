@@ -68,6 +68,14 @@ export function snapMove(s: Study, row: RackRow, x: number, z0: number) {
   return shiftRow({ ...row, x: nx }, nz - row.z0);
 }
 
+/** Rows moved by a distance (feet): dx towards the right wall, dz towards the back wall. Undefined when one of them
+ *  would leave the floor or overlap another row. */
+export function moveRows(s: Study, ids: string[], dx: number, dz: number): RackRow[] | undefined {
+  const rows = (s.rows ?? []).map((r) => (ids.includes(r.id) ? { ...shiftRow(r, dz), x: r.x + dx } : r)),
+    bad = rowConflicts({ ...s, rows });
+  return ids.some((id) => bad.has(id)) ? undefined : rows;
+}
+
 /** A row moved along the building; the gaps in it go with it. */
 export const shiftRow = (row: RackRow, dz: number): RackRow => ({
   ...row,

@@ -91,6 +91,9 @@ export default function WarehouseStudy({
   productDefaults,
   skuProducts = [],
   design = false,
+  layoutFirst = false,
+  useRack,
+  onRackUsed,
   title = "WH Wizard",
   planKey,
   link,
@@ -100,8 +103,13 @@ export default function WarehouseStudy({
   link?: { racks: NonNullable<Product["rack"]>[]; bom: (study: Study) => ReturnType<typeof warehouseBom> };
   /** The figures read from the client's brief. */
   requirements?: Requirement[];
-  /** Design mode (Warehouse Wizard Lite): the storage step is edited in the 3D view, row by row. */
+  /** Design mode: the storage step is edited in the 3D view, row by row. */
   design?: boolean;
+  /** The racking is designed before the operation data (Warehouse Wizard Lite). */
+  layoutFirst?: boolean;
+  /** A System Configurator configuration to store every product in, asked from there. */
+  useRack?: string;
+  onRackUsed?: () => void;
   title?: string;
   /** Where the imported plan is kept in this browser: one per project. */
   planKey?: string;
@@ -153,6 +161,12 @@ export default function WarehouseStudy({
     });
   }, [link]);
   useEffect(() => {
+    const rack = useRack && link?.racks.find((r) => r.configId === useRack);
+    if (!rack) return;
+    setStudy((s) => ({ ...s, system: "Single Selective", products: s.products.map((p) => ({ ...p, rack })) }));
+    onRackUsed?.();
+  }, [useRack, link, onRackUsed]);
+  useEffect(() => {
     setStudy((s) => {
       const products = syncSkuProducts(
         s.products,
@@ -164,11 +178,11 @@ export default function WarehouseStudy({
         : { ...s, products };
     });
   }, [skuProducts]);
-  // Warehouse Wizard Lite designs the racking first: the operation data comes just before the budget.
+  // With the layout first, the operation data comes just before the budget.
   const stepIds: StepId[] = [
     "building",
     "product",
-    ...((design ? ["mhe", "storage", "operation"] : ["operation", "mhe", "storage"]) as StepId[]),
+    ...((layoutFirst ? ["mhe", "storage", "operation"] : ["operation", "mhe", "storage"]) as StepId[]),
     ...(canBudget ? (["budget"] as const) : []),
     "report",
   ];

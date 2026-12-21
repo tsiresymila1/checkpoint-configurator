@@ -90,7 +90,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
               fill={bad ? RED : TEAL} fillOpacity={bad ? 0.35 : selected ? 0.25 : 0}
               stroke={bad ? RED : selected ? TEAL : "none"} strokeWidth={0.5}
               style={{ cursor: "grab" }}
-              onPointerDown={(e) => { e.stopPropagation(); gesture.row("move", row, e); }}
+              onPointerDown={(e) => { e.stopPropagation(); gesture.row("move", row, e, true); }}
               onContextMenu={(e) => gesture.menu(e, { rowId: row.id })}
               onDragOver={(e) => { if (e.dataTransfer.types.includes(GUARD_DRAG)) e.preventDefault(); }}
               onDrop={(e) => { if (e.dataTransfer.types.includes(GUARD_DRAG)) { e.preventDefault(); design.onGuard(row.id); } }}

@@ -26,7 +26,7 @@ export default function ElevationReportButton({
   const key = "sysconf.elevation-report." + (source.projectId || "none");
   const [list, setList] = useState<ReportElevation[] | null>(null);
   const [draft, setDraft] = useState<Draft>({});
-  /** Which configurations go in the PDF, by name: all of them until the person unticks one. */
+  /** The configurations left out of the PDF, by name: at first all but the one on screen. */
   const [off, setOff] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
 
@@ -38,8 +38,9 @@ export default function ElevationReportButton({
       /* the fields start from the project */
     }
     setError("");
-    setOff(new Set());
     const elevations = source.configs.map(describe).filter((e): e is ReportElevation => !!e);
+    const current = source.configs.find((c) => c.id === source.activeId)?.name;
+    setOff(new Set(elevations.some((e) => e.name === current) ? elevations.filter((e) => e.name !== current).map((e) => e.name) : []));
     const start: Draft = {};
     if (source.prefill.clearHeightIn > 0) for (const e of elevations) start["ceiling:" + e.name] = String(source.prefill.clearHeightIn);
     // What was typed for the last report of this project comes before what the project says.
