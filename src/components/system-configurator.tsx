@@ -31,10 +31,15 @@ import {
 import { Bay2D, BayMenu, type BayMenuState } from "@/features/system-configurator/bay-views";
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
-import { briefFromProject, designFromBrief, type Design, type Requirement } from "@/features/system-configurator/agents/pipeline";
+import { briefFromProject, designFromBrief, designVariants, type Design, type Requirement } from "@/features/system-configurator/agents/pipeline";
+import { parseNeed } from "@/features/system-configurator/agents/needs";
+import { evaluate } from "@/features/system-configurator/domain/evaluate";
+import { Textarea } from "@/components/ui/textarea";
 import { bomCsv, kindLabel, totalBom, totalCsv, type BomRow } from "@/features/system-configurator/domain/bom-total";
 import { buildAssemblyPdf } from "@/features/system-configurator/assembly-pdf";
 import ElevationReportButton, { type ElevationReportSource } from "@/features/system-configurator/elevation-report-dialog";
+
+export type DraftNotes = { text: string; made: string[]; understood: string[]; notes: string[]; questions: string[] } | null;
 
 type Props = {
   skus?: any[];
@@ -43,6 +48,11 @@ type Props = {
   onUpdate?: (payload: any) => void;
   /** The configurations of the open project, for the Elevation report that gathers them all. */
   sign?: ElevationReportSource;
+  /** Configurations drafted from a description: the page keeps them with the project. */
+  onDrafts?: (drafts: { name: string; config: any; summary: any }[]) => void;
+  /** What was read and made, kept by the page: showing a draft changes the configuration on screen, which starts this panel again. */
+  draftNotes?: DraftNotes;
+  onDraftNotes?: (notes: DraftNotes) => void;
   /** Where the "Elevation report" button goes: the top of the page, beside the configuration picker. */
   exportSlot?: HTMLElement | null;
 };
@@ -928,7 +938,42 @@ function ProjectBom({ storageKey, list }: { storageKey: string; list: ProjectCon
 }
 
 /** Runs the three agents on what the project knows, and says what was decided and what still has to be asked. */
-function AutoDesign({ snapshot, engine, clearHeightIn, requirements }: { snapshot: ConfiguratorSnapshot; engine: () => ConfiguratorEngine | null; clearHeightIn: number; requirements?: Requirement[] }) {
+function AutoDesign({ snapshot, engine, clearHeightIn, requirements, onDrafts, memory, remember }: { snapshot: ConfiguratorSnapshot; engine: () => ConfiguratorEngine | null; clearHeightIn: number; requirements?: Requirement[]; onDrafts?: Props["onDrafts"]; memory?: DraftNotes; remember?: Props["onDraftNotes"] }) {
+  const [typed, setTyped] = useState(""),
+    [local, setLocal] = useState<DraftNotes>(null);
+  const text = memory?.text ?? typed,
+    drafted = memory ?? local;
+  const setText = (value: string) => { setTyped(value); if (memory) remember?.({ ...memory, text: value }); };
+  /** The sentence is read, a draft is made for each width of bay that passes, and they are kept as configurations to check. */
+  const draft = () => {
+    const need = parseNeed(text),
+      notes = [...need.ignored.map((x) => `Not understood: “${x}”`)],
+      skus = snapshot.skus as { id: string; name: string; l: number; w: number; h: number; wt: number }[];
+    let chosen = skus.filter((k) => snapshot.config.skuIds.includes(k.id));
+    const p = need.pallet;
+    if (p.l || p.w || p.h || p.wt) {
+      const same = (a?: number, b?: number, slack = 1) => !a || Math.abs(a - (b ?? 0)) <= slack;
+      const match = skus.find((k) => same(p.l, k.l) && same(p.w, k.w) && same(p.h, k.h) && (!p.wt || Math.abs(p.wt - k.wt) <= k.wt * 0.05));
+      if (match) chosen = [match];
+      else notes.push("No product of the project has the pallet described: the products ticked were used. Add it in the SKU Wizard, then draft again.");
+    }
+    const asked = need.floorPallets === undefined ? undefined : need.floorPallets;
+    const brief = briefFromProject(chosen.length ? chosen : skus.slice(0, 1), need.clearHeightIn ?? clearHeightIn, need.requirements.length ? need.requirements : requirements);
+    if (asked !== undefined) brief.requirements.floorPallets = asked;
+    const variants = designVariants(brief, snapshot.config);
+    const drafts = variants.map((v) => ({
+      name: `Draft – ${v.pallets} pallet${v.pallets > 1 ? "s" : ""} per level, ${v.levels + (brief.requirements.floorPallets === false ? 0 : 1)} levels`,
+      config: v.proposal.config,
+      summary: evaluate(v.proposal.config, skus, brief.site).derived,
+    }));
+    if (drafts.length) {
+      if (onDrafts) onDrafts(drafts);
+      else engine()?.applyProposal(variants[0].proposal.config);
+    } else notes.push("No width of bay passes the checks with this description.");
+    const notesOut = { text, made: drafts.map((d) => d.name), understood: need.understood, notes, questions: brief.openQuestions };
+    setLocal(notesOut);
+    remember?.(notesOut);
+  };
   const [result, setResult] = useState<(Design & { assumptions: string[]; openQuestions: string[] }) | null>(null);
   const run = () => {
     const chosen = snapshot.skus.filter((k) => snapshot.config.skuIds.includes(k.id));
@@ -942,6 +987,19 @@ function AutoDesign({ snapshot, engine, clearHeightIn, requirements }: { snapsho
     <div className="auto-design">
       <Button type="button" onClick={run}>Propose a design</Button>
       <small>Uses the products ticked, the building height and the confirmed requirements. Undo brings yours back.</small>
+      <label className="auto-design-text">
+        <b>Describe what you need</b>
+        <Textarea aria-label="Describe what you need" rows={3} placeholder="4 levels high, 22 ft clear height, 12 ft aisle, 600 positions, pallets 48x40x60 in, 2500 lb" value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <Button type="button" variant="outline" disabled={!text.trim()} onClick={draft}>Draft configurations from this text</Button>
+      {drafted && (
+        <div className="auto-design-result" role="status" aria-label="Drafts made">
+          {drafted.made.length ? list("Drafts made, to check before use", drafted.made) : null}
+          {list("Understood", drafted.understood)}
+          {list("Not applied", drafted.notes)}
+          {list("To ask the client", drafted.questions)}
+        </div>
+      )}
       {result && (
         <div className="auto-design-result" role="status">
           {result.proposal ? list("Proposed", result.proposal.rationale) : list("No layout passes", result.report.checks.filter((c) => c.s === "bad").map((c) => c.t))}
@@ -954,7 +1012,7 @@ function AutoDesign({ snapshot, engine, clearHeightIn, requirements }: { snapsho
   );
 }
 
-export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate, sign, exportSlot }: Props) {
+export default function SystemConfigurator({ skus, savedConfig, configPanelHeader, onUpdate, sign, exportSlot, onDrafts, draftNotes, onDraftNotes }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ConfiguratorEngine | null>(null);
   const [snapshot, setSnapshot] = useState<ConfiguratorSnapshot | null>(null);
@@ -1077,7 +1135,7 @@ export default function SystemConfigurator({ skus, savedConfig, configPanelHeade
       <main>
         <aside id="config">
           {configPanelHeader}
-          {snapshot && <AutoDesign snapshot={snapshot} engine={() => engineRef.current} clearHeightIn={clearHeightIn} requirements={sign?.prefill.requirements} />}
+          {snapshot && <AutoDesign snapshot={snapshot} engine={() => engineRef.current} clearHeightIn={clearHeightIn} requirements={sign?.prefill.requirements} onDrafts={onDrafts} memory={draftNotes} remember={onDraftNotes} />}
           {groups.map((group, index) => (
             <Fragment key={group.title}>
               <details className="grp" name="configurator-step" open={index === 0}>

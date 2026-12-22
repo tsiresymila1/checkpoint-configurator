@@ -13,7 +13,7 @@ import {
 import { skuCatalog } from "@/features/projects/sku-products";
 import { configuratorSkus } from "@/features/system-configurator/skus";
 import WorkspaceLoader from "@/components/workspace-loader";
-import SystemConfigurator from "@/components/system-configurator";
+import SystemConfigurator, { type DraftNotes } from "@/components/system-configurator";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
 import SystemConfiguratorConfigEditor from "@/features/system-configurator/config-editor";
 import { Select } from "@/components/ui/select";
@@ -26,6 +26,7 @@ export default function SystemConfiguratorPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
+  const [draftNotes, setDraftNotes] = useState<DraftNotes>(null);
   const skus = useMemo(
     () => configuratorSkus(skuCatalog(project?.tool_settings.pallet, project?.name).products),
     [project?.tool_settings.pallet, project?.name],
@@ -85,6 +86,13 @@ export default function SystemConfiguratorPage() {
       activeConfigId: currentCatalog.activeConfigId,
       configs,
     });
+  };
+
+  /** Configurations drafted from a description: added to the project, the first one on screen. */
+  const addDrafts = (drafts: { name: string; config: any; summary: any }[]) => {
+    const { catalog: current } = latest.current;
+    const made = drafts.map((d) => ({ id: crypto.randomUUID(), ...d }));
+    persistCatalog({ ...current, activeConfigId: made[0].id, configs: [...current.configs, ...made] });
   };
 
   // The Warehouse Wizard stores products in selective bays only.
@@ -149,6 +157,9 @@ export default function SystemConfiguratorPage() {
           </div>
         }
         onUpdate={onUpdate}
+        onDrafts={project ? addDrafts : undefined}
+        draftNotes={draftNotes}
+        onDraftNotes={setDraftNotes}
         exportSlot={exportSlot}
         sign={
           project && active

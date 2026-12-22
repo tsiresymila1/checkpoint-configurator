@@ -1,4 +1,4 @@
-import { autoLayout, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
+import { autoLayout, buildingResult, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
 
 /** Pure rules of the design mode of the 3D view: where rows start, how they snap, how far they can span. */
 const STEP = 0.5;
@@ -48,7 +48,7 @@ export function spanLimits(s: Study, row: RackRow) {
 }
 
 /** A row dragged to (x, z0): clamped to the floor, and drawn to the neighbours' edges, an aisle away from them, or the walls. */
-export function snapMove(s: Study, row: RackRow, x: number, z0: number) {
+export function snapMove(s: Study, row: RackRow, x: number, z0: number, snap = true) {
   const b = s.building,
     w = widthOf(s, row),
     length = row.z1 - row.z0,
@@ -57,10 +57,14 @@ export function snapMove(s: Study, row: RackRow, x: number, z0: number) {
     xMax = b.width - b.right - w,
     zMax = b.length - b.back - length;
   const near = (value: number, candidates: number[]) => {
+    if (!snap) return Math.round(value * 100) / 100;
     const best = candidates.reduce((a, c) => (Math.abs(c - value) < Math.abs(a - value) ? c : a), Infinity);
     return Math.abs(best - value) <= SNAP ? best : round(value);
   };
-  const xs = [b.left, xMax, ...others.flatMap((o) => [o.x + widthOf(s, o), o.x + widthOf(s, o) + aisle, o.x - w, o.x - w - aisle])],
+  // A column line: the row stands against its clearance, on either side, so the column can sit between two rows.
+  const half = b.columnWidth / 2 + b.columnGap,
+    lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
+    xs = [b.left, xMax, ...lines.flatMap((c) => [c - half - w, c + half]), ...others.flatMap((o) => [o.x + widthOf(s, o), o.x + widthOf(s, o) + aisle, o.x - w, o.x - w - aisle])],
     zs = [b.front, zMax, ...others.flatMap((o) => [o.z1, o.z0 - length, o.z0, o.z1 - length])];
   const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
   const nx = clamp(near(x, xs), b.left, xMax),
@@ -386,16 +390,16 @@ export function moveTunnel(s: Study, t: Tunnel, x: number, z: number): Tunnel {
 }
 
 /** An end of a row dragged to z: whole bays, and the whole free span when it is close (auto span). */
-export function snapEnd(s: Study, row: RackRow, end: "start" | "end", z: number) {
+export function snapEnd(s: Study, row: RackRow, end: "start" | "end", z: number, snap = true) {
   const unit = rowSpec(s, row.productId).unit,
     { min, max } = spanLimits(s, row);
   if (end === "end") {
     let z1 = row.z0 + Math.max(1, Math.round((z - row.z0) / unit)) * unit;
-    if (z1 > max || Math.abs(z - max) <= unit * 1.5) z1 = max;
+    if (z1 > max || (snap && Math.abs(z - max) <= unit * 1.5)) z1 = max;
     return { ...row, z1: Math.max(row.z0 + unit, z1) };
   }
   let z0 = row.z1 - Math.max(1, Math.round((row.z1 - z) / unit)) * unit;
-  if (z0 < min || Math.abs(z - min) <= unit * 1.5) z0 = min;
+  if (z0 < min || (snap && Math.abs(z - min) <= unit * 1.5)) z0 = min;
   return { ...row, z0: Math.min(row.z1 - unit, z0) };
 }
 
@@ -541,4 +545,82 @@ export function setSideGap(s: Study, row: RackRow, side: "left" | "right", gap: 
     x = side === "left" ? near.edge + gap : near.edge - gap - widthOf(s, row),
     moved = { ...row, x };
   return rowConflicts({ ...s, rows: (s.rows ?? []).map((r) => (r.id === row.id ? moved : r)) }).has(row.id) ? undefined : moved;
+}
+
+/** A guide line on the floor: what a row is lined up with, or the gap it keeps. */
+export type Guide = { x0: number; z0: number; x1: number; z1: number; label?: string };
+
+/** What the selected rows are lined up with: walls, edges of other rows, the aisle kept, a column between two rows. */
+export function snapGuides(s: Study, ids: string[]): Guide[] {
+  const b = s.building,
+    rows = s.rows ?? [],
+    aisle = aisleOf(s),
+    half = b.columnWidth / 2 + b.columnGap,
+    lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
+    out: Guide[] = [],
+    same = (a: number, c: number) => Math.abs(a - c) < 0.02;
+  for (const r of rows.filter((x) => ids.includes(x.id))) {
+    const w = widthOf(s, r);
+    if (same(r.x, b.left)) out.push({ x0: b.left, z0: r.z0, x1: b.left, z1: r.z1, label: "wall" });
+    if (same(r.x + w, b.width - b.right)) out.push({ x0: b.width - b.right, z0: r.z0, x1: b.width - b.right, z1: r.z1, label: "wall" });
+    if (same(r.z0, b.front)) out.push({ x0: r.x, z0: b.front, x1: r.x + w, z1: b.front, label: "wall" });
+    if (same(r.z1, b.length - b.back)) out.push({ x0: r.x, z0: b.length - b.back, x1: r.x + w, z1: b.length - b.back, label: "wall" });
+    for (const c of lines) {
+      if (same(r.x + w + half, c)) out.push({ x0: c, z0: r.z0, x1: c, z1: r.z1, label: "column" });
+      if (same(r.x - half, c)) out.push({ x0: c, z0: r.z0, x1: c, z1: r.z1, label: "column" });
+    }
+    for (const o of rows.filter((x) => !ids.includes(x.id))) {
+      const ow = widthOf(s, o),
+        over = r.z0 < o.z1 - 1e-6 && r.z1 > o.z0 + 1e-6,
+        z0 = Math.min(r.z0, o.z0),
+        z1 = Math.max(r.z1, o.z1);
+      if (over) {
+        for (const [edge, from] of [[r.x, o.x + ow], [o.x, r.x + w]] as const) {
+          const gap = edge - from;
+          if (same(gap, 0)) out.push({ x0: edge, z0, x1: edge, z1, label: "flush" });
+          else if (same(gap, aisle)) out.push({ x0: from, z0: Math.max(r.z0, o.z0), x1: edge, z1: Math.max(r.z0, o.z0), label: `aisle ${aisle} ft` });
+        }
+      }
+      if (r.x < o.x + ow - 1e-6 && r.x + w > o.x + 1e-6) {
+        if (same(r.z0, o.z1)) out.push({ x0: Math.min(r.x, o.x), z0: r.z0, x1: Math.max(r.x + w, o.x + ow), z1: r.z0, label: "flush" });
+        if (same(r.z1, o.z0)) out.push({ x0: Math.min(r.x, o.x), z0: r.z1, x1: Math.max(r.x + w, o.x + ow), z1: r.z1, label: "flush" });
+      }
+      for (const [a, c] of [[r.z0, o.z0], [r.z1, o.z1]] as const) if (same(a, c) && over) out.push({ x0: Math.min(r.x, o.x), z0: a, x1: Math.max(r.x + w, o.x + ow), z1: a, label: "aligned" });
+    }
+  }
+  return out;
+}
+
+/** The rows a rectangle picks, AutoCAD style: drawn from the left, only the rows inside it; from the right, every row it touches. */
+export function rowsInBox(s: Study, box: { x0: number; z0: number; x1: number; z1: number }): string[] {
+  const crossing = box.x1 < box.x0,
+    x0 = Math.min(box.x0, box.x1),
+    x1 = Math.max(box.x0, box.x1),
+    z0 = Math.min(box.z0, box.z1),
+    z1 = Math.max(box.z0, box.z1);
+  return (s.rows ?? [])
+    .filter((r) => {
+      const w = widthOf(s, r);
+      return crossing ? r.x < x1 && r.x + w > x0 && r.z0 < z1 && r.z1 > z0 : r.x >= x0 && r.x + w <= x1 && r.z0 >= z0 && r.z1 <= z1;
+    })
+    .map((r) => r.id);
+}
+
+/** Two neighbouring rows set apart so that a column stands between them: the column line closest to the pair, its
+ *  clearance on each side. Undefined when the two are not side by side, or when they would not fit there. */
+export function straddleColumn(s: Study, ids: string[]): RackRow[] | undefined {
+  const rows = s.rows ?? [],
+    pair = rows.filter((r) => ids.includes(r.id));
+  if (pair.length !== 2) return undefined;
+  const [a, c] = pair[0].x <= pair[1].x ? pair : [pair[1], pair[0]],
+    wa = widthOf(s, a),
+    b = s.building,
+    half = b.columnWidth / 2 + b.columnGap,
+    middle = (a.x + wa + c.x) / 2,
+    lines = buildingResult(b).columns.filter((x) => x.z === 0).map((x) => x.x),
+    line = lines.reduce((best, x) => (Math.abs(x - middle) < Math.abs(best - middle) ? x : best), Infinity);
+  if (!Number.isFinite(line)) return undefined;
+  const next = rows.map((r) => (r.id === a.id ? { ...r, x: line - half - wa } : r.id === c.id ? { ...r, x: line + half } : r)),
+    bad = rowConflicts({ ...s, rows: next });
+  return ids.some((id) => bad.has(id)) ? undefined : next;
 }

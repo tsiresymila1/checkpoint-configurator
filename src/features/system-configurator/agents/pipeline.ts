@@ -77,3 +77,43 @@ export function designFromBrief(brief: ClientBrief, current: Record<string, unkn
     }
   return { proposal: null, report: refused };
 }
+
+export type Variant = { pallets: 1 | 2 | 3; levels: number; proposal: DesignProposal; report: EngineeringReport };
+
+/** One draft for each width of bay that passes: one, two or three pallets per level, each as high as the building and
+ *  the requirements allow. The widths that do not pass are left out. */
+export function designVariants(brief: ClientBrief, current: Record<string, unknown> = {}): Variant[] {
+  const site = brief.site,
+    most = brief.requirements.beamLevels ?? (site.clearHeightIn ? 10 : 3);
+  const start = {
+    ...current,
+    skuIds: brief.skus.map((k) => k.id),
+    levelOpen: [],
+    floorLoad: brief.requirements.floorPallets ?? true,
+    frameH: "auto",
+    frameD: "auto",
+    beamLen: "auto",
+    beamSize: "auto",
+    tie: "auto",
+    ...(brief.requirements.aisleIn ? { aisle: brief.requirements.aisleIn } : {}),
+  };
+  const out: Variant[] = [];
+  for (const pallets of [2, 1, 3] as const)
+    for (let levels = Math.min(10, most); levels >= 1; levels--) {
+      const config = evaluate({ ...start, levels, pallets }, brief.skus, site).config,
+        report = reviewConfiguration(config, brief.skus, site);
+      if (report.verdict === "fail") continue;
+      const { derived } = evaluate(config, brief.skus, site),
+        rationale = [
+          `${levels} beam level(s), ${pallets} pallet(s) per level, ${Math.round(derived.beamLength)}" beams.`,
+          `Frame ${derived.H}" high, top of load ${derived.topOfLoad.toFixed(0)}"${site.clearHeightIn ? ` under a ${site.clearHeightIn}" clear height` : ""}.`,
+        ];
+      if (brief.requirements.palletPositions) {
+        const perBay = pallets * (levels + (start.floorLoad ? 1 : 0));
+        rationale.push(`${perBay} positions per bay: ${Math.ceil(brief.requirements.palletPositions / perBay)} bays for the ${brief.requirements.palletPositions} positions asked.`);
+      }
+      out.push({ pallets, levels, proposal: { config, rationale }, report });
+      break;
+    }
+  return out;
+}

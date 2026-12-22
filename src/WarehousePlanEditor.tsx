@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { layout, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
+import { rowsInBox } from "./warehouse-design";
 import { GUARD_DRAG, useRowDrag, type Design, type Measure } from "./warehouse-drag";
 
 const TEAL = "#258f89";
@@ -50,6 +51,9 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
   const toPoint = (event: PointerEvent) => pointIn(svg.current, event);
   const gesture = useRowDrag(study, design, toPoint, (on) => { if (svg.current) svg.current.style.cursor = on ? "grabbing" : ""; });
   const corner = useRef<{ x: number; z: number } | null>(null);
+  // A rectangle dragged on the empty floor picks rows, as in AutoCAD: from the left the rows inside it, from the right every row it touches.
+  const lasso = useRef<{ x: number; z: number; px: number; py: number; shift: boolean; on: boolean } | null>(null);
+  const [marquee, setMarquee] = useState<{ x0: number; z0: number; x1: number; z1: number } | null>(null);
   const stretch = (e: React.PointerEvent) => {
     const a = corner.current, p = a && toPoint(e.nativeEvent);
     if (a && p) design.block?.onRect({ x0: a.x, z0: a.z, x1: p.x, z1: p.z });
@@ -78,7 +82,33 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
   const loneBays = lone ? result.bays.filter((x) => x.row === rows.indexOf(lone) + 1) : [];
   return (
     <g className="plan-editor">
-      <rect x={0} y={0} width={b.width} height={b.length} fill="transparent" onPointerDown={() => { design.onSelect([]); design.onTunnel(null); design.onBay(null); }} />
+      <rect x={0} y={0} width={b.width} height={b.length} fill="transparent" data-testid="plan-floor"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const p = toPoint(e.nativeEvent);
+          if (!e.shiftKey) { design.onSelect([]); design.onTunnel(null); design.onBay(null); }
+          if (p) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            lasso.current = { ...p, px: e.clientX, py: e.clientY, shift: e.shiftKey, on: false };
+          }
+        }}
+        onPointerMove={(e) => {
+          const a = lasso.current, p = a && toPoint(e.nativeEvent);
+          if (!a || !p) return;
+          if (!a.on && Math.hypot(e.clientX - a.px, e.clientY - a.py) < 4) return;
+          a.on = true;
+          setMarquee({ x0: a.x, z0: a.z, x1: p.x, z1: p.z });
+        }}
+        onPointerUp={(e) => {
+          const a = lasso.current, p = a && toPoint(e.nativeEvent);
+          lasso.current = null;
+          setMarquee(null);
+          if (!a?.on || !p) return;
+          const ids = rowsInBox(study, { x0: a.x, z0: a.z, x1: p.x, z1: p.z });
+          design.onSelect(a.shift ? [...new Set([...design.selectedIds, ...ids])] : ids);
+        }}
+        onPointerCancel={() => { lasso.current = null; setMarquee(null); }}
+      />
       {rows.map((row) => {
         const w = rowSpec(study, row.productId).width,
           selected = design.selectedIds.includes(row.id) && design.bay?.rowId !== row.id,
@@ -88,7 +118,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
             <rect
               x={row.x} y={row.z0} width={w} height={row.z1 - row.z0}
               fill={bad ? RED : TEAL} fillOpacity={bad ? 0.35 : selected ? 0.25 : 0}
-              stroke={bad ? RED : selected ? TEAL : "none"} strokeWidth={0.5}
+              stroke={bad ? RED : selected ? TEAL : "#5f7d89"} strokeOpacity={bad || selected ? 1 : 0.75} strokeWidth={bad || selected ? 0.5 : 0.25}
               style={{ cursor: "grab" }}
               onPointerDown={(e) => { e.stopPropagation(); gesture.row("move", row, e, true); }}
               onContextMenu={(e) => gesture.menu(e, { rowId: row.id })}
@@ -167,6 +197,17 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         />
       )}
       <g pointerEvents="none">
+        {rows.map((r, i) => <text key={r.id} x={r.x + rowSpec(study, r.productId).width / 2} y={r.z0 + handle * 1.4} textAnchor="middle" fontSize={handle * 1.1} fill="#10242b" fillOpacity={0.65}>{i + 1}</text>)}
+        {marquee && (
+          <rect data-testid="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.z0, marquee.z1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.z1 - marquee.z0)}
+            fill={marquee.x1 < marquee.x0 ? "#2e9d4f" : "#3a7bff"} fillOpacity={0.12} stroke={marquee.x1 < marquee.x0 ? "#2e9d4f" : "#3a7bff"} strokeWidth={0.4} strokeDasharray={marquee.x1 < marquee.x0 ? "2 1" : undefined} />
+        )}
+        {gesture.dragging() && design.guides?.map((g, i) => (
+          <g key={i} data-testid="snap-guide">
+            <line x1={g.x0} y1={g.z0} x2={g.x1} y2={g.z1} stroke="#d6249f" strokeWidth={0.5} strokeDasharray="2 1" />
+            {g.label && <text x={(g.x0 + g.x1) / 2} y={(g.z0 + g.z1) / 2 - handle * 0.4} textAnchor="middle" {...label}>{g.label}</text>}
+          </g>
+        ))}
         {tape.map((p, i) => <circle key={i} cx={p.x} cy={p.z} r={handle * 0.45} fill={RED} />)}
         {tape[0] && end && (
           <>

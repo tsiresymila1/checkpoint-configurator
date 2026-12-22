@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { moveTunnel, shiftRow, snapEnd, snapMove, type Pick } from "./warehouse-design";
+import { moveTunnel, shiftRow, snapEnd, snapMove, type Guide, type Pick } from "./warehouse-design";
 import { rowConflicts, type RackRow, type Study, type Tunnel } from "./warehouse-study";
 
 export type BaySel = { rowId: string; z0: number; z1: number };
@@ -34,6 +34,9 @@ export type Design = {
   block?: { rect: Rect | null; preview: RackRow[]; onRect: (rect: Rect) => void };
   /** The tape: two points on the 2D plan and the distance between them. Undefined: not measuring. */
   tape?: Measure;
+  /** Rows draw themselves to walls, neighbours, aisles and columns (default on); and what the selection is lined up with. */
+  snap?: boolean;
+  guides?: Guide[];
   /** A move that cannot be kept says why. */
   onRefused: (reason: string) => void;
   /** A tool in hand: its preview follows the pointer and a click puts it there. */
@@ -85,7 +88,7 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       if (!base) return;
       // Snap against the rows that stay; the others of the selection follow by the same shift.
       const rest = { ...s, rows: d.before.filter((r) => r.id === d.id || !d.ids.includes(r.id)) },
-        next = d.kind === "move" ? snapMove(rest, base, p.x - d.dx, p.z - d.dz) : snapEnd(rest, base, d.kind, p.z),
+        next = d.kind === "move" ? snapMove(rest, base, p.x - d.dx, p.z - d.dz, ds.snap !== false) : snapEnd(rest, base, d.kind, p.z, ds.snap !== false),
         shiftX = next.x - base.x,
         shiftZ = next.z0 - base.z0;
       ds.onRows(

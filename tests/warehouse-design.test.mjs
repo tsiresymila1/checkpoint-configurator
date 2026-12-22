@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowsKey } from "../src/warehouse-study.ts";
-import { addRow, autoRows, autoSpan, moveRows, snapEnd, snapMove, spanLimits, withRows } from "../src/warehouse-design.ts";
+import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowSpec, rowsKey } from "../src/warehouse-study.ts";
+import { addRow, autoRows, autoSpan, moveRows, rowsInBox, snapEnd, snapGuides, snapMove, spanLimits, straddleColumn, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
 
@@ -334,4 +334,47 @@ test("rows move by a typed distance, and stay where they are when there is no ro
   const moved = moveRows(one, [row.id], 4, 6);
   assert.deepEqual([moved[0].x, moved[0].z0, moved[0].z1], [row.x + 4, row.z0 + 6, row.z1 + 6]);
   assert.equal(moveRows(one, [row.id], -1000, 0), undefined);
+});
+
+const widthOf = (s, r) => rowSpec(s, r.productId).width;
+
+test("snap off drops a row exactly where it is let go", () => {
+  const s = study(), row = s.rows[0], on = snapMove(s, row, row.x + 0.37, row.z0 + 0.12, true), off = snapMove(s, row, row.x + 0.37, row.z0 + 0.12, false);
+  assert.equal(off.x, Math.round((row.x + 0.37) * 100) / 100);
+  assert.notEqual(on.x, off.x);
+});
+test("a row dragged near a column line stands against its clearance, on either side", () => {
+  const s = study(), b = s.building, half = b.columnWidth / 2 + b.columnGap, w = widthOf(s, s.rows[0]);
+  const row = { id: "x", productId: s.products[0].id, x: 5, z0: 60, z1: 90 }, only = { ...s, rows: [row] };
+  assert.equal(snapMove(only, row, 100 + half + 0.4, 60).x, 100 + half);
+  assert.equal(snapMove(only, row, 100 - half - w - 0.4, 60).x, 100 - half - w);
+});
+test("rectangles pick rows like AutoCAD: from the left the rows inside, from the right the ones touched", () => {
+  const s = study(), a = s.rows[0], w = widthOf(s, a);
+  const all = { x0: -10, z0: -10, x1: s.building.width + 10, z1: s.building.length + 10 };
+  assert.equal(rowsInBox(s, all).length, s.rows.length);
+  const part = { x0: a.x - 0.5, z0: a.z0 - 0.5, x1: a.x + w / 2, z1: a.z1 + 0.5 };
+  assert.ok(!rowsInBox(s, part).includes(a.id), "a window that holds only half of a row does not pick it");
+  assert.ok(rowsInBox(s, { x0: part.x1, z0: part.z0, x1: part.x0, z1: part.z1 }).includes(a.id), "a crossing picks the row it touches");
+  const whole = { x0: a.x - 0.5, z0: a.z0 - 0.5, x1: a.x + w + 0.5, z1: a.z1 + 0.5 };
+  assert.ok(rowsInBox(s, whole).includes(a.id), "a window that holds the whole row picks it");
+});
+test("two rows can be set apart so that a column stands between them", () => {
+  const s = study(), b = s.building, w = widthOf(s, s.rows[0]), half = b.columnWidth / 2 + b.columnGap;
+  const id = s.products[0].id,
+    a = { id: "a", productId: id, x: 30, z0: 60, z1: 90 },
+    c = { id: "c", productId: id, x: 30 + w + 1, z0: 60, z1: 90 };
+  const next = straddleColumn({ ...s, rows: [a, c] }, ["a", "c"]);
+  assert.ok(next, "a pair with room is moved");
+  const [na, nc] = next;
+  assert.ok(Math.abs(nc.x - (na.x + w) - 2 * half) < 1e-6, "the gap holds a column and its clearance");
+  assert.equal((na.x + w + half) % (b.width / Math.floor(b.width / b.spacingY)), 0, "and its middle is a column line");
+  assert.equal(rowConflicts({ ...s, rows: next }).size, 0);
+  assert.equal(straddleColumn({ ...s, rows: [a, c] }, ["a"]), undefined, "one row is not a pair");
+});
+test("guides tell what the selected rows are lined up with", () => {
+  const s = study(), lined = { ...s.rows[0], x: s.building.left };
+  const guides = snapGuides({ ...s, rows: [lined, ...s.rows.slice(1)] }, [lined.id]);
+  assert.ok(guides.some((g) => g.label === "wall"));
+  assert.deepEqual(snapGuides(s, []), []);
 });

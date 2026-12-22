@@ -690,6 +690,149 @@ async function moreTools(page, label, saved) {
     expect(seen.size === 2, "Changed only: " + ([...seen].join(", ") || "nothing") + " (" + tried + " handles).");
     await view(page, "Plan");
   });
+
+  // ---- Rectangle selection, snap and the column between two rows (2D) ----
+  const threeRows = async () => {
+    await oneShortRow();
+    await view(page, "Plan");
+    await reset();
+    await pickRow();
+    await field("Copies per Duplicate").fill("2");
+    await field("Copies per Duplicate").press("Tab");
+    await tool(page, "Duplicate (Ctrl+D)");
+    await count(3, "Duplicate");
+    await reset();
+    await sleep(500);
+  };
+  /** Rows left to right, with their width in feet, as drawn on the plan. */
+  const lineup = async () => {
+    const list = await rows();
+    const out = [];
+    for (let i = 0; i < list.length; i++) out.push({ ...list[i], i, w: Number(await rowRect(page, i).getAttribute("width")) });
+    return out.sort((p, q) => p.x - q.x);
+  };
+  const feetPerPixel = async () => { const p0 = await floor(0, 0), p1 = await floor(100, 0); return 100 / (p1.x - p0.x); };
+  const marquee = async (from, to, shift = false) => {
+    const a = await floor(...from), b = await floor(...to);
+    if (shift) await page.keyboard.down("Shift");
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 10 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up("Shift");
+    await sleep(500);
+  };
+  const picked = async () => {
+    const text = await page.getByText(/\d+ rows selected/).first().innerText().catch(() => "");
+    if (text) return Number(text.match(/(\d+) rows selected/)[1]);
+    return (await card(page).count()) ? 1 : 0;
+  };
+
+  await t("rows are drawn with an outline and a number on the plan", async () => {
+    await threeRows();
+    const n = (await rows()).length;
+    for (let i = 0; i < n; i++) expect((await rowRect(page, i).getAttribute("stroke")) !== "none", "Row " + (i + 1) + " has no outline.");
+    expect((await page.locator(".plan-editor text", { hasText: /^[1-9]$/ }).count()) >= n, "The rows are not numbered.");
+  });
+
+  await t("a rectangle from the left picks the rows inside it, from the right the rows it touches", async () => {
+    const [a, c, d] = await lineup();
+    const around = (r, pad = 3) => [[r.x - pad, r.z0 - pad], [r.x + r.w + pad, r.z1 + pad]];
+    await reset();
+    await marquee(...around(a));
+    expect((await picked()) === 1, "The window around one row should pick that row (" + (await picked()) + ").");
+    await reset();
+    await marquee([a.x - 3, a.z0 - 3], [a.x + a.w / 2, a.z1 + 3]);
+    expect((await picked()) === 0, "A window holding half a row should pick nothing.");
+    await reset();
+    // The rectangle starts on the empty floor beside the second row: a press on a row would drag the row.
+    await marquee([c.x + c.w + 3, c.z0 + 10], [a.x + a.w / 2, c.z0 + 20]);
+    expect((await picked()) === 2, "A crossing from the right should pick the two rows it touches (" + (await picked()) + ").");
+    await reset();
+    await marquee(around(a)[0], around(d)[1]);
+    expect((await picked()) === 3, "A window over all three should pick them all.");
+    await reset();
+    await marquee(...around(a));
+    await marquee(...around(d), true);
+    expect((await picked()) === 2, "Shift adds the rows of a second rectangle to the first.");
+  });
+
+  await t("rows picked by a rectangle move together", async () => {
+    const [a, c, d] = await lineup();
+    await reset();
+    await marquee([a.x - 3, a.z0 - 3], [c.x + c.w + 3, c.z1 + 3]);
+    expect((await picked()) === 2, "Two rows should be picked.");
+    const before = await rows();
+    await page.locator(".study-move button", { hasText: "Front" }).click();
+    await until(async () => (await rows()).filter((r, i) => !near(r.z0, before[i].z0)).length === 2, "The two rows did not move.");
+    await tool(page, "Undo (Ctrl+Z)");
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(before), "Undo did not bring them back.");
+    expect(d, "A third row is there.");
+  });
+
+  await t("snap: a row dropped near the wall is drawn to it, with a guide, and the S key and the button turn it off", async () => {
+    const wall = (await saved()).building.left;
+    const [a] = await lineup();
+    const k = await feetPerPixel();
+    const at = await rowPoint(page, a.i);
+    const target = wall + 1.2;
+    await reset();
+    expect(((await page.getByRole("button", { name: "Snap is on (S)" }).count()) === 1), "Snap should be on at the start.");
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + (target - a.x) / k, at.y, { steps: 14 });
+    await sleep(400);
+    const guides = await page.locator("[data-testid=snap-guide]").count();
+    await page.mouse.up();
+    await sleep(900);
+    const landed = (await lineup())[0];
+    expect(near(landed.x, wall), "Snap on: the row should stand at the wall (" + wall + "), it is at " + landed.x + ".");
+    expect(guides > 0, "No guide was shown while the row was drawn to the wall.");
+    expect((await page.locator("[data-testid=snap-guide]").count()) === 0, "The guide stays after the drop.");
+    // off, by the button: the same gesture, from further away, lands where the pointer is let go.
+    await page.getByRole("button", { name: "Snap is on (S)" }).click();
+    await page.getByRole("button", { name: "Snap is off (S)" }).waitFor();
+    const there = await rowPoint(page, landed.i);
+    await drag(page, there, 40 / k, 0);
+    await sleep(900);
+    const away = (await lineup())[0];
+    expect(away.x > wall + 30, "The row did not move right with snap off.");
+    const back = await rowPoint(page, away.i);
+    await drag(page, back, -(away.x - target) / k, 0);
+    await sleep(900);
+    const free = (await lineup())[0];
+    expect(Math.abs(free.x - wall) > 0.3 && Math.abs(free.x - target) < 1.6, "Snap off: the row should stay near " + target + ", it is at " + free.x + ".");
+    // on again, by the key
+    await page.keyboard.press("s");
+    await page.getByRole("button", { name: "Snap is on (S)" }).waitFor();
+  });
+
+  await t("a column between two rows", async () => {
+    const half = (await saved()).building.columnWidth / 2 + (await saved()).building.columnGap;
+    const spacing = (await saved()).building.spacingY;
+    const list = await lineup();
+    const [, b, c] = list;
+    await reset();
+    await clickFloor(b.x + b.w / 2, b.z0 + 12);
+    await page.keyboard.down("Shift");
+    await clickFloor(c.x + c.w / 2, c.z0 + 12);
+    await page.keyboard.up("Shift");
+    expect((await picked()) === 2, "Two rows should be picked.");
+    const before = JSON.stringify(await rows());
+    await tool(page, "Column between two rows");
+    await until(async () => JSON.stringify(await rows()) !== before, "The rows did not move.");
+    const [nb, nc] = (await lineup()).slice(1);
+    expect(near(nc.x - (nb.x + nb.w), 2 * half), "The gap should hold a column and its clearance (" + 2 * half + " ft), it is " + (nc.x - nb.x - nb.w) + ".");
+    const line = nb.x + nb.w + half;
+    const pitch = (await saved()).building.width / Math.floor((await saved()).building.width / spacing);
+    expect(Math.abs(line / pitch - Math.round(line / pitch)) < 0.01, "The middle of the gap should be a column line (" + line + ").");
+    await tool(page, "Undo (Ctrl+Z)");
+    await until(async () => JSON.stringify(await rows()) === before, "Undo did not bring the rows back.");
+    await reset();
+    await clickFloor(b.x + b.w / 2, b.z0 + 12);
+    expect(await page.getByRole("button", { name: "Column between two rows" }).isDisabled(), "The command should wait for two rows.");
+  });
+
 }
 
 async function studio(browser) {
@@ -752,6 +895,29 @@ async function studio(browser) {
       await download(page, () => page.getByRole("button", { name: "3D model (GLB)" }).last().click());
     });
 
+    await check("Studio: a description drafts configurations, kept with the project, and one goes to the Warehouse Wizard", async () => {
+      await at("system-configurator");
+      const before = (await read()).system_configurator?.configs?.length ?? 1;
+      await page.getByRole("textbox", { name: "Describe what you need" }).fill("4 levels high, 22 ft clear height, 12 ft aisle, 600 positions, with a forklift");
+      await page.getByRole("button", { name: "Draft configurations from this text" }).click();
+      const report = page.getByRole("status", { name: "Drafts made" });
+      await report.getByText(/Draft – \d pallets? per level/).first().waitFor();
+      await report.getByText("Clear height 264 in").waitFor();
+      await report.getByText(/Not understood: .*forklift/).waitFor();
+      let configs = [];
+      for (let i = 0; i < 40; i++) {
+        configs = (await read()).system_configurator?.configs ?? [];
+        if (configs.length >= before + 2) break;
+        await sleep(250);
+      }
+      expect(configs.length >= before + 2, "Fewer than two drafts were kept (" + (configs.length - before) + ").");
+      expect(configs.slice(before).every((c) => /^Draft/.test(c.name) && c.config?.levels >= 1 && c.config?.pallets >= 1), "A draft is not a complete configuration.");
+      expect(new Set(configs.slice(before).map((c) => c.config.pallets)).size === configs.length - before, "Two drafts have the same bay width.");
+      // the first draft is the one on screen, and it goes to the Warehouse Wizard
+      await page.getByRole("button", { name: "Use in Warehouse Wizard" }).click();
+      await page.getByLabel("Product A rack bay").getByText(/Draft/).waitFor();
+    });
+
     await check("Studio: the elevation report ticks only the configuration on screen, and All prints both", async () => {
       await at("system-configurator");
       await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -759,10 +925,11 @@ async function studio(browser) {
       await sleep(2000);
       await page.getByRole("button", { name: "Elevation report" }).click();
       const boxes = page.getByRole("dialog").getByRole("checkbox");
-      expect((await boxes.count()) === 2, "Two configurations are expected.");
-      expect(!(await boxes.nth(0).isChecked()) && (await boxes.nth(1).isChecked()), "Only the one on screen should be ticked.");
+      const total = (await read()).system_configurator.configs.length;
+      expect((await boxes.count()) === total && total >= 2, "Every configuration of the project is expected in the list (" + total + ").");
+      expect(!(await boxes.nth(0).isChecked()) && (await boxes.nth(total - 1).isChecked()) && (await page.getByRole("dialog").getByRole("checkbox", { checked: true }).count()) === 1, "Only the one on screen should be ticked.");
       await page.getByRole("dialog").getByRole("button", { name: "All", exact: true }).click();
-      await download(page, () => page.getByRole("button", { name: "Download PDF (2 configurations)" }).click());
+      await download(page, () => page.getByRole("button", { name: "Download PDF (" + total + " configurations)" }).click());
     });
 
     await check("Studio: no page error", async () => expect(!page.errors.length, page.errors[0]));

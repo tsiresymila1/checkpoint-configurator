@@ -283,6 +283,15 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
 
   return (
     <group name="design-layer">
+      {/* What the dragged rows are lined up with, as on the 2D plan. */}
+      {gesture.dragging() && (design.guides ?? []).map((g, i) => (
+        <lineSegments key={i} name="snap-guide" raycast={() => null} renderOrder={5}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[new Float32Array([g.x0, 0.12, g.z0, g.x1, 0.12, g.z1]), 3]} />
+          </bufferGeometry>
+          <lineBasicMaterial color="#d6249f" depthTest={false} />
+        </lineSegments>
+      ))}
       {rows.map((row, index) => {
         const w = rowSpec(study, row.productId).width,
           length = row.z1 - row.z0,
