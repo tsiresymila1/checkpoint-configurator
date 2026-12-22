@@ -82,7 +82,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
   const loneBays = lone ? result.bays.filter((x) => x.row === rows.indexOf(lone) + 1) : [];
   return (
     <g className="plan-editor">
-      <rect x={0} y={0} width={b.width} height={b.length} fill="transparent" data-testid="plan-floor"
+      <rect x={0} y={0} width={b.width} height={b.length} fill="transparent" data-testid="plan-floor" style={{ cursor: "crosshair" }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           const p = toPoint(e.nativeEvent);

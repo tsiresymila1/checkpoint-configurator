@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw, Grid3x3, BoxSelect, SquareX, ArrowDownToLine, Route, CircleX, RefreshCcw, Ruler, SquarePlus, Rows3, Shield, Magnet, Columns2 } from "lucide-react";
+import { Copy, Plus, Trash2, Undo2, Redo2, MoveHorizontal, RotateCw, Grid3x3, BoxSelect, SquareX, ArrowDownToLine, Route, CircleX, RefreshCcw, Ruler, SquarePlus, Rows3, Shield, Magnet, Columns2, Axis3d } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -41,7 +41,8 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     [place, setPlace] = useState<{ kind: PlaceKind; productId: string } | null>(null),
     [at, setAt] = useState<{ x: number; z: number; y?: number } | null>(null),
     [scope, setScope] = useState<Scope>("selected"),
-    [snapOn, setSnapOn] = useState(true);
+    [snapOn, setSnapOn] = useState(true),
+    [orthoOn, setOrthoOn] = useState(false);
   const ruler = usePlanMeasure(),
     { measure, setMeasure, askView } = ruler;
   const rows = study.rows ?? [];
@@ -345,6 +346,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setNote("The column now stands between the two rows.");
   };
   const toggleSnap = () => setSnapOn((on) => { setNote(on ? "Snap is off: rows go exactly where you drop them." : "Snap is on: rows draw themselves to walls, neighbours, aisles and columns."); return !on; });
+  const toggleOrtho = () => setOrthoOn((on) => { setNote(on ? "Ortho is off: a row moves any way." : "Ortho is on: a row moves along one axis only (F8)."); return !on; });
   /** The building read on a plan: its rows are drawn again, around the areas kept free. */
   const applyPlan = (building: Study["building"], zones: Tunnel[]) => {
     setStudy((s) => ({ ...withRows({ ...s, building, rows: undefined }), tunnels: zones }));
@@ -372,6 +374,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       else if (mod && key === "y") (e.preventDefault(), redo());
       else if (mod && key === "a") (e.preventDefault(), setSelected((s.rows ?? []).map((r) => r.id)));
       else if (!mod && key === "s") (e.preventDefault(), toggleSnap());
+      else if (key === "f8") (e.preventDefault(), toggleOrtho());
       else if (pickedBay && (key === "delete" || key === "backspace")) (e.preventDefault(), deletePicked());
       else if (pickedTunnel && (key === "delete" || key === "backspace")) (e.preventDefault(), removeTunnel());
       else if (pickedTunnel && key === "r") (e.preventDefault(), editTunnel("rotate"));
@@ -403,13 +406,14 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     tunnelId, bay, detachPart, changeBay, shelf, setShelf, changeShelf, cell, pickCell, changeCell, deletePicked, dropLevel, multi, applyToPicks, deleteMulti, foot, setFoot, changeFoot, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
     block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, viewAsked: ruler.asked,
-    snap: snapOn, toggleSnap, straddle,
+    snap: snapOn, toggleSnap, ortho: orthoOn, toggleOrtho, straddle,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
     tape, toggleTape, place, hold, setPlaceProduct: (productId: string) => setPlace((now) => (now ? { ...now, productId } : now)), stopPlacing: () => setPlace(null), productHeld,
     view: {
       tape: active && tape ? { points: tape.points, onPoint: (p: { x: number; z: number }) => setTape((t) => (t && t.points.length < 2 ? { points: [...t.points, p] } : { points: [p] })) } : undefined,
       snap: snapOn,
+      ortho: orthoOn,
       guides: useMemo(() => (active && snapOn ? snapGuides(study, picked) : []), [active, snapOn, study, picked]),
       onRefused: setNote,
       place: active && place ? { preview: ghost, onMove: setAt, onPoint: drop } : undefined,
@@ -465,6 +469,7 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
       ["Measure a distance", Ruler, d.toggleTape, false, !!d.tape],
       ["Select all rows", BoxSelect, () => d.setSelected(rows.map((r) => r.id)), !rows.length],
       [d.snap ? "Snap is on (S)" : "Snap is off (S)", Magnet, d.toggleSnap, false, d.snap],
+      [d.ortho ? "Ortho is on (F8)" : "Ortho is off (F8)", Axis3d, d.toggleOrtho, false, d.ortho],
       ["Column between two rows", Columns2, d.straddle, picked !== 2],
     ],
     [
@@ -542,7 +547,7 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
       <TunnelCard designer={d} study={study} />
       <h3>Design the layout</h3>
       <p className="study-note">
-        Click a rack to see its elevation, move it by a distance or change it. On the 2D plan, drag a row to move it, or drag a rectangle to select several (from the left: rows inside it; from the right: every row it touches); in 3D, double-click it first. S turns the snap on and off. Drag the end handles to span. Ctrl+D copies, Delete removes,
+        Click a rack to see its elevation, move it by a distance or change it. On the 2D plan, drag a row to move it, or drag a rectangle to select several (from the left: rows inside it; from the right: every row it touches); in 3D, double-click it first. S turns the snap on and off, F8 the ortho (a move keeps to one axis); the wheel zooms and the middle button pans. Drag the end handles to span. Ctrl+D copies, Delete removes,
         Ctrl+Z undoes, arrows nudge. Rows snap to the walls, to neighbours and an aisle away.
       </p>
       <StudyNumber label="Copies per Duplicate" value={d.copies} min={1} max={30} step={1} onChange={d.setCopies} />

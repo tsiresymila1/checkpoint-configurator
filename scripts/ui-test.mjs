@@ -807,6 +807,29 @@ async function moreTools(page, label, saved) {
     await page.getByRole("button", { name: "Snap is on (S)" }).waitFor();
   });
 
+  await t("ortho: F8 keeps a move to one axis; the floor has a cross cursor", async () => {
+    const k = await feetPerPixel();
+    expect((await page.getByTestId("plan-floor").evaluate((el) => getComputedStyle(el).cursor)) === "crosshair", "The floor should show a cross cursor.");
+    await reset();
+    expect((await page.getByRole("button", { name: "Ortho is off (F8)" }).count()) === 1, "Ortho should start off.");
+    await page.keyboard.press("F8");
+    await page.getByRole("button", { name: "Ortho is on (F8)" }).waitFor();
+    const [a] = await lineup();
+    const before = (await saved()).rows.find((r) => near(r.x, a.x));
+    await drag(page, await rowPoint(page, a.i), 25 / k, 4 / k);
+    await sleep(900);
+    let now = (await saved()).rows.find((r) => r.id === before.id);
+    expect(now.x - before.x > 10, "The row should have moved along x (" + before.x + " to " + now.x + ").");
+    expect(near(now.z0, before.z0), "Ortho: the row left its line (" + before.z0 + " to " + now.z0 + ").");
+    const mid = (await lineup()).find((r) => near(r.x, now.x));
+    await drag(page, await rowPoint(page, mid.i), 3 / k, 8 / k);
+    await sleep(900);
+    const after = (await saved()).rows.find((r) => r.id === before.id);
+    expect(near(after.x, now.x) && Math.abs(after.z0 - now.z0) > 3, "Ortho: the second move should go along z only (x " + now.x + " to " + after.x + ", z " + now.z0 + " to " + after.z0 + ").");
+    await page.getByRole("button", { name: "Ortho is on (F8)" }).click();
+    await page.getByRole("button", { name: "Ortho is off (F8)" }).waitFor();
+  });
+
   await t("a column between two rows", async () => {
     const half = (await saved()).building.columnWidth / 2 + (await saved()).building.columnGap;
     const spacing = (await saved()).building.spacingY;

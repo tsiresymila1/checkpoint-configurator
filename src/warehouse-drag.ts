@@ -36,6 +36,8 @@ export type Design = {
   tape?: Measure;
   /** Rows draw themselves to walls, neighbours, aisles and columns (default on); and what the selection is lined up with. */
   snap?: boolean;
+  /** Ortho (F8): a move keeps to the axis the pointer has travelled most along, as in AutoCAD. */
+  ortho?: boolean;
   guides?: Guide[];
   /** A move that cannot be kept says why. */
   onRefused: (reason: string) => void;
@@ -57,6 +59,10 @@ type Drag =
   | { type: "tunnel"; id: string; before: Tunnel[]; dx: number; dz: number };
 type Grab = { shiftKey: boolean; nativeEvent: MouseEvent };
 type Click = { nativeEvent: MouseEvent; preventDefault?: () => void; stopPropagation: () => void };
+
+/** Ortho: of the two distances travelled from where the row was, only the larger one is kept. */
+const along = (ortho: boolean | undefined, base: { x: number; z0: number }, x: number, z: number): [number, number] =>
+  !ortho ? [x, z] : Math.abs(x - base.x) >= Math.abs(z - base.z0) ? [x, base.z0] : [base.x, z];
 
 /** A press that travels less than this (pixels) is a click: nothing moves. */
 const SLACK = 4;
@@ -88,7 +94,7 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       if (!base) return;
       // Snap against the rows that stay; the others of the selection follow by the same shift.
       const rest = { ...s, rows: d.before.filter((r) => r.id === d.id || !d.ids.includes(r.id)) },
-        next = d.kind === "move" ? snapMove(rest, base, p.x - d.dx, p.z - d.dz, ds.snap !== false) : snapEnd(rest, base, d.kind, p.z, ds.snap !== false),
+        next = d.kind === "move" ? snapMove(rest, base, ...along(ds.ortho, base, p.x - d.dx, p.z - d.dz), ds.snap !== false) : snapEnd(rest, base, d.kind, p.z, ds.snap !== false),
         shiftX = next.x - base.x,
         shiftZ = next.z0 - base.z0;
       ds.onRows(
