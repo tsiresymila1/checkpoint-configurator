@@ -1,6 +1,7 @@
 // Clicks through the warehouse tools in a real browser, with a real mouse (3D included).
 //
 //   npm run build && node scripts/ui-test.mjs          local: starts its own server and throwaway database
+//   UI_GREP="mirror|exact" node scripts/ui-test.mjs lite   only the checks whose name matches
 //   UI_URL=https://host node scripts/ui-test.mjs lite  a deployed site, public Warehouse Wizard Lite only
 //   UI_URL=... UI_EMAIL=... UI_PASSWORD=... node scripts/ui-test.mjs      a deployed site, Studio too
 //
@@ -21,6 +22,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
 async function check(name, run) {
+  // UI_GREP=text: only the checks whose name matches (for work on one of them; the later ones may need the earlier ones).
+  if (process.env.UI_GREP && !new RegExp(process.env.UI_GREP, "i").test(name)) return;
   try {
     await run();
     results.push([true, name]);
@@ -302,11 +305,12 @@ async function designTools(page, label, saved) {
   await check(`${label}: 3D: a row dragged against a wall or a neighbour shows a snap guide, which goes at the drop`, async () => {
     await view(page, "3D");
     await page.keyboard.press("Escape");
-    const rack = await rackIn3d(page, "Aisle A");
     const base = await guidePixels(page);
     let best = 0;
     for (const [dx, dy] of [[-160, -80], [160, 80], [-110, 0], [110, 0], [0, -80], [0, 80], [-60, -30], [60, 30], [-300, -150], [300, 150], [-240, 0], [240, 0], [0, -200], [0, 200], [-250, 120], [250, -120], [160, -80], [-160, 80]]) {
       await page.keyboard.press("Escape");
+      // The side panel changes the height of the page: the rack is found again each time.
+      const rack = await rackIn3d(page, "Aisle A");
       await page.mouse.dblclick(rack.x, rack.y);
       await card(page).getByText(/Whole row/).waitFor();
       await page.mouse.move(rack.x, rack.y);
@@ -952,6 +956,67 @@ async function moreTools(page, label, saved) {
     await reset();
     await clickFloor(b.x + b.w / 2, b.z0 + 12);
     expect(await page.getByRole("button", { name: "Column between two rows" }).isDisabled(), "The command should wait for two rows.");
+  });
+
+  await t("exact values: move by X and Z, copy by X and Z, a copy with no room is refused", async () => {
+    await oneShortRow();
+    await view(page, "Plan");
+    await pickRow();
+    const [r0] = await rows();
+    await type("Across", 3);
+    await type("Along", 5);
+    await page.getByRole("button", { name: "Move by these values" }).click();
+    await until(async () => near((await rows())[0].x, r0.x + 3) && near((await rows())[0].z0, r0.z0 + 5), "Move by (3, 5) ft did not land there.");
+    expect(near((await rows())[0].z1 - (await rows())[0].z0, r0.z1 - r0.z0), "The move changed the length.");
+    await type("Across", -3);
+    await type("Along", -5);
+    await page.getByRole("button", { name: "Move by these values" }).click();
+    await until(async () => near((await rows())[0].x, r0.x) && near((await rows())[0].z0, r0.z0), "Move by (-3, -5) ft did not bring the row back.");
+    await type("Across", 20);
+    await type("Along", 0);
+    await page.getByRole("button", { name: "Copy by these values" }).click();
+    await count(2, "Copy by values");
+    const made = (await rows()).find((r) => !near(r.x, r0.x));
+    expect(near(made.x, r0.x + 20) && near(made.z0, r0.z0) && near(made.z1, r0.z1), "The copy is not 20 ft to the right.");
+    await page.keyboard.press("Control+z");
+    await count(1, "Undo of the copy");
+    await pickRow();
+    await type("Across", 0);
+    await page.getByRole("button", { name: "Copy by these values" }).click();
+    await page.getByText("No copy there").first().waitFor();
+    await count(1, "A copy on the same place");
+    await type("Across", 0);
+    await type("Along", 0);
+  });
+
+  await t("mirror: left to right about the building and back, a copy beside the original, front to back in place", async () => {
+    await oneShortRow();
+    await view(page, "Plan");
+    await pickRow();
+    const { width } = (await saved()).building;
+    const [r0] = await lineup();
+    await page.getByLabel("Mirror line").selectOption("building");
+    await page.getByRole("button", { name: "Mirror left ↔ right" }).click();
+    await until(async () => near((await rows())[0].x, width - r0.x - r0.w), "The row is not where the mirror puts it.");
+    expect(near((await rows())[0].z0, r0.z0), "Mirroring left to right moved the row along the building.");
+    await page.getByRole("button", { name: "Mirror left ↔ right" }).click();
+    await until(async () => near((await rows())[0].x, r0.x), "Twice did not bring the row back.");
+    await page.getByLabel("Mirror line").selectOption("selection");
+    await page.getByLabel("Keep the original rows").check();
+    await page.getByRole("button", { name: "Mirror left ↔ right" }).click();
+    await count(2, "Mirror with the original kept");
+    const copy = (await rows()).find((r) => !near(r.x, r0.x));
+    expect(near(copy.x, r0.x + r0.w), "The copy does not stand against the original (" + copy.x + ", the original ends at " + (r0.x + r0.w) + ").");
+    await page.keyboard.press("Control+z");
+    await count(1, "Undo of the mirror copy");
+    await pickRow();
+    await page.getByLabel("Keep the original rows").uncheck();
+    const before = (await rows())[0];
+    await page.getByRole("button", { name: "Mirror front ↕ back" }).click();
+    await sleep(2500);
+    const after = (await rows())[0];
+    expect(near(after.z0, before.z0) && near(after.z1, before.z1) && near(after.x, before.x), "A row mirrored front to back in place should stay where it is.");
+    expect(!(await page.getByText(/Not mirrored|cannot be flipped|do not fall/).count()), "The mirror was refused.");
   });
 
 }

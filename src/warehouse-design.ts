@@ -1,4 +1,4 @@
-import { autoLayout, buildingResult, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
+import { autoLayout, rowName, buildingResult, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
 
 /** Pure rules of the design mode of the 3D view: where rows start, how they snap, how far they can span. */
 const STEP = 0.5;
@@ -482,6 +482,94 @@ export function duplicateRows(s: Study, ids: string[], copies = 1): { rows: Rack
     sources = made;
   }
   return { rows, added };
+}
+
+/** Rows copied by a displacement typed in feet (dx towards the right wall, dz towards the back wall), as AutoCAD's
+ *  Copy with a displacement. Undefined when a copy would overlap a row or leave the floor. */
+export function copyRowsBy(s: Study, ids: string[], dx: number, dz: number): { rows: RackRow[]; added: string[] } | undefined {
+  const made = (s.rows ?? []).filter((r) => ids.includes(r.id)).map((r) => ({ ...shiftRow(r, dz), x: r.x + dx, id: newId() })),
+    rows = [...(s.rows ?? []), ...made],
+    bad = rowConflicts({ ...s, rows });
+  return made.length && !made.some((m) => bad.has(m.id)) ? { rows, added: made.map((m) => m.id) } : undefined;
+}
+
+export type Mirrored = { rows: RackRow[]; ids: string[] } | { why: string };
+
+/** Rows mirrored, as AutoCAD's Mirror. `axis` "x" turns them left to right, "z" front to back. The line of the mirror is
+ *  the middle of the selection (the rows flip where they stand), or the middle of the building; with `keep` the originals
+ *  stay and the line is the far edge of the selection, so that the mirrored copies stand beside them. */
+export function mirrorRows(s: Study, ids: string[], axis: "x" | "z", about: "selection" | "building", keep: boolean): Mirrored {
+  const all = s.rows ?? [],
+    picked = all.filter((r) => ids.includes(r.id)),
+    b = s.building;
+  if (!picked.length) return { why: "Select the rows to mirror." };
+  const lo = Math.min(...picked.map((r) => (axis === "x" ? r.x : r.z0))),
+    hi = Math.max(...picked.map((r) => (axis === "x" ? r.x + widthOf(s, r) : r.z1)));
+  // The sum of two mirrored positions: where a point at p goes is `sum - p`.
+  const sum = about === "building" ? (axis === "x" ? b.width : b.length) : keep ? 2 * hi : lo + hi;
+  const old = layout(s).bays;
+  const flipped: RackRow[] = [];
+  for (const row of picked) {
+    const index = all.indexOf(row);
+    if (axis === "x") {
+      flipped.push({ ...row, id: keep ? newId() : row.id, x: sum - row.x - widthOf(s, row) });
+      continue;
+    }
+    const bays = old.filter((x) => x.row === index + 1);
+    if (!bays.length) return { why: `${rowName(all, index)} has no bay to mirror.` };
+    // A row without settings is flipped as it stands: its bays are laid again from the new start. One with settings
+    // is flipped on its bays, so that each setting can follow its bay.
+    const z0 = row.edits?.length ? sum - Math.max(...bays.map((x) => x.z + x.depth)) : sum - row.z1,
+      z1 = row.edits?.length ? sum - Math.min(...bays.map((x) => x.z)) : sum - row.z0;
+    const unit = rowSpec(s, row.productId).unit;
+    // What was set on a bay goes to the bay that takes its place, found by the point inside its first pallet.
+    const edits = (row.edits ?? []).map((e) => {
+      const bay = bays.find((x) => e.z >= x.z - 1e-6 && e.z < x.z + x.depth + 1e-6);
+      return bay ? { ...e, z: sum - (bay.z + bay.depth) + unit / 2 } : null;
+    });
+    if (edits.some((e) => !e)) return { why: `${rowName(all, index)} has a setting outside its bays: mirror it left to right.` };
+    flipped.push({
+      ...row,
+      id: keep ? newId() : row.id,
+      z0, z1,
+      ...(row.gaps ? { gaps: row.gaps.map((g) => ({ ...g, z0: sum - g.z1, z1: sum - g.z0 })) } : {}),
+      ...(row.edits ? { edits: edits as NonNullable<(typeof edits)[number]>[] } : {}),
+      ...(row.frames ? { frames: row.frames.map((f) => ({ ...f, z: sum - f.z })) } : {}),
+    });
+  }
+  let rows = keep ? [...all, ...flipped] : all.map((r) => flipped.find((f) => f.id === r.id) ?? r);
+  const made = flipped.map((r) => r.id),
+    bad = rowConflicts({ ...s, rows });
+  const refused = made.find((id) => bad.has(id));
+  if (refused) return { why: `Not mirrored. ${bad.get(refused)}` };
+  if (axis === "z") {
+    // A row with settings keeps them on the bays that take the place of theirs: the bays are laid again from the new
+    // start, so each one is given the width of the bay it mirrors. Around columns that cannot always be done.
+    for (const [i, row] of picked.entries()) {
+      if (!row.edits?.length) continue;
+      const id = flipped[i].id,
+        was = old.filter((x) => x.row === all.indexOf(row) + 1),
+        unit = rowSpec(s, row.productId).unit;
+      const mine = (r: RackRow[]) => r.findIndex((x) => x.id === id) + 1;
+      rows = rows.map((r) => (r.id === id ? { ...r, edits: [] } : r));
+      for (let j = 0; j < was.length; j++) {
+        const from = was[was.length - 1 - j],
+          setting = (row.edits ?? []).find((e) => e.z >= from.z - 1e-6 && e.z < from.z + from.depth + 1e-6);
+        let now = layout({ ...s, rows }).bays.filter((x) => x.row === mine(rows))[j];
+        if (!now || Math.abs(now.z - (sum - (from.z + from.depth))) > 0.06) return { why: `${rowName(all, all.indexOf(row))} has bays set one by one that do not fall the same way end to end (columns, gaps): mirror it left to right.` };
+        const wider = Math.abs(now.depth - from.depth) > 0.01;
+        if (!setting && !wider) continue;
+        const edit = { ...setting, z: now.z + unit / 2, ...(wider ? { bay: from.palletsAcross as 1 | 2 | 3 } : {}) };
+        rows = rows.map((r) => (r.id === id ? { ...r, edits: [...(r.edits ?? []), edit] } : r));
+        now = layout({ ...s, rows }).bays.filter((x) => x.row === mine(rows))[j];
+        if (!now || Math.abs(now.depth - from.depth) > 0.01) return { why: `${rowName(all, all.indexOf(row))} cannot be flipped end to end here: mirror it left to right.` };
+      }
+    }
+    const bad2 = rowConflicts({ ...s, rows });
+    const refused2 = made.find((id) => bad2.has(id));
+    if (refused2) return { why: `Not mirrored. ${bad2.get(refused2)}` };
+  }
+  return { rows, ids: made };
 }
 
 export { rowConflicts, rowSpec };

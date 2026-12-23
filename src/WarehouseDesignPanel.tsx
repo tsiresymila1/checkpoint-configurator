@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
 import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowName, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope, shiftRow, snapGuides, straddleColumn } from "./warehouse-design";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope, shiftRow, snapGuides, straddleColumn, copyRowsBy, mirrorRows } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -336,6 +336,25 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     if (!moved) return setNote("Not enough room to move that far: it would overlap another row or leave the floor.");
     setRows(moved, s.rows);
   };
+  /** The selected rows copied by typed distances, across and along the building. */
+  const copyBy = (dx: number, dz: number) => {
+    const { study: s, selected: sel } = live.current;
+    if (!s.rows) return;
+    const made = copyRowsBy(s, sel, dx, dz);
+    if (!made) return setNote("No copy there: it would overlap a row or leave the floor.");
+    setRows(made.rows, s.rows);
+    setSelected(made.added);
+  };
+  /** The selected rows mirrored, left to right or front to back. */
+  const mirror = (axis: "x" | "z", about: "selection" | "building", keep: boolean) => {
+    const { study: s, selected: sel } = live.current;
+    if (!s.rows) return;
+    const done = mirrorRows(s, sel, axis, about, keep);
+    if ("why" in done) return setNote(done.why);
+    setRows(done.rows, s.rows);
+    setSelected(done.ids);
+    setNote(keep ? "Mirrored copies made." : "Mirrored.");
+  };
   /** Two neighbouring rows set apart so that a column stands between them. */
   const straddle = () => {
     const { study: s, selected: sel } = live.current;
@@ -405,7 +424,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     rate, prices, setPrices, menu: active ? menu : null, setMenu,
     tunnelId, bay, detachPart, changeBay, shelf, setShelf, changeShelf, cell, pickCell, changeCell, deletePicked, dropLevel, multi, applyToPicks, deleteMulti, foot, setFoot, changeFoot, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
-    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, viewAsked: ruler.asked,
+    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, copyBy, mirror, viewAsked: ruler.asked,
     snap: snapOn, toggleSnap, ortho: orthoOn, toggleOrtho, straddle,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
@@ -978,7 +997,11 @@ function SideGaps({ designer: d, study, row }: { designer: RowDesigner; study: S
 function MoveBy({ designer: d }: { designer: RowDesigner }) {
   const [feet, setFeet] = useState(4);
   const ways: [string, number, number][] = [["← Left", -1, 0], ["Right →", 1, 0], ["↑ Front", 0, -1], ["Back ↓", 0, 1]];
+  // Exact displacement, as typed in AutoCAD: across the building (towards the right wall when positive) and along it (towards the back wall).
+  const [dx, setDx] = useState(0), [dz, setDz] = useState(0);
+  const [about, setAbout] = useState<"selection" | "building">("selection"), [keep, setKeep] = useState(false);
   return (
+    <>
     <div className="study-move">
       <StudyNumber label={d.selected.length > 1 ? "Move these rows by" : "Move this row by"} unit="ft" value={feet} min={0.5} max={1000} step={0.5} onChange={setFeet} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "6px 0" }}>
@@ -987,6 +1010,33 @@ function MoveBy({ designer: d }: { designer: RowDesigner }) {
         ))}
       </div>
     </div>
+      <fieldset className="study-exact" aria-label="Move or copy by exact values">
+        <legend>Exact displacement</legend>
+        <StudyNumber label="Across (X, + to the right wall)" unit="ft" value={dx} min={-1000} max={1000} step={0.5} onChange={setDx} />
+        <StudyNumber label="Along (Z, + to the back wall)" unit="ft" value={dz} min={-1000} max={1000} step={0.5} onChange={setDz} />
+        <div style={{ display: "flex", gap: 6, margin: "6px 0" }}>
+          <Button variant="outline" size="sm" onClick={() => d.moveBy(dx, dz)}>Move by these values</Button>
+          <Button variant="outline" size="sm" onClick={() => d.copyBy(dx, dz)}>Copy by these values</Button>
+        </div>
+      </fieldset>
+      <fieldset className="study-exact" aria-label="Mirror">
+        <legend>Mirror</legend>
+        <label style={{ display: "block", fontSize: 12 }}>
+          Mirror line{" "}
+          <select value={about} onChange={(e) => setAbout(e.target.value as typeof about)} aria-label="Mirror line">
+            <option value="selection">{keep ? "Edge of the selection" : "Middle of the selection"}</option>
+            <option value="building">Middle of the building</option>
+          </select>
+        </label>
+        <label style={{ display: "flex", gap: 6, fontSize: 12, alignItems: "center" }}>
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep the original rows
+        </label>
+        <div style={{ display: "flex", gap: 6, margin: "6px 0" }}>
+          <Button variant="outline" size="sm" onClick={() => d.mirror("x", about, keep)}>Mirror left ↔ right</Button>
+          <Button variant="outline" size="sm" onClick={() => d.mirror("z", about, keep)}>Mirror front ↕ back</Button>
+        </div>
+      </fieldset>
+    </>
   );
 }
 

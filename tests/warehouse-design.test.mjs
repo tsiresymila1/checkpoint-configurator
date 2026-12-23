@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowSpec, rowsKey } from "../src/warehouse-study.ts";
-import { addRow, autoRows, autoSpan, moveRows, rowsInBox, snapEnd, snapGuides, snapMove, spanLimits, straddleColumn, withRows } from "../src/warehouse-design.ts";
+import { addRow, autoRows, autoSpan, copyRowsBy, mirrorRows, moveRows, rowsInBox, snapEnd, snapGuides, snapMove, spanLimits, straddleColumn, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
 
@@ -377,4 +377,57 @@ test("guides tell what the selected rows are lined up with", () => {
   const guides = snapGuides({ ...s, rows: [lined, ...s.rows.slice(1)] }, [lined.id]);
   assert.ok(guides.some((g) => g.label === "wall"));
   assert.deepEqual(snapGuides(s, []), []);
+});
+test("a copy by a typed displacement lands exactly there, or is refused", () => {
+  const s = study(), a = s.rows[0], w = widthOf(s, a);
+  const lone = { ...s, rows: [a] };
+  const done = copyRowsBy(lone, [a.id], 0, 0);
+  assert.equal(done, undefined, "a copy on the same place overlaps");
+  const free = copyRowsBy(lone, [a.id], w + 9, 0);
+  assert.equal(free.rows.length, 2);
+  const made = free.rows.find((r) => r.id === free.added[0]);
+  assert.ok(Math.abs(made.x - (a.x + w + 9)) < 1e-9 && made.z0 === a.z0 && made.z1 === a.z1);
+  assert.equal(copyRowsBy(lone, [a.id], 1e6, 0), undefined, "off the floor");
+});
+test("mirror: left to right twice gives the rows back; with keep the copy stands beside the original", () => {
+  const s = study(), a = s.rows[0], w = widthOf(s, a), lone = { ...s, rows: [{ ...a, x: s.building.left + 20 }] };
+  const once = mirrorRows(lone, [a.id], "x", "building", false);
+  assert.ok(once.rows, "mirrored about the building");
+  assert.ok(Math.abs(once.rows[0].x - (s.building.width - lone.rows[0].x - w)) < 1e-9);
+  const twice = mirrorRows({ ...lone, rows: once.rows }, [a.id], "x", "building", false);
+  assert.ok(Math.abs(twice.rows[0].x - lone.rows[0].x) < 1e-9, "twice is the identity");
+  const kept = mirrorRows(lone, [a.id], "x", "selection", true);
+  assert.equal(kept.rows.length, 2);
+  const copy = kept.rows.find((r) => r.id === kept.ids[0]);
+  assert.ok(Math.abs(copy.x - (lone.rows[0].x + w)) < 1e-9, "the copy touches the original on its far side");
+  assert.equal(rowConflicts({ ...s, rows: kept.rows }).size, 0);
+  assert.ok(mirrorRows(lone, [a.id], "x", "building", false).rows[0].id === a.id, "without keep the row keeps its id");
+  assert.ok(mirrorRows(lone, ["nothing"], "x", "building", false).why);
+});
+const clear = () => { const s = newStudy(); return withRows({ ...s, building: { ...s.building, columnWidth: 0, columnGap: 0 } }); };
+test("mirror: front to back reverses the bays of a row, settings included, and twice is the identity", () => {
+  const s = clear(), row = s.rows[0], bays = layout(s).bays.filter((b) => b.row === 1);
+  const first = bays[0], last = bays[bays.length - 1];
+  const edited = editBay(s, row.id, first.z, { levels: Math.max(1, first.levels - 1) });
+  assert.ok(edited, "a bay is edited");
+  const base = { ...s, rows: edited };
+  const once = mirrorRows(base, [row.id], "z", "selection", false);
+  assert.ok(once.rows, once.why);
+  const now = layout({ ...base, rows: once.rows }).bays.filter((b) => b.row === 1);
+  assert.equal(now.length, bays.length);
+  assert.equal(now[now.length - 1].levels, Math.max(1, first.levels - 1), "the edited bay is now at the other end");
+  assert.equal(now[0].levels, last.levels);
+  const twice = mirrorRows({ ...base, rows: once.rows }, [row.id], "z", "selection", false);
+  assert.ok(twice.rows, twice.why);
+  assert.ok(Math.abs(twice.rows[0].z0 - base.rows[0].z0) < 0.01 && Math.abs(twice.rows[0].z1 - base.rows[0].z1) < 0.01, "twice brings the row back");
+  const again = layout({ ...base, rows: twice.rows }).bays.filter((b) => b.row === 1);
+  assert.deepEqual(again.map((b) => [Math.round(b.z * 100), b.levels]), bays.map((b, i) => [Math.round(b.z * 100), i === 0 ? Math.max(1, first.levels - 1) : b.levels]));
+});
+test("mirror: a row with a bay removed keeps its gap on the mirrored side", () => {
+  const s = clear(), row = s.rows[0], bays = layout(s).bays.filter((b) => b.row === 1), cut = bays[1];
+  const gapped = { ...s, rows: s.rows.map((r, i) => (i === 0 ? removeBay(r, cut.z, cut.z + cut.depth) : r)) };
+  const result = mirrorRows(gapped, [row.id], "z", "selection", false);
+  assert.ok(result.rows, result.why);
+  const g = result.rows[0].gaps[0], lo = Math.min(row.z0, ...bays.map((b) => b.z)), hi = Math.max(...bays.map((b) => b.z + b.depth));
+  assert.ok(Math.abs(g.z0 - (lo + hi - (cut.z + cut.depth))) < 0.01 && Math.abs(g.z1 - (lo + hi - cut.z)) < 0.01);
 });
