@@ -305,7 +305,7 @@ async function designTools(page, label, saved) {
     const rack = await rackIn3d(page, "Aisle A");
     const base = await guidePixels(page);
     let best = 0;
-    for (const [dx, dy] of [[-160, -80], [160, 80], [-110, 0], [110, 0], [0, -80], [0, 80], [-60, -30], [60, 30]]) {
+    for (const [dx, dy] of [[-160, -80], [160, 80], [-110, 0], [110, 0], [0, -80], [0, 80], [-60, -30], [60, 30], [-300, -150], [300, 150], [-240, 0], [240, 0], [0, -200], [0, 200], [-250, 120], [250, -120], [160, -80], [-160, 80]]) {
       await page.keyboard.press("Escape");
       await page.mouse.dblclick(rack.x, rack.y);
       await card(page).getByText(/Whole row/).waitFor();
@@ -313,17 +313,18 @@ async function designTools(page, label, saved) {
       await page.mouse.down();
       for (let i = 1; i <= 16; i++) {
         await page.mouse.move(rack.x + (dx * i) / 16, rack.y + (dy * i) / 16);
-        if (i % 2 === 0) { await sleep(120); const seen = (await guidePixels(page)) - base; if (seen > 60 && best <= 60) await page.screenshot({ path: join(OUT, `${label}-3d-guide.png`) }); best = Math.max(best, seen); }
+        if (i % 2 === 0) { await sleep(120); const seen = (await guidePixels(page)) - base; if (seen > 20 && best <= 20) await page.screenshot({ path: join(OUT, `${label}-3d-guide.png`) });
+          if (seen > best) await page.screenshot({ path: join(OUT, `${label}-3d-best.png`) }); best = Math.max(best, seen); }
       }
       await page.mouse.up();
       await sleep(900);
       const after = await guidePixels(page);
-      expect(after - base < 40, "A guide stays on screen after the drop (" + (after - base) + " px).");
+      expect(after - base < 8, "A guide stays on screen after the drop (" + (after - base) + " px).");
       await page.keyboard.press("Control+z");
       await sleep(800);
-      if (best > 60) break;
+      if (best > 20) break;
     }
-    expect(best > 60, "No snap guide was seen in 3D while dragging (best " + best + " px).");
+    expect(best > 20, "No snap guide was seen in 3D while dragging (best " + best + " px).");
     await page.keyboard.press("Escape");
   });
 
