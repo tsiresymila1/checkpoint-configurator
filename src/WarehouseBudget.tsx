@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import StudyNumber from "./StudyNumber";
 import { type Study } from "./warehouse-study";
-import { budgetResult, newBudget, type Budget, type BudgetLine } from "./warehouse-budget";
+import { budgetResult, newBudget, type Budget, type BudgetLine, type CustomLine } from "./warehouse-budget";
+import { applyBook, bookFrom, bookFromCsv, bookToCsv, loadBook, saveBook } from "./warehouse-prices";
 
 export default function WarehouseBudget({
   study,
@@ -28,6 +29,37 @@ export default function WarehouseBudget({
     callback.current(budget);
     valueCallback.current(budget);
   }, [budget]);
+  const [book, setBook] = useState(loadBook),
+    [bookNote, setBookNote] = useState("");
+  const addLine = () => setBudget((b) => ({ ...b, custom: [...(b.custom ?? []), { id: globalThis.crypto?.randomUUID?.() ?? `line-${Date.now()}`, label: "New line", unit: "lot", qty: 1, rate: 0 }] }));
+  const editLine = (id: string, patch: Partial<CustomLine>) => setBudget((b) => ({ ...b, custom: (b.custom ?? []).map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+  const removeLine = (id: string) => setBudget((b) => ({ ...b, custom: (b.custom ?? []).filter((l) => l.id !== id) }));
+  const keepBook = () => {
+    const next = bookFrom(budget);
+    setBook(next);
+    setBookNote(saveBook(next) ? "Prices saved to your price book, in this browser." : "This browser would not keep the price book.");
+  };
+  const useBook = () => {
+    if (!book) return;
+    setBudget((b) => applyBook(b, book));
+    setBookNote("Your price book is applied: the rates, the part prices and the lines you added.");
+  };
+  const exportBook = () => {
+    const blob = new Blob([bookToCsv(bookFrom(budget))], { type: "text/csv" }),
+      link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "price-book.csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+  const importBook = async (file: File | undefined) => {
+    if (!file) return;
+    const { book: read, ignored } = bookFromCsv(await file.text(), bookFrom(budget));
+    setBudget((b) => applyBook(b, read));
+    setBook(read);
+    saveBook(read);
+    setBookNote(`Prices read from ${file.name} and applied.${ignored.length ? ` Not understood (${ignored.length}): ${ignored.slice(0, 3).join("; ")}${ignored.length > 3 ? "…" : ""}` : ""}`);
+  };
   const r = budgetResult(study, budget, parts),
     money = (n: number) =>
       n.toLocaleString("en-CA", { style: "currency", currency: "CAD" }),
@@ -148,6 +180,34 @@ export default function WarehouseBudget({
       <div className="study-fields">{r.lines.filter((l) => l.group === "Safety").map(line)}</div>
       <h3>Project</h3>
       <div className="study-fields">{r.lines.filter((l) => l.group === "Project").map(line)}</div>
+      <h3>Lines you add</h3>
+      <p className="study-note">Anything the fixed lines leave out: a mezzanine, dock levellers, a rental. Name it, count it, price it.</p>
+      {(budget.custom ?? []).map((l) => (
+        <div key={l.id} role="group" aria-label={`Added line ${l.label}`} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr auto", gap: 6, alignItems: "end", margin: "8px 0" }}>
+          <label className="study-field"><span>Line</span><Input value={l.label} maxLength={80} onChange={(e) => editLine(l.id, { label: e.target.value })} /></label>
+          <StudyNumber label="Quantity" value={l.qty} max={1000000000} step={0.01} onChange={(qty) => editLine(l.id, { qty })} />
+          <label className="study-field"><span>Unit</span><Input value={l.unit} maxLength={24} onChange={(e) => editLine(l.id, { unit: e.target.value })} /></label>
+          <StudyNumber label="Unit price" unit="CAD" value={l.rate} max={10000000} step={0.01} onChange={(rate) => editLine(l.id, { rate })} />
+          <Button variant="ghost" aria-label={`Remove ${l.label}`} onClick={() => removeLine(l.id)}>Remove</Button>
+          <p className="study-note" style={{ gridColumn: "1 / -1", margin: 0 }}>= {l.rate > 0 ? money(l.qty * l.rate) : "to price"}</p>
+        </div>
+      ))}
+      <Button variant="outline" onClick={addLine} disabled={(budget.custom?.length ?? 0) >= 50}>Add a line</Button>
+      <h3>My price book</h3>
+      <p className="study-note">
+        Your prices, kept in this browser, to use again in any study: the rates, the part prices, the allowances and the lines you added.
+        {book ? ` Last saved ${new Date(book.savedAt).toLocaleDateString("en-CA")}.` : " Nothing saved yet."} The CSV opens in a spreadsheet: change a price there and bring the file back.
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "6px 0" }}>
+        <Button variant="outline" onClick={keepBook}>Save these prices to my price book</Button>
+        <Button variant="outline" onClick={useBook} disabled={!book}>Apply my price book</Button>
+        <Button variant="outline" onClick={exportBook}>Export the prices (CSV)</Button>
+        <label className="study-file">
+          <Button variant="outline" asChild><span>Import prices (CSV)</span></Button>
+          <input type="file" accept=".csv,text/csv" aria-label="Import prices from a CSV" style={{ display: "none" }} onChange={(e) => { void importBook(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      </div>
+      {bookNote && <p className="study-note" role="status">{bookNote}</p>}
       <h3>Allowances on the subtotal</h3>
       <div className="study-fields">
         {(["installation", "freight", "contingency"] as const).map((key) => (

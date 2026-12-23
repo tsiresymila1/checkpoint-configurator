@@ -76,7 +76,7 @@ export function parseNeed(text: string): Need {
     out.understood.push(`Pallet height ${out.pallet.h} in`);
   }
 
-  if (take(/\b(?:no|without|sans|pas\s*de)\s*(?:pall?ettes?\s*)?(?:on\s*the\s*|au\s*)?(?:floor|sol)\b|\bfloor\s*pallets?\s*(?:no|off)\b/i)) {
+  if (take(/\b(?:no|without|sans|pas\s*de)\s*(?:pal+ett?es?\s*|pal+ets?\s*)?(?:on\s*the\s*|au\s*)?(?:floor|sol)\b|\bfloor\s*pallets?\s*(?:no|off)\b/i)) {
     out.floorPallets = false;
     out.understood.push("No pallets on the floor");
   } else if (take(/\b(?:pallets?\s*on\s*the\s*floor|floor\s*pallets?|palettes?\s*au\s*sol)\b/i)) {
@@ -88,5 +88,36 @@ export function parseNeed(text: string): Need {
     .split(/[,;.\n]+|\band\b|\bet\b/i)
     .map((part) => part.replace(/\s+/g, " ").trim())
     .filter((part) => /[a-z0-9]/i.test(part) && part.replace(/[^a-z]/gi, "").length > 2 && !/^(?:with|avec|i\s*need|need|for|pour|a|an|the|le|la|of|de|high|haut|levels?)$/i.test(part));
+  return out;
+}
+
+/** What the AI reading service answers: only figures that are written in the text, in inches and pounds. */
+export type NeedReading = {
+  clear_height_in: number | null;
+  aisle_in: number | null;
+  levels: number | null;
+  positions: number | null;
+  pallet_length_in: number | null;
+  pallet_width_in: number | null;
+  pallet_height_in: number | null;
+  pallet_weight_lb: number | null;
+  floor_pallets: boolean | null;
+  understood: string[];
+  ignored: string[];
+  questions: string[];
+};
+
+/** The answer of the AI reading as the same `Need` the rules produce, so that both are drafted the same way. */
+export function needFromReading(r: NeedReading): Need & { questions: string[] } {
+  const out: Need & { questions: string[] } = { requirements: [], pallet: {}, understood: [...r.understood], ignored: [...r.ignored], questions: [...r.questions] };
+  if (r.clear_height_in != null) out.clearHeightIn = Math.round(r.clear_height_in);
+  if (r.aisle_in != null) out.requirements.push({ key: "aisle", value: r.aisle_in / 39.3700787, confirmed: true });
+  if (r.positions != null) out.requirements.push({ key: "target", value: Math.round(r.positions), confirmed: true });
+  if (r.levels != null) out.requirements.push({ key: "levels", value: Math.round(r.levels), confirmed: true });
+  if (r.pallet_length_in != null) out.pallet.l = r.pallet_length_in;
+  if (r.pallet_width_in != null) out.pallet.w = r.pallet_width_in;
+  if (r.pallet_height_in != null) out.pallet.h = r.pallet_height_in;
+  if (r.pallet_weight_lb != null) out.pallet.wt = Math.round(r.pallet_weight_lb);
+  if (r.floor_pallets != null) out.floorPallets = r.floor_pallets;
   return out;
 }

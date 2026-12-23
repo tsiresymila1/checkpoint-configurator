@@ -7,6 +7,8 @@ import {
   type Study,
 } from "./warehouse-study.ts";
 import { storageRules } from "./warehouse-systems.ts";
+/** A line the person added to the budget: what it is, how many, at what unit price. */
+export type CustomLine = { id: string; label: string; unit: string; qty: number; rate: number };
 export type Budget = {
   positionRates: Record<string, number>;
   truckRates: Record<string, number>;
@@ -23,6 +25,8 @@ export type Budget = {
   /** How far under and over the total the real cost can land, in %. */
   rangeLow?: number;
   rangeHigh?: number;
+  /** Lines added by the person, beyond the fixed ones. */
+  custom?: CustomLine[];
 };
 /** The lines beyond the racking, the trucks and the building: what each is counted on, from the layout. */
 export const extraLines = [
@@ -103,7 +107,9 @@ export function budgetResult(s: Study, b: Budget, parts: PricedPart[] = []) {
       const rate = b.extras?.[l.id] ?? 0;
       return { ...l, qty: quantity[l.id], rate, amount: Math.round(quantity[l.id] * rate * 100) / 100 };
     }),
-    others = lines.reduce((n, l) => n + Math.round(l.amount * 100), 0),
+    added: BudgetLine[] = (b.custom ?? []).map((l) => ({ id: l.id, group: "Added by you", label: l.label, unit: l.unit, qty: l.qty, rate: l.rate, amount: Math.round(l.qty * l.rate * 100) / 100 })),
+    all = [...lines, ...added],
+    others = all.reduce((n, l) => n + Math.round(l.amount * 100), 0),
     subtotal = storage + handling + building + others;
   const installation = Math.round((subtotal * b.installation) / 100),
     freight = Math.round((subtotal * b.freight) / 100),
@@ -124,11 +130,11 @@ export function budgetResult(s: Study, b: Budget, parts: PricedPart[] = []) {
     freight: freight / 100,
     contingency: contingency / 100,
     total: (subtotal + installation + freight + contingency) / 100,
-    lines,
+    lines: all,
     others: others / 100,
     /** Lines with something to count and no price yet: the total is short by their cost. */
     unpriced:
-      lines.filter((l) => l.qty > 0 && l.rate === 0).length +
+      all.filter((l) => l.qty > 0 && l.rate === 0).length +
       (b.buildingRate === 0 ? 1 : 0),
     positions: placed.capacity,
     area,

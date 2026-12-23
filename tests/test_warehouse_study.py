@@ -243,6 +243,26 @@ def test_budget_lines_and_range_are_kept_and_bounded():
         validate_tool_settings("warehouse_budget", priced)
 
 
+def test_budget_lines_added_by_the_person_are_kept_and_bounded():
+    priced = budget()
+    priced["custom"] = [
+        {"id": "a", "label": "Mezzanine", "unit": "sqft", "qty": 1200, "rate": 18.5},
+        {"id": "b", "label": "Dock levellers", "unit": "doors", "qty": 4, "rate": 9500},
+    ]
+    validate_tool_settings("warehouse_budget", priced)
+    for bad in [
+        {"id": "a", "label": "", "unit": "x", "qty": 1, "rate": 1},
+        {"id": "a", "label": "Dup", "unit": "x", "qty": 1, "rate": 1},
+        {"id": "c", "label": "Negative", "unit": "x", "qty": -1, "rate": 1},
+        {"id": "c", "label": "Dear", "unit": "x", "qty": 1, "rate": 1e9},
+        {"id": "c", "label": "Extra", "unit": "x", "qty": 1, "rate": 1, "note": "no"},
+    ]:
+        with pytest.raises(ServiceError):
+            validate_tool_settings("warehouse_budget", {**priced, "custom": [priced["custom"][0], bad]})
+    with pytest.raises(ServiceError):
+        validate_tool_settings("warehouse_budget", {**priced, "custom": [{**priced["custom"][0], "id": str(i)} for i in range(51)]})
+
+
 def test_study_keeps_the_rows_and_tunnels_placed_by_hand():
     value = study()
     value["rowsKey"] = "[]"

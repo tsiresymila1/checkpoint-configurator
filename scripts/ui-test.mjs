@@ -7,7 +7,7 @@
 //
 // The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -83,11 +83,11 @@ const card = (page) => page.locator(".study-baycard");
 const tool = (page, name) => page.getByRole("button", { name, exact: true }).click();
 const near = (a, b) => Math.abs(a - b) < 0.02;
 
-async function download(page, click) {
+async function download(page, click, least = 1000) {
   const [file] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), click()]);
   const path = join(OUT, file.suggestedFilename());
   await file.saveAs(path);
-  expect(statSync(path).size > 1000, `${file.suggestedFilename()} is empty`);
+  expect(statSync(path).size > least, `${file.suggestedFilename()} is empty`);
   return path;
 }
 
@@ -347,6 +347,69 @@ async function designTools(page, label, saved) {
     for (let i = 0; i < 40 && !(await saved()).tunnels?.length; i++) await sleep(250);
     expect((await saved()).tunnels?.length === 1, "No tunnel was saved.");
     await page.keyboard.press("Escape");
+  });
+}
+
+/** The budget: lines added by the person, the price book kept in the browser, and its CSV both ways. `budgetOf` reads the budget as it was kept. */
+async function budgetTools(page, label, budgetOf) {
+  const t = (name, run) => check(label + ": " + name, run);
+  const money = (n) => n.toLocaleString("en-CA", { style: "currency", currency: "CAD" });
+  const total = async () => Number((await page.locator(".study-facts dt", { hasText: "Total CAD" }).first().locator("xpath=following-sibling::dd[1]").innerText()).replace(/[^0-9.]/g, ""));
+  const group = (name) => page.getByRole("group", { name: new RegExp("^Added line " + name) });
+  const until = async (test, what) => { for (let i = 0; i < 40; i++) { if (await test()) return; await sleep(250); } throw new Error(what); };
+  await t("budget: a line added by hand is counted, kept, and removed", async () => {
+    await step(page, "Budget");
+    await page.getByRole("button", { name: "Add a line" }).waitFor();
+    const before = await total();
+    await page.evaluate(() => localStorage.removeItem("cpg-price-book"));
+    await page.getByRole("button", { name: "Add a line" }).click();
+    const line = group("New line");
+    await line.getByRole("textbox").first().fill("Mezzanine");
+    // The name of the group follows the name of the line: from here on it is found by the new one.
+    const fields = page.getByRole("group", { name: /^Added line Mezzanine/ });
+    await fields.getByRole("textbox").nth(1).fill("sqft");
+    await fields.locator(".study-field", { hasText: /^Quantity/ }).locator("input").fill("1000");
+    await fields.locator(".study-field", { hasText: /^Unit price/ }).locator("input").fill("20");
+    await fields.locator(".study-field", { hasText: /^Unit price/ }).locator("input").press("Tab");
+    await fields.getByText(money(20000)).waitFor();
+    await until(async () => (await total()) > before + 20000, "The total did not take the new line (" + before + " to " + (await total()) + ").");
+    await until(async () => (await budgetOf()).custom?.some((l) => l.label === "Mezzanine" && l.qty === 1000 && l.rate === 20 && l.unit === "sqft"), "The line was not kept.");
+    await page.reload();
+    await page.locator(".study-steps button").first().waitFor();
+    await step(page, "Budget");
+    await page.getByRole("group", { name: /^Added line Mezzanine/ }).waitFor();
+  });
+
+  await t("budget: the price book is saved in the browser and applied to a budget without the line", async () => {
+    await page.getByRole("button", { name: "Save these prices to my price book" }).click();
+    await page.getByText("Prices saved to your price book").waitFor();
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("cpg-price-book") || "null"));
+    expect(kept?.custom?.some((l) => l.label === "Mezzanine" && l.rate === 20), "The price book does not hold the line.");
+    await page.getByRole("button", { name: "Remove Mezzanine" }).click();
+    await until(async () => !(await budgetOf()).custom?.length, "The line was not removed.");
+    await page.getByRole("button", { name: "Apply my price book" }).click();
+    const back = page.getByRole("group", { name: /^Added line Mezzanine/ });
+    await back.waitFor();
+    expect((await back.locator(".study-field", { hasText: /^Unit price/ }).locator("input").inputValue()) === "20", "The price did not come back.");
+    expect((await back.locator(".study-field", { hasText: /^Quantity/ }).locator("input").inputValue()) === "1", "A line new to the study should start at one.");
+  });
+
+  await t("budget: the prices go out as a CSV and come back changed", async () => {
+    const path = await download(page, () => page.getByRole("button", { name: "Export the prices (CSV)" }).click(), 100);
+    const csv = readFileSync(path, "utf8");
+    expect(csv.startsWith("section,key,label,unit,price") && csv.includes("custom,,Mezzanine,sqft,20"), "The CSV does not say what the book says.");
+    const edited = csv.replace("custom,,Mezzanine,sqft,20", "custom,,Mezzanine,sqft,25").replace(/building,,Building per sqft,CAD,\d+(\.\d+)?/, "building,,Building per sqft,CAD,41") + "custom,,Dock levellers,doors,9500\r\nmystery,x,,,1\r\n";
+    const file = join(OUT, "prices-edited.csv");
+    writeFileSync(file, edited);
+    await page.getByLabel("Import prices from a CSV").setInputFiles(file);
+    await page.getByText(/Prices read from prices-edited.csv and applied/).waitFor();
+    await page.getByText(/Not understood \(1\)/).waitFor();
+    const mezzanine = page.getByRole("group", { name: /^Added line Mezzanine/ });
+    expect((await mezzanine.locator(".study-field", { hasText: /^Unit price/ }).locator("input").inputValue()) === "25", "The price of the CSV was not taken.");
+    await page.getByRole("group", { name: /^Added line Dock levellers/ }).waitFor();
+    await until(async () => (await budgetOf()).buildingRate === 41 && (await budgetOf()).custom?.length === 2, "The rest of the CSV was not kept (" + JSON.stringify((await budgetOf()).buildingRate) + ").");
+    for (const name of ["Mezzanine", "Dock levellers"]) await page.getByRole("button", { name: "Remove " + name }).click();
+    await until(async () => !(await budgetOf()).custom?.length, "The added lines were not removed.");
   });
 }
 
@@ -1048,6 +1111,7 @@ async function studio(browser) {
 
     await designTools(page, "Studio", async () => (await read()).warehouse ?? {});
     await moreTools(page, "Studio", async () => (await read()).warehouse ?? {});
+    await budgetTools(page, "Studio", async () => (await read()).warehouse_budget ?? {});
 
     await check("Studio: everything is still there after a reload", async () => {
       await sleep(1500);
@@ -1114,6 +1178,41 @@ async function studio(browser) {
       await page.getByLabel("Product A rack bay").getByText(/Draft/).waitFor();
     });
 
+    await check("Studio: a language model can read the text instead (answers faked here), and the rules take over when it fails", async () => {
+      const reading = { clear_height_in: 264, aisle_in: 144, levels: 5, positions: 800, pallet_length_in: null, pallet_width_in: null, pallet_height_in: null, pallet_weight_lb: null, floor_pallets: null, understood: ["5 niveaux de stockage", "800 emplacements"], ignored: ["livraison en mars"], questions: ["Quelle est la capacité du plancher ?"] };
+      let calls = 0, fail = false;
+      await page.route("**/api/need-reading/models", (route) => route.fulfill({ json: { default: "test-model", models: [{ value: "test-model", label: "Test model" }] } }));
+      await page.route("**/api/need-reading", (route) => {
+        calls++;
+        return fail ? route.fulfill({ status: 502, json: { detail: "The model could not read the text. Try again or choose another model." } }) : route.fulfill({ json: reading });
+      });
+      await at("system-configurator");
+      const before = (await read()).system_configurator?.configs?.length ?? 1;
+      await page.getByRole("textbox", { name: "Describe what you need" }).fill("Le client veut cinq niveaux, environ huit cents emplacements, allée de douze pieds, livraison en mars");
+      await page.getByRole("button", { name: /Draft with AI/ }).click();
+      const report = page.getByRole("status", { name: "Drafts made" });
+      await report.getByText("Read by an AI model: check each figure.").waitFor();
+      await report.getByText("5 niveaux de stockage").waitFor();
+      await report.getByText("Quelle est la capacité du plancher ?").waitFor();
+      await report.getByText(/Not understood: .*livraison en mars/).waitFor();
+      expect(calls === 1, "The model was asked " + calls + " times.");
+      let configs = [];
+      for (let i = 0; i < 40; i++) {
+        configs = (await read()).system_configurator?.configs ?? [];
+        if (configs.length > before) break;
+        await sleep(250);
+      }
+      expect(configs.length > before && configs.slice(before).every((c) => /^Draft/.test(c.name) && c.config?.levels >= 1), "No draft was kept from the model's reading (" + configs.slice(before).map((c) => c.name).join(" | ") + ").");
+      // the model fails: the rules read the sentence, and it is said
+      fail = true;
+      await page.getByRole("textbox", { name: "Describe what you need" }).fill("3 levels, 20 ft clear height");
+      await page.getByRole("button", { name: /Draft with AI/ }).click();
+      await report.getByText(/The AI model could not read the text .*the rules read it instead/).waitFor();
+      await report.getByText("Clear height 240 in").waitFor();
+      await page.unroute("**/api/need-reading");
+      await page.unroute("**/api/need-reading/models");
+    });
+
     await check("Studio: the elevation report ticks only the configuration on screen, and All prints both", async () => {
       await at("system-configurator");
       await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -1144,6 +1243,7 @@ async function lite(browser) {
   await page.locator(".study-steps button").first().waitFor();
   await designTools(page, "Lite", stored);
   await moreTools(page, "Lite", stored);
+  await budgetTools(page, "Lite", async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.budget)) ?? {});
 
   await check("Lite: a shared link brings the moved rows back", async () => {
     const before = await stored();

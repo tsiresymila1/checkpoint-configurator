@@ -32,7 +32,8 @@ import { Bay2D, BayMenu, type BayMenuState } from "@/features/system-configurato
 import { configuratorStyles } from "@/features/system-configurator/configurator-styles";
 import { reportPrefill } from "@/features/system-configurator/elevation-report-prefill";
 import { briefFromProject, designFromBrief, designVariants, type Design, type Requirement } from "@/features/system-configurator/agents/pipeline";
-import { parseNeed } from "@/features/system-configurator/agents/needs";
+import { needFromReading, parseNeed, type Need, type NeedReading } from "@/features/system-configurator/agents/needs";
+import { api, json } from "@/api";
 import { evaluate } from "@/features/system-configurator/domain/evaluate";
 import { Textarea } from "@/components/ui/textarea";
 import { bomCsv, kindLabel, totalBom, totalCsv, type BomRow } from "@/features/system-configurator/domain/bom-total";
@@ -944,10 +945,20 @@ function AutoDesign({ snapshot, engine, clearHeightIn, requirements, onDrafts, m
   const text = memory?.text ?? typed,
     drafted = memory ?? local;
   const setText = (value: string) => { setTyped(value); if (memory) remember?.({ ...memory, text: value }); };
+  // A model connection, when the account has one, can read the text instead of the rules.
+  const [models, setModels] = useState<{ value: string; label: string }[]>([]),
+    [model, setModel] = useState(""),
+    [reading, setReading] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api<{ default: string; models: { value: string; label: string }[] }>("/need-reading/models")
+      .then((a) => { if (alive && a.models.length) { setModels(a.models); setModel(a.default || a.models[0].value); } })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   /** The sentence is read, a draft is made for each width of bay that passes, and they are kept as configurations to check. */
-  const draft = () => {
-    const need = parseNeed(text),
-      notes = [...need.ignored.map((x) => `Not understood: “${x}”`)],
+  const draft = (need: Need & { questions?: string[] }, by: "rules" | "ai" = "rules", more: string[] = []) => {
+    const notes = [...need.ignored.map((x) => `Not understood: “${x}”`), ...more],
       skus = snapshot.skus as { id: string; name: string; l: number; w: number; h: number; wt: number }[];
     let chosen = skus.filter((k) => snapshot.config.skuIds.includes(k.id));
     const p = need.pallet;
@@ -970,9 +981,20 @@ function AutoDesign({ snapshot, engine, clearHeightIn, requirements, onDrafts, m
       if (onDrafts) onDrafts(drafts);
       else engine()?.applyProposal(variants[0].proposal.config);
     } else notes.push("No width of bay passes the checks with this description.");
-    const notesOut = { text, made: drafts.map((d) => d.name), understood: need.understood, notes, questions: brief.openQuestions };
+    const notesOut = { text, made: drafts.map((d) => d.name), understood: by === "ai" ? ["Read by an AI model: check each figure.", ...need.understood] : need.understood, notes, questions: [...(need.questions ?? []), ...brief.openQuestions] };
     setLocal(notesOut);
     remember?.(notesOut);
+  };
+  const draftWithAi = async () => {
+    setReading(true);
+    try {
+      draft(needFromReading(await api<NeedReading>("/need-reading", json({ text, model }))), "ai");
+    } catch (e) {
+      // The rules read it instead, and the person is told.
+      draft(parseNeed(text), "rules", [`The AI model could not read the text (${(e as Error).message}): the rules read it instead.`]);
+    } finally {
+      setReading(false);
+    }
   };
   const [result, setResult] = useState<(Design & { assumptions: string[]; openQuestions: string[] }) | null>(null);
   const run = () => {
@@ -991,7 +1013,16 @@ function AutoDesign({ snapshot, engine, clearHeightIn, requirements, onDrafts, m
         <b>Describe what you need</b>
         <Textarea aria-label="Describe what you need" rows={3} placeholder="4 levels high, 22 ft clear height, 12 ft aisle, 600 positions, pallets 48x40x60 in, 2500 lb" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <Button type="button" variant="outline" disabled={!text.trim()} onClick={draft}>Draft configurations from this text</Button>
+      <Button type="button" variant="outline" disabled={!text.trim()} onClick={() => draft(parseNeed(text))}>Draft configurations from this text</Button>
+      {models.length > 0 && (
+        <>
+          <Button type="button" variant="outline" disabled={!text.trim() || reading} onClick={() => void draftWithAi()}>{reading ? "Reading…" : "Draft with AI (a language model reads the text)"}</Button>
+          {models.length > 1 && (
+            <Select aria-label="AI model" value={model} onValueChange={setModel} options={models} />
+          )}
+          <small>The text goes to {models.find((m) => m.value === model)?.label ?? "your AI model"}. What it reads is shown for you to check.</small>
+        </>
+      )}
       {drafted && (
         <div className="auto-design-result" role="status" aria-label="Drafts made">
           {drafted.made.length ? list("Drafts made, to check before use", drafted.made) : null}

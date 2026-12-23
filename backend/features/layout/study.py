@@ -157,6 +157,16 @@ class WarehouseStudy(StrictInput):
         return self
 
 
+class CustomLine(StrictInput):
+    """A line of the budget added by the person: what it is, how many, at what unit price."""
+
+    id: str = Field(min_length=1, max_length=40)
+    label: str = Field(min_length=1, max_length=80)
+    unit: str = Field(max_length=24)
+    qty: float = Field(ge=0, le=1000000000)
+    rate: float = Field(ge=0, le=10000000)
+
+
 class WarehouseBudget(StrictInput):
     positionRates: dict[str, float]
     truckRates: dict[str, float]
@@ -170,6 +180,7 @@ class WarehouseBudget(StrictInput):
     extras: dict[str, float] = Field(default_factory=dict, max_length=20)
     rangeLow: float = Field(default=15, ge=0, le=100)
     rangeHigh: float = Field(default=25, ge=0, le=300)
+    custom: list[CustomLine] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def valid_rates(self):
@@ -195,6 +206,8 @@ class WarehouseBudget(StrictInput):
             raise ValueError("Part prices exceed the supported range.")
         if any(len(k) > 40 or not 0 <= v <= 10000000 for k, v in self.extras.items()):
             raise ValueError("Budget line prices exceed the supported range.")
+        if len({line.id for line in self.custom}) != len(self.custom):
+            raise ValueError("Added budget lines need distinct identifiers.")
         if self.effectiveDate:
             date.fromisoformat(self.effectiveDate)
         return self
