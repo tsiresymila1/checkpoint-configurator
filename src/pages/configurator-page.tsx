@@ -77,6 +77,7 @@ export default function ConfiguratorPage() {
           useRack={useRack}
           onRackUsed={rackUsed}
           requirements={project.requirements}
+          dealNumber={project.zoho_link?.deal?.number ?? ""}
           productDefaults={palletProductDefaults(
             catalog.products.find((p) => p.id === catalog.activeProductId)
               ?.settings,
