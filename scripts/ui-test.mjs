@@ -6,7 +6,7 @@
 //
 // The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -85,6 +85,42 @@ async function download(page, click) {
   const path = join(OUT, file.suggestedFilename());
   await file.saveAs(path);
   expect(statSync(path).size > 1000, `${file.suggestedFilename()} is empty`);
+  return path;
+}
+
+/** Pixels of the snap-guide colour (#d6249f) in the 3D view: the guide lines are drawn without depth test, so they show over everything. */
+async function guidePixels(page) {
+  const png = await page.locator(".study-viewer canvas").first().screenshot();
+  return page.evaluate(async (b64) => {
+    const bitmap = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob());
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height), g = c.getContext("2d");
+    g.drawImage(bitmap, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 214) < 24 && Math.abs(d[i + 1] - 36) < 30 && Math.abs(d[i + 2] - 159) < 30) n++;
+    return n;
+  }, png.toString("base64"));
+}
+
+/** What a PDF says: its pages and its text, read back with pdf.js. */
+async function pdfRead(path) {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await getDocument({ data: new Uint8Array(readFileSync(path)), useSystemFonts: true }).promise;
+  let text = "";
+  for (let i = 1; i <= doc.numPages; i++) text += (await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join(" ") + "\n";
+  return { pages: doc.numPages, text };
+}
+
+/** What a GLB holds: a valid header, its nodes, meshes and triangles, and the size of the model in metres. */
+function glbRead(path) {
+  const b = readFileSync(path), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (const a of json.accessors.filter((x) => x.type === "VEC3" && x.min)) a.min.forEach((v, i) => { min[i] = Math.min(min[i], v); max[i] = Math.max(max[i], a.max[i]); });
+  return {
+    magic: b.toString("ascii", 0, 4), version: b.readUInt32LE(4), whole: b.readUInt32LE(8) === b.length,
+    nodes: json.nodes?.length ?? 0, meshes: json.meshes?.length ?? 0,
+    triangles: json.accessors.filter((x) => x.type === "SCALAR").reduce((n, x) => n + x.count / 3, 0), size: max.map((v, i) => v - min[i]),
+  };
 }
 
 /** Where a row is on the 2D plan: screen centre of its rectangle. */
@@ -261,6 +297,34 @@ async function designTools(page, label, saved) {
     expect(moved, "No row moved in 3D.");
     expect((await rows()).filter((r, i) => !near(r.x, before[i].x) || !near(r.z0, before[i].z0)).length === 1, "More than the one row moved.");
     await page.screenshot({ path: join(OUT, `${label}-3d.png`) });
+  });
+
+  await check(`${label}: 3D: a row dragged against a wall or a neighbour shows a snap guide, which goes at the drop`, async () => {
+    await view(page, "3D");
+    await page.keyboard.press("Escape");
+    const rack = await rackIn3d(page, "Aisle A");
+    const base = await guidePixels(page);
+    let best = 0;
+    for (const [dx, dy] of [[-160, -80], [160, 80], [-110, 0], [110, 0], [0, -80], [0, 80], [-60, -30], [60, 30]]) {
+      await page.keyboard.press("Escape");
+      await page.mouse.dblclick(rack.x, rack.y);
+      await card(page).getByText(/Whole row/).waitFor();
+      await page.mouse.move(rack.x, rack.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 16; i++) {
+        await page.mouse.move(rack.x + (dx * i) / 16, rack.y + (dy * i) / 16);
+        if (i % 2 === 0) { await sleep(120); const seen = (await guidePixels(page)) - base; if (seen > 60 && best <= 60) await page.screenshot({ path: join(OUT, `${label}-3d-guide.png`) }); best = Math.max(best, seen); }
+      }
+      await page.mouse.up();
+      await sleep(900);
+      const after = await guidePixels(page);
+      expect(after - base < 40, "A guide stays on screen after the drop (" + (after - base) + " px).");
+      await page.keyboard.press("Control+z");
+      await sleep(800);
+      if (best > 60) break;
+    }
+    expect(best > 60, "No snap guide was seen in 3D while dragging (best " + best + " px).");
+    await page.keyboard.press("Escape");
   });
 
   await check(`${label}: 2D + 3D shows both`, async () => {
@@ -807,6 +871,39 @@ async function moreTools(page, label, saved) {
     await page.getByRole("button", { name: "Snap is on (S)" }).waitFor();
   });
 
+  await t("zoom, then the middle button pans the plan and the left button draws a rectangle instead", async () => {
+    await view(page, "Plan");
+    const svg = page.locator("svg.study-plan").first();
+    const frame = async () => (await svg.getAttribute("viewBox")).split(" ").map(Number);
+    await reset();
+    const whole = await frame();
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await sleep(300);
+    const zoomed = await frame();
+    expect(zoomed[2] < whole[2] * 0.5, "Zooming in did not narrow the view (" + whole[2] + " to " + zoomed[2] + ").");
+    const box = await svg.boundingBox(), from = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.5 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(from.x - 80, from.y - 50, { steps: 8 });
+    await page.mouse.up({ button: "middle" });
+    await sleep(300);
+    const panned = await frame();
+    expect(Math.abs(panned[0] - zoomed[0]) > 1 && Math.abs(panned[1] - zoomed[1]) > 1, "The middle button did not move the plan.");
+    expect(near(panned[2], zoomed[2]), "Panning changed the zoom.");
+    expect(panned[0] > zoomed[0] && panned[1] > zoomed[1], "The plan went the wrong way.");
+    const before = await frame();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y + 40, { steps: 6 });
+    await page.mouse.up();
+    await sleep(300);
+    const after = await frame();
+    expect(near(after[0], before[0]) && near(after[1], before[1]), "The left button moved the plan instead of drawing a rectangle.");
+    await page.getByRole("button", { name: "Show the whole plan" }).click();
+    await sleep(300);
+    expect(near((await frame())[2], whole[2]), "Fit did not bring the whole plan back.");
+  });
+
   await t("ortho: F8 keeps a move to one axis; the floor has a cross cursor", async () => {
     const k = await feetPerPixel();
     expect((await page.getByTestId("plan-floor").evaluate((el) => getComputedStyle(el).cursor)) === "crosshair", "The floor should show a cross cursor.");
@@ -914,8 +1011,18 @@ async function studio(browser) {
 
     await check("Studio: the PDF report and the 3D model download", async () => {
       await step(page, "Report");
-      await download(page, () => page.getByRole("button", { name: "PDF report" }).click());
-      await download(page, () => page.getByRole("button", { name: "3D model (GLB)" }).last().click());
+      const study = (await read()).warehouse, b = study.building;
+      const pdf = await pdfRead(await download(page, () => page.getByRole("button", { name: "PDF report" }).click()));
+      expect(pdf.pages >= 3, "The study PDF has only " + pdf.pages + " page(s).");
+      expect(pdf.text.includes("UI test (delete me)"), "The PDF does not carry the project name.");
+      expect(pdf.text.includes(`${study.rows.length} rows`), "The PDF does not say " + study.rows.length + " rows: " + pdf.text.match(/\d+ rows/)?.[0]);
+      expect(new RegExp(`(${b.width} x ${b.length}|${b.length} x ${b.width}) ft`).test(pdf.text), "The PDF does not give the building size " + b.width + " x " + b.length + " ft.");
+      expect(pdf.text.includes("Product A") && pdf.text.includes("Product B"), "The PDF does not list both products.");
+      const glb = glbRead(await download(page, () => page.getByRole("button", { name: "3D model (GLB)" }).last().click()));
+      expect(glb.magic === "glTF" && glb.version === 2 && glb.whole, "The GLB header is not valid.");
+      expect(glb.meshes >= study.rows.length && glb.triangles > 1000, "The GLB is nearly empty (" + glb.meshes + " meshes, " + glb.triangles + " triangles).");
+      const metres = [b.width, b.length].map((v) => v * 0.3048).sort((x, y) => y - x), model = [glb.size[0], glb.size[2]].sort((x, y) => y - x);
+      expect(model.every((v, i) => Math.abs(v - metres[i]) < 3), "The GLB is " + model.map((v) => v.toFixed(1)) + " m wide, the building " + metres.map((v) => v.toFixed(1)) + " m.");
     });
 
     await check("Studio: a description drafts configurations, kept with the project, and one goes to the Warehouse Wizard", async () => {
@@ -952,7 +1059,9 @@ async function studio(browser) {
       expect((await boxes.count()) === total && total >= 2, "Every configuration of the project is expected in the list (" + total + ").");
       expect(!(await boxes.nth(0).isChecked()) && (await boxes.nth(total - 1).isChecked()) && (await page.getByRole("dialog").getByRole("checkbox", { checked: true }).count()) === 1, "Only the one on screen should be ticked.");
       await page.getByRole("dialog").getByRole("button", { name: "All", exact: true }).click();
-      await download(page, () => page.getByRole("button", { name: "Download PDF (" + total + " configurations)" }).click());
+      const pdf = await pdfRead(await download(page, () => page.getByRole("button", { name: "Download PDF (" + total + " configurations)" }).click()));
+      const names = (await read()).system_configurator.configs.map((c) => c.name);
+      expect(names.every((n) => pdf.text.includes("Elevation " + n)), "A configuration is missing from the elevation PDF: " + names.join(" | "));
     });
 
     await check("Studio: no page error", async () => expect(!page.errors.length, page.errors[0]));
