@@ -221,7 +221,8 @@ function World({
     stage === "product" && skuPreview.focus ? skuPreview.focus : preview;
   const b = study.building,
     g = useMemo(() => buildingResult(study.building), [study.building]),
-    r = useMemo(() => layout(study), [study]);
+    r = useMemo(() => layout(study), [study]),
+    turnedBays = useMemo(() => layout(study, true).bays.filter((x) => x.turned), [study]);
   const { camera, size, invalidate } = useThree(),
     controls = useRef<any>(null);
   useEffect(() => {
@@ -466,10 +467,11 @@ function World({
             gapSize={2}
           />
         ))}
-      {(stage === "storage" ? study.products : []).map((p, index) => {
+      {(stage === "storage" ? [false, true].flatMap((turned) => study.products.map((p, index) => ({ p, index, turned }))) : []).map(({ p, index, turned }) => {
         const sourceLoad = skuPreview.loads.find((load) => load.id === p.id);
         const origins: LoadOrigin[] = [];
-        const parts = r.bays.filter((x) => x.productId === p.id || x.shelves?.some((l) => l.productId === p.id || l.cells?.includes(p.id))),
+        // The racks of turned rows are built in the frame of their row and turned into place as a whole.
+        const parts = (turned ? turnedBays : r.bays.filter((x) => !x.turned)).filter((x) => x.productId === p.id || x.shelves?.some((l) => l.productId === p.id || l.cells?.includes(p.id))),
           pitch = levelPitch(p, study.system),
           rules = storageRules[study.system];
         // Rows can have their own number of levels: the posts are as tall as their bay.
@@ -598,8 +600,9 @@ function World({
                 }
           }
         }
-        return (
-          <group key={p.id} name={`storage-${p.id}`}>
+        if (turned && !parts.length) return null;
+        const content = (
+          <group key={p.id} name={`storage-${p.id}${turned ? "-turned" : ""}`}>
             {[...posts].map(([height, positions]) => (
               <Instances
                 key={height}
@@ -742,14 +745,20 @@ function World({
               ))}
           </group>
         );
+        // Turn the row's own frame (x across, z along) onto the floor: x and z swap, a turn of a quarter and a flip.
+        return turned ? (
+          <group key={`${p.id}-turned`} scale={[1, 1, -1]}>
+            <group rotation={[0, Math.PI / 2, 0]}>{content}</group>
+          </group>
+        ) : content;
       })}
       {stage === "storage" &&
         study.rowsKey === rowsKey(study) &&
         (study.rows ?? []).filter((row) => row.guards).flatMap((row) => {
           const w = rowSpec(study, row.productId).width;
           return [row.z0 - 0.45, row.z1 + 0.45].map((z) => (
-            <mesh key={`${row.id}-${z}`} position={[row.x + w / 2, 0.8, z]}>
-              <boxGeometry args={[w + 0.6, 1.6, 0.5]} />
+            <mesh key={`${row.id}-${z}`} position={row.turned ? [z, 0.8, row.x + w / 2] : [row.x + w / 2, 0.8, z]}>
+              <boxGeometry args={row.turned ? [0.5, 1.6, w + 0.6] : [w + 0.6, 1.6, 0.5]} />
               <meshStandardMaterial color="#f2b705" />
             </mesh>
           ));
@@ -836,6 +845,7 @@ export default function WarehouseStudyView({
   const b = study.building,
     g = useMemo(() => buildingResult(b), [b]),
     r = useMemo(() => layout(study), [study]),
+    ownBays = useMemo(() => layout(study, true).bays, [study]),
     preview = useMemo(() => stagePreview(study, stage), [study, stage]),
     planSvg = useRef<SVGSVGElement>(null),
     zoom = usePlanZoom({ x: preview.minX - 5, y: preview.minZ - 5, width: preview.width + 10, height: preview.length + 10 }, planSvg, plan);
@@ -940,20 +950,17 @@ export default function WarehouseStudyView({
         (study.rows ?? []).filter((row) => row.guards).flatMap((row) => {
           const w = rowSpec(study, row.productId).width;
           return [row.z0 - 0.9, row.z1 + 0.2].map((y) => (
-            <rect key={`${row.id}-${y}`} x={row.x - 0.3} y={y} width={w + 0.6} height={0.7} fill="#f2b705" stroke="#7a5b00" strokeWidth={0.1}>
+            <rect key={`${row.id}-${y}`} {...(row.turned ? { x: y, y: row.x - 0.3, width: 0.7, height: w + 0.6 } : { x: row.x - 0.3, y, width: w + 0.6, height: 0.7 })} fill="#f2b705" stroke="#7a5b00" strokeWidth={0.1}>
               <title>Row protector</title>
             </rect>
           ));
         })}
       {stage === "storage" &&
-        r.bays.flatMap((bay, i) => [
+        ownBays.flatMap((bay, i) => [
           ...rackBlocks(bay).map((block, j) => (
             <rect
               key={`${i}-${j}`}
-              x={block.x}
-              y={bay.z}
-              width={block.width}
-              height={bay.depth}
+              {...(bay.turned ? { x: bay.z, y: block.x, width: bay.depth, height: block.width } : { x: block.x, y: bay.z, width: block.width, height: bay.depth })}
               fill={
                 showPallets
                   ? productColors[
@@ -977,10 +984,9 @@ export default function WarehouseStudyView({
             ? [
                 <rect
                   key={`transfer-${i}`}
-                  x={bay.x + (bay.cellDepth * bay.palletsDeep) / 2}
-                  y={bay.z}
-                  width={bay.transferGap}
-                  height={bay.depth}
+                  {...(bay.turned
+                    ? { x: bay.z, y: bay.x + (bay.cellDepth * bay.palletsDeep) / 2, width: bay.depth, height: bay.transferGap }
+                    : { x: bay.x + (bay.cellDepth * bay.palletsDeep) / 2, y: bay.z, width: bay.transferGap, height: bay.depth })}
                   fill="#b9d9d3"
                 >
                   <title>Shuttle transfer lane · no pallet positions</title>

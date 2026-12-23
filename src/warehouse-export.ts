@@ -17,7 +17,8 @@ const material = (name: string, color: string, extra: Partial<THREE.MeshStandard
   new THREE.MeshStandardMaterial({ name, color, roughness: 0.7, metalness: 0.1, ...extra });
 
 export function warehouseModel(study: Study) {
-  const result = layout(study),
+  // The racks are built in the frame of their row; the bays of a turned row are laid on the floor with x and z swapped.
+  const result = layout(study, true),
     b = study.building,
     root = new THREE.Group();
   root.name = "Warehouse";
@@ -55,14 +56,15 @@ export function warehouseModel(study: Study) {
         top = (shelves.at(-1)?.y ?? 0) + (product.height + 12) / 12,
         postW = 3 * IN / M, // feet
         x = bay.x,
-        z = bay.z;
+        z = bay.z,
+        put = bay.turned ? (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number) => box(z0, y0, x0, sz, sy, sx) : box;
       for (const zz of [z, z + bay.depth - postW])
         for (const xx of [x, x + bay.width - postW])
-          parts.posts.push(box(xx * M, bay.passage ?? 0, zz * M, postW * M, top * M - (bay.passage ?? 0) * M, postW * M));
+          parts.posts.push(put(xx * M, bay.passage ?? 0, zz * M, postW * M, top * M - (bay.passage ?? 0) * M, postW * M));
       const from = bay.from ?? 0;
       shelves.forEach((s, level) => {
         if (level >= 1 || s.y > 0)
-          parts.beams.push(box(x * M, s.y * M, z * M, bay.width * M, 4 * IN, bay.depth * M));
+          parts.beams.push(put(x * M, s.y * M, z * M, bay.width * M, 4 * IN, bay.depth * M));
         if (level < from) return;
         const p = study.products.find((q) => q.id === s.productId) ?? product,
           across = Math.max(1, bay.palletsAcross),
@@ -71,7 +73,7 @@ export function warehouseModel(study: Study) {
         for (let i = 0; i < across; i++) {
           const w = Math.min(each - 0.2, Math.max(p.width, p.palletWidth) / 12),
             d = Math.min(bay.width - 0.2, Math.max(p.length, p.palletLength) / 12);
-          list.push(box((x + (bay.width - d) / 2) * M, (s.y + 0.4) * M, (z + i * each + (each - w) / 2) * M, d * M, (p.height / 12) * M, w * M));
+          list.push(put((x + (bay.width - d) / 2) * M, (s.y + 0.4) * M, (z + i * each + (each - w) / 2) * M, d * M, (p.height / 12) * M, w * M));
         }
         parts.loads.set(p.id, list);
       });

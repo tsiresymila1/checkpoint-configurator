@@ -13,17 +13,20 @@ function useRows(study: Study) {
     return numbers.map((n) => {
       const bays = result.bays.filter((b) => b.row === n),
         row = placed ? study.rows![n - 1] : undefined,
-        x = bays[0].x,
+        turned = !!bays[0].turned,
+        x = turned ? Math.min(...bays.map((b) => b.x)) : bays[0].x,
         z0 = Math.min(...bays.map((b) => b.z)),
         z1 = Math.max(...bays.map((b) => b.z + b.depth)),
-        width = row ? rowSpec(study, row.productId).width : bays[0].width,
+        // A turned row lies along the width: its bays are laid out on the floor, so what it covers is read from them.
+        width = turned ? Math.max(...bays.map((b) => b.x + b.width)) - x : row ? rowSpec(study, row.productId).width : bays[0].width,
+        length = turned ? width : z1 - z0,
         levels = Math.max(...bays.map((b) => b.levels)),
         product = study.products.find((p) => p.id === bays[0].productId)?.name ?? "",
         label = row?.name?.trim() || `Row ${n}`;
       return {
-        n, x, z0, z1, width, levels,
+        n, x, z0, z1, width, levels, turned, length,
         short: `${label} · ${bays.length} bays · ${levels} levels`,
-        long: `${label} · ${product} · ${bays.length} bays · ${levels} levels · ${feet(z1 - z0)} ft`,
+        long: `${label} · ${product} · ${bays.length} bays · ${levels} levels · ${feet(length)} ft`,
       };
     });
   }, [study]);
@@ -41,10 +44,10 @@ export function PlanInfo({ study }: { study: Study }) {
         const x = r.x + r.width / 2,
           y = (r.z0 + r.z1) / 2,
           // The text fits the row: shorter words, then smaller letters.
-          text = r.long.length * size * 0.55 < r.z1 - r.z0 ? r.long : r.short,
-          font = Math.min(size, r.width * 0.8, (r.z1 - r.z0) / (text.length * 0.55));
+          text = r.long.length * size * 0.55 < r.length ? r.long : r.short,
+          font = Math.min(size, (r.turned ? r.z1 - r.z0 : r.width) * 0.8, r.length / (text.length * 0.55));
         return (
-          <text key={r.n} x={x} y={y} transform={`rotate(-90 ${x} ${y})`} textAnchor="middle" dominantBaseline="central" fontSize={font} {...halo} strokeWidth={font * 0.25}>
+          <text key={r.n} x={x} y={y} transform={r.turned ? undefined : `rotate(-90 ${x} ${y})`} textAnchor="middle" dominantBaseline="central" fontSize={font} {...halo} strokeWidth={font * 0.25}>
             {text}
           </text>
         );

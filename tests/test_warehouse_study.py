@@ -277,6 +277,7 @@ def test_study_keeps_the_rows_and_tunnels_placed_by_hand():
             "gaps": [{"z0": 20, "z1": 29, "trim": True}],
             "frames": [{"z": 8, "clear": 5}],
             "guards": True,
+            "turned": True,
             "edits": [{"z": 10, "levels": 3, "floor": False, "shelves": {"1": {"deck": "mesh", "at": 6, "cells": {"0": "p"}}}}],
         }
     ]

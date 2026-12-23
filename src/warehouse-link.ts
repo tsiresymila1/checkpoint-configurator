@@ -2,7 +2,7 @@
 import { bomForRun, evaluate } from "./features/system-configurator/domain/evaluate.ts";
 import { totalBom, type BomRow, type TotalRow } from "./features/system-configurator/domain/bom-total.ts";
 import type { Rack } from "./warehouse-rack.ts";
-import type { layout, Study } from "./warehouse-study.ts";
+import { canonicalBay, type layout, type Study } from "./warehouse-study.ts";
 
 export type RackSource = { id: string; name: string; config: any };
 
@@ -29,7 +29,8 @@ export function warehouseBom(study: Study, result: ReturnType<typeof layout>, so
     unlinked: string[] = [],
     selective = study.system === "Single Selective";
   for (const p of study.products) {
-    const bays = result.bays.filter((b) => b.productId === p.id);
+    // The bays of a turned row run along their own frame here, as those of any row.
+    const bays = result.bays.filter((b) => b.productId === p.id).map(canonicalBay);
     if (!bays.length) continue;
     const source = selective ? sources.find((s) => s.id === p.rack?.configId) : undefined;
     if (!source) {

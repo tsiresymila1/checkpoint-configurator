@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bayShelves, newStudy, levelLimit, layout, rowConflicts, rowSpec, rowsKey } from "../src/warehouse-study.ts";
-import { addRow, autoRows, autoSpan, copyRowsBy, mirrorRows, moveRows, rowsInBox, snapEnd, snapGuides, snapMove, spanLimits, straddleColumn, withRows } from "../src/warehouse-design.ts";
+import { addRow, autoRows, autoSpan, copyRowsBy, mirrorRows, moveRows, rowsInBox, snapEnd, snapGuides, snapMove, spanLimits, straddleColumn, turnRows, polarRows, withRows } from "../src/warehouse-design.ts";
 
 const study = () => withRows(newStudy());
 
@@ -430,4 +430,80 @@ test("mirror: a row with a bay removed keeps its gap on the mirrored side", () =
   assert.ok(result.rows, result.why);
   const g = result.rows[0].gaps[0], lo = Math.min(row.z0, ...bays.map((b) => b.z)), hi = Math.max(...bays.map((b) => b.z + b.depth));
   assert.ok(Math.abs(g.z0 - (lo + hi - (cut.z + cut.depth))) < 0.01 && Math.abs(g.z1 - (lo + hi - cut.z)) < 0.01);
+});
+const nonePlaced = (s) => { const t = { ...s, building: { ...s.building, columnWidth: 0, columnDepth: 0, columnGap: 0 } }; return { ...t, rowsKey: rowsKey(t) }; };
+test("turn: a row runs across the building, keeps its bays, and turned again comes back as it was", () => {
+  const base = nonePlaced(study()), a = { ...base.rows[0], x: base.building.left + 30, z0: base.building.front + 10, z1: base.building.front + 10 + 40 };
+  const lone = { ...base, rows: [a] };
+  const before = layout(lone);
+  const once = turnRows(lone, [a.id]);
+  assert.ok(once.rows, once.why);
+  const t = once.rows[0], turned = { ...lone, rows: once.rows };
+  assert.equal(t.turned, true);
+  assert.equal(rowConflicts(turned).size, 0);
+  const after = layout(turned);
+  assert.equal(after.capacity, before.capacity, "same positions");
+  assert.equal(after.bays.length, before.bays.length);
+  const ext = (L) => L.bays.reduce((m, b) => ({ x0: Math.min(m.x0, b.x), x1: Math.max(m.x1, b.x + b.width), z0: Math.min(m.z0, b.z), z1: Math.max(m.z1, b.z + b.depth) }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }), e0 = ext(before), e1 = ext(after);
+  assert.ok(Math.abs(e1.x1 - e1.x0 - (e0.z1 - e0.z0)) < 1e-6 && Math.abs(e1.z1 - e1.z0 - (e0.x1 - e0.x0)) < 1e-6, "the row lies along the width now");
+  const back = turnRows(turned, [a.id]);
+  assert.ok(back.rows);
+  assert.equal(back.rows[0].turned, undefined);
+  for (const k of ["x", "z0", "z1"]) assert.ok(Math.abs(back.rows[0][k] - a[k]) < 1e-6, k);
+});
+test("turn: refused when the turned row would meet another row, a wall is respected", () => {
+  const base = nonePlaced(study()), w = widthOf(base, base.rows[0]);
+  const a = { ...base.rows[0], x: base.building.left, z0: base.building.front, z1: base.building.front + 40 },
+    c = { ...a, id: "block", x: base.building.left + w + 2, z0: base.building.front, z1: base.building.front + 40 };
+  const s = { ...base, rows: [a, c] };
+  const r = turnRows(s, [a.id]);
+  assert.ok(r.why, "turned about its own middle it would sit on the other row");
+  const both = turnRows(s, [a.id, c.id]);
+  assert.ok(both.rows && rowConflicts({ ...s, rows: both.rows }).size === 0, "turned together they keep their relation");
+});
+test("a turned row is moved, copied and found by a box on the floor like any other", () => {
+  const base = nonePlaced(study()), a = { ...base.rows[0], x: base.building.left + 10, z0: base.building.front + 10, z1: base.building.front + 50 };
+  const lone = { ...base, rows: [a] }, t = turnRows(lone, [a.id]).rows, s = { ...lone, rows: t };
+  const [row] = t, w = widthOf(s, row);
+  const moved = moveRows(s, [row.id], 5, 7);
+  assert.ok(Math.abs(moved[0].z0 - (row.z0 + 5)) < 1e-9 && Math.abs(moved[0].x - (row.x + 7)) < 1e-9);
+  const copy = copyRowsBy(s, [row.id], 0, w + 12);
+  assert.ok(copy && copy.rows.length === 2 && copy.rows[1].turned === true);
+  assert.deepEqual(rowsInBox(s, { x0: 0, z0: 0, x1: base.building.width, z1: base.building.length }), [row.id]);
+  assert.deepEqual(rowsInBox(s, { x0: 0, z0: 0, x1: 3, z1: 3 }), []);
+  const dragged = snapMove(s, row, -100, -100);
+  assert.ok(dragged.z0 >= base.building.left - 1e-9 && dragged.x >= base.building.front - 1e-9, "kept on the floor");
+});
+test("the 3D file of a turned row has the same racks lying along the other axis", async () => {
+  const { warehouseModel } = await import("../src/warehouse-export.ts");
+  const THREE = await import("three");
+  const base = nonePlaced(study()), a = { ...base.rows[0], x: base.building.left + 30, z0: base.building.front + 10, z1: base.building.front + 50 };
+  const lone = { ...base, rows: [a] }, turned = { ...lone, rows: turnRows(lone, [a.id]).rows };
+  const racks = (s) => {
+    const m = warehouseModel(s), box = new THREE.Box3();
+    m.children.filter((c) => c.name !== "Floor" && c.name !== "Building columns").forEach((c) => box.expandByObject(c));
+    return box.getSize(new THREE.Vector3());
+  };
+  const p = racks(lone), q = racks(turned);
+  assert.ok(Math.abs(p.x - q.z) < 1e-6 && Math.abs(p.z - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6, `${[p.x, p.y, p.z]} against ${[q.x, q.y, q.z]}`);
+});
+test("polar array: three copies 90 degrees apart about the middle of the building, none off the floor or on another row", () => {
+  const base = nonePlaced(study()), b = base.building, w = widthOf(base, base.rows[0]);
+  const a = { ...base.rows[0], x: b.width / 2 + 10, z0: b.length / 2 - 30, z1: b.length / 2 + 10 };
+  const lone = { ...base, rows: [a] }, made = polarRows(lone, [a.id], "building", 3);
+  assert.ok(made.rows, made.why);
+  assert.equal(made.rows.length, 4);
+  assert.equal(made.ids.length, 3);
+  assert.deepEqual(made.rows.map((r) => !!r.turned), [false, true, false, true]);
+  assert.equal(rowConflicts({ ...lone, rows: made.rows }).size, 0);
+  const lengths = made.rows.map((r) => r.z1 - r.z0);
+  assert.ok(lengths.every((n) => Math.abs(n - 40) < 1e-6), "each copy keeps its length");
+  // the 180 degree copy is the original turned about the centre
+  const half = made.rows[2], c = [b.width / 2, b.length / 2];
+  assert.ok(Math.abs(half.x - (2 * c[0] - a.x - w)) < 1e-6 && Math.abs(half.z0 - (2 * c[1] - a.z1)) < 1e-6, "half a round away");
+  assert.ok(polarRows(lone, [a.id], "building", 4).why, "more than three copies is refused");
+  // a row with bays set one by one cannot run the other way round
+  const edited = { ...lone, rows: [{ ...a, gaps: [{ z0: a.z0 + 8, z1: a.z0 + 12 }] }] };
+  assert.ok(polarRows(edited, [a.id], "building", 2).why, "the 180 degree copy would reverse the gap");
+  assert.ok(polarRows(edited, [a.id], "building", 1).rows, "a quarter keeps the gap");
 });

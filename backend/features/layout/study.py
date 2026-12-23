@@ -110,6 +110,7 @@ class RackRow(StrictInput):
     levels: int | None = Field(default=None, ge=0, le=40)
     floor: bool | None = None
     guards: bool | None = None
+    turned: bool | None = None
     frames: list[Frame] | None = Field(default=None, max_length=1000)
     edits: list[BayEdit] | None = Field(default=None, max_length=500)
 

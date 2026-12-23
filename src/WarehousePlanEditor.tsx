@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { layout, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
+import { layout, rowBox, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
 import { rowsInBox } from "./warehouse-design";
 import { GUARD_DRAG, useRowDrag, type Design, type Measure } from "./warehouse-drag";
 
@@ -72,7 +72,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
   // The second end follows the pointer until it is clicked. A click near a corner of a row or of the floor takes it.
   const end = tape.length === 2 ? tape[1] : tape.length === 1 ? at : null;
   const corners = () => [
-    ...rows.flatMap((r) => { const w = rowSpec(study, r.productId).width; return [r.x, r.x + w].flatMap((x) => [{ x, z: r.z0 }, { x, z: r.z1 }]); }),
+    ...rows.flatMap((r) => { const o = rowBox(r, rowSpec(study, r.productId).width); return [o.x0, o.x1].flatMap((x) => [{ x, z: o.z0 }, { x, z: o.z1 }]); }),
     ...[0, b.width].flatMap((x) => [{ x, z: 0 }, { x, z: b.length }]),
   ];
   const snapped = (p: { x: number; z: number }) => corners().find((c) => Math.hypot(c.x - p.x, c.z - p.z) < handle) ?? p;
@@ -110,13 +110,13 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         onPointerCancel={() => { lasso.current = null; setMarquee(null); }}
       />
       {rows.map((row) => {
-        const w = rowSpec(study, row.productId).width,
+        const o = rowBox(row, rowSpec(study, row.productId).width),
           selected = design.selectedIds.includes(row.id) && design.bay?.rowId !== row.id,
           bad = conflicts.has(row.id);
         return (
           <g key={row.id}>
             <rect
-              x={row.x} y={row.z0} width={w} height={row.z1 - row.z0}
+              x={o.x0} y={o.z0} width={o.x1 - o.x0} height={o.z1 - o.z0}
               fill={bad ? RED : TEAL} fillOpacity={bad ? 0.35 : selected ? 0.25 : 0}
               stroke={bad ? RED : selected ? TEAL : "#5f7d89"} strokeOpacity={bad || selected ? 1 : 0.75} strokeWidth={bad || selected ? 0.5 : 0.25}
               style={{ cursor: "grab" }}
@@ -126,8 +126,10 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
               onDrop={(e) => { if (e.dataTransfer.types.includes(GUARD_DRAG)) { e.preventDefault(); design.onGuard(row.id); } }}
             />
             {selected && design.selectedIds.length === 1 &&
-              ([["start", row.z0 - handle], ["end", row.z1]] as const).map(([end, y]) => (
-                <rect key={end} x={row.x - handle * 0.4} y={y} width={w + handle * 0.8} height={handle} fill={TEAL} style={{ cursor: "ns-resize" }}
+              ([["start", (row.turned ? o.x0 : o.z0) - handle], ["end", row.turned ? o.x1 : o.z1]] as const).map(([end, at]) => (
+                <rect key={end} data-testid={`end-${end}`}
+                  {...(row.turned ? { x: at, y: o.z0 - handle * 0.4, width: handle, height: o.z1 - o.z0 + handle * 0.8 } : { x: o.x0 - handle * 0.4, y: at, width: o.x1 - o.x0 + handle * 0.8, height: handle })}
+                  fill={TEAL} style={{ cursor: row.turned ? "ew-resize" : "ns-resize" }}
                   onPointerDown={(e) => { e.stopPropagation(); gesture.row(end, row, e); }} />
               ))}
           </g>
@@ -144,13 +146,15 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         );
       })}
       {lone && loneBays.map((bay) => {
-        const on = design.bay?.rowId === lone.id && Math.abs(design.bay.z0 - bay.z) < 0.01;
+        // A bay is named by where it starts along its row; on the floor of a turned row that is its x.
+        const start = bay.turned ? bay.x : bay.z, long = bay.turned ? bay.width : bay.depth,
+          on = design.bay?.rowId === lone.id && Math.abs(design.bay.z0 - start) < 0.01;
         return (
-          <g key={bay.z}>
+          <g key={start}>
             {on && <rect x={bay.x} y={bay.z} width={bay.width} height={bay.depth} fill={AMBER} fillOpacity={0.4} stroke="#a85a00" strokeWidth={0.5} pointerEvents="none" />}
-          <circle cx={bay.x + bay.width / 2} cy={bay.z + bay.depth / 2} r={Math.min(handle * 0.55, bay.depth * 0.25) * (on ? 1.3 : 1)} fill={on ? AMBER : YELLOW} stroke="#7a5b00" strokeWidth={0.15}
-            style={{ cursor: "pointer" }} onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
-            onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })} />
+          <circle cx={bay.x + bay.width / 2} cy={bay.z + bay.depth / 2} r={Math.min(handle * 0.55, long * 0.25) * (on ? 1.3 : 1)} fill={on ? AMBER : YELLOW} stroke="#7a5b00" strokeWidth={0.15}
+            style={{ cursor: "pointer" }} onPointerDown={(e) => { e.stopPropagation(); gesture.bay({ rowId: lone.id, z0: start, z1: start + long }); }}
+            onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: start, z1: start + long } })} />
           </g>
         );
       })}
@@ -197,7 +201,7 @@ export default function PlanEditor({ study, design, svg }: { study: Study; desig
         />
       )}
       <g pointerEvents="none">
-        {rows.map((r, i) => <text key={r.id} x={r.x + rowSpec(study, r.productId).width / 2} y={r.z0 + handle * 1.4} textAnchor="middle" fontSize={handle * 1.1} fill="#10242b" fillOpacity={0.65}>{i + 1}</text>)}
+        {rows.map((r, i) => { const o = rowBox(r, rowSpec(study, r.productId).width); return <text key={r.id} x={r.turned ? o.x0 + handle * 1.2 : (o.x0 + o.x1) / 2} y={r.turned ? (o.z0 + o.z1) / 2 + handle * 0.4 : o.z0 + handle * 1.4} textAnchor="middle" fontSize={handle * 1.1} fill="#10242b" fillOpacity={0.65}>{i + 1}</text>; })}
         {marquee && (
           <rect data-testid="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.z0, marquee.z1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.z1 - marquee.z0)}
             fill={marquee.x1 < marquee.x0 ? "#2e9d4f" : "#3a7bff"} fillOpacity={0.12} stroke={marquee.x1 < marquee.x0 ? "#2e9d4f" : "#3a7bff"} strokeWidth={0.4} strokeDasharray={marquee.x1 < marquee.x0 ? "2 1" : undefined} />

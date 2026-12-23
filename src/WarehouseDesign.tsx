@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useThree, type ThreeElements, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
-import { bayHeight, bayShelves, layout, levelPitch, nearestCell, palletCells, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
+import { bayHeight, bayShelves, layout, levelPitch, nearestCell, palletCells, rowBox, rowConflicts, rowSpec, tunnelRect, type Study } from "./warehouse-study";
 import { GUARD_DRAG, useRowDrag, type Design } from "./warehouse-drag";
 
 const TEAL = "#258f89";
@@ -71,6 +71,19 @@ function Dot({ position, color = YELLOW, ring = "#7a5b00", pixels = 14, map, thr
   );
 }
 
+/** What stands in the frame of a turned row (x across the row, z along it): its x and z swap on the floor, which is a quarter turn and a flip. */
+function Frame({ turned, children }: { turned?: boolean; children: React.ReactNode }) {
+  return turned ? (
+    <group scale={[1, 1, -1]}>
+      <group rotation={[0, Math.PI / 2, 0]}>{children}</group>
+    </group>
+  ) : (
+    <>{children}</>
+  );
+}
+/** A point of the floor in the frame of a turned row, and back. */
+const swapped = (v: THREE.Vector3, turned?: boolean) => (turned ? new THREE.Vector3(v.z, v.y, v.x) : v);
+
 /** The design layer of the 3D view: pick a row, drag it across the floor, drag its ends to span it, pick a bay by its
  *  yellow node, move a tunnel. Rows snap to their neighbours, an aisle away, and the walls. */
 export default function DesignLayer({ study, design }: { study: Study; design: Design }) {
@@ -79,7 +92,12 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
   const dragged = useRef(false);
   const rows = study.rows ?? [];
   const conflicts = useMemo(() => rowConflicts(study), [study]);
-  const result = useMemo(() => layout(study), [study]);
+  const result = useMemo(() => layout(study), [study]),
+    own = useMemo(() => layout(study, true), [study]);
+  /** A bay of the floor, in the frame of its row: the rules that edit a row name bays by where they start along it. */
+  const canon = (bay: (typeof result.bays)[number]) => own.bays[result.bays.indexOf(bay)] ?? bay;
+  const startOf = (bay: (typeof result.bays)[number]) => (bay.turned ? bay.x : bay.z);
+  const longOf = (bay: (typeof result.bays)[number]) => (bay.turned ? bay.width : bay.depth);
   const heights = useMemo(() => {
     const out = new Map<number, number>();
     for (const bay of result.bays) {
@@ -156,7 +174,8 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
   }, [held, gl, camera, ground, study, invalidate]);
 
   /** What a click on a rack picks: its bay, and the level and pallet (or the beam) under the pointer. */
-  const pickAt = (bay: (typeof result.bays)[number], rowId: string, point: THREE.Vector3, ctrl = false) => {
+  const pickAt = (floorBay: (typeof result.bays)[number], rowId: string, floorPoint: THREE.Vector3, ctrl = false) => {
+    const bay = canon(floorBay), point = swapped(floorPoint, bay.turned);
     const shelves = bayShelves(bay, study.products, study.system);
     // Ctrl-click adds to the picks what is under the pointer, or takes it off.
     if (ctrl) {
@@ -241,7 +260,9 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  const picked = design.bay && lone?.id === design.bay.rowId ? loneBays.find((b) => Math.abs(b.z - design.bay!.z0) < 0.01) : undefined;
+  const pickedFloor = design.bay && lone?.id === design.bay.rowId ? loneBays.find((b) => Math.abs(startOf(b) - design.bay!.z0) < 0.01) : undefined,
+    // What is drawn on the picked bay is built in the frame of its row, and turned into place with the row.
+    picked = pickedFloor && canon(pickedFloor);
 
   // Protectors dragged from the panel: the row under the pointer receives them.
   const dropped = useRef({ rows, design, topOf });
@@ -255,7 +276,8 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
       ray.setFromCamera(new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1), camera);
       let best: { id: string; far: number } | undefined;
       for (const row of dropped.current.rows) {
-        const box = new THREE.Box3(new THREE.Vector3(row.x, 0, row.z0), new THREE.Vector3(row.x + rowSpec(study, row.productId).width, dropped.current.topOf(row), row.z1));
+        const o = rowBox(row, rowSpec(study, row.productId).width),
+          box = new THREE.Box3(new THREE.Vector3(o.x0, 0, o.z0), new THREE.Vector3(o.x1, dropped.current.topOf(row), o.z1));
         if (!ray.ray.intersectBox(box, hit)) continue;
         const far = hit.distanceTo(ray.ray.origin);
         if (!best || far < best.far) best = { id: row.id, far };
@@ -293,13 +315,14 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
         </lineSegments>
       ))}
       {rows.map((row, index) => {
-        const w = rowSpec(study, row.productId).width,
-          length = row.z1 - row.z0,
+        const o = rowBox(row, rowSpec(study, row.productId).width),
+          w = o.x1 - o.x0,
+          length = o.z1 - o.z0,
           h = topOf(row),
           selected = design.selectedIds.includes(row.id) && design.bay?.rowId !== row.id,
           bad = conflicts.has(row.id),
-          cx = row.x + w / 2,
-          cz = row.z0 + length / 2,
+          cx = o.x0 + w / 2,
+          cz = o.z0 + length / 2,
           color = bad ? RED : TEAL,
           mine = result.bays.filter((b) => b.row === index + 1);
         // The pointer meets the bays themselves, so a gap between two of them shows what is behind. A row that
@@ -353,13 +376,13 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                 <mesh
                   key={end}
                   userData={{ control: true }}
-                  position={[cx, handle * 0.6, end === "start" ? row.z0 - handle * 0.9 : row.z1 + handle * 0.9]}
+                  position={row.turned ? [end === "start" ? o.x0 - handle * 0.9 : o.x1 + handle * 0.9, handle * 0.6, cz] : [cx, handle * 0.6, end === "start" ? o.z0 - handle * 0.9 : o.z1 + handle * 0.9]}
                   onPointerDown={(e) => { e.stopPropagation(); gesture.row(end, row, e); }}
                   onClick={(e) => e.stopPropagation()}
-                  onPointerOver={(e) => { e.stopPropagation(); cursor("ns-resize"); }}
+                  onPointerOver={(e) => { e.stopPropagation(); cursor(row.turned ? "ew-resize" : "ns-resize"); }}
                   onPointerOut={() => cursor("")}
                 >
-                  <boxGeometry args={[Math.max(w, handle * 2), handle * 1.2, handle * 1.2]} />
+                  <boxGeometry args={row.turned ? [handle * 1.2, handle * 1.2, Math.max(length, handle * 2)] : [Math.max(w, handle * 2), handle * 1.2, handle * 1.2]} />
                   <meshBasicMaterial color={TEAL} />
                 </mesh>
               ))}
@@ -370,9 +393,9 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
       {lone &&
         // With a bay picked its own nodes take over: the one above would hide them.
         (picked ? [] : loneBays).map((bay) => {
-          const on = design.bay?.rowId === lone.id && Math.abs(design.bay.z0 - bay.z) < 0.01;
+          const on = design.bay?.rowId === lone.id && Math.abs(design.bay.z0 - startOf(bay)) < 0.01;
           return (
-            <group key={bay.z}>
+            <group key={startOf(bay)}>
               {on && (
                 <group position={[bay.x + bay.width / 2, topOf(lone) / 2, bay.z + bay.depth / 2]}>
                   <mesh raycast={() => null}>
@@ -391,15 +414,15 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
                 pixels={on ? 18 : 14}
                 // The nodes cover a row seen from far: a drag from one moves the row, a click picks its bay.
                 onPointerDown={(e) => { e.stopPropagation(); gesture.row("move", lone, e); }}
-                onClick={(e) => { e.stopPropagation(); if (e.delta < 5 && !e.shiftKey) gesture.bay({ rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth }); }}
-                onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: bay.z, z1: bay.z + bay.depth } })}
+                onClick={(e) => { e.stopPropagation(); if (e.delta < 5 && !e.shiftKey) gesture.bay({ rowId: lone.id, z0: startOf(bay), z1: startOf(bay) + longOf(bay) }); }}
+                onContextMenu={(e) => gesture.menu(e, { rowId: lone.id, bay: { rowId: lone.id, z0: startOf(bay), z1: startOf(bay) + longOf(bay) } })}
                 onPointerOver={(e) => { e.stopPropagation(); cursor("pointer"); }}
                 onPointerOut={() => cursor("")}
               />
             </group>
           );
         })}
-      {picked && !design.place &&
+      {picked && !design.place && <Frame turned={picked.turned}>{
         bayShelves(picked, study.products, study.system).map((shelf, level) => {
           const product = study.products.find((p) => p.id === shelf.productId) ?? study.products[0],
             on = design.shelf === level,
@@ -445,23 +468,23 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
               {level > 0 &&
                 [picked.z, picked.z + picked.depth].map((end) => (
                   <Dot key={end} position={[x, shelf.y + 0.2, end]} pixels={22} map={arrowsTexture()}
-                    onPointerDown={(e) => { e.stopPropagation(); startLift(level, new THREE.Vector3(x, shelf.y, end)); }}
+                    onPointerDown={(e) => { e.stopPropagation(); startLift(level, swapped(new THREE.Vector3(x, shelf.y, end), picked.turned)); }}
                     onClick={(e) => e.stopPropagation()}
                     onPointerOver={(e) => { e.stopPropagation(); cursor("ns-resize"); }} onPointerOut={() => cursor("")} />
                 ))}
             </group>
           ));
-        })}
-      {picked && !design.place && design.multi.length < 2 &&
+        })}</Frame>}
+      {picked && !design.place && design.multi.length < 2 && <Frame turned={picked.turned}>{
         ([0, 1] as const).map((side) => (
           <Dot key={`foot-${side}`} through position={[picked.x + picked.width / 2, 1.1 + (footLift?.side === side ? Math.max(0, footLift.y - 1.1) : (picked.feet?.[side] ?? 0)), side === 0 ? picked.z : picked.z + picked.depth]} ring="#1432d8" color={design.foot === side ? AMBER : "#7aa2ff"} pixels={design.foot === side ? 24 : 20}
-            onPointerDown={(e) => { e.stopPropagation(); startFoot(side, new THREE.Vector3(picked.x + picked.width / 2, 1.1 + (picked.feet?.[side] ?? 0), side === 0 ? picked.z : picked.z + picked.depth)); }}
+            onPointerDown={(e) => { e.stopPropagation(); startFoot(side, swapped(new THREE.Vector3(picked.x + picked.width / 2, 1.1 + (picked.feet?.[side] ?? 0), side === 0 ? picked.z : picked.z + picked.depth), picked.turned)); }}
             onClick={(e) => node(e, () => design.onFoot(side))}
             onPointerOver={(e) => { e.stopPropagation(); cursor("ns-resize"); }} onPointerOut={() => cursor("")} />
-        ))}
+        ))}</Frame>}
       {design.multi.length > 1 && design.multi.map((pick, n) => {
         const index = rows.findIndex((r) => r.id === pick.rowId),
-          bay = result.bays.find((b) => b.row === index + 1 && Math.abs(b.z - pick.z0) < 0.01);
+          bay = own.bays.find((b) => b.row === index + 1 && Math.abs(b.z - pick.z0) < 0.01);
         if (!bay) return null;
         const shelves = bayShelves(bay, study.products, study.system),
           top = bayHeight(bay, study.products, study.system);
@@ -475,23 +498,29 @@ export default function DesignLayer({ study, design }: { study: Study; design: D
           box = { at: [bay.x + bay.width / 2, (from + to) / 2, bay.z + bay.depth / 2], size: [bay.width + 0.3, to - from, bay.depth] };
         } else box = { at: [bay.x + bay.width / 2, top / 2, bay.z + bay.depth / 2], size: [bay.width + 0.3, top, bay.depth] };
         return (
-          <mesh key={n} position={box.at} raycast={() => null}>
-            <boxGeometry args={box.size} />
-            <meshBasicMaterial color="#3a7bff" transparent opacity={0.4} depthWrite={false} />
-          </mesh>
+          <Frame key={n} turned={bay.turned}>
+            <mesh position={box.at} raycast={() => null}>
+              <boxGeometry args={box.size} />
+              <meshBasicMaterial color="#3a7bff" transparent opacity={0.4} depthWrite={false} />
+            </mesh>
+          </Frame>
         );
       })}
       {picked && design.shelf === null && !design.place && design.multi.length < 2 && (
-        <mesh position={[picked.x + picked.width / 2, bayHeight(picked, study.products, study.system) / 2, picked.z + picked.depth / 2]} raycast={() => null}>
-          <boxGeometry args={[picked.width + 0.3, bayHeight(picked, study.products, study.system), picked.depth]} />
-          <meshBasicMaterial color={AMBER} transparent opacity={0.28} depthWrite={false} />
-        </mesh>
+        <Frame turned={picked.turned}>
+          <mesh position={[picked.x + picked.width / 2, bayHeight(picked, study.products, study.system) / 2, picked.z + picked.depth / 2]} raycast={() => null}>
+            <boxGeometry args={[picked.width + 0.3, bayHeight(picked, study.products, study.system), picked.depth]} />
+            <meshBasicMaterial color={AMBER} transparent opacity={0.28} depthWrite={false} />
+          </mesh>
+        </Frame>
       )}
       {lift && picked && (
-        <mesh position={[picked.x + picked.width / 2, lift.y, picked.z + picked.depth / 2]} raycast={() => null}>
-          <boxGeometry args={[picked.width + 0.4, 0.2, picked.depth]} />
-          <meshBasicMaterial color={AMBER} transparent opacity={0.8} />
-        </mesh>
+        <Frame turned={picked.turned}>
+          <mesh position={[picked.x + picked.width / 2, lift.y, picked.z + picked.depth / 2]} raycast={() => null}>
+            <boxGeometry args={[picked.width + 0.4, 0.2, picked.depth]} />
+            <meshBasicMaterial color={AMBER} transparent opacity={0.8} />
+          </mesh>
+        </Frame>
       )}
       {design.place?.preview?.rect && (() => {
         const r = design.place.preview.rect, w = r.x1 - r.x0, l = r.z1 - r.z0, color = design.place.preview.ok ? TEAL : RED,

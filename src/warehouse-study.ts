@@ -83,11 +83,19 @@ export type RackRow = {
   floor?: boolean;
   /** Protectors at both ends of the row. */
   guards?: boolean;
+  /** Turned a quarter round: the row runs along the width of the building. It is kept in its own frame, with x across the row
+   *  and z along it, which here are the building's length and width: see `rowBox`. */
+  turned?: boolean;
   /** Frames whose feet are cut: the frame standing at `z` (an end of a bay) is free of posts up to `clear` feet. */
   frames?: { z: number; clear: number }[];
   /** Settings of single bays, over those of the row. */
   edits?: BayEdit[];
 };
+/** A rectangle of a row's own frame (x across, z along) on the floor of the building (x across the width, z along the length). */
+export const floorRect = (turned: boolean | undefined, x: number, z: number, across: number, along: number) =>
+  turned ? { x0: z, x1: z + along, z0: x, z1: x + across } : { x0: x, x1: x + across, z0: z, z1: z + along };
+/** The floor a row covers, given its width across. */
+export const rowBox = (r: RackRow, width: number) => floorRect(r.turned, r.x, r.z0, width, r.z1 - r.z0);
 /** The name of a row of a layout. */
 export const rowName = (rows: RackRow[], index: number) => rows[index]?.name?.trim() || `Row ${index + 1}`;
 /** `z` is a point inside the first pallet of the bay. */
@@ -282,6 +290,9 @@ export type Bay = {
   transferGap: number;
   incline: number;
   crosswise?: boolean;
+  /** The bay belongs to a turned row. In `layout` its x, z, width and depth are its place on the floor; the rack itself is
+   *  drawn in its own frame (beams along z, depth across x) with `canonicalBay`, turned a quarter round about that place. */
+  turned?: boolean;
   /** The first level that stores: those below are left free (no floor pallets, or a tunnel). */
   from?: number;
   /** A tunnel crosses this bay: the height asked for the passage. */
@@ -928,13 +939,13 @@ export function rowConflicts(s: Study) {
     out = new Map<string, string>(),
     rows = s.rows ?? [];
   rows.forEach((r, i) => {
-    const w = rowSpec(s, r.productId).width;
-    if (r.x < b.left - 1e-6 || r.x + w > b.width - b.right + 1e-6 || r.z0 < b.front - 1e-6 || r.z1 > b.length - b.back + 1e-6)
+    const a = rowBox(r, rowSpec(s, r.productId).width);
+    if (a.x0 < b.left - 1e-6 || a.x1 > b.width - b.right + 1e-6 || a.z0 < b.front - 1e-6 || a.z1 > b.length - b.back + 1e-6)
       out.set(r.id, `${rowName(rows, i)} is outside the usable floor.`);
     rows.forEach((o, j) => {
       if (j <= i) return;
-      const ow = rowSpec(s, o.productId).width;
-      if (r.x < o.x + ow - 1e-6 && r.x + w > o.x + 1e-6 && r.z0 < o.z1 - 1e-6 && r.z1 > o.z0 + 1e-6) {
+      const c = rowBox(o, rowSpec(s, o.productId).width);
+      if (a.x0 < c.x1 - 1e-6 && a.x1 > c.x0 + 1e-6 && a.z0 < c.z1 - 1e-6 && a.z1 > c.z0 + 1e-6) {
         out.set(r.id, `${rowName(rows, i)} overlaps ${rowName(rows, j)}.`);
         out.set(o.id, `${rowName(rows, j)} overlaps ${rowName(rows, i)}.`);
       }
@@ -969,8 +980,10 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
     short: 0,
   }));
   /** A bay on this ground is blocked by a column, or by a tunnel; a row's own gaps are checked apart. */
-  const collides = (x: number, z: number, w: number, len: number) =>
-    columns(x, z, w, len) || tunnels.some((t) => x < t.x1 - 1e-6 && x + w > t.x0 + 1e-6 && z < t.z1 - 1e-6 && z + len > t.z0 + 1e-6);
+  const collides = (x: number, z: number, w: number, len: number, turned?: boolean) => {
+    const r = floorRect(turned, x, z, w, len);
+    return columns(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0) || tunnels.some((t) => r.x0 < t.x1 - 1e-6 && r.x1 > t.x0 + 1e-6 && r.z0 < t.z1 - 1e-6 && r.z1 > t.z0 + 1e-6);
+  };
   const remaining = new Map<string, number>();
   s.products.forEach((p, i) => {
     const a = allocations[i],
@@ -989,7 +1002,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
     const p = s.products[pi],
       a = allocations[pi],
       spec = rowSpec(s, p.id),
-      end = Math.min(row.z1, b.length - b.back),
+      end = Math.min(row.z1, row.turned ? b.width - b.right : b.length - b.back),
       cell = Math.max(p.length, p.palletLength) / 12 + 0.5,
       lengthOf = rowSpec(s, p.id).lengthOf,
       transferGap = !selective && rules.crossTransfer ? Math.max(4, cell) : 0;
@@ -1009,7 +1022,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       const skip = Math.max(
         z,
         ...(row.gaps ?? []).filter((g) => z < g.z1 - 1e-6 && z + spec.unit > g.z0 + 1e-6).map((g) => g.z1),
-        ...tunnels.filter((t) => row.x < t.x1 - 1e-6 && row.x + spec.width > t.x0 + 1e-6 && z < t.z1 - 1e-6 && z + spec.unit > t.z0 + 1e-6).map((t) => t.z1),
+        ...tunnels.filter((t) => { const r = floorRect(row.turned, row.x, z, spec.width, spec.unit); return r.x0 < t.x1 - 1e-6 && r.x1 > t.x0 + 1e-6 && r.z0 < t.z1 - 1e-6 && r.z1 > t.z0 + 1e-6; }).map((t) => (row.turned ? t.x1 : t.z1)),
       );
       if (skip > z) {
         z = skip;
@@ -1026,10 +1039,10 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
           options = p.rack ? [p.rack.pallets] : wide ? [wide] : p.mode === "single" ? [1] : shortFirst ? [1, 2] : [2, 1];
         count = options.find((n) => {
           const length = lengthOf(n);
-          return z + length <= end + 1e-8 && !collides(row.x, z, spec.width, length) && !gapAhead(row, z, length);
+          return z + length <= end + 1e-8 && !collides(row.x, z, spec.width, length, row.turned) && !gapAhead(row, z, length);
         }) ?? 0;
       } else {
-        const fits = (n: number) => z + n * spec.unit <= end + 1e-8 && !collides(row.x, z, spec.width, n * spec.unit) && !gapAhead(row, z, n * spec.unit),
+        const fits = (n: number) => z + n * spec.unit <= end + 1e-8 && !collides(row.x, z, spec.width, n * spec.unit, row.turned) && !gapAhead(row, z, n * spec.unit),
           desired = rules.singleChannel ? 1 : (wide ?? (p.mode === "single" ? 1 : 2));
         count = fits(desired) ? desired : !rules.singleChannel && !wide && p.mode === "auto" && fits(1) ? 1 : 0;
         if (count && count !== desired) a.short++;
@@ -1037,13 +1050,15 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
       if (!count) {
         a.blocked++;
         // Go round the column: past it, as the generated layout does.
-        const next = buildingResult(b).columns.filter((c) => c.z > z).reduce<number | undefined>((m, c) => (m === undefined || c.z < m ? c.z : m), undefined);
-        z = selective && next !== undefined ? Math.max(z + 0.5, next + b.columnDepth / 2 + b.columnGap + 0.35) : z + (selective ? 0.5 : spec.unit);
+        const along = (c: { x: number; z: number }) => (row.turned ? c.x : c.z),
+          next = buildingResult(b).columns.filter((c) => along(c) > z).reduce<number | undefined>((m, c) => (m === undefined || along(c) < m ? along(c) : m), undefined);
+        z = selective && next !== undefined ? Math.max(z + 0.5, next + (row.turned ? b.columnWidth : b.columnDepth) / 2 + b.columnGap + 0.35) : z + (selective ? 0.5 : spec.unit);
         continue;
       }
       const length = selective ? lengthOf(count) : count * spec.unit;
       // The lowest level that stores: above the floor when asked, and above a tunnel that crosses this bay.
-      const passage = Math.max(0, ...passages.filter((g) => row.x < g.x1 - 1e-6 && row.x + spec.width > g.x0 + 1e-6 && z < g.z1 - 1e-6 && z + length > g.z0 + 1e-6).map((g) => g.clear)),
+      const here = floorRect(row.turned, row.x, z, spec.width, length),
+        passage = Math.max(0, ...passages.filter((g) => here.x0 < g.x1 - 1e-6 && here.x1 > g.x0 + 1e-6 && here.z0 < g.z1 - 1e-6 && here.z1 > g.z0 + 1e-6).map((g) => g.clear)),
         from = Math.max(floor === false ? 1 : 0, Math.ceil(passage / levelPitch(p, s.system) - 1e-9));
       // Levels set one by one: each beam stands where it was put, never lower than the load under it.
       const each = selective ? count : count * rules.palletsDeep;
@@ -1093,6 +1108,7 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
         z,
         width: spec.width,
         depth: length,
+        ...(row.turned ? { turned: true } : {}),
         levels: high,
         ...(first ? { from: first } : {}),
         ...(passage ? { passage } : {}),
@@ -1116,16 +1132,20 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
   });
   // An access aisle runs along the side of a row that no other row blocks.
   const widthOf = (r: RackRow) => rowSpec(s, r.productId).width,
-    hits = (x: number, r: RackRow, o: RackRow) => x < o.x + widthOf(o) && x + t.aisle > o.x && r.z0 < o.z1 && r.z1 > o.z0;
+    hits = (x: number, r: RackRow, o: RackRow) => {
+      const a = floorRect(r.turned, x, r.z0, t.aisle, r.z1 - r.z0), c = rowBox(o, widthOf(o));
+      return a.x0 < c.x1 && a.x1 > c.x0 && a.z0 < c.z1 && a.z1 > c.z0;
+    };
   const seen = new Set<string>();
   rows.forEach((row, i) => {
     const sides = rules.accessSides === 2 ? [row.x - t.aisle, row.x + widthOf(row)] : [row.x + widthOf(row), row.x - t.aisle];
     const free = sides.filter((x) => !rows.some((o) => o !== row && hits(x, row, o)));
     for (const x of rules.accessSides === 2 ? free : free.slice(0, 1)) {
-      const key = [x, row.z0, row.z1].map((n) => n.toFixed(2)).join("|");
+      const key = [x, row.z0, row.z1, row.turned ? 1 : 0].map((n) => Number(n).toFixed(2)).join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      accessAisles.push({ x, z: row.z0, width: t.aisle, depth: row.z1 - row.z0, row: i + 1, side: rules.accessSides === 2 ? (x < row.x ? "loading" : "unloading") : "service" });
+      const at = floorRect(row.turned, x, row.z0, t.aisle, row.z1 - row.z0);
+      accessAisles.push({ x: at.x0, z: at.z0, width: at.x1 - at.x0, depth: at.z1 - at.z0, row: i + 1, side: rules.accessSides === 2 ? (x < row.x ? "loading" : "unloading") : "service" });
     }
   });
   for (const text of rowConflicts(s).values()) warnings.push(text);
@@ -1152,12 +1172,19 @@ function manualLayout(s: Study): ReturnType<typeof autoLayout> {
 }
 
 /** The layout of a study: the rows placed by hand when they are still current, otherwise the generated one. */
-export function layout(s: Study) {
+export function layout(s: Study, own = false) {
   const rules = storageRules[s.system];
   const result = s.rows && s.rowsKey === rowsKey(s) && rules && rules.trucks.includes(s.truck) ? manualLayout(s) : autoLayout(s);
   result.warnings.push(...inputWarnings(s));
+  // The bays of a turned row are placed on the floor, where a plan or a click finds them. With `own` they stay in the frame
+  // of their row (x across, z along), where the rules that edit a row work.
+  if (!own && result.bays.some((x) => x.turned)) return { ...result, bays: result.bays.map(floorBay) };
   return result;
 }
+/** A bay of a turned row, from its own frame to the floor: the two axes swap. */
+export const floorBay = (bay: Bay): Bay => (bay.turned ? { ...bay, x: bay.z, z: bay.x, width: bay.depth, depth: bay.width, turned: true } : bay);
+/** The same, back: the bay in the frame of its row. */
+export const canonicalBay = floorBay;
 
 /** What is wrong or still to confirm in the inputs, whatever the layout. */
 export function inputWarnings(s: Study) {

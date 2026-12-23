@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { moveTunnel, shiftRow, snapEnd, snapMove, type Guide, type Pick } from "./warehouse-design";
-import { rowConflicts, type RackRow, type Study, type Tunnel } from "./warehouse-study";
+import { moveTunnel, shiftWorld, snapEnd, snapMove, type Guide, type Pick } from "./warehouse-design";
+import { rowBox, rowConflicts, rowSpec, type RackRow, type Study, type Tunnel } from "./warehouse-study";
 
 export type BaySel = { rowId: string; z0: number; z1: number };
 /** What the 2D and 3D views need to edit the layout: the selection, and how an edit is reported (with the rows before it, for undo). */
@@ -61,8 +61,8 @@ type Grab = { shiftKey: boolean; nativeEvent: MouseEvent };
 type Click = { nativeEvent: MouseEvent; preventDefault?: () => void; stopPropagation: () => void };
 
 /** Ortho: of the two distances travelled from where the row was, only the larger one is kept. */
-const along = (ortho: boolean | undefined, base: { x: number; z0: number }, x: number, z: number): [number, number] =>
-  !ortho ? [x, z] : Math.abs(x - base.x) >= Math.abs(z - base.z0) ? [x, base.z0] : [base.x, z];
+const along = (ortho: boolean | undefined, base: { x0: number; z0: number }, x: number, z: number): [number, number] =>
+  !ortho ? [x, z] : Math.abs(x - base.x0) >= Math.abs(z - base.z0) ? [x, base.z0] : [base.x0, z];
 
 /** A press that travels less than this (pixels) is a click: nothing moves. */
 const SLACK = 4;
@@ -94,15 +94,17 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       if (!base) return;
       // Snap against the rows that stay; the others of the selection follow by the same shift.
       const rest = { ...s, rows: d.before.filter((r) => r.id === d.id || !d.ids.includes(r.id)) },
-        next = d.kind === "move" ? snapMove(rest, base, ...along(ds.ortho, base, p.x - d.dx, p.z - d.dz), ds.snap !== false) : snapEnd(rest, base, d.kind, p.z, ds.snap !== false),
-        shiftX = next.x - base.x,
-        shiftZ = next.z0 - base.z0;
+        was = rowBox(base, rowSpec(s, base.productId).width),
+        next = d.kind === "move" ? snapMove(rest, base, ...along(ds.ortho, was, p.x - d.dx, p.z - d.dz), ds.snap !== false) : snapEnd(rest, base, d.kind, base.turned ? p.x : p.z, ds.snap !== false),
+        now = rowBox(next, rowSpec(s, next.productId).width),
+        shiftX = now.x0 - was.x0,
+        shiftZ = now.z0 - was.z0;
       ds.onRows(
         d.before.map((r) =>
           r.id === d.id
             ? next
             : d.kind === "move" && d.ids.includes(r.id)
-              ? { ...shiftRow(r, shiftZ), x: r.x + shiftX }
+              ? shiftWorld(r, shiftX, shiftZ)
               : r,
         ),
       );
@@ -166,7 +168,8 @@ export function useRowDrag(study: Study, design: Design, toPoint: (e: PointerEve
       ds.onSelect(ids);
       const p = latest.current.toPoint(e.nativeEvent as PointerEvent);
       press.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
-      drag.current = { type: "row", kind, id: row.id, ids, before: s.rows ?? [], dx: p ? p.x - row.x : 0, dz: p ? p.z - row.z0 : 0 };
+      const at = rowBox(row, rowSpec(s, row.productId).width);
+      drag.current = { type: "row", kind, id: row.id, ids, before: s.rows ?? [], dx: p ? p.x - at.x0 : 0, dz: p ? p.z - at.z0 : 0 };
       latest.current.grab(true);
     },
     tunnel(t: Tunnel, e: Grab) {

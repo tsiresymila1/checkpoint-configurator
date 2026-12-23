@@ -1,4 +1,12 @@
-import { autoLayout, rowName, buildingResult, bayHeight, bayShelves, collider, layout, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
+import { autoLayout, rowName, buildingResult, bayHeight, bayShelves, collider, layout as floorLayout, floorBay, floorRect, rowBox, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
+
+/** The bays of a layout in the frame of their rows (a turned row's bays keep x across, z along): the frame these rules edit in. */
+const layout = (s: Study) => floorLayout(s, true);
+/** The floor a row covers (x across the width, z along the length). */
+const boxOf = (s: Study, r: RackRow) => rowBox(r, widthOf(s, r));
+/** A row moved on the floor: dx towards the right wall, dz towards the back wall, whichever way it runs. */
+export const shiftWorld = (row: RackRow, dx: number, dz: number): RackRow =>
+  row.turned ? { ...shiftRow(row, dx), x: row.x + dz } : { ...shiftRow(row, dz), x: row.x + dx };
 
 /** Pure rules of the design mode of the 3D view: where rows start, how they snap, how far they can span. */
 const STEP = 0.5;
@@ -36,10 +44,14 @@ export function withRows(s: Study): Study {
 export function spanLimits(s: Study, row: RackRow) {
   const b = s.building,
     w = widthOf(s, row),
-    others = (s.rows ?? []).filter((o) => o.id !== row.id && o.x < row.x + w - 1e-6 && o.x + widthOf(s, o) > row.x + 1e-6),
-    lo = b.front,
-    hi = b.length - b.back,
-    blocked = (a: number, c: number) => others.some((o) => a < o.z1 - 1e-6 && c > o.z0 + 1e-6);
+    t = !!row.turned,
+    // across the row, then along it, on the floor's axes
+    across = (r: ReturnType<typeof boxOf>) => (t ? [r.z0, r.z1] : [r.x0, r.x1]),
+    along = (r: ReturnType<typeof boxOf>) => (t ? [r.x0, r.x1] : [r.z0, r.z1]),
+    others = (s.rows ?? []).filter((o) => o.id !== row.id).map((o) => boxOf(s, o)).filter((o) => across(o)[0] < row.x + w - 1e-6 && across(o)[1] > row.x + 1e-6),
+    lo = t ? b.left : b.front,
+    hi = t ? b.width - b.right : b.length - b.back,
+    blocked = (a: number, c: number) => others.some((o) => a < along(o)[1] - 1e-6 && c > along(o)[0] + 1e-6);
   let max = row.z1,
     min = row.z0;
   while (max + STEP <= hi + 1e-6 && !blocked(max, max + STEP)) max += STEP;
@@ -49,11 +61,13 @@ export function spanLimits(s: Study, row: RackRow) {
 
 /** A row dragged to (x, z0): clamped to the floor, and drawn to the neighbours' edges, an aisle away from them, or the walls. */
 export function snapMove(s: Study, row: RackRow, x: number, z0: number, snap = true) {
+  // x and z0 are the corner of the floor the row covers, nearest the left wall and the front wall.
   const b = s.building,
-    w = widthOf(s, row),
-    length = row.z1 - row.z0,
+    here = boxOf(s, row),
+    w = here.x1 - here.x0,
+    length = here.z1 - here.z0,
     aisle = aisleOf(s),
-    others = (s.rows ?? []).filter((o) => o.id !== row.id),
+    others = (s.rows ?? []).filter((o) => o.id !== row.id).map((o) => boxOf(s, o)),
     xMax = b.width - b.right - w,
     zMax = b.length - b.back - length;
   const near = (value: number, candidates: number[]) => {
@@ -64,18 +78,18 @@ export function snapMove(s: Study, row: RackRow, x: number, z0: number, snap = t
   // A column line: the row stands against its clearance, on either side, so the column can sit between two rows.
   const half = b.columnWidth / 2 + b.columnGap,
     lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
-    xs = [b.left, xMax, ...lines.flatMap((c) => [c - half - w, c + half]), ...others.flatMap((o) => [o.x + widthOf(s, o), o.x + widthOf(s, o) + aisle, o.x - w, o.x - w - aisle])],
+    xs = [b.left, xMax, ...lines.flatMap((c) => [c - half - w, c + half]), ...others.flatMap((o) => [o.x1, o.x1 + aisle, o.x0 - w, o.x0 - w - aisle])],
     zs = [b.front, zMax, ...others.flatMap((o) => [o.z1, o.z0 - length, o.z0, o.z1 - length])];
   const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
   const nx = clamp(near(x, xs), b.left, xMax),
     nz = clamp(near(z0, zs), b.front, zMax);
-  return shiftRow({ ...row, x: nx }, nz - row.z0);
+  return shiftWorld(row, nx - here.x0, nz - here.z0);
 }
 
 /** Rows moved by a distance (feet): dx towards the right wall, dz towards the back wall. Undefined when one of them
  *  would leave the floor or overlap another row. */
 export function moveRows(s: Study, ids: string[], dx: number, dz: number): RackRow[] | undefined {
-  const rows = (s.rows ?? []).map((r) => (ids.includes(r.id) ? { ...shiftRow(r, dz), x: r.x + dx } : r)),
+  const rows = (s.rows ?? []).map((r) => (ids.includes(r.id) ? shiftWorld(r, dx, dz) : r)),
     bad = rowConflicts({ ...s, rows });
   return ids.some((id) => bad.has(id)) ? undefined : rows;
 }
@@ -193,14 +207,16 @@ export type Placement = { ok: boolean; why?: string; rect?: { x0: number; z0: nu
  *  height of the click says the level; on the 2D plan, which has no height, every level is meant. */
 function placeOnBay(s: Study, kind: PlaceKind, productId: string, at: { x: number; z: number; y?: number }): Placement {
   const rows = s.rows ?? [],
-    all = layout(s).bays,
-    bay = all.find((b) => at.x >= b.x - 0.1 && at.x <= b.x + b.width + 0.1 && at.z >= b.z - 0.1 && at.z <= b.z + b.depth + 0.1),
+    onFloor = floorLayout(s).bays.find((b) => at.x >= b.x - 0.1 && at.x <= b.x + b.width + 0.1 && at.z >= b.z - 0.1 && at.z <= b.z + b.depth + 0.1),
+    bay = onFloor && layout(s).bays.find((b) => b.row === onFloor.row && Math.abs((onFloor.turned ? onFloor.x : onFloor.z) - b.z) < 0.01),
     row = bay && rows[bay.row - 1];
-  if (!bay || !row) return { ok: false, why: "Click on a rack bay." };
+  if (!bay || !row || !onFloor) return { ok: false, why: "Click on a rack bay." };
+  // The rest works in the frame of the row: x across it, z along it.
+  if (bay.turned) at = { ...at, x: at.z, z: at.x };
   const shelves = bayShelves(bay, s.products, s.system),
     level = at.y === undefined ? undefined : Math.max(0, shelves.reduce((found, x, i) => (x.y <= at.y! + 0.3 ? i : found), 0)),
     rect = {
-      x0: bay.x, z0: bay.z, x1: bay.x + bay.width, z1: bay.z + bay.depth,
+      x0: onFloor.x, z0: onFloor.z, x1: onFloor.x + onFloor.width, z1: onFloor.z + onFloor.depth,
       ...(level !== undefined && (kind === "product" || kind.startsWith("deck")) ? { y0: shelves[level].y, y1: shelves[level + 1]?.y ?? bayHeight(bay, s.products, s.system) } : {}),
     };
   if (kind === "bay-remove") return { ok: true, rect, rows: rows.map((r) => (r === row ? removeBay(r, bay.z, bay.z + bay.depth) : r)) };
@@ -222,7 +238,8 @@ function placeOnBay(s: Study, kind: PlaceKind, productId: string, at: { x: numbe
     const cell = nearestCell(bay, at.x, at.z),
       spot = palletCells(bay)[cell],
       width = bay.depth / bay.palletsAcross;
-    return { ok: true, rect: { ...rect, x0: spot.x - bay.cellDepth / 2, x1: spot.x + bay.cellDepth / 2, z0: spot.z - width / 2, z1: spot.z + width / 2 }, rows: editCell(s, row.id, bay.z, level, cell, productId) ?? rows };
+    const own = floorRect(bay.turned, spot.x - bay.cellDepth / 2, spot.z - width / 2, bay.cellDepth, width);
+    return { ok: true, rect: { ...rect, ...own }, rows: editCell(s, row.id, bay.z, level, cell, productId) ?? rows };
   }
   const levels = (level === undefined ? shelves.map((_, i) => i) : [level]).filter((i) => kind === "product" || i > 0);
   if (!levels.length) return { ok: false, rect, why: "The floor has no deck: click a level above it." };
@@ -236,14 +253,14 @@ export function placeAt(s: Study, kind: PlaceKind, productId: string, at: { x: n
   if (kind !== "bay" && kind !== "row" && kind !== "tunnel" && kind !== "guard") return placeOnBay(s, kind, productId, at);
   const b = s.building,
     rows = s.rows ?? [],
-    under = rows.find((r) => at.x >= r.x && at.x <= r.x + widthOf(s, r) && at.z >= r.z0 && at.z <= r.z1),
-    footprint = (r: RackRow) => ({ x0: r.x, z0: r.z0, x1: r.x + widthOf(s, r), z1: r.z1 });
+    under = rows.find((r) => { const o = boxOf(s, r); return at.x >= o.x0 && at.x <= o.x1 && at.z >= o.z0 && at.z <= o.z1; }),
+    footprint = (r: RackRow) => boxOf(s, r);
   if (kind === "guard")
     return under
       ? { ok: true, rect: footprint(under), rows: rows.map((r) => (r === under ? { ...r, guards: true } : r)) }
       : { ok: false, why: "Click on a rack row to protect it." };
   if (kind === "tunnel") {
-    const bay = under && layout(s).bays.find((x) => x.row === rows.indexOf(under) + 1 && at.z >= x.z && at.z <= x.z + x.depth);
+    const bay = under && !under.turned && layout(s).bays.find((x) => x.row === rows.indexOf(under) + 1 && at.z >= x.z && at.z <= x.z + x.depth);
     const tunnel = bay
       ? bayTunnel(s, [under!.id], { z0: bay.z, z1: bay.z + bay.depth })!
       : moveTunnel(s, { id: newId(), dir: "x" as const, x: 0, z: 0, length: 20, width: aisleOf(s), clear: PASSAGE }, at.x - 10, at.z - aisleOf(s) / 2);
@@ -364,9 +381,10 @@ export function addTunnel(s: Study, rowIds: string[] = []): Tunnel {
     aisle = aisleOf(s),
     // Picked rows get no margin: it would cut into the row standing back to back.
     margin = rowIds.length ? 0 : 1,
-    x0 = rows.length ? Math.min(...rows.map((r) => r.x)) - margin : b.left,
-    x1 = rows.length ? Math.max(...rows.map((r) => r.x + widthOf(s, r))) + margin : b.width - b.right,
-    z = rows.length ? (Math.min(...rows.map((r) => r.z0)) + Math.max(...rows.map((r) => r.z1))) / 2 : b.length / 2;
+    boxes = rows.map((r) => boxOf(s, r)),
+    x0 = rows.length ? Math.min(...boxes.map((r) => r.x0)) - margin : b.left,
+    x1 = rows.length ? Math.max(...boxes.map((r) => r.x1)) + margin : b.width - b.right,
+    z = rows.length ? (Math.min(...boxes.map((r) => r.z0)) + Math.max(...boxes.map((r) => r.z1))) / 2 : b.length / 2;
   // Picked rows are crossed exactly: rounding or a minimum length would reach the next row.
   const [x, length] = rowIds.length ? [x0, x1 - x0] : [round(x0), Math.max(6, round(x1 - x0))];
   return { id: newId(), dir: "x", x, z: round(z - aisle / 2), length, width: aisle, clear: PASSAGE };
@@ -375,7 +393,7 @@ export function addTunnel(s: Study, rowIds: string[] = []): Tunnel {
 const PASSAGE = 10;
 /** A tunnel through exactly one bay, and through the same bay of the other rows given. */
 export function bayTunnel(s: Study, rowIds: string[], bay: { z0: number; z1: number }): Tunnel | undefined {
-  const rows = (s.rows ?? []).filter((r) => rowIds.includes(r.id));
+  const rows = (s.rows ?? []).filter((r) => rowIds.includes(r.id) && !r.turned);
   if (!rows.length) return undefined;
   const x0 = Math.min(...rows.map((r) => r.x)),
     x1 = Math.max(...rows.map((r) => r.x + widthOf(s, r)));
@@ -414,7 +432,7 @@ export function autoSpan(rows: RackRow[], s: Study): RackRow[] {
 }
 
 /** A row with no column in its way: all its bays can be placed. */
-const clear = (s: Study, r: RackRow) => !collider(s.building)(r.x, r.z0, widthOf(s, r), r.z1 - r.z0);
+const clear = (s: Study, r: RackRow) => { const o = boxOf(s, r); return !collider(s.building)(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); };
 /** Offsets to try for a copy beside a row: an aisle over, back to back, the other side, then a little further each time. */
 const offsetsFor = (w: number, aisle: number) => {
   const near = [w + aisle, w, -(w + aisle), -w], far: number[] = [];
@@ -429,7 +447,7 @@ export function addRow(s: Study, productId: string): RackRow[] | undefined {
     w = rowSpec(s, productId).width,
     unit = rowSpec(s, productId).unit,
     aisle = aisleOf(s),
-    xs = [b.left, ...rows.flatMap((o) => offsetsFor(widthOf(s, o), aisle).map((off) => o.x + off + (off < 0 ? widthOf(s, o) - w : 0)))]
+    xs = [b.left, ...rows.filter((o) => !o.turned).flatMap((o) => offsetsFor(widthOf(s, o), aisle).map((off) => o.x + off + (off < 0 ? widthOf(s, o) - w : 0)))]
       .map((x) => round(x))
       .filter((x) => x >= b.left - 1e-6 && x + w <= b.width - b.right + 1e-6)
       .sort((a, c) => a - c);
@@ -446,18 +464,19 @@ export function addRow(s: Study, productId: string): RackRow[] | undefined {
 /** The free place nearest to a row, anywhere on the floor, clear of the columns when there is one. */
 function anywhere(s: Study, rows: RackRow[], src: RackRow): RackRow | undefined {
   const b = s.building,
-    w = widthOf(s, src),
-    length = src.z1 - src.z0,
-    others = rows.map((o) => ({ x0: o.x, x1: o.x + widthOf(s, o), z0: o.z0, z1: o.z1 })),
+    own = boxOf(s, src),
+    w = own.x1 - own.x0,
+    length = own.z1 - own.z0,
+    others = rows.map((o) => boxOf(s, o)),
     spots: { x: number; z: number; far: number }[] = [];
   for (let x = b.left; x <= b.width - b.right - w + 1e-6; x += 1)
     for (let z = b.front; z <= b.length - b.back - length + 1e-6; z += 1)
       if (!others.some((o) => x < o.x1 - 1e-6 && x + w > o.x0 + 1e-6 && z < o.z1 - 1e-6 && z + length > o.z0 + 1e-6))
-        spots.push({ x, z, far: Math.hypot(x - src.x, z - src.z0) });
+        spots.push({ x, z, far: Math.hypot(x - own.x0, z - own.z0) });
   spots.sort((a, c) => a.far - c.far);
   const columns = collider(b),
     spot = spots.find((p) => !columns(p.x, p.z, w, length)) ?? spots[0];
-  return spot && { ...shiftRow(src, spot.z - src.z0), id: newId(), x: spot.x };
+  return spot && { ...shiftWorld(src, spot.x - own.x0, spot.z - own.z0), id: newId() };
 }
 
 /** Copies of rows, each next to the one it copies: an aisle over, then back to back, then the other side.
@@ -487,7 +506,7 @@ export function duplicateRows(s: Study, ids: string[], copies = 1): { rows: Rack
 /** Rows copied by a displacement typed in feet (dx towards the right wall, dz towards the back wall), as AutoCAD's
  *  Copy with a displacement. Undefined when a copy would overlap a row or leave the floor. */
 export function copyRowsBy(s: Study, ids: string[], dx: number, dz: number): { rows: RackRow[]; added: string[] } | undefined {
-  const made = (s.rows ?? []).filter((r) => ids.includes(r.id)).map((r) => ({ ...shiftRow(r, dz), x: r.x + dx, id: newId() })),
+  const made = (s.rows ?? []).filter((r) => ids.includes(r.id)).map((r) => ({ ...shiftWorld(r, dx, dz), id: newId() })),
     rows = [...(s.rows ?? []), ...made],
     bad = rowConflicts({ ...s, rows });
   return made.length && !made.some((m) => bad.has(m.id)) ? { rows, added: made.map((m) => m.id) } : undefined;
@@ -503,6 +522,7 @@ export function mirrorRows(s: Study, ids: string[], axis: "x" | "z", about: "sel
     picked = all.filter((r) => ids.includes(r.id)),
     b = s.building;
   if (!picked.length) return { why: "Select the rows to mirror." };
+  if (picked.some((r) => r.turned)) return { why: "A turned row is not mirrored: turn it back first." };
   const lo = Math.min(...picked.map((r) => (axis === "x" ? r.x : r.z0))),
     hi = Math.max(...picked.map((r) => (axis === "x" ? r.x + widthOf(s, r) : r.z1)));
   // The sum of two mirrored positions: where a point at p goes is `sum - p`.
@@ -572,6 +592,83 @@ export function mirrorRows(s: Study, ids: string[], axis: "x" | "z", about: "sel
   return { rows, ids: made };
 }
 
+/** Rows turned a quarter round about the middle of the selection, as AutoCAD's Rotate by 90°: a row running along the
+ *  building turns to run across it, and a turned one runs along it again. The group is kept on the floor when it fits there. */
+export function turnRows(s: Study, ids: string[]): Mirrored {
+  const all = s.rows ?? [],
+    picked = all.filter((r) => ids.includes(r.id)),
+    b = s.building;
+  if (!picked.length) return { why: "Select the rows to turn." };
+  const boxes = picked.map((r) => boxOf(s, r)),
+    cx = (Math.min(...boxes.map((o) => o.x0)) + Math.max(...boxes.map((o) => o.x1))) / 2,
+    cz = (Math.min(...boxes.map((o) => o.z0)) + Math.max(...boxes.map((o) => o.z1))) / 2;
+  // A row running along the building turns anticlockwise on the plan, a turned one clockwise: the row keeps its direction from its start to its end.
+  const turned = picked.map((r, i) => {
+    const o = boxes[i];
+    return r.turned
+      ? { x0: cx - (o.z1 - cz), x1: cx - (o.z0 - cz), z0: cz + (o.x0 - cx), z1: cz + (o.x1 - cx) }
+      : { x0: cx + (o.z0 - cz), x1: cx + (o.z1 - cz), z0: cz - (o.x1 - cx), z1: cz - (o.x0 - cx) };
+  });
+  const lo = { x: Math.min(...turned.map((o) => o.x0)), z: Math.min(...turned.map((o) => o.z0)) },
+    hi = { x: Math.max(...turned.map((o) => o.x1)), z: Math.max(...turned.map((o) => o.z1)) },
+    pull = (low: number, high: number, min: number, max: number) => (low < min ? min - low : high > max ? max - high : 0),
+    dx = pull(lo.x, hi.x, b.left, b.width - b.right),
+    dz = pull(lo.z, hi.z, b.front, b.length - b.back);
+  const next = all.map((r) => {
+    const i = picked.indexOf(r);
+    if (i < 0) return r;
+    const o = turned[i], x0 = o.x0 + dx, x1 = o.x1 + dx, z0 = o.z0 + dz, rounded = (n: number) => Math.round(n * 1000) / 1000;
+    // Back to running along the building: x is the start across, z0..z1 the length. Turned: they swap.
+    return r.turned
+      ? { ...shiftRow(r, rounded(z0) - r.z0), x: rounded(x0), z1: rounded(z0) + (r.z1 - r.z0), turned: undefined }
+      : { ...shiftRow(r, rounded(x0) - r.z0), x: rounded(z0), z1: rounded(x0) + (r.z1 - r.z0), turned: true };
+  }).map((r) => (r.turned === undefined ? (({ turned: _t, ...rest }) => rest)(r as RackRow & { turned?: undefined }) : r)) as RackRow[];
+  const bad = rowConflicts({ ...s, rows: next }),
+    refused = ids.find((id) => bad.has(id));
+  return refused ? { why: `Not turned. ${bad.get(refused)}` } : { rows: next, ids };
+}
+
+/** A polar array of rows, as AutoCAD's: copies of the rows turned about a centre by a quarter, a half, three quarters of a
+ *  round (rows stay square to the walls, so the step is 90°). The centre is the middle of the building or of the selection. */
+export function polarRows(s: Study, ids: string[], about: "selection" | "building", copies: number): Mirrored {
+  const all = s.rows ?? [],
+    picked = all.filter((r) => ids.includes(r.id)),
+    b = s.building;
+  if (!picked.length) return { why: "Select the rows to copy round." };
+  if (!Number.isInteger(copies) || copies < 1 || copies > 3) return { why: "Make 1, 2 or 3 copies: they stand 90° apart." };
+  const boxes = picked.map((r) => boxOf(s, r)),
+    cx = about === "building" ? b.width / 2 : (Math.min(...boxes.map((o) => o.x0)) + Math.max(...boxes.map((o) => o.x1))) / 2,
+    cz = about === "building" ? b.length / 2 : (Math.min(...boxes.map((o) => o.z0)) + Math.max(...boxes.map((o) => o.z1))) / 2,
+    rounded = (n: number) => Math.round(n * 1000) / 1000,
+    // a quarter turn anticlockwise on the plan
+    quarter = (o: { x0: number; x1: number; z0: number; z1: number }) => ({ x0: cx + (o.z0 - cz), x1: cx + (o.z1 - cz), z0: cz - (o.x1 - cx), z1: cz - (o.x0 - cx) });
+  const made: RackRow[] = [];
+  for (let k = 1; k <= copies; k++) {
+    for (const [i, row] of picked.entries()) {
+      let o = boxes[i],
+        along: [number, number] = row.turned ? [1, 0] : [0, 1];
+      for (let q = 0; q < k; q++) {
+        o = quarter(o);
+        along = [along[1], -along[0]];
+      }
+      const turned = !!row.turned !== (k % 2 === 1),
+        runs: [number, number] = turned ? [1, 0] : [0, 1],
+        same = along[0] === runs[0] && along[1] === runs[1];
+      if (!same && (row.gaps?.length || row.edits?.length || row.frames?.length))
+        return { why: `${rowName(all, all.indexOf(row))} has gaps or bays set one by one that would run the other way round at ${k * 90}°: use 90° or 270° the other way, or clear them first.` };
+      const start = turned ? o.x0 : o.z0,
+        // A row run the other way round is laid again from its new start: it keeps its length.
+        shifted = shiftRow(row, rounded(start) - row.z0),
+        { turned: _t, ...plain } = shifted;
+      made.push({ ...plain, id: newId(), x: rounded(turned ? o.z0 : o.x0), z1: rounded(start) + (row.z1 - row.z0), ...(turned ? { turned: true } : {}) });
+    }
+  }
+  const rows = [...all, ...made],
+    bad = rowConflicts({ ...s, rows }),
+    refused = made.find((r) => bad.has(r.id));
+  return refused ? { why: `No copies. ${bad.get(refused.id)}` } : { rows, ids: made.map((r) => r.id) };
+}
+
 export { rowConflicts, rowSpec };
 
 /** Whom a change of the row menu applies to. */
@@ -615,13 +712,16 @@ export function blockRows(s: Study, rect: { x0: number; z0: number; x1: number; 
 export function sideGaps(s: Study, row: RackRow) {
   const b = s.building,
     w = widthOf(s, row),
-    beside = (s.rows ?? []).filter((o) => o.id !== row.id && o.z0 < row.z1 - 1e-6 && o.z1 > row.z0 + 1e-6);
-  let left = { edge: b.left, id: undefined as string | undefined },
-    right = { edge: b.width - b.right, id: undefined as string | undefined };
+    t = !!row.turned,
+    across = (r: ReturnType<typeof boxOf>) => (t ? [r.z0, r.z1] : [r.x0, r.x1]),
+    along = (r: ReturnType<typeof boxOf>) => (t ? [r.x0, r.x1] : [r.z0, r.z1]),
+    beside = (s.rows ?? []).filter((o) => o.id !== row.id).map((o) => ({ id: o.id, box: boxOf(s, o) })).filter((o) => along(o.box)[0] < row.z1 - 1e-6 && along(o.box)[1] > row.z0 + 1e-6);
+  let left = { edge: t ? b.front : b.left, id: undefined as string | undefined },
+    right = { edge: t ? b.length - b.back : b.width - b.right, id: undefined as string | undefined };
   for (const o of beside) {
-    const far = o.x + widthOf(s, o);
+    const [near, far] = across(o.box);
     if (far <= row.x + 1e-6 && far > left.edge) left = { edge: far, id: o.id };
-    if (o.x >= row.x + w - 1e-6 && o.x < right.edge) right = { edge: o.x, id: o.id };
+    if (near >= row.x + w - 1e-6 && near < right.edge) right = { edge: near, id: o.id };
   }
   return { left: { ...left, gap: row.x - left.edge }, right: { ...right, gap: right.edge - (row.x + w) } };
 }
@@ -647,7 +747,7 @@ export function snapGuides(s: Study, ids: string[]): Guide[] {
     lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
     out: Guide[] = [],
     same = (a: number, c: number) => Math.abs(a - c) < 0.02;
-  for (const r of rows.filter((x) => ids.includes(x.id))) {
+  for (const r of rows.filter((x) => ids.includes(x.id) && !x.turned)) {
     const w = widthOf(s, r);
     if (same(r.x, b.left)) out.push({ x0: b.left, z0: r.z0, x1: b.left, z1: r.z1, label: "wall" });
     if (same(r.x + w, b.width - b.right)) out.push({ x0: b.width - b.right, z0: r.z0, x1: b.width - b.right, z1: r.z1, label: "wall" });
@@ -657,7 +757,7 @@ export function snapGuides(s: Study, ids: string[]): Guide[] {
       if (same(r.x + w + half, c)) out.push({ x0: c, z0: r.z0, x1: c, z1: r.z1, label: "column" });
       if (same(r.x - half, c)) out.push({ x0: c, z0: r.z0, x1: c, z1: r.z1, label: "column" });
     }
-    for (const o of rows.filter((x) => !ids.includes(x.id))) {
+    for (const o of rows.filter((x) => !ids.includes(x.id) && !x.turned)) {
       const ow = widthOf(s, o),
         over = r.z0 < o.z1 - 1e-6 && r.z1 > o.z0 + 1e-6,
         z0 = Math.min(r.z0, o.z0),
@@ -688,8 +788,8 @@ export function rowsInBox(s: Study, box: { x0: number; z0: number; x1: number; z
     z1 = Math.max(box.z0, box.z1);
   return (s.rows ?? [])
     .filter((r) => {
-      const w = widthOf(s, r);
-      return crossing ? r.x < x1 && r.x + w > x0 && r.z0 < z1 && r.z1 > z0 : r.x >= x0 && r.x + w <= x1 && r.z0 >= z0 && r.z1 <= z1;
+      const o = boxOf(s, r);
+      return crossing ? o.x0 < x1 && o.x1 > x0 && o.z0 < z1 && o.z1 > z0 : o.x0 >= x0 && o.x1 <= x1 && o.z0 >= z0 && o.z1 <= z1;
     })
     .map((r) => r.id);
 }
@@ -699,7 +799,7 @@ export function rowsInBox(s: Study, box: { x0: number; z0: number; x1: number; z
 export function straddleColumn(s: Study, ids: string[]): RackRow[] | undefined {
   const rows = s.rows ?? [],
     pair = rows.filter((r) => ids.includes(r.id));
-  if (pair.length !== 2) return undefined;
+  if (pair.length !== 2 || pair.some((r) => r.turned)) return undefined;
   const [a, c] = pair[0].x <= pair[1].x ? pair : [pair[1], pair[0]],
     wa = widthOf(s, a),
     b = s.building,

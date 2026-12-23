@@ -1082,6 +1082,79 @@ async function moreTools(page, label, saved) {
     expect(!(await page.getByText(/Not mirrored|cannot be flipped|do not fall/).count()), "The mirror was refused.");
   });
 
+  await t("rotate: a row turns across the building, is dragged and lengthened there, shows in 3D, and R turns it back", async () => {
+    await oneShortRow();
+    await view(page, "Plan");
+    await pickRow();
+    const was = (await rows())[0], long = was.z1 - was.z0;
+    const wide = Number(await rowRect(page, 0).getAttribute("width"));
+    await tool(page, "Rotate rows 90° (R)");
+    await until(async () => (await rows())[0].turned === true, "The row did not turn.");
+    const turned = (await rows())[0];
+    expect(near(turned.z1 - turned.z0, long), "Turning changed the length of the row.");
+    const rect = rowRect(page, 0);
+    expect(near(Number(await rect.getAttribute("width")), long) && near(Number(await rect.getAttribute("height")), wide), "On the plan the row is not lying across the building.");
+    expect(!(await page.getByText(/Not turned/).count()), "The turn was refused.");
+    // dragged along the width: it stays turned and moves
+    const centre = [turned.z0 + long / 2, turned.x + wide / 2];
+    const from = await floor(...centre), to = await floor(centre[0] + 12, centre[1]);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move((from.x + to.x) / 2, from.y, { steps: 4 });
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.mouse.up();
+    await until(async () => { const r = (await rows())[0]; return r.turned === true && r.z0 > turned.z0 + 4; }, "The turned row did not follow the pointer along the width.");
+    // its end handle lengthens it along the width
+    const moved = (await rows())[0];
+    const handle = page.getByTestId("end-end");
+    await handle.waitFor();
+    const box = await handle.boundingBox();
+    expect(box.height > box.width, "The end handle of a turned row should stand across it.");
+    const a = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 30, a.y, { steps: 6 });
+    await page.mouse.up();
+    await until(async () => (await rows())[0].z1 > moved.z1 + 1, "The end handle did not lengthen the turned row.");
+    // 3D: the racks are drawn, the page stays whole
+    await view(page, "3D");
+    await sleep(1500);
+    const shot = await page.locator(".study-viewer canvas").first().screenshot({ path: join(OUT, "rotate-3d.png") });
+    expect(shot.length > 2000, "The 3D view is empty.");
+    await view(page, "Plan");
+    await page.keyboard.press("r");
+    await until(async () => (await rows())[0].turned !== true, "R did not turn the row back.");
+    const back = (await rows())[0];
+    expect(near(back.z1 - back.z0, (await length(0))), "Turning back changed the length.");
+  });
+
+  await t("polar array: three copies stand 90 degrees apart about the middle of the building", async () => {
+    // Rows with gaps or bays set one by one cannot run the other way round: start from clean rows.
+    await view(page, "Plan");
+    await reset();
+    await tool(page, "Start again from demand");
+    await sleep(800);
+    await oneShortRow();
+    await view(page, "Plan");
+    await pickRow();
+    const { width, length: depth } = (await saved()).building;
+    await type("Length", 40);
+    await type("Distance from the left wall", Math.round(width / 2 + 10));
+    await type("Distance from the front wall", Math.round(depth / 2 - 30));
+    await until(async () => { const r = (await rows())[0]; return near(r.z1 - r.z0, 40) && near(r.x, Math.round(width / 2 + 10)); }, "The row was not placed for the array.");
+    await pickRow();
+    await page.getByLabel("Polar centre").selectOption("building");
+    await page.getByLabel("Polar copies").selectOption("3");
+    await page.getByRole("button", { name: "Make the polar copies" }).click();
+    await count(4, "Polar array");
+    const list = await rows();
+    expect(list.filter((r) => r.turned).length === 2, "Two of the four rows should lie across the building.");
+    expect(list.every((r) => near(r.z1 - r.z0, 40)), "A copy changed length.");
+    expect(!(await page.getByText(/No copies/).count()), "The array was refused.");
+    await page.keyboard.press("Control+z");
+    await count(1, "Undo of the array");
+  });
+
 }
 
 async function studio(browser) {

@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import StudyNumber, { UnitSwitch, useLengthUnit } from "./StudyNumber";
 import { layout, bayShelves, decked, levelLimit, product, rotateTunnel, levelPitch, rowConflicts, rowName, rowSpec, trucks, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study";
-import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope, shiftRow, snapGuides, straddleColumn, copyRowsBy, mirrorRows } from "./warehouse-design";
+import { addRow, addTunnel, autoRows, autoSpan, bayTunnel, blockRows, duplicateRows, detach, removeLevel, setFrameFoot, applyProduct, deletePicks, samePick, type Pick, editBay, editCell, editShelf, placeAt, type PlaceKind, moveRows, overBays, removeBay, scopeIds, setSideGap, sideGaps, spanLimits, withRows, type BlockSpec, type Scope, shiftRow, snapGuides, straddleColumn, copyRowsBy, mirrorRows, turnRows, polarRows } from "./warehouse-design";
 import type { BaySel, Menu, Rect } from "./warehouse-drag";
 import { Accessories, BlockTool, PlanImport, usePlanMeasure, type PlanHost } from "./WarehouseExtras";
 import type { useUnderlay } from "./warehouse-underlay";
@@ -128,7 +128,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     const next = editBay(s, b.rowId, b.z0, change);
     if (!next) return setNote("This bay width does not fit here.");
     setRows(next, s.rows);
-    const made = layout({ ...s, rows: next }).bays.find((x) => x.row === next.findIndex((r) => r.id === b.rowId) + 1 && Math.abs(x.z - b.z0) < 0.01);
+    const made = layout({ ...s, rows: next }, true).bays.find((x) => x.row === next.findIndex((r) => r.id === b.rowId) + 1 && Math.abs(x.z - b.z0) < 0.01);
     if (made) setBay({ rowId: b.rowId, z0: made.z, z1: made.z + made.depth });
   };
   const detachPart = (what: "bay" | "group") => {
@@ -355,6 +355,25 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     setSelected(done.ids);
     setNote(keep ? "Mirrored copies made." : "Mirrored.");
   };
+  /** The selected rows turned a quarter round: along the building, across it, and back. */
+  const turn = () => {
+    const { study: s, selected: sel } = live.current;
+    if (!s.rows) return;
+    const done = turnRows(s, sel);
+    if ("why" in done) return setNote(done.why);
+    setRows(done.rows, s.rows);
+    setNote("Turned a quarter round. Press R again to turn back.");
+  };
+  /** Copies of the selected rows turned round a centre, 90° apart. */
+  const polar = (about: "selection" | "building", copies: number) => {
+    const { study: s, selected: sel } = live.current;
+    if (!s.rows) return;
+    const done = polarRows(s, sel, about, copies);
+    if ("why" in done) return setNote(done.why);
+    setRows(done.rows, s.rows);
+    setSelected(done.ids);
+    setNote(`${done.ids.length} copies made round the ${about === "building" ? "middle of the building" : "middle of the selection"}.`);
+  };
   /** Two neighbouring rows set apart so that a column stands between them. */
   const straddle = () => {
     const { study: s, selected: sel } = live.current;
@@ -397,6 +416,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       else if (pickedBay && (key === "delete" || key === "backspace")) (e.preventDefault(), deletePicked());
       else if (pickedTunnel && (key === "delete" || key === "backspace")) (e.preventDefault(), removeTunnel());
       else if (pickedTunnel && key === "r") (e.preventDefault(), editTunnel("rotate"));
+      else if (!mod && key === "r" && !pickedBay && !pickedTunnel && sel.length) (e.preventDefault(), turn());
       else if (key === "escape" && multiRef.current.length) setMulti([]);
       else if (key === "escape" && pickedBay && picked_.current.pallet !== null) setCell(null);
       else if (key === "escape" && pickedBay && picked_.current.level !== null) setShelf(null);
@@ -424,7 +444,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
     rate, prices, setPrices, menu: active ? menu : null, setMenu,
     tunnelId, bay, detachPart, changeBay, shelf, setShelf, changeShelf, cell, pickCell, changeCell, deletePicked, dropLevel, multi, applyToPicks, deleteMulti, foot, setFoot, changeFoot, removeSelectedBay, newTunnel, tunnelBay, editTunnel, removeTunnel, setBay, setTunnelId,
     setRows, undo, redo, remove, duplicate, add, edit, span, restart,
-    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, copyBy, mirror, viewAsked: ruler.asked,
+    block, setBlock, preview, startBlock, placeBlock, scope, setScope, moveSide, moveBy, copyBy, mirror, turn, polar, viewAsked: ruler.asked,
     snap: snapOn, toggleSnap, ortho: orthoOn, toggleOrtho, straddle,
     planHost: { measure, askView, applyScale: ruler.applyScale, setMeasure: startMeasure, applyPlan, keepsZones: true } as PlanHost,
     measureLayer: active && measure ? { points: measure.points, onPoint: ruler.onPoint } : undefined,
@@ -493,6 +513,7 @@ export function DesignToolbar({ designer: d, study }: { designer: RowDesigner; s
     ],
     [
       ["Duplicate (Ctrl+D)", Copy, () => d.duplicate(), !picked],
+      ["Rotate rows 90° (R)", RotateCw, () => d.turn(), !picked],
       [d.bay ? (d.cell !== null ? "Delete this pallet (Del)" : d.shelf !== null ? "Delete this level (Del)" : "Delete this bay (Del)") : "Delete rows (Del)", Trash2, () => d.remove(), !picked],
       ["Undo (Ctrl+Z)", Undo2, d.undo, !d.past.length],
       ["Redo (Ctrl+Y)", Redo2, d.redo, !d.future.length],
@@ -610,13 +631,27 @@ export function DesignPanel({ designer: d, study, setStudy, plan }: { designer: 
                 <Input aria-label="Row name" placeholder={`Row ${rows.indexOf(one) + 1}`} maxLength={40} value={one.name ?? ""} onChange={(e) => d.edit({ name: e.target.value })} />
               </label>
               <div className="study-fields">
-                <StudyNumber label="Distance from the left wall" unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={study.building.width} onChange={(x) => d.edit({ x })} />
-                <StudyNumber label="Distance from the front wall" unit="ft" value={Math.round(one.z0 * 100) / 100} min={0} max={study.building.length} onChange={(z0) => {
-                  // The row moves and keeps its length, as with the distance from the left wall.
-                  const by = Math.min(z0 - one.z0, study.building.length - one.z1);
-                  d.setRows(rows.map((r) => (r.id === one.id ? shiftRow(r, by) : r)), rows);
-                }} />
-                <StudyNumber label="Length" unit="ft" value={Math.round((one.z1 - one.z0) * 100) / 100} min={rowSpec(study, one.productId).unit} max={study.building.length} onChange={(len) => d.edit({ z1: one.z0 + len })} />
+                {(() => {
+                  // Along the row is a distance from one wall, across it from the other: a turned row has them the other way round.
+                  const alongMax = one.turned ? study.building.width : study.building.length;
+                  const along = (wall: string, onWall: number) => (
+                    <StudyNumber label={wall} unit="ft" value={Math.round(onWall * 100) / 100} min={0} max={alongMax} onChange={(z0) => {
+                      // The row moves and keeps its length.
+                      const by = Math.min(z0 - one.z0, alongMax - one.z1);
+                      d.setRows(rows.map((r) => (r.id === one.id ? shiftRow(r, by) : r)), rows);
+                    }} />
+                  );
+                  const across = (wall: string) => (
+                    <StudyNumber label={wall} unit="ft" value={Math.round(one.x * 100) / 100} min={0} max={one.turned ? study.building.length : study.building.width} onChange={(x) => d.edit({ x })} />
+                  );
+                  return (
+                    <>
+                      {one.turned ? along("Distance from the left wall", one.z0) : across("Distance from the left wall")}
+                      {one.turned ? across("Distance from the front wall") : along("Distance from the front wall", one.z0)}
+                      <StudyNumber label="Length" unit="ft" value={Math.round((one.z1 - one.z0) * 100) / 100} min={rowSpec(study, one.productId).unit} max={alongMax} onChange={(len) => d.edit({ z1: one.z0 + len })} />
+                    </>
+                  );
+                })()}
               </div>
               {(() => {
                 const mine = result.bays.filter((b) => b.row === rows.indexOf(one) + 1),
@@ -712,7 +747,7 @@ const DECKS = [["", "Pallet supports"], ["mesh", "Wire mesh deck"], ["solid", "S
 /** The card on the view: where the selection stands (row, bay, level, pallet), each step clickable, and what can be
  *  done there. */
 export function BayCard({ designer: d, study }: { designer: RowDesigner; study: Study }) {
-  const result = useMemo(() => layout(study), [study]),
+  const result = useMemo(() => layout(study, true), [study]),
     rows = study.rows ?? [],
     rowId = d.bay?.rowId ?? (d.selected.length === 1 ? d.selected[0] : undefined),
     index = rows.findIndex((r) => r.id === rowId),
@@ -884,7 +919,7 @@ function LevelLimit({ study, productId }: { study: Study; productId: string }) {
 
 /** The settings of the selected bay: they change this bay only. */
 function BayControls({ designer: d, study }: { designer: RowDesigner; study: Study }) {
-  const result = useMemo(() => layout(study), [study]),
+  const result = useMemo(() => layout(study, true), [study]),
     index = (study.rows ?? []).findIndex((r) => r.id === d.bay?.rowId),
     mine = result.bays.filter((b) => b.row === index + 1),
     at = mine.findIndex((b) => Math.abs(b.z - (d.bay?.z0 ?? -1)) < 0.01),
@@ -1000,6 +1035,7 @@ function MoveBy({ designer: d }: { designer: RowDesigner }) {
   // Exact displacement, as typed in AutoCAD: across the building (towards the right wall when positive) and along it (towards the back wall).
   const [dx, setDx] = useState(0), [dz, setDz] = useState(0);
   const [about, setAbout] = useState<"selection" | "building">("selection"), [keep, setKeep] = useState(false);
+  const [round, setRound] = useState<"selection" | "building">("building"), [copies, setCopies] = useState(3);
   return (
     <>
     <div className="study-move">
@@ -1034,6 +1070,27 @@ function MoveBy({ designer: d }: { designer: RowDesigner }) {
         <div style={{ display: "flex", gap: 6, margin: "6px 0" }}>
           <Button variant="outline" size="sm" onClick={() => d.mirror("x", about, keep)}>Mirror left ↔ right</Button>
           <Button variant="outline" size="sm" onClick={() => d.mirror("z", about, keep)}>Mirror front ↕ back</Button>
+        </div>
+      </fieldset>
+      <fieldset className="study-exact" aria-label="Polar array">
+        <legend>Polar array</legend>
+        <label style={{ display: "block", fontSize: 12 }}>
+          Centre{" "}
+          <select value={round} onChange={(e) => setRound(e.target.value as typeof round)} aria-label="Polar centre">
+            <option value="building">Middle of the building</option>
+            <option value="selection">Middle of the selection</option>
+          </select>
+        </label>
+        <label style={{ display: "block", fontSize: 12 }}>
+          Copies, 90° apart{" "}
+          <select value={copies} onChange={(e) => setCopies(Number(e.target.value))} aria-label="Polar copies">
+            <option value={1}>1 (90°)</option>
+            <option value={2}>2 (90°, 180°)</option>
+            <option value={3}>3 (90°, 180°, 270°)</option>
+          </select>
+        </label>
+        <div style={{ display: "flex", gap: 6, margin: "6px 0" }}>
+          <Button variant="outline" size="sm" onClick={() => d.polar(round, copies)}>Make the polar copies</Button>
         </div>
       </fieldset>
     </>
@@ -1081,7 +1138,7 @@ export function RowMenu({ designer: d, study }: { designer: RowDesigner; study: 
   /** What is deleted takes its window with it. */
   const gone = (fn: () => void) => () => { fn(); close(); };
   const setLengthTo = (value: number) => {
-    if (row && spec && Number.isFinite(value) && value >= spec.unit) d.edit({ z1: Math.min(row.z0 + value, study.building.length - study.building.back) }, [row.id]);
+    if (row && spec && Number.isFinite(value) && value >= spec.unit) d.edit({ z1: Math.min(row.z0 + value, row.turned ? study.building.width - study.building.right : study.building.length - study.building.back) }, [row.id]);
   };
   return (
     <div ref={box} className="study-menu" role="menu" style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
