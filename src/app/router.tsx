@@ -18,6 +18,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   chat: () => import("@/pages/chat-page"),
   connections: () => import("@/pages/connections-page"),
   geoview: () => import("@/pages/geoview-page"),
+  clientPortal: () => import("@/pages/client-portal-page"),
   soon: () => import("@/pages/coming-soon-page"),
   solution: () => import("@/features/catalog/solution-layout"),
   solutionBrowse: () => import("@/features/catalog/browse-page"),
@@ -78,6 +79,7 @@ export const router = createBrowserRouter([
           },
           { path: "/chat", lazy: page("chat") },
           { path: "/geoview", lazy: page("geoview") },
+          { path: "/client-portal", lazy: page("clientPortal") },
           {
             path: "/solution-browser",
             lazy: page("solution"),
