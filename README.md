@@ -200,6 +200,10 @@ The pallet preview uses a dedicated label overlay so all three dimension labels
 survive scene changes and camera resets.
 
 
+## Client portal
+
+**Client portal** in the sidebar (administrators only) lists the projects open to clients, their stage and what is waiting: documents to approve, open problems, late tasks, late payments (counted, never their amounts). It reads `GET /api/studio/projects` of the portal with `PORTAL_URL` and `PORTAL_API_TOKEN`; the key stays on the server. The portal must be deployed with that address first: until then the page says that the access key was refused.
+
 ## Zoho-linked project creation
 
 The New project modal creates an independent project or links an existing Zoho Projects project. Linking only reads Zoho; it never creates or edits a remote project. References are stored separately from SKU/WH settings. Existing projects remain independent.
