@@ -128,6 +128,8 @@ function AppLayout() {
                 ? "Administration / Connections"
                 : location.pathname === "/workspaces"
                   ? "Projects"
+                  : location.pathname === "/ceo-dashboard"
+                  ? "CEO dashboard"
                   : "My profile");
   // Actions on the current project make no sense on the project list or the global chat.
   const showProjectActions =

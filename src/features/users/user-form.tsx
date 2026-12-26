@@ -134,7 +134,7 @@ export default function UserForm({
             <fieldset>
               <legend>Tool access</legend>
               {role === "admin" ? (
-                <p>Administrators can access all tools.</p>
+                <p>Administrators can access all tools. The CEO dashboard is given person by person.</p>
               ) : (
                 [
                   ["configurator", "WH Wizard"],
@@ -159,6 +159,18 @@ export default function UserForm({
                   </label>
                 ))
               )}
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={tools.includes("finance")}
+                  onChange={(e) =>
+                    setTools((v) =>
+                      e.target.checked ? [...v, "finance"] : v.filter((t) => t !== "finance"),
+                    )
+                  }
+                />
+                CEO dashboard · the company's figures from Zoho Books
+              </label>
             </fieldset>
             {editing && (
               <label className="checkbox-label">

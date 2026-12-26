@@ -1538,3 +1538,6 @@ button.tool-nav-item { background: transparent; border: 0; text-align: left; cur
 .tools-layout .tools-sidebar .tool-nav-item.is-sub, .tools-mobile-drawer .tool-nav-item.is-sub { height: 34px; font-size: 12.5px; }
 .tools-layout .tools-sidebar .tool-nav-item.is-parent, .tools-mobile-drawer .tool-nav-item.is-parent { color: #fff; }
 .tools-sidebar.is-collapsed .tool-nav-sub { margin-left: 0; padding-left: 0; border-left: 0; }
+
+/* CEO dashboard: a page of its own, always on a white sheet. */
+.ceo-dashboard { display: block; width: 100%; height: calc(100dvh - 80px); border: 0; border-radius: 8px; background: #fff; }

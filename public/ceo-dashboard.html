@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord CEO</title>
+  <meta name="robots" content="noindex">
+  <!-- The same page as the Zoho Books widget: only the next line differs (the widget loads the Zoho SDK instead). -->
+  <script src="/ceo-dashboard-host.js"></script>
+  <style>
+    :root{color-scheme:light;--s:#fff;--ink:#1f2933;--mute:#5f6b78;--line:#e4e8ed;--soft:#f5f7f9;--a:#257de0;--b:#f47230;--good:#12734a;--bad:#b3261e}
+    *{box-sizing:border-box}
+    body{font:400 14px/1.45 "Inter","Segoe UI",Arial,sans-serif;margin:0;padding:16px;color:var(--ink);background:var(--s)}
+    h2{font-size:15px;font-weight:600;margin:0}
+    .head{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+    .head h1{font-size:19px;margin:0;font-weight:650}
+    .mute{color:var(--mute);font-size:12.5px}
+    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+    .card,.kpi{border:1px solid var(--line);border-radius:10px;background:var(--s);padding:14px 16px;min-width:0}
+    .kpi b{display:block;font-size:23px;font-weight:680;letter-spacing:-.01em;margin:4px 0 2px;white-space:nowrap}
+    .kpi .l{font-size:12.5px;color:var(--mute)}
+    .neg{color:var(--bad)}.good{color:var(--good)}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+    .wide{grid-column:1/-1}
+    .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;margin-bottom:10px}
+    .key{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:12.5px;color:var(--mute)}
+    .key i{width:10px;height:10px;border-radius:2px}
+    svg{display:block;width:100%;height:auto;overflow:visible}
+    svg text{font:400 11px "Inter","Segoe UI",Arial,sans-serif;fill:var(--mute)}
+    .hit{fill:transparent}.hit:hover,.hit:focus{fill:rgba(31,41,51,.05);outline:none}
+    #tip{position:fixed;z-index:9;pointer-events:none;background:#1f2933;color:#fff;border-radius:8px;padding:8px 11px;font-size:12.5px;line-height:1.5;display:none;white-space:nowrap}
+    table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+    th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:bottom}
+    td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+    th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+    tr:last-child td{border-bottom:0}
+    td .bar{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--a);min-width:2px}
+    td.w{width:26%;min-width:90px}
+    .cat{all:unset;cursor:pointer;font-weight:550}.cat:focus-visible{outline:2px solid var(--a);outline-offset:2px;border-radius:3px}
+    .cat::before{content:"▸";display:inline-block;width:14px;color:var(--mute)}.cat[aria-expanded=true]::before{content:"▾"}
+    tr.sub td{font-size:13px;color:var(--mute);padding-top:4px;padding-bottom:4px;border-bottom:0}tr.sub td:first-child{padding-left:14px}
+    tr.sum td{font-weight:650}
+    .scroll{overflow-x:auto}
+    ul.look{margin:0;padding:0;list-style:none}ul.look li{padding:8px 0;border-bottom:1px solid var(--line)}ul.look li:last-child{border:0}
+    details{margin-top:12px}summary{cursor:pointer;color:var(--mute);font-size:13px}
+    #err{color:var(--bad);white-space:pre-wrap;margin-top:12px}
+    @media (max-width:760px){.chart svg{width:720px}.grid{grid-template-columns:minmax(0,1fr)}td.w,th.w{display:none}}
+  </style>
+</head>
+<body>
+  <div class="head"><h1>Tableau de bord</h1><span class="mute" id="when">Lecture des chiffres dans Zoho Books…</span></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid" id="grid"></div>
+  <div id="err" role="alert"></div>
+  <div id="tip"></div>
+<script>
+(function () {
+  var CONNECTION = 'booksreports', BASE = 'https://www.zohoapis.com/books/v3/reports/';
+  var BUDGETS = { 2027: '4344548000018930014' };           // année fiscale -> numéro du budget dans Books (ajouter une ligne chaque année)
+  var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  /* Regroupement des comptes de dépenses. Le premier motif qui correspond gagne ; le reste va dans « Autres ». */
+  var CATS = [
+    ['Salaires et charges', /payroll|salar|salair|wages|\bras\b|emptx|employee benefit/i],
+    ['Marketing', /marketing|advertis|publicit/i],
+    ['Logiciels et télécom', /subscription|software|logiciel|internet|telephone|téléphone/i],
+    ['Honoraires professionnels', /legal|professional|honoraire|consult/i],
+    ['Déplacements et véhicules', /travel|lodging|meals|parking|automobile|\bcar\b|fuel|mileage/i],
+    ['Assurances', /insurance|assurance/i],
+    ['Intérêts et frais bancaires', /interest|bank|credit/i],
+    ['Impôts et taxes', /tax|impôt|impot|licen/i],
+    ['Bureau et loyer', /office|rent|lease|stationery|furniture|repair|tools/i]
+  ];
+  var $ = function (i) { return document.getElementById(i); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var num = function (x) { var n = Number(x); return isNaN(n) ? 0 : n; };
+  var money = function (n) { return (Math.round(n) || 0).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }); };
+  var short = function (n) { var a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toLocaleString('fr-CA', { maximumFractionDigits: 1 }) + ' M$' : a >= 1000 ? Math.round(n / 1000) + ' k$' : Math.round(n) + ' $'; };
+  var pct = function (n) { return Math.round(n * 100) + ' %'; };
+  var sum = function (a, i, j) { var t = 0; for (; i < j; i++) t += a[i] || 0; return t; };
+
+  function call(org, report, query) {
+    var q = [{ key: 'organization_id', value: String(org) }]; for (var k in query) q.push({ key: k, value: String(query[k]) });
+    return ZFAPPS.request({ url: BASE + report, method: 'GET', url_query: q, connection_link_name: CONNECTION }).then(function (r) {
+      var b = JSON.parse(r.data.body); if (b.code) throw new Error('Zoho : ' + b.message + ' (code ' + b.code + ')'); return b;
+    });
+  }
+  /* un rapport, une colonne par mois, du début de l'année précédente à ce mois-ci */
+  function monthly(org, report, months) {
+    var last = months[months.length - 1], base = { is_new_flow: true, is_response_new_flow: true, filter_by: 'TransactionDate.CustomDate' };
+    var ask = function (m, extra) { var q = {}; for (var k in base) q[k] = base[k]; q.from_date = m.from; q.to_date = m.to; for (k in extra) q[k] = extra[k]; return call(org, report, q); };
+    return ask(last, { compare_with: 'TransactionDate.PreviousMonth', previous_periods: months.length - 1 }).then(function (b) {
+      var r = ((b.page_context || {}).date_range || []); if (r.length !== months.length) throw new Error('colonnes'); 
+      var at = {}; r.forEach(function (d, i) { at[d.from_date] = i; }); var order = months.map(function (m) { return at[m.from]; }); if (order.some(function (i) { return i === undefined; })) throw new Error('colonnes');
+      return flat(b, order);
+    });
+  }
+  /* rapport -> { 'nom de section ou de compte': [valeurs par mois] } ; les comptes gardent leur section */
+  function flat(b, order) {
+    var sec = {}, acc = [];
+    (function walk(n, parent) {
+      if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(function (x) { walk(x, parent); }); return; }
+      var here = parent;
+      if (n.values && (n.name || n.node_name)) {
+        var v = order.map(function (i) { var c = n.values[i] || {}; return num(c.total_sub_account !== undefined && c.total_sub_account !== '' ? c.total_sub_account : c.total); });
+        if (n.node_name) { sec[n.node_name] = v; here = n.node_name; } else acc.push({ name: n.name, sec: parent, v: v, kids: !!(n.accounts && n.accounts.length) });
+      }
+      for (var k in n) if (k !== 'values' && k !== 'total_values' && k !== 'page_context') walk(n[k], here);
+    })(b, '');
+    return { sec: sec, acc: acc.filter(function (a) { return !a.kids; }) };
+  }
+  function budget(org, fy) {
+    if (!BUDGETS[fy]) return Promise.resolve(null);
+    return call(org, 'budgetvsactuals', { budget_id: BUDGETS[fy], from_date: (fy - 1) + '-10-01', to_date: fy + '-09-30' }).then(function (b) {
+      var out = { income: 0, acc: [] };
+      (function walk(n) { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(walk); return; } var v = n.total_values || (n.values || [])[0]; if (v && n.name) { if (n.name === 'Income' && !out.income) out.income = num(v.budget_sub_account); if (!(n.accounts && n.accounts.length)) out.acc.push({ name: n.name, v: num(v.budget) }); } for (var k in n) if (k !== 'values' && k !== 'total_values') walk(n[k]); })(b);
+      return out;
+    }).catch(function () { return null; });
+  }
+  function aging(org, report, key) {
+    return call(org, report, {}).then(function (b) {
+      var r = b[key], list = []; (r.group_list || []).forEach(function (g) { (g.group_list || [g]).forEach(function (c) { if (num(c.total)) list.push({ name: c.name, total: num(c.total), late: num(c.overdue), old: num(((c.intervals || []).slice(-1)[0] || {}).amount) }); }); });
+      return { total: num(r.total), late: num(r.overdue), old: num(((r.intervals || []).slice(-1)[0] || {}).amount), steps: r.intervals || [], list: list.sort(function (a, b) { return b.total - a.total; }) };
+    }).catch(function () { return null; });
+  }
+  var catOf = function (name) { for (var i = 0; i < CATS.length; i++) if (CATS[i][1].test(name)) return CATS[i][0]; return 'Autres'; };
+
+  /* ---------- dessins ---------- */
+  function scale(lo, hi, h) {
+    lo = Math.min(0, lo); hi = Math.max(0, hi); var raw = (hi - lo || 1) / 4, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), s = [1, 2, 2.5, 5, 10].map(function (k) { return k * p; }).filter(function (k) { return k >= raw; })[0], a = Math.floor(lo / s) * s, b = Math.ceil(hi / s) * s, t = [];
+    for (var v = a; v <= b + s / 2; v += s) t.push(v); return { y: function (v) { return 10 + (h - 10) * (1 - (v - a) / (b - a)); }, ticks: t };
+  }
+  function frame(months, sc, W, H, L, now) {
+    var step = (W - L) / months.length, g = '';
+    sc.ticks.forEach(function (t) { g += '<line x1="' + L + '" x2="' + W + '" y1="' + sc.y(t) + '" y2="' + sc.y(t) + '" stroke="' + (t === 0 ? '#9aa5b1' : '#e9ecf0') + '"/><text x="' + (L - 8) + '" y="' + (sc.y(t) + 4) + '" text-anchor="end">' + short(t) + '</text>'; });
+    months.forEach(function (m, i) { if ((months.length - 1 - i) % 2 === 0 || step > 48) g += '<text x="' + (L + step * (i + .5)) + '" y="' + (H + 18) + '" text-anchor="middle">' + m.label + '</text>'; if (m.m === 10) g += '<text x="' + (L + step * i + 4) + '" y="' + (H + 34) + '">Année ' + (m.y + 1) + '</text>' + (i ? '<line x1="' + (L + step * i) + '" x2="' + (L + step * i) + '" y1="10" y2="' + (H + 36) + '" stroke="#c4ccd5"/>' : ''); });
+    return { g: g, step: step };
+  }
+  function hits(months, f, L, H, tip) { return months.map(function (m, i) { return '<rect class="hit" tabindex="0" data-tip="' + esc(tip(i)) + '" x="' + (L + f.step * i) + '" y="6" width="' + f.step + '" height="' + (H - 2) + '"/>'; }).join(''); }
+  function col(x, w, y0, y1) { var h = Math.abs(y1 - y0), r = Math.min(3, h, w / 2); if (h < .5) return ''; var d = y1 < y0 ? 1 : -1; return 'M' + x + ' ' + y0 + 'V' + (y1 + d * r) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y1 + ' ' + (x + w) + ' ' + (y1 + d * r) + 'V' + y0 + 'Z'; }
+  function bars(months, inc, cost, net) {
+    var W = 940, H = 230, L = 58, sc = scale(Math.min.apply(0, inc.concat(cost)), Math.max.apply(0, inc.concat(cost)), H), f = frame(months, sc, W, H, L), w = Math.min(18, f.step * .34), s = f.g;
+    months.forEach(function (m, i) { var c = L + f.step * (i + .5); s += '<path fill="var(--a)" d="' + col(c - w - 1, w, sc.y(0), sc.y(inc[i])) + '"/><path fill="var(--b)" d="' + col(c + 1, w, sc.y(0), sc.y(cost[i])) + '"/>'; });
+    return '<svg viewBox="0 0 ' + W + ' ' + (H + 40) + '" role="img" aria-label="Ventes et coûts par mois">' + s + hits(months, f, L, H, function (i) { return months[i].long + '|Ventes : ' + money(inc[i]) + '|Coûts et dépenses : ' + money(cost[i]) + '|Résultat : ' + money(net[i]); }) + '</svg>';
+  }
+  function line(months, v) {
+    var W = 460, H = 290, L = 58, sc = scale(Math.min.apply(0, v), Math.max.apply(0, v), H), f = frame(months, sc, W, H, L), p = v.map(function (y, i) { return (L + f.step * (i + .5)).toFixed(1) + ' ' + sc.y(y).toFixed(1); }), e = p[p.length - 1].split(' ');
+    return '<svg viewBox="0 0 ' + W + ' ' + (H + 40) + '" role="img" aria-label="Encaisse à la fin de chaque mois">' + f.g + '<path d="M' + p.join('L') + '" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round"/><circle cx="' + e[0] + '" cy="' + e[1] + '" r="4.5" fill="var(--a)" stroke="#fff" stroke-width="2"/>' + hits(months, f, L, H, function (i) { return months[i].long + '|Encaisse : ' + money(v[i]); }) + '</svg>';
+  }
+  function tips() {
+    var t = $('tip'), show = function (e) { var h = e.target.closest && e.target.closest('[data-tip]'); if (!h) { t.style.display = 'none'; return; } t.innerHTML = h.dataset.tip.split('|').map(function (l, i) { return i ? esc(l) : '<b>' + esc(l) + '</b>'; }).join('<br>'); t.style.display = 'block'; var b = h.getBoundingClientRect(), x = e.clientX || b.left + b.width / 2, y = e.clientY || b.top + 30; t.style.left = Math.max(6, Math.min(innerWidth - t.offsetWidth - 6, x + 14)) + 'px'; t.style.top = Math.max(6, Math.min(innerHeight - t.offsetHeight - 6, y - 10)) + 'px'; };
+    document.addEventListener('mousemove', show); document.addEventListener('focusin', show); document.addEventListener('mouseleave', function () { t.style.display = 'none'; });
+  }
+  var kpi = function (l, v, s, bad) { return '<div class="kpi"><span class="l">' + l + '</span><b class="' + (bad ? 'neg' : '') + '">' + v + '</b><span class="mute">' + (s || '') + '</span></div>'; };
+  var diff = function (a, b) { return b > 0 ? (a >= b ? '+' : '−') + Math.abs(Math.round((a / b - 1) * 100)) + ' %' : ''; };
+  function ageCard(title, a, who, note) {
+    if (!a) return '<div class="card"><h2>' + title + '</h2><p class="mute">Non disponible.</p></div>';
+    return '<div class="card"><div class="top"><h2>' + title + '</h2><span class="mute">' + note + '</span></div><table><thead><tr><th>' + who + '</th><th>Total</th><th>Plus de 45 jours</th></tr></thead><tbody>' + a.list.slice(0, 6).map(function (c) { return '<tr><td>' + esc(c.name) + '</td><td>' + money(c.total) + '</td><td>' + (c.old ? money(c.old) : '') + '</td></tr>'; }).join('') + '<tr class="sum"><td>Total (' + a.list.length + ')</td><td>' + money(a.total) + '</td><td>' + money(a.old) + '</td></tr></tbody></table></div>';
+  }
+
+  function build(d) {
+    var M = d.months, n = M.length, P = d.pl.sec, z = M.map(function () { return 0; }), get = function (k) { return P[k] || z; };
+    var inc = M.map(function (_, i) { return get('operating_income')[i] + get('non_operating_income')[i]; }), cogs = get('cost_of_goods_sold'), opex = get('operating_expense'), net = get('net_profit_loss'), cost = M.map(function (_, i) { return inc[i] - net[i]; });
+    var done = n - 13, s = 12, full = s + done;                                     // s : début de l'année en cours ; done : mois complets
+    var I = sum(inc, s, n), C = sum(cogs, s, n), O = sum(opex, s, n), N = sum(net, s, n), py = d.fy - 1;
+    var span = done > 0 ? MOIS[9] + (done > 1 ? ' à ' + M[full - 1].label : '') : '', bud = d.budget, part = d.elapsed, cash = d.cf ? d.cf.sec.ending_cash_balance : null;
+    var cmp = function (v) { return done > 0 ? diff(sum(v, s, full), sum(v, 0, done)) : ''; };
+    $('when').textContent = 'Année fiscale ' + d.fy + ' (oct. ' + py + ' à sept. ' + d.fy + '), chiffres du ' + d.today + ', avant impôts, en dollars canadiens';
+    $('kpis').innerHTML =
+      kpi('Ventes ' + d.fy + ' à ce jour', money(I), bud && bud.income ? pct(I / bud.income) + ' du budget, année écoulée à ' + pct(part) : '') +
+      kpi('Marge brute', I ? pct((I - C) / I) : '-', money(I - C) + ' (année ' + py + ' : ' + (sum(inc, 0, 12) ? pct(1 - sum(cogs, 0, 12) / sum(inc, 0, 12)) : '-') + ')', I - C < 0) +
+      kpi('Dépenses d’exploitation', money(O), cmp(opex) ? cmp(opex) + ' vs année ' + py + ', ' + span : '') +
+      kpi('Résultat net', money(N), 'année ' + py + ' : ' + money(sum(net, 0, 12)), N < 0) +
+      kpi('Encaisse selon Books', cash ? money(cash[n - 1]) : '-', cash ? 'il y a 3 mois : ' + money(cash[n - 4]) : '', cash && cash[n - 1] < 0) +
+      kpi('À recevoir, en retard', d.ar ? money(d.ar.late) : '-', d.ar ? 'dont ' + money(d.ar.old) + ' depuis plus de 45 jours' : '', d.ar && d.ar.old > 0);
+
+    /* dépenses par poste */
+    var cats = {}, add = function (name, k, v) { var c = catOf(name), o = cats[c] = cats[c] || { name: c, cur: 0, now: 0, was: 0, bud: 0, acc: {} }, a = o.acc[name] = o.acc[name] || { cur: 0, was: 0, now: 0, bud: 0 }; o[k] += v; a[k] += v; };
+    d.pl.acc.forEach(function (a) { if (a.sec !== 'operating_expense') return; add(a.name, 'cur', sum(a.v, s, n)); add(a.name, 'now', sum(a.v, s, full)); add(a.name, 'was', sum(a.v, 0, done)); });
+    if (bud) bud.acc.forEach(function (a) { if (a.v && !/^sales$|cost of goods/i.test(a.name)) add(a.name, 'bud', a.v * part); });
+    var list = Object.keys(cats).map(function (k) { return cats[k]; }).sort(function (a, b) { return (a.name === 'Autres') - (b.name === 'Autres') || b.cur - a.cur; }), top = Math.max.apply(0, list.map(function (c) { return c.cur; }).concat(1));
+    var gap = function (c) { if (!bud || !c.bud) return ''; var g = c.cur - c.bud; return '<span class="' + (g > 0 ? 'neg' : 'good') + '">' + (g > 0 ? '+' : '−') + money(Math.abs(g)) + '</span>'; };
+    var rows = list.map(function (c, i) {
+      return '<tr><td><button class="cat" aria-expanded="false" data-c="' + i + '">' + c.name + '</button></td><td class="w"><span class="bar" style="width:' + Math.max(0, c.cur / top * 100) + '%"></span></td><td>' + money(c.cur) + '</td><td>' + (done > 0 ? money(c.was) : '') + '</td><td>' + (done > 0 ? money(c.now) : '') + '</td><td>' + (c.bud ? money(c.bud) : '') + '</td><td>' + gap(c) + '</td></tr>' +
+        Object.keys(c.acc).filter(function (k) { var a = c.acc[k]; return a.cur || a.was || a.bud; }).sort(function (x, y) { return c.acc[y].cur - c.acc[x].cur; }).map(function (k) { var a = c.acc[k]; return '<tr class="sub" data-of="' + i + '" hidden><td>' + esc(k) + '</td><td class="w"></td><td>' + money(a.cur) + '</td><td>' + (done > 0 ? money(a.was) : '') + '</td><td>' + (done > 0 ? money(a.now) : '') + '</td><td>' + (a.bud ? money(a.bud) : '') + '</td><td></td></tr>'; }).join('');
+    }).join('');
+    var tot = function (k) { return list.reduce(function (t, c) { return t + c[k]; }, 0); };
+
+    /* points à regarder : des règles simples, toujours les mêmes */
+    var look = [], say = function (t) { look.push('<li>' + t + '</li>'); };
+    if (cash && cash[n - 1] < 0) say('<b>L’encaisse est négative dans Books</b> (' + money(cash[n - 1]) + '). À confirmer avec la marge de crédit et les relevés bancaires.');
+    if (I && C > I) say('<b>Les coûts directs dépassent les ventes</b> de ' + money(C - I) + ' depuis octobre. Vérifier si des achats sont inscrits avant la facturation du projet.');
+    if (bud && bud.income && I / bud.income < part - .03) say('<b>Ventes sous le budget</b> : ' + money(bud.income * part - I) + ' de moins qu’une année répartie également.');
+    if (d.ar && d.ar.old > 0) { var o = d.ar.list.slice().sort(function (a, b) { return b.old - a.old; })[0]; say('<b>' + money(d.ar.old) + ' à encaisser depuis plus de 45 jours</b>, surtout ' + esc(o.name) + ' (' + money(o.old) + ').'); }
+    if (d.ap && d.ar && d.ap.late > d.ar.late) say('<b>Les retards envers les fournisseurs dépassent ceux des clients</b> : ' + money(d.ap.late) + ' à payer contre ' + money(d.ar.late) + ' à recevoir.');
+    list.filter(function (c) { return c.bud && c.cur > c.bud * 1.15 && c.cur - c.bud > 1000; }).sort(function (a, b) { return (b.cur - b.bud) - (a.cur - a.bud); }).slice(0, 3).forEach(function (c) { say('<b>' + c.name + '</b> : ' + money(c.cur - c.bud) + ' au-dessus du budget à cette date.'); });
+    var un = d.pl.acc.filter(function (a) { return /uncategorized|attente|investiguer/i.test(a.name) && sum(a.v, s, n); })[0]; if (un) say('<b>Dépenses à classer</b> : ' + money(sum(un.v, s, n)) + ' dans « ' + esc(un.name) + ' ».');
+    var gm = sum(inc, 0, 12) ? 1 - sum(cogs, 0, 12) / sum(inc, 0, 12) : 0; if (gm > 0) say('<b>Seuil de rentabilité</b> : avec la marge brute de ' + py + ' (' + pct(gm) + '), il faut environ ' + money(sum(opex, 0, 12) / 12 / gm) + ' de ventes par mois pour couvrir les dépenses.');
+
+    var table = '<div class="scroll"><table><thead><tr><th>Mois</th><th>Ventes</th><th>Coûts directs</th><th>Dépenses</th><th>Résultat net</th><th>Encaisse</th></tr></thead><tbody>' + M.map(function (m, i) { return '<tr><td>' + m.long + '</td><td>' + money(inc[i]) + '</td><td>' + money(cogs[i]) + '</td><td>' + money(opex[i]) + '</td><td class="' + (net[i] < 0 ? 'neg' : '') + '">' + money(net[i]) + '</td><td>' + (cash ? money(cash[i]) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    $('grid').innerHTML =
+      '<div class="card wide"><div class="top"><h2>Ventes et coûts par mois</h2><span><span class="key"><i style="background:var(--a)"></i>Ventes</span><span class="key"><i style="background:var(--b)"></i>Coûts et dépenses</span></span></div>' + '<div class="scroll chart">' + bars(M, inc, cost, net) + '</div>' + '<details><summary>Voir les chiffres par mois</summary>' + table + '</details></div>' +
+      '<div class="card"><div class="top"><h2>Encaisse à la fin du mois</h2></div>' + (cash ? line(M, cash) : '<p class="mute">Non disponible.</p>') + '</div>' +
+      '<div class="card"><div class="top"><h2>À regarder</h2></div><ul class="look">' + (look.join('') || '<li>Rien à signaler.</li>') + '</ul></div>' +
+      '<div class="card wide"><div class="top"><h2>Où va l’argent : dépenses d’exploitation</h2><span class="mute">Cliquer sur un poste pour voir les comptes</span></div><div class="scroll"><table><thead><tr><th>Poste</th><th class="w"></th><th>' + d.fy + ' à ce jour</th><th>' + (span ? 'Année ' + py + ',<br>' + span : '') + '</th><th>' + (span ? 'Année ' + d.fy + ',<br>' + span : '') + '</th><th>Budget à cette date</th><th>Écart au budget</th></tr></thead><tbody>' + rows + '<tr class="sum"><td>Total</td><td class="w"></td><td>' + money(tot('cur')) + '</td><td>' + (done > 0 ? money(tot('was')) : '') + '</td><td>' + (done > 0 ? money(tot('now')) : '') + '</td><td>' + (bud ? money(tot('bud')) : '') + '</td><td>' + (bud ? gap({ cur: tot('cur'), bud: tot('bud') }) : '') + '</td></tr></tbody></table></div></div>' +
+      ageCard('Clients : factures en retard', d.ar, 'Client', '') + ageCard('Fournisseurs : à payer', d.ap, 'Fournisseur', d.ap ? money(d.ap.late) + ' en retard' : '');
+    $('grid').addEventListener('click', function (e) { var b = e.target.closest('.cat'); if (!b) return; var on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); [].forEach.call(document.querySelectorAll('tr[data-of="' + b.dataset.c + '"]'), function (r) { r.hidden = !on; }); });
+    tips();
+  }
+
+  window.onload = function () {
+    var now = new Date(), y = now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1, count = (now.getFullYear() - y) * 12 + now.getMonth() - 9 + 13, months = [];
+    for (var i = 0; i < count; i++) { var a = new Date(y - 1, 9 + i, 1), b = new Date(y - 1, 10 + i, 0), p = a.getFullYear() + '-' + pad(a.getMonth() + 1) + '-'; months.push({ y: a.getFullYear(), m: a.getMonth() + 1, from: p + '01', to: p + pad(b.getDate()), label: MOIS[a.getMonth()], long: MOIS[a.getMonth()] + ' ' + a.getFullYear() }); }
+    var t0 = new Date(y, 9, 1), t1 = new Date(y + 1, 9, 1);
+    ZFAPPS.extension.init().then(function () { return ZFAPPS.get('organization'); }).then(function (r) {
+      var org = (r.organization || r).organization_id;
+      return Promise.all([monthly(org, 'profitandloss', months), monthly(org, 'cashflow', months).catch(function () { return null; }), budget(org, y + 1), aging(org, 'aragingsummary', 'invoice'), aging(org, 'apagingsummary', 'bills')]);
+    }).then(function (v) {
+      build({ months: months, fy: y + 1, elapsed: (now - t0) / (t1 - t0), today: now.getDate() + ' ' + MOIS[now.getMonth()] + ' ' + now.getFullYear(), pl: v[0], cf: v[1], budget: v[2], ar: v[3], ap: v[4] });
+    }).catch(function (e) { $('when').textContent = ''; $('err').textContent = 'Impossible de lire les chiffres dans Zoho Books.\n' + (e && (e.message || JSON.stringify(e))); });
+  };
+})();
+</script>
+</body>
+</html>
