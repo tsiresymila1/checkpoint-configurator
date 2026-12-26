@@ -200,6 +200,16 @@ The pallet preview uses a dedicated label overlay so all three dimension labels
 survive scene changes and camera resets.
 
 
+## CEO dashboard
+
+Sales, margin, expenses, cash, late invoices and points to look at, read from Zoho Books. The page is in French.
+
+- **In Studio:** `/ceo-dashboard`. The right "CEO dashboard" is given person by person in **Users**, to administrators too.
+- **In Zoho Books, as a web tab:** Settings, Customization, Web Tabs, New Web Tab. URL `https://<studio>/ceo-dashboard.html`, JWT Authentication on, Secret Key = `BOOKS_TAB_SECRET`, Visibility = the people who may see the figures. Books sends a signed token that the server checks; no Studio account is needed there.
+- **Server settings:** `ZOHO_BOOKS_CLIENT_ID`, `ZOHO_BOOKS_CLIENT_SECRET`, `ZOHO_BOOKS_REFRESH_TOKEN` (a self client of api-console.zoho.com with the only scope `ZohoBooks.reports.READ`), `ZOHO_BOOKS_ORG_ID`, `BOOKS_TAB_SECRET` (32 characters or more).
+- Reports are kept 10 minutes in memory, nothing is written on disk.
+- `public/ceo-dashboard.html` is the page of the Zoho Books widget with another first script. The budget number of each fiscal year is in `BUDGETS` at the top of the script.
+
 ## Zoho-linked project creation
 
 The New project modal creates an independent project or links an existing Zoho Projects project. Linking only reads Zoho; it never creates or edits a remote project. References are stored separately from SKU/WH settings. Existing projects remain independent.

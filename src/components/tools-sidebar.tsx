@@ -20,6 +20,7 @@ import {
   Users,
   Warehouse,
   Sparkles,
+  TrendingUp,
   X,
   MapPinned,
   Blocks,
@@ -194,6 +195,9 @@ export default function ToolsSidebar(p: Props) {
             item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {allowed("chat") &&
             item("Chat", "/chat", <Sparkles size={18} />)}
+          {/* Given person by person, administrators included. */}
+          {user?.tools.includes("finance") &&
+            item("CEO dashboard", "/ceo-dashboard", <TrendingUp size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}
