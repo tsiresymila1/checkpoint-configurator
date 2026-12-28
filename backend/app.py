@@ -14,6 +14,7 @@ from backend.core.web import SPAFiles, protect_mutations
 from backend.features.analysis.router import router as analysis
 from backend.features.auth.router import router as auth
 from backend.features.catalog.router import router as catalog
+from backend.features.clients.router import router as clients
 from backend.features.chat.mcp_client import McpGateway
 from backend.features.chat.mcp_settings import router as mcp_settings
 from backend.features.chat.oauth_flow import router as mcp_oauth
@@ -23,6 +24,7 @@ from backend.features.documents.router import router as documents
 from backend.features.geo.router import router as geo
 from backend.features.health.router import router as health
 from backend.features.catalog.seed import seed_examples
+from backend.features.jobs.router import router as jobs
 from backend.features.layout.router import router as layout
 from backend.features.need_reading.router import router as need_reading
 from backend.features.plan_reading.router import router as plan_reading
@@ -68,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         health,
         project_zoho,
         portal,
+        clients,
+        jobs,
         geo,
         catalog,
         data_analysis,

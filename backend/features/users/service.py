@@ -8,11 +8,14 @@ from backend.features.auth.models import AuthSession
 from backend.features.auth.security import passwords
 from backend.features.auth.service import public
 from backend.features.users.models import User
+from backend.features.users.roles import is_staff
 
 
 def list_users(session: Session):
     return [
-        public(u) for u in session.exec(select(User).order_by(User.created_at)).all()
+        public(u)
+        for u in session.exec(select(User).order_by(User.created_at)).all()
+        if is_staff(u.role)
     ]
 
 
@@ -39,7 +42,7 @@ def create(session: Session, payload):
 @transactional(immediate=True)
 def update_user(session: Session, user_id: str, payload):
     user = session.get(User, user_id)
-    if not user:
+    if not user or not is_staff(user.role):
         raise ServiceError(404, "User not found.")
     principal = session.info["principal"]
     if user_id == principal.id and (not payload.is_active or payload.role != "admin"):
@@ -86,6 +89,7 @@ def delete_users(session: Session, ids: list[str]):
         ChatThread,
         McpOAuthFlow,
     )
+    from backend.features.jobs.models import JobAccess
     from backend.features.projects.models import Project, ProjectMember
 
     principal = session.info["principal"]
@@ -113,6 +117,7 @@ def delete_users(session: Session, ids: list[str]):
         )
     )
     session.exec(delete(ProjectMember).where(ProjectMember.user_id.in_(ids)))
+    session.exec(delete(JobAccess).where(JobAccess.user_id.in_(ids)))
     tids = [t.id for t in threads]
     session.exec(delete(ChatCall).where(ChatCall.thread_id.in_(tids)))
     session.exec(delete(ChatMessage).where(ChatMessage.thread_id.in_(tids)))

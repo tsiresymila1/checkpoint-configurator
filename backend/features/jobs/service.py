@@ -1,0 +1,80 @@
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, col, func, or_, select
+
+from backend.core.errors import ServiceError
+from backend.core.transactions import transactional
+from backend.features.clients.models import Client
+from backend.features.clients.service import get_client
+from backend.features.jobs.access import find_job, visible_jobs
+from backend.features.jobs.models import Job
+from backend.features.jobs.schemas import JobPage, JobRead, JobRow, JobWrite
+from backend.features.jobs.stages.service import list_stages, stages_by_job
+from backend.features.jobs.systems.service import list_systems
+from backend.features.projects.models import Project
+from backend.features.users.schemas import UserRead
+
+
+def list_jobs(session: Session, user: UserRead, search: str, page: int, size: int) -> JobPage:
+    query = visible_jobs(user).join(Client)
+    for word in search.split():
+        fields = (Job.deal, Job.name, Job.city, Client.name)
+        query = query.where(or_(*(col(f).icontains(word, autoescape=True) for f in fields)))
+    total = session.exec(select(func.count()).select_from(query.subquery())).one()
+    newest_first = query.order_by(col(Job.created_at).desc(), Job.id)
+    jobs = session.exec(newest_first.offset((page - 1) * size).limit(size)).all()
+    return JobPage(items=_rows(session, jobs), total=total)
+
+
+def _rows(session: Session, jobs) -> list[JobRow]:
+    names = dict(session.exec(select(Client.id, Client.name)).all())
+    stages = stages_by_job(session, [job.id for job in jobs])
+    return [_row(job, names[job.client_id], stages[job.id]) for job in jobs]
+
+
+def _row(job: Job, client: str, stages) -> JobRow:
+    current = next((s for s in stages if s.state == "current"), None)
+    return JobRow(
+        **job.model_dump(include={"id", "deal", "name", "city"}),
+        client=client,
+        current_stage=current.name if current else "",
+        stages_done=sum(s.state == "done" for s in stages),
+        stages=len(stages),
+        late=any(s.late for s in stages),
+    )
+
+
+def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
+    job = find_job(session, user, job_id)
+    designs = select(Project).where(Project.job_id == job_id).order_by(Project.name)
+    return JobRead(
+        **job.model_dump(exclude={"client_id", "crm_id", "created_at"}),
+        client=get_client(session, job.client_id).model_dump(),
+        stages=list_stages(session, job_id),
+        systems=list_systems(session, job_id),
+        designs=[design.model_dump() for design in session.exec(designs)],
+    )
+
+
+@transactional
+def create_job(session: Session, payload: JobWrite) -> str:
+    get_client(session, payload.client_id)
+    job = Job(**payload.model_dump())
+    _save(session, job)
+    return job.id
+
+
+@transactional
+def update_job(session: Session, job_id: str, payload: JobWrite) -> None:
+    get_client(session, payload.client_id)
+    job = session.get(Job, job_id)
+    job.sqlmodel_update(payload.model_dump())
+    _save(session, job)
+
+
+def _save(session: Session, job: Job) -> None:
+    deal = job.deal  # not readable any more once the save has failed
+    session.add(job)
+    try:
+        session.flush()
+    except IntegrityError as error:
+        raise ServiceError(409, f"A project with the deal {deal} already exists.") from error

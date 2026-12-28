@@ -1,0 +1,51 @@
+from sqlmodel import Session
+
+from backend.features.jobs.models import JobAccess
+from backend.features.projects.models import Project
+
+
+def test_a_job_shows_its_client_and_its_designs(app, admin, new_job):
+    job = new_job()
+    with Session(app.state.engine) as session:
+        session.add(Project(id="design", name="Layout A", job_id=job["id"]))
+        session.commit()
+    page = admin.get(f"/api/jobs/{job['id']}").json()
+    assert page["client"]["name"] == "Example Foods"
+    assert page["designs"] == [{"id": "design", "name": "Layout A"}]
+
+
+def test_the_list_is_searched_and_paged(admin, new_job):
+    new_job("D-0001", "Racking", "Example Foods")
+    new_job("D-0002", "Conveyor", "Sample Parts")
+    assert admin.get("/api/jobs?size=1").json()["total"] == 2
+    assert len(admin.get("/api/jobs?size=1&page=2").json()["items"]) == 1
+    found = admin.get("/api/jobs?search=sample conv").json()
+    assert [row["deal"] for row in found["items"]] == ["D-0002"]
+    assert admin.get("/api/jobs?search=%25").json()["total"] == 0
+
+
+def test_a_deal_number_is_used_once(admin, new_job):
+    first, second = new_job("D-0001"), new_job("D-0002")
+    change = {"client_id": second["client"]["id"], "deal": first["deal"], "name": "Copy"}
+    assert admin.put(f"/api/jobs/{second['id']}", json=change).status_code == 409
+
+
+def test_a_member_opens_only_the_jobs_given_to_them(app, sign_in, new_job):
+    given, other = new_job("D-0001"), new_job("D-0002")
+    user_id, member = sign_in("member")
+    assert member.get("/api/jobs").json()["total"] == 0
+    with Session(app.state.engine) as session:
+        session.add(JobAccess(job_id=given["id"], user_id=user_id))
+        session.commit()
+    assert [row["id"] for row in member.get("/api/jobs").json()["items"]] == [given["id"]]
+    assert member.get(f"/api/jobs/{given['id']}").status_code == 200
+    assert member.get(f"/api/jobs/{other['id']}").status_code == 404
+    assert member.post(f"/api/jobs/{other['id']}/stages/standard").status_code == 404
+
+
+def test_only_an_administrator_creates_a_job(sign_in, new_job):
+    client_id = new_job()["client"]["id"]
+    _, member = sign_in("member")
+    job = {"client_id": client_id, "deal": "D-9", "name": "Racking"}
+    assert member.post("/api/jobs", json=job).status_code == 403
+    assert member.get("/api/clients").status_code == 403
