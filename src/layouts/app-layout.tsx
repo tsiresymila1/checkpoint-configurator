@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import ToolsSidebar from "@/components/tools-sidebar";
 import { soonTool } from "@/features/coming-soon/tools";
 import { isStaff, useAuth } from "@/features/auth/auth-provider";
-import TeamOnly from "@/features/auth/team-only";
 import {
   ProjectProvider,
   useProject,
@@ -56,7 +55,11 @@ export function ProtectedLayout() {
         replace
       />
     );
-  if (!isStaff(auth.user)) return <TeamOnly />;
+  // One application, two entrances: the team in CPG Studio, the clients and the partners in the client area.
+  const inClientArea = /^\/my(\/|$)/.test(location.pathname);
+  if (isStaff(auth.user) === inClientArea)
+    return <Navigate to={inClientArea ? "/workspaces" : "/my"} replace />;
+  if (inClientArea) return <Outlet />;
   const tool = location.pathname.endsWith("/configurator") || location.pathname.endsWith("/system-configurator")
     ? "configurator"
     : location.pathname.endsWith("/pallet-calculator")

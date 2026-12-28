@@ -5,7 +5,7 @@ export type Field = {
   name: string;
   label: string;
   value?: string | null;
-  type?: "text" | "date" | "textarea" | "select" | "file";
+  type?: "text" | "date" | "password" | "new-password" | "textarea" | "select" | "file";
   options?: { value: string; label: string }[];
   required?: boolean;
   /** The types of file, for a "file" field. */
@@ -40,5 +40,8 @@ function Control({ name, value, type = "text", options, required, accept, onChan
         ))}
       </select>
     );
+  if (type === "password") return <Input {...common} type="password" autoComplete="current-password" />;
+  if (type === "new-password")
+    return <Input {...common} type="password" autoComplete="new-password" minLength={12} maxLength={128} />;
   return <Input {...common} type={type} />;
 }

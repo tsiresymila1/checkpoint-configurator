@@ -3,7 +3,8 @@ import { Moon, Sun, Monitor, Check } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { themePreference, setTheme, type ThemePreference } from "@/lib/theme";
-export default function ThemeSwitch() {
+type Props = { /** Translates the labels, where the page has several languages. */ t?: (text: string) => string };
+export default function ThemeSwitch({ t = (text) => text }: Props) {
   const [preference, setPreference] = useState(themePreference);
   const Icon =
     preference === "system" ? Monitor : preference === "dark" ? Moon : Sun;
@@ -13,8 +14,8 @@ export default function ThemeSwitch() {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Appearance"
-          title={`Appearance: ${preference}`}
+          aria-label={t("Appearance")}
+          title={t("Appearance")}
         >
           <Icon size={18} />
         </Button>
@@ -25,7 +26,7 @@ export default function ThemeSwitch() {
           align="end"
           sideOffset={8}
         >
-          <DropdownMenu.Label>Appearance</DropdownMenu.Label>
+          <DropdownMenu.Label>{t("Appearance")}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup
             value={preference}
             onValueChange={(value) => {
@@ -42,7 +43,7 @@ export default function ThemeSwitch() {
             ).map(([value, label, ItemIcon]) => (
               <DropdownMenu.RadioItem key={value} value={value}>
                 <ItemIcon size={16} />
-                {label}
+                {t(label)}
                 <DropdownMenu.ItemIndicator>
                   <Check size={14} />
                 </DropdownMenu.ItemIndicator>

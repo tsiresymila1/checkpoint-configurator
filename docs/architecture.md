@@ -3,7 +3,21 @@
 CPG Studio is one application with one database and two entrances:
 
 - **The team** uses the whole of CPG Studio.
-- **A client** (or a supplier) only reaches the client area, and only sees what the team has opened.
+- **A client** (or a supplier) only reaches the client area (`/my`), and only sees what the team has opened.
+
+## What each role sees
+
+| Role | Application | Projects | Files |
+|---|---|---|---|
+| `admin` | CPG Studio, with Users and Connections | All | All |
+| `member` | CPG Studio, with the tools given to them | Those they are added to | All of these projects |
+| `client_admin` | Client area | All the projects of their company | Published |
+| `client_user` | Client area | Those opened to them, in their company | Published |
+| `supplier` | Partner area, documents first | Those opened to them | Published: drawings, 3D models, other documents |
+| `subcontractor` | Partner area, documents first | Those opened to them | Published: drawings, other documents |
+
+The rules are in one file, `backend/features/client_area/access.py`. The client area only reads, in English and in French.
+The exact fields that leave CPG Studio are listed in `client_area/schemas.py`: tasks, team, designs and lateness are not there.
 
 ## Words
 
@@ -32,6 +46,8 @@ backend/features/            src/features/
     team/
 ```
 
+The client area has its own folder on both sides: `client_area/` on the server, `client-area/` on the screen.
+
 A new subject of a job (tasks, documents, payments...) is a new folder beside `stages/`, on both sides.
 
 ## One role per file (server)
@@ -57,12 +73,12 @@ A write is one function with `@transactional`: it is saved whole or not at all.
 
 1. A file has 150 lines at most (`tests/test_architecture.py`).
 2. A name says what the thing is. A comment says why, not what.
-3. Every route asks for a member of the team (`UserDep`). `tests/jobs/test_client_lock.py` calls every address with a client account and expects a refusal.
+3. Every route asks for a member of the team (`UserDep`). `tests/jobs/test_client_lock.py` calls every address with a client account and expects a refusal, except the client area and one's own account.
 4. Every route of a job uses `JobId`, which checks that the person can open this job.
 5. A design stays private: attaching it to a job shows its name to the team of the job, never its content.
 6. Nothing reaches a client without an action of the team.
 
-The older parts of CPG Studio do not follow all of this yet. They are cleaned one at a time, in their own pull requests, never together with a new function.
+The older parts of CPG Studio do not follow all of this yet. They are cleaned one at a time, in their own commits, never together with a new function.
 
 ## Tables
 
@@ -76,7 +92,7 @@ clients ─┬─ users.client_id          (the accounts of the client)
                   └─ job_systems
 ```
 
-Next, one pull request each:
+Next, one subject per commit:
 
 | Table | Holds | Seen by the client |
 |---|---|---|

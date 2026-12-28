@@ -8,11 +8,13 @@ const DOT = {
   next: "border border-input bg-background",
 };
 
+type Props = { stages: Omit<Stage, "late">[]; label?: string };
+
 /** The whole life of the project on one line. */
-export default function StageTrack({ stages }: { stages: Stage[] }) {
+export default function StageTrack({ stages, label = "Progress" }: Props) {
   if (!stages.length) return null;
   return (
-    <ol className="flex overflow-x-auto pb-1" aria-label="Progress">
+    <ol className="flex overflow-x-auto pb-1" aria-label={label}>
       {stages.map((stage) => (
         <li key={stage.id} className="min-w-32 flex-1" aria-current={stage.state === "current" ? "step" : undefined}>
           <div className="flex items-center">
