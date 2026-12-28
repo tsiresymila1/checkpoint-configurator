@@ -27,7 +27,9 @@ backend/features/            src/features/
     service.py                   page/      the page of one project
     router.py                    stages/
     stages/                      systems/
-    systems/
+    systems/                     designs/   its design workspaces
+    designs/                     team/      who can open it
+    team/
 ```
 
 A new subject of a job (tasks, documents, payments...) is a new folder beside `stages/`, on both sides.
@@ -56,7 +58,8 @@ A write is one function with `@transactional`: it is saved whole or not at all.
 2. A name says what the thing is. A comment says why, not what.
 3. Every route asks for a member of the team (`UserDep`). `tests/jobs/test_client_lock.py` calls every address with a client account and expects a refusal.
 4. Every route of a job uses `JobId`, which checks that the person can open this job.
-5. Nothing reaches a client without an action of the team.
+5. A design stays private: attaching it to a job shows its name to the team of the job, never its content.
+6. Nothing reaches a client without an action of the team.
 
 The older parts of CPG Studio do not follow all of this yet. They are cleaned one at a time, in their own pull requests, never together with a new function.
 

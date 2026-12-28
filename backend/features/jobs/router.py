@@ -6,13 +6,17 @@ from backend.core.database import SessionDep
 from backend.features.auth.dependencies import AdminDep, UserDep
 from backend.features.jobs import service
 from backend.features.jobs.access import JobId
+from backend.features.jobs.designs.router import router as designs
 from backend.features.jobs.schemas import JobPage, JobRead, JobWrite
 from backend.features.jobs.stages.router import router as stages
 from backend.features.jobs.systems.router import router as systems
+from backend.features.jobs.team.router import router as team
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 router.include_router(stages)
 router.include_router(systems)
+router.include_router(designs)
+router.include_router(team)
 
 
 @router.get("", response_model=JobPage)

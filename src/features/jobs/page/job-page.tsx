@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import DesignsPanel from "@/features/jobs/page/designs-panel";
+import DesignsPanel from "@/features/jobs/designs/designs-panel";
 import JobHeader from "@/features/jobs/page/job-header";
 import { readJob } from "@/features/jobs/job-api";
 import StageTrack from "@/features/jobs/stages/stage-track";
 import StagesPanel from "@/features/jobs/stages/stages-panel";
 import SystemsPanel from "@/features/jobs/systems/systems-panel";
+import TeamPanel from "@/features/jobs/team/team-panel";
 import type { Job } from "@/features/jobs/types";
 
 export default function JobPage() {
@@ -19,6 +20,8 @@ export default function JobPage() {
     readJob(jobId).then(setJob, (reason: Error) => setError(reason.message));
   }, [jobId]);
 
+  const change = (part: Partial<Job>) => setJob((now) => now && { ...now, ...part });
+
   if (error) return <p className="workspace-page" role="alert">{error}</p>;
   if (!job) return <p className="workspace-page" role="status">Loading the project...</p>;
   return (
@@ -26,10 +29,11 @@ export default function JobPage() {
       <JobHeader job={job} onChange={setJob} />
       <StageTrack stages={job.stages} />
       <div className="mt-10 grid items-start gap-10 xl:grid-cols-[1.7fr_1fr]">
-        <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => setJob({ ...job, stages })} />
+        <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
         <div className="grid gap-10">
-          <DesignsPanel designs={job.designs} />
-          <SystemsPanel jobId={job.id} systems={job.systems} onChange={(systems) => setJob({ ...job, systems })} />
+          <DesignsPanel jobId={job.id} designs={job.designs} onChange={(designs) => change({ designs })} />
+          <SystemsPanel jobId={job.id} systems={job.systems} onChange={(systems) => change({ systems })} />
+          <TeamPanel jobId={job.id} team={job.team} onChange={(team) => change({ team })} />
         </div>
       </div>
     </div>
