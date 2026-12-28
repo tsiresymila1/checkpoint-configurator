@@ -7,7 +7,7 @@ from backend.core.ids import new_id
 
 
 class JobTask(SQLModel, table=True):
-    """Internal work of the team on a job. Never shown to a client or a supplier."""
+    """Work to do on a job. Only the team sees it, unless `shared` shows its title and its date to the client."""
 
     __tablename__ = "job_tasks"
     id: str = Field(default_factory=new_id, primary_key=True)
@@ -17,5 +17,6 @@ class JobTask(SQLModel, table=True):
     title: str
     note: str = ""
     status: str = "todo"
+    shared: bool = False
     due_on: date | None = None
     created_at: float = Field(default_factory=time.time)

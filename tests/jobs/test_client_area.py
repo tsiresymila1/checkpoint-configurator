@@ -78,21 +78,23 @@ def test_a_client_without_a_company_sees_nothing(sign_in, world):
     assert seen(sign_in("client_admin")[1]) == (set(), set())
 
 
-def test_a_project_page_shows_nothing_internal(admin, person, world):
+def test_a_project_shows_nothing_internal(admin, person, world):
     job = f"/api/jobs/{world['first']['id']}"
     admin.post(f"{job}/stages", json={"name": "Installation", "planned_on": "2020-01-01"})
     admin.post(f"{job}/tasks", json={"title": "Call the lawyer"})
-    page = person("client_admin").get(f"/api/my/jobs/{world['first']['id']}").json()
+    admin.post(f"{job}/tasks", json={"title": "Visit the site", "note": "Ask the price", "shared": True})
+    admin.post(f"{job}/notes", json={"title": "Draft", "text": "Not ready"})
+    area = person("client_admin").get("/api/my").json()
+    page = next(row for row in area["jobs"] if row["name"] == "Freezer")
     assert set(page) == {
-        "id", "deal", "name", "city", "delivered_on", "stages", "description", "systems", "files",
+        "id", "deal", "name", "client", "city", "description", "picture", "delivered_on", "by_order",
+        "stages", "systems", "tasks",
     }  # fmt: skip
     assert set(page["stages"][0]) == {"id", "name", "detail", "planned_on", "done_on", "state"}
-    assert "added_by" not in page["files"][0]
-
-
-def test_a_project_of_someone_else_is_not_found(person, world):
-    browser = person("client_admin")
-    assert browser.get(f"/api/my/jobs/{world['second']['id']}").status_code == 404
+    assert [set(task) for task in page["tasks"]] == [{"id", "title", "status", "due_on", "stage_id"}]
+    assert page["tasks"][0]["title"] == "Visit the site"
+    assert area["notes"] == []
+    assert "added_by" not in area["files"][0]
 
 
 @pytest.mark.parametrize(

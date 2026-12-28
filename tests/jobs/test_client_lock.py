@@ -12,9 +12,21 @@ OPEN = {
     "/api/auth/logout",
     "/api/auth/me",
     "/api/auth/password",
+    "/api/invitations/open",
+    "/api/invitations/password",
     "/api/my",
-    "/api/my/jobs/{job_id}",
     "/api/my/files/{file_id}/content",
+    "/api/my/events/{event_id}/photo",
+    "/api/my/issues/{issue_id}/photo",
+    "/api/my/issues/{issue_id}/messages",
+    "/api/my/orders/{order_id}/confirm",
+    "/api/my/uploads/{upload_id}",
+    "/api/my/jobs/{job_id}/files",
+    "/api/my/jobs/{job_id}/issues",
+    "/api/my/jobs/{job_id}/memo",
+    "/api/my/team",
+    "/api/my/team/{user_id}",
+    "/api/my/team/{user_id}/link",
 }
 
 

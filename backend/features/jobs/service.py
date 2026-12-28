@@ -7,8 +7,13 @@ from backend.features.clients.models import Client
 from backend.features.clients.service import find_or_add_client, get_client
 from backend.features.jobs.access import find_job, visible_jobs
 from backend.features.jobs.designs.service import list_designs
+from backend.features.jobs.events.service import list_events
 from backend.features.jobs.files.service import list_files
+from backend.features.jobs.issues.service import list_issues
 from backend.features.jobs.models import Job
+from backend.features.jobs.notes.service import list_notes
+from backend.features.jobs.orders.service import list_orders
+from backend.features.jobs.payments.service import list_payments
 from backend.features.jobs.schemas import JobCreate, JobPage, JobRead, JobRow, JobWrite
 from backend.features.jobs.stages.service import list_stages, stages_by_job
 from backend.features.jobs.systems.service import list_systems
@@ -57,6 +62,11 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
         team=list_team(session, job_id),
         tasks=list_tasks(session, job_id),
         files=list_files(session, job_id),
+        notes=list_notes(session, [job_id]),
+        issues=list_issues(session, [job_id]),
+        payments=list_payments(session, [job_id]),
+        events=list_events(session, [job_id]),
+        orders=list_orders(session, [job_id]),
     )
 
 

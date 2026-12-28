@@ -8,7 +8,7 @@ from backend.features.auth.models import AuthSession
 from backend.features.auth.security import passwords
 from backend.features.auth.service import public
 from backend.features.users.models import User
-from backend.features.users.roles import is_staff
+from backend.features.users.roles import STAFF_ROLES, is_staff
 
 
 def list_users(session: Session):
@@ -97,7 +97,7 @@ def delete_users(session: Session, ids: list[str]):
     ids = list(dict.fromkeys(ids))
     if principal.id in ids:
         raise ServiceError(422, "You cannot delete your own account.")
-    users = session.exec(select(User).where(User.id.in_(ids))).all()
+    users = session.exec(select(User).where(User.id.in_(ids), User.role.in_(STAFF_ROLES))).all()
     if len(users) != len(ids):
         raise ServiceError(404, "A selected user no longer exists. Refresh the list.")
     threads = session.exec(select(ChatThread).where(ChatThread.owner_id.in_(ids))).all()

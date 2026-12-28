@@ -1,5 +1,6 @@
 from pathlib import PurePath
 
+from sqlalchemy import delete, update
 from sqlmodel import Session, col, select
 
 from backend.core.clock import today
@@ -8,6 +9,8 @@ from backend.core.transactions import transactional
 from backend.features.jobs.files.models import JobFile
 from backend.features.jobs.files.schemas import FileCreate, FileRead, FileWrite
 from backend.features.jobs.files.storage import ACCEPTED, FileStore
+from backend.features.jobs.issues.models import JobIssue
+from backend.features.jobs.orders.models import JobOrderFile
 from backend.features.users.schemas import UserRead
 
 
@@ -24,21 +27,26 @@ def get_file(session: Session, job_id: str, file_id: str) -> JobFile:
     return file
 
 
-def add_file(session: Session, store: FileStore, user: UserRead, job_id: str, payload: FileCreate) -> None:
+def add_file(
+    session: Session, store: FileStore, person: UserRead, job_id: str, payload: FileCreate, sent_by_client: bool = False
+) -> None:
+    """What a client or a partner sends waits for the team."""
     if _extension(payload.name) not in ACCEPTED:
         raise ServiceError(415, f"{payload.name}: this type of file is not accepted.")
-    file = JobFile(job_id=job_id, name=payload.name, category=payload.category, bytes=0, added_by=user.name)
-    file.bytes = store.finish(user.id, payload.upload_id, file.id)
+    file = JobFile(job_id=job_id, name=payload.name, category=payload.category, bytes=0, added_by=person.name)
+    file.bytes = store.finish(person.id, payload.upload_id, file.id)
     try:
-        _save(session, file, payload.published)
+        _save(session, file, payload.published, sent_by_client)
     except Exception:
         store.delete(file.id)
         raise
 
 
 @transactional
-def _save(session: Session, file: JobFile, published: bool) -> None:
+def _save(session: Session, file: JobFile, published: bool, pending: bool) -> None:
     _publish(file, published)
+    if pending:
+        file.status = "pending"
     session.add(file)
 
 
@@ -59,7 +67,10 @@ def delete_file(session: Session, store: FileStore, job_id: str, file_id: str) -
 
 @transactional
 def _forget(session: Session, job_id: str, file_id: str) -> None:
-    session.delete(get_file(session, job_id, file_id))
+    file = get_file(session, job_id, file_id)
+    session.exec(delete(JobOrderFile).where(col(JobOrderFile.file_id) == file_id))
+    session.exec(update(JobIssue).where(col(JobIssue.file_id) == file_id).values(file_id=None, x=None, y=None))
+    session.delete(file)
 
 
 def _publish(file: JobFile, published: bool) -> None:

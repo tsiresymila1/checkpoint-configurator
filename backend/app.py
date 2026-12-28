@@ -11,6 +11,7 @@ from backend.core.errors import (
     unexpected_error_handler,
 )
 from backend.core.web import SPAFiles, protect_mutations
+from backend.features.accounts.router import invitations, router as accounts
 from backend.features.analysis.router import router as analysis
 from backend.features.auth.router import router as auth
 from backend.features.catalog.router import router as catalog
@@ -66,6 +67,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Exception, unexpected_error_handler)
     app.middleware("http")(protect_mutations)
     for router in (
+        accounts,
+        invitations,
         auth,
         users,
         health,

@@ -26,7 +26,7 @@ def _urgency(task: JobTask):
 
 def _read(task: JobTask, assignee: str | None) -> TaskRead:
     return TaskRead(
-        **task.model_dump(include={"id", "title", "note", "status", "due_on", "stage_id"}),
+        **task.model_dump(include={"id", "title", "note", "status", "shared", "due_on", "stage_id"}),
         assignee=Person(id=task.assignee_id, name=assignee) if assignee else None,
         late=task.status != "done" and task.due_on is not None and task.due_on < today(),
     )

@@ -34,7 +34,8 @@ def add_file(payload: FileCreate, job_id: JobId, user: UserDep, session: Session
 
 @router.get("/{file_id}/content")
 def open_file(file_id: str, job_id: JobId, session: SessionDep, store: Store):
-    return send_content(store, service.get_file(session, job_id, file_id))
+    file = service.get_file(session, job_id, file_id)
+    return send_content(store, file.id, file.name)
 
 
 @router.put("/{file_id}", response_model=list[FileRead])

@@ -1,16 +1,24 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
 from backend.core.schemas import Line, Name, Paragraph, Payload
 from backend.features.clients.schemas import ClientRead
 from backend.features.jobs.designs.schemas import DesignRead
+from backend.features.jobs.events.schemas import EventRead
 from backend.features.jobs.files.schemas import FileRead
+from backend.features.jobs.issues.schemas import IssueRead
+from backend.features.jobs.notes.schemas import NoteRead
+from backend.features.jobs.orders.schemas import OrderRead
+from backend.features.jobs.payments.schemas import PaymentRead
 from backend.features.jobs.stages.schemas import StageRead
 from backend.features.jobs.systems.schemas import SystemRead
 from backend.features.jobs.tasks.schemas import TaskRead
 from backend.features.jobs.team.schemas import Person
+
+
+Picture = Literal["racking", "vlm", "asrs", "shuttle", "mobile", "conveyor"]
 
 
 class JobWrite(Payload):
@@ -22,6 +30,7 @@ class JobWrite(Payload):
     name: Name
     description: Paragraph = ""
     city: Line = ""
+    picture: Picture = "racking"
     delivered_on: date | None = None
 
 
@@ -58,6 +67,7 @@ class JobRead(BaseModel):
     name: str
     description: str
     city: str
+    picture: Picture
     delivered_on: date | None
     client: ClientRead
     stages: list[StageRead]
@@ -66,3 +76,8 @@ class JobRead(BaseModel):
     team: list[Person]
     tasks: list[TaskRead]
     files: list[FileRead]
+    notes: list[NoteRead]
+    issues: list[IssueRead]
+    payments: list[PaymentRead]
+    events: list[EventRead]
+    orders: list[OrderRead]

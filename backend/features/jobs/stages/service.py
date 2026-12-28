@@ -6,6 +6,8 @@ from sqlmodel import Session, col, select
 from backend.core.clock import today
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
+from backend.features.jobs.payments.models import JobPayment
+from backend.features.jobs.payments.service import check_stage_is_paid
 from backend.features.jobs.stages.models import JobStage
 from backend.features.jobs.stages.progress import is_late, states
 from backend.features.jobs.stages.schemas import StageRead, StageWrite
@@ -63,6 +65,8 @@ def add_stage(session: Session, job_id: str, payload: StageWrite) -> None:
 @transactional
 def update_stage(session: Session, job_id: str, stage_id: str, payload: StageWrite) -> None:
     stage = _get(session, job_id, stage_id)
+    if payload.done_on and not stage.done_on:
+        check_stage_is_paid(session, stage_id)
     stage.sqlmodel_update(payload.model_dump())
     session.add(stage)
 
@@ -79,9 +83,10 @@ def move_stage(session: Session, job_id: str, stage_id: str, direction: str) -> 
 
 @transactional
 def delete_stage(session: Session, job_id: str, stage_id: str) -> None:
-    """Its tasks are kept, without a stage."""
+    """Its tasks and its payments are kept, without a stage."""
     stage = _get(session, job_id, stage_id)
-    session.exec(update(JobTask).where(col(JobTask.stage_id) == stage_id).values(stage_id=None))
+    for table in (JobTask, JobPayment):
+        session.exec(update(table).where(col(table.stage_id) == stage_id).values(stage_id=None))
     session.delete(stage)
 
 

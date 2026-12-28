@@ -47,5 +47,12 @@ class FileRead(Record):
     published_on: date | None
 
 
+class Upload(Payload):
+    """A file already received in pieces, and its name."""
+
+    name: Name
+    upload_id: UploadId
+
+
 class UploadRead(Payload):
     received: int

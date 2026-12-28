@@ -13,6 +13,7 @@ class TaskWrite(Payload):
     title: Name
     note: Paragraph = ""
     status: TaskStatus = "todo"
+    shared: bool = False
     due_on: date | None = None
     stage_id: str | None = None
     assignee_id: str | None = None
@@ -23,6 +24,7 @@ class TaskRead(BaseModel):
     title: str
     note: str
     status: TaskStatus
+    shared: bool
     due_on: date | None
     stage_id: str | None
     assignee: Person | None
