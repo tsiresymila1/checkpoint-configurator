@@ -30,6 +30,7 @@ from backend.features.client_area.router import router as client_area
 from backend.features.client_area.scans import router as scans
 from backend.features.jobs.router import router as jobs
 from backend.features.layout.router import router as layout
+from backend.features.lite.router import router as lite
 from backend.features.need_reading.router import router as need_reading
 from backend.features.plan_reading.router import router as plan_reading
 from backend.features.projects.router import router as projects
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         plan_reading,
         need_reading,
         layout,
+        lite,
         chat,
         mcp_settings,
         mcp_oauth,

@@ -14,6 +14,7 @@ class User(SQLModel, table=True):
     role: str = "member"
     is_active: bool = True
     client_id: str | None = Field(default=None, index=True)  # the company of a client account
+    company: str = ""  # the company of a Lite account, which is not a client
     tools: list[str] = Field(
         default_factory=lambda: ["configurator", "pallet"],
         sa_column=Column(JSON, nullable=False),

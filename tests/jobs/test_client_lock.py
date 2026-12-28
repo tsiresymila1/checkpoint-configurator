@@ -40,6 +40,15 @@ def team_routes(app):
             yield from ((method.upper(), path) for method in methods)
 
 
+def test_a_lite_account_only_opens_wizard_lite(app, sign_in):
+    _, browser = sign_in("lite_user")
+    area = [(method.upper(), path) for path, methods in app.openapi()["paths"].items() if path.startswith("/api/my") for method in methods]
+    kept = ("/api/lite/projects", "/api/lite/estimate")
+    routes = area + [route for route in team_routes(app) if not route[1].startswith(kept)]
+    assert [route for route in routes if browser.request(*route).status_code != 403] == []
+    assert browser.get("/api/lite/projects").json() == []
+
+
 @pytest.mark.parametrize("role", ["client_admin", "client_user", "supplier", "subcontractor"])
 def test_an_external_account_is_refused_everywhere(app, sign_in, role):
     _, browser = sign_in(role)

@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, StringConstraints
 
-from backend.core.schemas import Payload
+from backend.core.schemas import Line, Payload
 from backend.features.users.roles import ExternalRole
 
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -17,6 +17,7 @@ class AccountWrite(Payload):
     role: ExternalRole
     is_active: bool = True
     job_ids: list[str] = []
+    company: Line = ""  # of a Lite account; the other companies are the clients
 
 
 class AccountCreate(AccountWrite):

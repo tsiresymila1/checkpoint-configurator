@@ -1,9 +1,10 @@
-"""Who can sign in. Staff use CPG Studio; external people only ever reach the client area."""
+"""Who can sign in. Staff use CPG Studio; clients and partners only reach the client area, and a
+Lite user only Warehouse Wizard Lite."""
 
 from typing import Literal
 
 StaffRole = Literal["admin", "member"]
-ExternalRole = Literal["client_admin", "client_user", "supplier", "subcontractor"]
+ExternalRole = Literal["client_admin", "client_user", "supplier", "subcontractor", "lite_user"]
 Role = StaffRole | ExternalRole
 
 STAFF_ROLES = ("admin", "member")

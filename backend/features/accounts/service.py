@@ -15,6 +15,7 @@ from backend.features.users.models import User
 from backend.features.users.roles import STAFF_ROLES
 
 CLIENT_ROLES = ("client_admin", "client_user")
+PARTNER_ROLES = ("supplier", "subcontractor")
 
 
 def list_accounts(session: Session, company: str | None = None) -> list[AccountRead]:
@@ -28,7 +29,7 @@ def list_accounts(session: Session, company: str | None = None) -> list[AccountR
     return [
         AccountRead(
             **user.model_dump(include={"id", "name", "email", "role", "client_id"}),
-            company=client or "",
+            company=client or user.company,
             status="disabled" if not user.is_active else "invited" if user.id in waiting else "active",
             job_ids=[access.job_id for access in jobs if access.user_id == user.id],
         )
@@ -46,6 +47,7 @@ def invite(session: Session, payload: AccountCreate, company: str | None = None)
         raise ServiceError(422, "Choose a company.")
     if user.role not in CLIENT_ROLES:
         user.client_id = None
+    _set_company(user, payload)
     _check_company(user, payload, company)
     session.add(user)
     session.flush()
@@ -57,10 +59,11 @@ def invite(session: Session, payload: AccountCreate, company: str | None = None)
 @transactional(immediate=True)
 def update_account(session: Session, user_id: str, payload: AccountWrite, company: str | None = None) -> None:
     user = _get(session, user_id, company)
-    if (user.role in CLIENT_ROLES) != (payload.role in CLIENT_ROLES):
-        raise ServiceError(422, "A client cannot become a partner. Create another account.")
+    if any((user.role in kind) != (payload.role in kind) for kind in (CLIENT_ROLES, PARTNER_ROLES)):
+        raise ServiceError(422, "The kind of an account cannot change. Create another account.")
     _check_company(user, payload, company)
     user.name, user.role, user.is_active = payload.name, payload.role, payload.is_active
+    _set_company(user, payload)
     session.add(user)
     _open_jobs(session, user, payload.job_ids)
     record(session, f"{'Changed' if user.is_active else 'Closed'} the access of {user.name}")
@@ -95,10 +98,14 @@ def _check_company(user: User, payload: AccountWrite, company: str | None) -> No
         raise ServiceError(403, "You can only give access to your company.")
 
 
+def _set_company(user: User, payload: AccountWrite) -> None:
+    user.company = payload.company if user.role == "lite_user" else ""
+
+
 def _open_jobs(session: Session, user: User, job_ids: list[str]) -> None:
-    """A client only receives projects of the company. A partner works for several clients."""
+    """A client only receives projects of the company. A partner works for several clients. A Lite account opens none."""
     session.exec(delete(JobAccess).where(col(JobAccess.user_id) == user.id))
-    if user.role == "client_admin":
+    if user.role in ("client_admin", "lite_user"):
         return
     query = select(Job.id).where(col(Job.id).in_(job_ids))
     if user.role == "client_user":

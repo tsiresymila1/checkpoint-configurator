@@ -12,6 +12,7 @@ SERVER = (
     "backend/features/client_area",
     "backend/features/accounts",
     "backend/features/activity",
+    "backend/features/lite",
 )
 SCREEN = (
     "src/features/clients",
@@ -21,7 +22,7 @@ SCREEN = (
     "src/features/activity",
     "src/features/welcome",
 )
-TESTS = ("tests/jobs",)
+TESTS = ("tests/jobs", "tests/lite")
 
 
 def sources(*folders: str):
@@ -36,6 +37,6 @@ def test_a_file_stays_short(file):
 
 @pytest.mark.parametrize("file", sources(*SERVER))
 def test_only_services_and_access_rules_read_the_database(file):
-    if file.name in {"router.py", "schemas.py", "progress.py"}:
+    if file.name in {"router.py", "schemas.py", "progress.py", "prices.py"}:
         text = file.read_text("utf-8")
         assert "select(" not in text and "session.exec" not in text
