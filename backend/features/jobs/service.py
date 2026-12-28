@@ -4,7 +4,7 @@ from sqlmodel import Session, col, func, or_, select
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.clients.models import Client
-from backend.features.clients.service import get_client
+from backend.features.clients.service import find_or_add_client, get_client
 from backend.features.jobs.access import find_job, visible_jobs
 from backend.features.jobs.models import Job
 from backend.features.jobs.schemas import JobPage, JobRead, JobRow, JobWrite
@@ -57,18 +57,25 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
 
 @transactional
 def create_job(session: Session, payload: JobWrite) -> str:
-    get_client(session, payload.client_id)
-    job = Job(**payload.model_dump())
+    job = Job(**_columns(session, payload))
     _save(session, job)
     return job.id
 
 
 @transactional
 def update_job(session: Session, job_id: str, payload: JobWrite) -> None:
-    get_client(session, payload.client_id)
+    columns = _columns(session, payload)
     job = session.get(Job, job_id)
-    job.sqlmodel_update(payload.model_dump())
+    job.sqlmodel_update(columns)
     _save(session, job)
+
+
+def _columns(session: Session, payload: JobWrite) -> dict:
+    if payload.new_client:
+        client = find_or_add_client(session, payload.new_client)
+    else:
+        client = get_client(session, payload.client_id)
+    return payload.model_dump(exclude={"new_client"}) | {"client_id": client.id}
 
 
 def _save(session: Session, job: Job) -> None:

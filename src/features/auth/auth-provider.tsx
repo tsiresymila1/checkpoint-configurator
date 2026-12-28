@@ -10,10 +10,11 @@ export type User = {
   id: string;
   email: string;
   name: string;
-  role: "admin" | "member";
+  role: "admin" | "member" | "client_admin" | "client_user" | "supplier" | "subcontractor";
   is_active: boolean;
   tools: ("configurator" | "pallet" | "chat" | "analysis" | "catalog")[];
 };
+export const isStaff = (user: User) => user.role === "admin" || user.role === "member";
 type Auth = {
   user: User | null;
   loading: boolean;

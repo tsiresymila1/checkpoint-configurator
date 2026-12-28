@@ -30,6 +30,8 @@ export default function FormDialog({ title, description, fields, submitLabel, on
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget)) as FormValues;
+    const empty = fields.find((field) => field.required && !values[field.name]?.trim());
+    if (empty) return setError(`${empty.label} is empty.`);
     setBusy(true);
     setError("");
     try {

@@ -27,7 +27,8 @@ import {
 import { Button } from "@/components/ui/button";
 import ToolsSidebar from "@/components/tools-sidebar";
 import { soonTool } from "@/features/coming-soon/tools";
-import { useAuth } from "@/features/auth/auth-provider";
+import { isStaff, useAuth } from "@/features/auth/auth-provider";
+import TeamOnly from "@/features/auth/team-only";
 import {
   ProjectProvider,
   useProject,
@@ -55,6 +56,7 @@ export function ProtectedLayout() {
         replace
       />
     );
+  if (!isStaff(auth.user)) return <TeamOnly />;
   const tool = location.pathname.endsWith("/configurator") || location.pathname.endsWith("/system-configurator")
     ? "configurator"
     : location.pathname.endsWith("/pallet-calculator")
