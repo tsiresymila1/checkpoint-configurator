@@ -9,7 +9,7 @@ from backend.features.jobs.access import find_job, visible_jobs
 from backend.features.jobs.designs.service import list_designs
 from backend.features.jobs.files.service import list_files
 from backend.features.jobs.models import Job
-from backend.features.jobs.schemas import JobPage, JobRead, JobRow, JobWrite
+from backend.features.jobs.schemas import JobCreate, JobPage, JobRead, JobRow, JobWrite
 from backend.features.jobs.stages.service import list_stages, stages_by_job
 from backend.features.jobs.systems.service import list_systems
 from backend.features.jobs.tasks.service import list_tasks
@@ -61,7 +61,7 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
 
 
 @transactional
-def create_job(session: Session, payload: JobWrite) -> str:
+def create_job(session: Session, payload: JobCreate) -> str:
     job = Job(**_columns(session, payload))
     _save(session, job)
     return job.id
@@ -89,4 +89,4 @@ def _save(session: Session, job: Job) -> None:
     try:
         session.flush()
     except IntegrityError as error:
-        raise ServiceError(409, f"A project with the deal {deal} already exists.") from error
+        raise ServiceError(409, f"The deal {deal} already has a project.") from error

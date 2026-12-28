@@ -1,5 +1,6 @@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 export type Field = {
   name: string;
@@ -15,7 +16,7 @@ export type Field = {
 
 export function FormField({ label, ...field }: Field) {
   return (
-    <label className="grid gap-1.5 text-sm font-medium">
+    <label className={cn("grid gap-1.5 text-sm font-medium", field.type === "textarea" && "col-span-full")}>
       {label}
       <Control {...field} />
     </label>

@@ -1,6 +1,7 @@
 from datetime import date
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from backend.core.schemas import Line, Name, Paragraph, Payload
 from backend.features.clients.schemas import ClientRead
@@ -22,6 +23,12 @@ class JobWrite(Payload):
     description: Paragraph = ""
     city: Line = ""
     delivered_on: date | None = None
+
+
+class JobCreate(JobWrite):
+    """`crm_id` is the Zoho deal the project was loaded from. It never changes afterwards."""
+
+    crm_id: Annotated[str, StringConstraints(pattern=r"^\d{1,30}$")] | None = None
 
 
 class JobRow(BaseModel):

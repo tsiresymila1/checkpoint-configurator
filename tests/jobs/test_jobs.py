@@ -1,6 +1,6 @@
 from sqlmodel import Session
 
-from backend.features.jobs.models import JobAccess
+from backend.features.jobs.models import Job, JobAccess
 
 
 def test_a_job_shows_its_client(admin, new_job):
@@ -59,3 +59,15 @@ def test_a_new_client_is_created_with_its_first_job_and_only_once(admin, new_job
 
 def test_a_job_needs_a_client(admin):
     assert admin.post("/api/jobs", json={"deal": "D-1", "name": "Racking"}).status_code == 404
+
+
+def test_a_project_loaded_from_zoho_keeps_its_deal(app, admin):
+    job = {"new_client": "Example Foods", "deal": "D-0001", "name": "Racking", "crm_id": "5886157"}
+    created = admin.post("/api/jobs", json=job)
+    assert created.status_code == 201, created.text
+    again = admin.post("/api/jobs", json=job | {"deal": "D-0002"})
+    assert again.status_code == 409  # the same deal, even under another number
+    change = {"client_id": created.json()["client"]["id"], "deal": "D-0003", "name": "Racking 2"}
+    assert admin.put(f"/api/jobs/{created.json()['id']}", json=change).status_code == 200
+    with Session(app.state.engine) as session:
+        assert session.get(Job, created.json()["id"]).crm_id == "5886157"

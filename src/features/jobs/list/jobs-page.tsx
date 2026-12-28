@@ -4,9 +4,9 @@ import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
-import JobForm from "@/features/jobs/job-form";
 import JobTable from "@/features/jobs/list/job-table";
 import { useJobs } from "@/features/jobs/list/use-jobs";
+import NewJobForm from "@/features/jobs/new/new-job-form";
 import { Pagination } from "@/features/tables/pagination";
 
 export default function JobsPage() {
@@ -60,7 +60,7 @@ export default function JobsPage() {
           setPage(1);
         }}
       />
-      {adding && <JobForm onSaved={(job) => navigate(`/projects/${job.id}`)} onClose={() => setAdding(false)} />}
+      {adding && <NewJobForm onSaved={(job) => navigate(`/projects/${job.id}`)} onClose={() => setAdding(false)} />}
     </div>
   );
 }

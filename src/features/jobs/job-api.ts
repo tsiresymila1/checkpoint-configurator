@@ -9,6 +9,8 @@ export type JobInput = {
   description: string;
   city: string;
   delivered_on: string | null;
+  /** The Zoho deal, for a new project loaded from Zoho. */
+  crm_id?: string;
 };
 
 export function listJobs(search: string, page: number, size: number) {

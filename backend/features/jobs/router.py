@@ -8,7 +8,7 @@ from backend.features.jobs import service
 from backend.features.jobs.access import JobId
 from backend.features.jobs.designs.router import router as designs
 from backend.features.jobs.files.router import router as files
-from backend.features.jobs.schemas import JobPage, JobRead, JobWrite
+from backend.features.jobs.schemas import JobCreate, JobPage, JobRead, JobWrite
 from backend.features.jobs.stages.router import router as stages
 from backend.features.jobs.systems.router import router as systems
 from backend.features.jobs.tasks.router import router as tasks
@@ -35,7 +35,7 @@ def list_jobs(
 
 
 @router.post("", response_model=JobRead, status_code=201)
-def create_job(payload: JobWrite, user: AdminDep, session: SessionDep):
+def create_job(payload: JobCreate, user: AdminDep, session: SessionDep):
     return service.read_job(session, user, service.create_job(session, payload))
 
 

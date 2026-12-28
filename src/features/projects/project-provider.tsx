@@ -249,7 +249,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       throw e;
     }
   }
-  async function create(name = "Untitled design", zoho?: ZohoSelection) {
+  async function create(name = "Untitled project", zoho?: ZohoSelection) {
     let created: Project | undefined;
     await run(async () => {
       created = await api<Project>(
