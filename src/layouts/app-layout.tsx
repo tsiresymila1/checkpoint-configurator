@@ -112,6 +112,8 @@ function AppLayout() {
         : null) ??
     (location.pathname === "/chat"
       ? "Chat"
+      : location.pathname === "/client-portal"
+      ? "Client portal"
       : location.pathname.endsWith("/pallet-calculator")
         ? "SKU Wizard"
         : location.pathname.endsWith("/system-configurator")
