@@ -23,6 +23,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   inbox: () => import("@/features/jobs/inbox/inbox-page"),
   activity: () => import("@/features/activity/activity-page"),
   accounts: () => import("@/features/accounts/accounts-page"),
+  scan: () => import("@/features/client-area/scan-page"),
   clientArea: () => import("@/features/client-area/layout/client-layout"),
   myHome: () => import("@/features/client-area/home/home-page"),
   myProjects: () => import("@/features/client-area/projects/projects-page"),
@@ -69,6 +70,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/login", lazy: page("auth") },
       { path: "/setup", lazy: page("auth") },
+      { path: "/q/:code", lazy: page("scan") },
       {
         element: <ProtectedLayout />,
         errorElement: <ErrorPage />,

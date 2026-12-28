@@ -11,6 +11,7 @@ from backend.features.jobs.events.service import list_events
 from backend.features.jobs.files.service import list_files
 from backend.features.jobs.issues.service import list_issues
 from backend.features.jobs.models import Job
+from backend.features.jobs.labels.service import list_labels
 from backend.features.jobs.notes.service import list_notes
 from backend.features.jobs.orders.service import list_orders
 from backend.features.jobs.payments.service import list_payments
@@ -63,6 +64,7 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
         tasks=list_tasks(session, job_id),
         files=list_files(session, job_id),
         notes=list_notes(session, [job_id]),
+        labels=list_labels(session, job_id),
         issues=list_issues(session, [job_id]),
         payments=list_payments(session, [job_id]),
         events=list_events(session, [job_id]),

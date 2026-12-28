@@ -29,5 +29,6 @@ export const frame: Record<string, string> = {
   Sections: "Sections",
   "You see the area as {name}. What you do here is done in their name.":
     "Vous voyez l’espace comme {name}. Ce que vous faites ici est fait en son nom.",
+  "Back to my projects": "Revenir à mes projets",
   "Back to my account": "Revenir à mon compte",
 };

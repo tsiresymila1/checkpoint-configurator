@@ -9,6 +9,7 @@ from backend.features.jobs.designs.schemas import DesignRead
 from backend.features.jobs.events.schemas import EventRead
 from backend.features.jobs.files.schemas import FileRead
 from backend.features.jobs.issues.schemas import IssueRead
+from backend.features.jobs.labels.schemas import LabelRead
 from backend.features.jobs.notes.schemas import NoteRead
 from backend.features.jobs.orders.schemas import OrderRead
 from backend.features.jobs.payments.schemas import PaymentRead
@@ -77,6 +78,7 @@ class JobRead(BaseModel):
     tasks: list[TaskRead]
     files: list[FileRead]
     notes: list[NoteRead]
+    labels: list[LabelRead]
     issues: list[IssueRead]
     payments: list[PaymentRead]
     events: list[EventRead]

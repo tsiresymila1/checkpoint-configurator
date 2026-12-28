@@ -16,6 +16,7 @@ OPEN = {
     "/api/invitations/open",
     "/api/invitations/password",
     "/api/my",
+    "/api/scans/{code}",
     "/api/my/files/{file_id}/content",
     "/api/my/events/{event_id}/photo",
     "/api/my/issues/{issue_id}/photo",

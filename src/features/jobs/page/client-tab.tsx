@@ -1,5 +1,6 @@
 import EventsPanel from "@/features/jobs/events/events-panel";
 import IssuesPanel from "@/features/jobs/issues/issues-panel";
+import LabelsPanel from "@/features/jobs/labels/labels-panel";
 import NotesPanel from "@/features/jobs/notes/notes-panel";
 import OrdersPanel from "@/features/jobs/orders/orders-panel";
 import type { TabProps } from "@/features/jobs/page/job-page";
@@ -22,6 +23,7 @@ export default function ClientTab({ job, change }: TabProps) {
           onChange={(payments) => change({ payments })}
         />
         <OrdersPanel jobId={job.id} orders={job.orders} files={job.files} onChange={(orders) => change({ orders })} />
+        <LabelsPanel job={job} onChange={(labels) => change({ labels })} />
       </div>
     </div>
   );

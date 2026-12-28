@@ -11,6 +11,7 @@ from backend.features.jobs.events.router import router as events
 from backend.features.jobs.files.router import router as files
 from backend.features.jobs.inbox.router import router as inbox
 from backend.features.jobs.issues.router import router as issues
+from backend.features.jobs.labels.router import router as labels
 from backend.features.jobs.notes.router import router as notes
 from backend.features.jobs.orders.router import router as orders
 from backend.features.jobs.payments.router import router as payments
@@ -33,6 +34,7 @@ router.include_router(issues)
 router.include_router(payments)
 router.include_router(events)
 router.include_router(orders)
+router.include_router(labels)
 
 
 @router.get("", response_model=JobPage)

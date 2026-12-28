@@ -10,6 +10,8 @@ export type Line<Row> = {
   alert?: string | false;
   text?: string;
   picture?: string | false;
+  /** Opens something about the line, without changing it. */
+  look?: { label: string; onClick: () => void };
   action?: { label: string; change: () => Promise<Row[]> };
 };
 
@@ -22,7 +24,7 @@ type Props<Row> = {
 };
 
 export default function PartRow<Row>({ line, busy, run, onDelete, form }: Props<Row>) {
-  const { title, facts, alert, text, picture, action } = line;
+  const { title, facts, alert, text, picture, look, action } = line;
   const [open, setOpen] = useState<"edit" | "delete">();
   const close = () => setOpen(undefined);
   const actions = [
@@ -40,6 +42,7 @@ export default function PartRow<Row>({ line, busy, run, onDelete, form }: Props<
         </p>
         {text && <p className="mt-1.5 max-w-[60ch] text-sm whitespace-pre-line text-muted-foreground">{text}</p>}
       </div>
+      {look && <Button variant="ghost" size="sm" onClick={look.onClick}>{look.label}</Button>}
       {action && (
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(action.change())}>
           {action.label}

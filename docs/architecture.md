@@ -58,7 +58,7 @@ backend/features/            src/features/
     team/
 ```
 
-The other subjects of a job (`tasks/`, `files/`, `notes/`, `issues/`, `payments/`, `events/`, `orders/`, `inbox/`) follow
+The other subjects of a job (`tasks/`, `files/`, `notes/`, `issues/`, `payments/`, `events/`, `orders/`, `labels/`, `inbox/`) follow
 the same rule. Lists where each line is added, changed and deleted share `page/part-panel.tsx`.
 
 The client area has its own folder on both sides: `client_area/` on the server, `client-area/` on the screen.
@@ -111,9 +111,8 @@ clients ─┬─ users.client_id          (the accounts of the client)
                   ├─ job_payments     (seen by the client, never by a partner)
                   ├─ job_events       (site history, seen once published)
                   ├─ job_orders ── job_order_files  (seen by the supplier only)
+                  ├─ job_labels       (the QR codes placed on the site)
                   └─ job_memos        (private to the person who wrote it)
 account_links                         (invitations and forgotten passwords)
 activity                              (who did what)
 ```
-
-Next: `job_labels`, the QR codes placed on site.

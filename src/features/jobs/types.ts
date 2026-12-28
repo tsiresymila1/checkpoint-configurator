@@ -21,6 +21,7 @@ export type Job = {
   payments: Payment[];
   events: SiteEvent[];
   orders: Order[];
+  labels: Label[];
 };
 
 export type JobRow = {
@@ -133,6 +134,9 @@ export type Order = {
   ordered_on: string;
   file_ids: string[];
 };
+
+/** A QR code placed on the site. `tab` is the part of the project it opens. */
+export type Label = { id: string; place: string; tab: "documents" | "videos" | "instructions"; scans: number };
 
 /** Something with a name, to choose in a list. */
 export type Choice = { id: string; name: string };
