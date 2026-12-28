@@ -25,16 +25,15 @@ export default function PickForm({ title, label, empty, submitLabel, load, onPic
     });
   }, []); // loaded once, when the window opens
 
-  if (!choices) return null;
-  const options = [
+  const options = choices && [
     { value: "", label: choices.length ? "Choose" : "Nothing to choose" },
     ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
   ];
   return (
     <FormDialog
       title={title}
-      description={error || (choices.length ? undefined : empty)}
-      fields={[{ name: "id", label, type: "select", options, required: true }]}
+      description={error || (choices?.length === 0 ? empty : undefined)}
+      fields={options && [{ name: "id", label, type: "select", options, required: true }]}
       submitLabel={submitLabel}
       onSubmit={(values) => onPick(values.id)}
       onClose={onClose}

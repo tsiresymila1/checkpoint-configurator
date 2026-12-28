@@ -5,6 +5,7 @@ from backend.core.transactions import transactional
 from backend.features.jobs.designs.schemas import DesignChoice, DesignRead
 from backend.features.projects.models import Project, ProjectMember
 from backend.features.projects.permissions import require_project
+from backend.features.users.schemas import UserRead
 
 
 def _own_designs(user_id: str):
@@ -35,9 +36,11 @@ def attach_design(session: Session, job_id: str, design_id: str) -> None:
     session.add(design)
 
 
-@transactional
-def detach_design(session: Session, job_id: str, design_id: str) -> None:
-    """The design itself is kept."""
+@transactional(immediate=True)
+def detach_design(session: Session, user: UserRead, job_id: str, design_id: str) -> None:
+    """The design itself is kept. An administrator can detach a design they cannot open."""
+    if user.role != "admin":
+        require_project(session, design_id)
     design = session.get(Project, design_id)
     if design is None or design.job_id != job_id:
         raise ServiceError(404, "Design not found.")

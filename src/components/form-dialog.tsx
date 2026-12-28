@@ -16,7 +16,8 @@ export type FormValues = Record<string, string>;
 type Props = {
   title: string;
   description?: string;
-  fields: Field[];
+  /** Not given yet while its choices are loading. */
+  fields?: Field[];
   submitLabel: string;
   onSubmit: (values: FormValues) => Promise<unknown>;
   onClose: () => void;
@@ -30,7 +31,7 @@ export default function FormDialog({ title, description, fields, submitLabel, on
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget)) as FormValues;
-    const empty = fields.find((field) => field.required && !values[field.name]?.trim());
+    const empty = fields?.find((field) => field.required && !values[field.name]?.trim());
     if (empty) return setError(`${empty.label} is empty.`);
     setBusy(true);
     setError("");
@@ -52,7 +53,8 @@ export default function FormDialog({ title, description, fields, submitLabel, on
         </DialogHeader>
         <form onSubmit={submit}>
           <DialogBody className="grid gap-4">
-            {fields.map((field) => (
+            {!fields && <p role="status">Loading...</p>}
+            {fields?.map((field) => (
               <FormField key={field.name} {...field} />
             ))}
             {error && (
@@ -65,7 +67,7 @@ export default function FormDialog({ title, description, fields, submitLabel, on
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={busy}>{busy ? "Saving..." : submitLabel}</Button>
+            <Button disabled={busy || !fields}>{busy ? "Saving..." : submitLabel}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

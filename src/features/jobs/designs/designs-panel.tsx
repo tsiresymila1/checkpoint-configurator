@@ -2,6 +2,7 @@ import { Plus, Warehouse } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/auth-provider";
 import { attachDesign, designChoices, detachDesign } from "@/features/jobs/designs/design-api";
 import Panel, { Empty } from "@/features/jobs/page/panel";
 import PickForm from "@/features/jobs/page/pick-form";
@@ -13,10 +14,11 @@ type Props = { jobId: string; designs: Design[]; onChange: (designs: Design[]) =
 
 /** The design workspaces of CPG Studio made for this project. */
 export default function DesignsPanel({ jobId, designs, onChange }: Props) {
+  const isAdmin = useAuth().user?.role === "admin";
   const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction(onChange);
   const add = (
-    <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAdding(true)}>
       <Plus /> Attach a design
     </Button>
   );
@@ -28,11 +30,13 @@ export default function DesignsPanel({ jobId, designs, onChange }: Props) {
           <li key={design.id} className="flex items-center gap-3 border-b border-border py-3">
             <Warehouse size={16} className="shrink-0 text-muted-foreground" />
             <DesignName design={design} />
-            <RowMenu
-              label={`Actions for ${design.name}`}
-              disabled={busy}
-              actions={[{ label: "Detach", onSelect: () => run(detachDesign(jobId, design.id)) }]}
-            />
+            {(isAdmin || design.can_open) && (
+              <RowMenu
+                label={`Actions for ${design.name}`}
+                disabled={busy}
+                actions={[{ label: "Detach", onSelect: () => run(detachDesign(jobId, design.id)) }]}
+              />
+            )}
           </li>
         ))}
       </ul>

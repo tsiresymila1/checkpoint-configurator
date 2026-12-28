@@ -17,7 +17,7 @@ export default function TeamPanel({ jobId, team, onChange }: Props) {
   const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction(onChange);
   const add = isAdmin && (
-    <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAdding(true)}>
       <Plus /> Add a person
     </Button>
   );
