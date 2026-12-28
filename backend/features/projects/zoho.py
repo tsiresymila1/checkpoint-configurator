@@ -11,6 +11,7 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 
 from backend.core.errors import ServiceError
+from backend.features.zoho.gateway import zoho_gateway
 
 logger = logging.getLogger("checkpoint.zoho")
 
@@ -138,7 +139,7 @@ CRM_MODULE_FIELDS = {
 }
 CRM_OPTIONAL_FIELDS = {
     "Accounts": "Storage_Type,Phone,Website",
-    "Deals": "Deal_Number,Storage_Type,Zoho_Projects_ID,Amount,Closing_Date",
+    "Deals": "Deal_Nb,Deal_Number,Storage_Type,Zoho_Projects_ID,Amount,Closing_Date",
     "Vendors": "Storage_Type,Phone,Website",
 }
 # What the panel of one record shows besides the list's fields: (label, field, kind), in this order.
@@ -365,6 +366,7 @@ class ZohoReader:
 
     @classmethod
     async def load(cls, gateway, user_id, fresh=False):
+        gateway = zoho_gateway(gateway)
         return cls(gateway, user_id, await gateway.tools("zoho", fresh=fresh))
 
     def tool(self, operation):
@@ -607,7 +609,7 @@ class ZohoReader:
                 "storage_type": text(row.get("Storage_Type"), row.get("Storage_Type1"), row.get("Storage_Type__c")),
                 "account_id": text(account.get("id")) if isinstance(account, dict) else "",
                 "account_name": text(account) if isinstance(account, str) else text(account.get("name")) if isinstance(account, dict) else "",
-                "deal_number": text(row.get("Deal_Number"), row.get("Deal_Number1"), row.get("Deal_Number__c"), row.get("D_Number")),
+                "deal_number": text(row.get("Deal_Nb"), row.get("Deal_Number"), row.get("Deal_Number1"), row.get("Deal_Number__c"), row.get("D_Number")),
                 "stage": text(row.get("Stage")),
                 # The Zoho Projects project of a deal: its name ("D-0021 - Account - Deal") has the deal number.
                 "project_id": text(row.get("Zoho_Projects_ID")),
