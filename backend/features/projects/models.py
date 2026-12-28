@@ -19,6 +19,7 @@ class Project(SQLModel, table=True):
         default_factory=dict, sa_column=Column(JSON, nullable=False)
     )
     revision: int = 0
+    job_id: str | None = Field(default=None, index=True)  # the job this design is made for
     zoho_link: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 

@@ -1,0 +1,36 @@
+"""Clients and the team share one application: a client account must be refused everywhere but in the client area."""
+
+import pytest
+
+# Reached without being a member of the team. A new address goes here only on purpose.
+PUBLIC = {
+    "/api/health",
+    "/api/ready",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
+
+
+def team_routes(app):
+    """Every (method, address) of the API that is kept for the team."""
+    for path, methods in app.openapi()["paths"].items():
+        if path.startswith("/api/") and path not in PUBLIC:
+            yield from ((method.upper(), path) for method in methods)
+
+
+@pytest.mark.parametrize("role", ["client_admin", "client_user", "supplier", "subcontractor"])
+def test_an_external_account_is_refused_everywhere(app, sign_in, role):
+    _, browser = sign_in(role)
+    routes = list(team_routes(app))
+    assert len(routes) > 100
+    opened = [route for route in routes if browser.request(*route).status_code != 403]
+    assert opened == []
+
+
+def test_a_client_never_becomes_staff_from_the_users_page(admin, sign_in):
+    user_id, _ = sign_in("client_admin")
+    change = {"name": "Client", "role": "admin", "is_active": True}
+    assert admin.patch(f"/api/users/{user_id}", json=change).status_code == 404
+    assert user_id not in [user["id"] for user in admin.get("/api/users").json()]

@@ -1,0 +1,42 @@
+import type { Client } from "@/features/clients/client-api";
+
+/** A job is one contract with a client. On screen it is called a project. */
+export type Job = {
+  id: string;
+  deal: string;
+  name: string;
+  description: string;
+  city: string;
+  delivered_on: string | null;
+  client: Client;
+  stages: Stage[];
+  systems: System[];
+  designs: Design[];
+};
+
+export type JobRow = {
+  id: string;
+  deal: string;
+  name: string;
+  city: string;
+  client: string;
+  current_stage: string;
+  stages_done: number;
+  stages: number;
+  late: boolean;
+};
+
+export type Stage = {
+  id: string;
+  name: string;
+  detail: string;
+  planned_on: string | null;
+  done_on: string | null;
+  state: "done" | "current" | "next";
+  late: boolean;
+};
+
+export type System = { id: string; name: string; quantity: string; detail: string };
+
+/** A design workspace of CPG Studio attached to the job. */
+export type Design = { id: string; name: string };

@@ -6,11 +6,20 @@ from backend.core.database import SessionDep
 from backend.core.errors import ServiceError
 from backend.features.auth.security import COOKIE_NAME
 from backend.features.auth.service import authenticate
+from backend.features.users.roles import is_staff
 from backend.features.users.schemas import UserRead
 
 
-def current_user(request: Request, session: SessionDep) -> UserRead:
+def current_person(request: Request, session: SessionDep) -> UserRead:
+    """Anyone signed in, clients and suppliers included. Only the client area may use it."""
     return authenticate(session, request.cookies.get(COOKIE_NAME, ""))
+
+
+def current_user(person: Annotated[UserRead, Depends(current_person)]) -> UserRead:
+    """A member of the Checkpoint team: what every route of CPG Studio asks for."""
+    if not is_staff(person.role):
+        raise ServiceError(403, "This page is for the Checkpoint team.")
+    return person
 
 
 def administrator(user: Annotated[UserRead, Depends(current_user)]):

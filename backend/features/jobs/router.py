@@ -1,0 +1,42 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from backend.core.database import SessionDep
+from backend.features.auth.dependencies import AdminDep, UserDep
+from backend.features.jobs import service
+from backend.features.jobs.access import JobId
+from backend.features.jobs.schemas import JobPage, JobRead, JobWrite
+from backend.features.jobs.stages.router import router as stages
+from backend.features.jobs.systems.router import router as systems
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+router.include_router(stages)
+router.include_router(systems)
+
+
+@router.get("", response_model=JobPage)
+def list_jobs(
+    user: UserDep,
+    session: SessionDep,
+    search: Annotated[str, Query(max_length=100)] = "",
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    return service.list_jobs(session, user, search, page, size)
+
+
+@router.post("", response_model=JobRead, status_code=201)
+def create_job(payload: JobWrite, user: AdminDep, session: SessionDep):
+    return service.read_job(session, user, service.create_job(session, payload))
+
+
+@router.get("/{job_id}", response_model=JobRead)
+def read_job(job_id: JobId, user: UserDep, session: SessionDep):
+    return service.read_job(session, user, job_id)
+
+
+@router.put("/{job_id}", response_model=JobRead)
+def update_job(payload: JobWrite, job_id: JobId, user: AdminDep, session: SessionDep):
+    service.update_job(session, job_id, payload)
+    return service.read_job(session, user, job_id)
