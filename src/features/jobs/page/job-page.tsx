@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import DesignsPanel from "@/features/jobs/designs/designs-panel";
+import FilesPanel from "@/features/jobs/files/files-panel";
 import JobHeader from "@/features/jobs/page/job-header";
 import { readJob } from "@/features/jobs/job-api";
 import StageTrack from "@/features/jobs/stages/stage-track";
@@ -33,6 +34,7 @@ export default function JobPage() {
         <div className="grid gap-10">
           <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
           <TasksPanel jobId={job.id} tasks={job.tasks} stages={job.stages} onChange={(tasks) => change({ tasks })} />
+          <FilesPanel jobId={job.id} files={job.files} onChange={(files) => change({ files })} />
         </div>
         <div className="grid gap-10">
           <DesignsPanel jobId={job.id} designs={job.designs} onChange={(designs) => change({ designs })} />

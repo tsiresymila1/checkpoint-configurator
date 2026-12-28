@@ -19,24 +19,27 @@ type Props = {
   /** Not given yet while its choices are loading. */
   fields?: Field[];
   submitLabel: string;
-  onSubmit: (values: FormValues) => Promise<unknown>;
+  /** Shown instead of "Saving..." when a save takes time. */
+  progress?: string;
+  onSubmit: (values: FormValues, form: FormData) => Promise<unknown>;
   onClose: () => void;
 };
 
 /** A form in a window. Show it only while it is needed: it closes itself once the save has worked. */
-export default function FormDialog({ title, description, fields, submitLabel, onSubmit, onClose }: Props) {
+export default function FormDialog({ title, description, fields, submitLabel, progress, onSubmit, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget)) as FormValues;
-    const empty = fields?.find((field) => field.required && !values[field.name]?.trim());
+    const form = new FormData(event.currentTarget);
+    const values = Object.fromEntries(form) as FormValues;
+    const empty = fields?.find((field) => field.required && field.type !== "file" && !values[field.name]?.trim());
     if (empty) return setError(`${empty.label} is empty.`);
     setBusy(true);
     setError("");
     try {
-      await onSubmit(values);
+      await onSubmit(values, form);
       onClose();
     } catch (reason) {
       setError((reason as Error).message);
@@ -57,6 +60,7 @@ export default function FormDialog({ title, description, fields, submitLabel, on
             {fields?.map((field) => (
               <FormField key={field.name} {...field} />
             ))}
+            {busy && progress && <p role="status" className="break-words text-sm text-muted-foreground">{progress}</p>}
             {error && (
               <p className="form-error" role="alert">
                 {error}

@@ -14,6 +14,7 @@ export type Job = {
   designs: Design[];
   team: Choice[];
   tasks: Task[];
+  files: JobFile[];
 };
 
 export type JobRow = {
@@ -48,6 +49,17 @@ export type Task = {
   stage_id: string | null;
   assignee: Choice | null;
   late: boolean;
+};
+
+/** A document, a video or a 3D model. */
+export type JobFile = {
+  id: string;
+  name: string;
+  category: string;
+  bytes: number;
+  status: "hidden" | "pending" | "published";
+  added_by: string;
+  published_on: string | null;
 };
 
 export type System = { id: string; name: string; quantity: string; detail: string };

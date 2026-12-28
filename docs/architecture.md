@@ -42,6 +42,7 @@ A new subject of a job (tasks, documents, payments...) is a new folder beside `s
 | `schemas.py` | What comes in and what goes out | |
 | `access.py` | Who can open what | |
 | `service.py` | The rules, reading and writing | Knows HTTP routes |
+| `storage.py` | The files on the disk (`job-files/` in the data folder) | Reads the database |
 | `router.py` | The addresses: receives, calls one service, answers | Reads the database |
 
 A write is one function with `@transactional`: it is saved whole or not at all.
@@ -71,6 +72,7 @@ clients ─┬─ users.client_id          (the accounts of the client)
                   ├─ projects.job_id  (its designs)
                   ├─ job_stages
                   ├─ job_tasks        (internal work, never seen by a client)
+                  ├─ job_files        (seen by the client once published)
                   └─ job_systems
 ```
 
@@ -78,7 +80,6 @@ Next, one pull request each:
 
 | Table | Holds | Seen by the client |
 |---|---|---|
-| `job_files` | Documents, videos, 3D models | Once published |
 | `job_issues`, `job_issue_messages` | Problems reported on the site | Yes |
 | `job_events` | The history of the site, with photos | Once published |
 | `job_payments` | Payments and their dates | Yes. Never a supplier |

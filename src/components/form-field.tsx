@@ -5,9 +5,11 @@ export type Field = {
   name: string;
   label: string;
   value?: string | null;
-  type?: "text" | "date" | "textarea" | "select";
+  type?: "text" | "date" | "textarea" | "select" | "file";
   options?: { value: string; label: string }[];
   required?: boolean;
+  /** The types of file, for a "file" field. */
+  accept?: string;
   onChange?: (value: string) => void;
 };
 
@@ -20,8 +22,9 @@ export function FormField({ label, ...field }: Field) {
   );
 }
 
-function Control({ name, value, type = "text", options, required, onChange }: Omit<Field, "label">) {
+function Control({ name, value, type = "text", options, required, accept, onChange }: Omit<Field, "label">) {
   const common = { name, required, defaultValue: value ?? "" };
+  if (type === "file") return <Input type="file" name={name} required={required} accept={accept} multiple />;
   if (type === "textarea") return <Textarea {...common} rows={3} />;
   if (type === "select")
     return (

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from backend.core.schemas import Line, Name, Paragraph, Payload
 from backend.features.clients.schemas import ClientRead
 from backend.features.jobs.designs.schemas import DesignRead
+from backend.features.jobs.files.schemas import FileRead
 from backend.features.jobs.stages.schemas import StageRead
 from backend.features.jobs.systems.schemas import SystemRead
 from backend.features.jobs.tasks.schemas import TaskRead
@@ -57,3 +58,4 @@ class JobRead(BaseModel):
     designs: list[DesignRead]
     team: list[Person]
     tasks: list[TaskRead]
+    files: list[FileRead]
