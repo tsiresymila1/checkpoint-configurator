@@ -82,6 +82,8 @@ this changes the image, not the database schema.
 
 - `deploy/backup.sh` makes a consistent compressed copy of the SQLite database in `~/backups/studio` (kept 14 days).
   Schedule it on the server: `crontab -e` → `15 3 * * * bash $HOME/apps/studio/deploy/backup.sh >> $HOME/backups/backup.log 2>&1`
+- `deploy/backup-files.sh` copies the files (documents of the client projects, pictures) in `~/backups/studio-files`.
+  Schedule it too: `45 3 * * * bash $HOME/apps/studio/deploy/backup-files.sh >> $HOME/backups/backup-files.log 2>&1`
 - `scripts/deploy-manual.sh` deploys without GitHub Actions (tests, image build, transfer over SSH, backup, restart, check).
 
 ## Reference skills for the chat assistant
