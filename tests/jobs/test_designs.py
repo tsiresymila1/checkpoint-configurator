@@ -30,4 +30,16 @@ def test_the_design_of_someone_else_stays_private(admin, sign_in, new_job, new_d
     assert member.put(f"/api/jobs/{job}/designs/{design}").status_code == 404
     admin.put(f"/api/jobs/{job}/designs/{design}")
     assert member.get(f"/api/jobs/{job}").json()["designs"][0]["can_open"] is False
+    assert member.delete(f"/api/jobs/{job}/designs/{design}").status_code == 404
+    assert len(admin.get(f"/api/jobs/{job}").json()["designs"]) == 1
     assert member.get(f"/api/projects/{design}").status_code == 404
+
+
+def test_an_administrator_detaches_a_design_they_cannot_open(admin, sign_in, new_job):
+    job = new_job()["id"]
+    user_id, member = sign_in("member")
+    admin.put(f"/api/jobs/{job}/team/{user_id}")
+    design = member.post("/api/projects", json={"name": "Layout B"}).json()["id"]
+    member.put(f"/api/jobs/{job}/designs/{design}")
+    assert admin.get(f"/api/projects/{design}").status_code == 404
+    assert admin.delete(f"/api/jobs/{job}/designs/{design}").json() == []

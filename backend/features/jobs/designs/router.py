@@ -22,5 +22,5 @@ def attach_design(design_id: str, job_id: JobId, user: UserDep, session: Session
 
 @router.delete("/{design_id}", response_model=list[DesignRead])
 def detach_design(design_id: str, job_id: JobId, user: UserDep, session: SessionDep):
-    service.detach_design(session, job_id, design_id)
+    service.detach_design(session, user, job_id, design_id)
     return service.list_designs(session, user.id, job_id)

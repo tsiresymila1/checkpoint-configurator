@@ -31,11 +31,10 @@ export default function JobForm({ job, onSaved, onClose }: Props) {
     onSaved(await (job ? updateJob(job.id, input) : createJob(input)));
   }
 
-  if (!clients) return null;
   return (
     <FormDialog
       title={job ? "Edit project" : "New project"}
-      fields={[...clientFields(clients, clientId, setClientId), ...projectFields(job)]}
+      fields={clients && [...clientFields(clients, clientId, setClientId), ...projectFields(job)]}
       submitLabel="Save project"
       onSubmit={save}
       onClose={onClose}
