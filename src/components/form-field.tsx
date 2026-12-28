@@ -8,6 +8,7 @@ export type Field = {
   type?: "text" | "date" | "textarea" | "select";
   options?: { value: string; label: string }[];
   required?: boolean;
+  onChange?: (value: string) => void;
 };
 
 export function FormField({ label, ...field }: Field) {
@@ -19,12 +20,16 @@ export function FormField({ label, ...field }: Field) {
   );
 }
 
-function Control({ name, value, type = "text", options, required }: Omit<Field, "label">) {
+function Control({ name, value, type = "text", options, required, onChange }: Omit<Field, "label">) {
   const common = { name, required, defaultValue: value ?? "" };
   if (type === "textarea") return <Textarea {...common} rows={3} />;
   if (type === "select")
     return (
-      <select {...common} className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
+      <select
+        {...common}
+        onChange={(event) => onChange?.(event.target.value)}
+        className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+      >
         {options?.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

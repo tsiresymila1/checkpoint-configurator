@@ -1,8 +1,8 @@
 from collections import defaultdict
-from datetime import date
 
 from sqlmodel import Session, col, select
 
+from backend.core.clock import today
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.jobs.stages.models import JobStage
@@ -36,9 +36,9 @@ def _ordered(session: Session, job_ids: list[str]) -> list[JobStage]:
 
 
 def _read(stages: list[JobStage]) -> list[StageRead]:
-    today = date.today()
+    day = today()
     return [
-        StageRead(**stage.model_dump(), state=state, late=is_late(stage, today))
+        StageRead(**stage.model_dump(), state=state, late=is_late(stage, day))
         for stage, state in zip(stages, states(stages), strict=True)
     ]
 

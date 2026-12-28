@@ -49,3 +49,17 @@ def test_only_an_administrator_creates_a_job(sign_in, new_job):
     job = {"client_id": client_id, "deal": "D-9", "name": "Racking"}
     assert member.post("/api/jobs", json=job).status_code == 403
     assert member.get("/api/clients").status_code == 403
+
+
+def test_a_new_client_is_created_with_its_first_job_and_only_once(admin, new_job):
+    new_job("D-0001", client="Example Foods")
+    job = {"new_client": "Sample Parts", "deal": "D-0001", "name": "Racking"}
+    assert admin.post("/api/jobs", json=job).status_code == 409
+    assert [c["name"] for c in admin.get("/api/clients").json()] == ["Example Foods"]
+    first = admin.post("/api/jobs", json=job | {"deal": "D-0002"}).json()
+    second = admin.post("/api/jobs", json=job | {"deal": "D-0003", "new_client": "sample parts"}).json()
+    assert first["client"] == second["client"]
+
+
+def test_a_job_needs_a_client(admin):
+    assert admin.post("/api/jobs", json={"deal": "D-1", "name": "Racking"}).status_code == 404

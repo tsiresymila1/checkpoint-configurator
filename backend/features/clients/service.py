@@ -1,4 +1,4 @@
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
@@ -14,6 +14,16 @@ def get_client(session: Session, client_id: str) -> Client:
     client = session.get(Client, client_id)
     if client is None:
         raise ServiceError(404, "Client not found.")
+    return client
+
+
+def find_or_add_client(session: Session, name: str) -> Client:
+    """The client with this name, created when it is new. The caller owns the transaction."""
+    client = session.exec(select(Client).where(func.lower(Client.name) == name.lower())).first()
+    if client is None:
+        client = Client(name=name)
+        session.add(client)
+        session.flush()
     return client
 
 
