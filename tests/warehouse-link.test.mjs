@@ -65,6 +65,7 @@ test('the weight, the default quantity and a load too tall for the bay are said'
 
 test('the client PDF has the summary, the plan, the parts and the assumptions, without prices', () => {
   const study = linked(), doc = buildWarehousePdf(study, 'Client', warehouseBom(study, layout(study), [source], skus))
+  doc.setFileId('0'.repeat(32)) // the usual one is drawn at random, and can hold the letters CAD
   const all = doc.output()
   for (const word of ['Warehouse study', 'Floor plan', 'Racking parts', 'Assumptions', 'Aisle A']) assert.ok(all.includes(word), word)
   assert.ok(!all.includes('CAD') && !all.includes('NaN') && !all.includes('undefined'))
