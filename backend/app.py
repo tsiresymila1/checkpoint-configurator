@@ -24,6 +24,7 @@ from backend.features.documents.router import router as documents
 from backend.features.geo.router import router as geo
 from backend.features.health.router import router as health
 from backend.features.catalog.seed import seed_examples
+from backend.features.client_area.router import router as client_area
 from backend.features.jobs.router import router as jobs
 from backend.features.layout.router import router as layout
 from backend.features.need_reading.router import router as need_reading
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         portal,
         clients,
         jobs,
+        client_area,
         geo,
         catalog,
         data_analysis,

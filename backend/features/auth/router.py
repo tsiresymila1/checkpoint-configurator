@@ -3,7 +3,7 @@ from fastapi import APIRouter, Request, Response
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
 from backend.features.auth import handler, service
-from backend.features.auth.dependencies import UserDep
+from backend.features.auth.dependencies import PersonDep
 from backend.features.auth.schemas import (
     LoginInput,
     PasswordChange,
@@ -64,7 +64,7 @@ def login(
 
 
 @router.get("/me", response_model=UserRead)
-def me(user: UserDep):
+def me(user: PersonDep):
     return user
 
 
@@ -76,11 +76,11 @@ def logout(request: Request, response: Response, session: SessionDep):
 
 
 @router.post("/password")
-def password(payload: PasswordChange, user: UserDep, session: SessionDep):
+def password(payload: PasswordChange, user: PersonDep, session: SessionDep):
     service.change_password(session, payload)
     return {"ok": True}
 
 
 @router.patch("/me", response_model=UserRead)
-def update_profile(payload: ProfileUpdate, user: UserDep, session: SessionDep):
+def update_profile(payload: ProfileUpdate, user: PersonDep, session: SessionDep):
     return handler.update_profile(session, payload)

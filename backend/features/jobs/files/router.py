@@ -1,24 +1,16 @@
-from pathlib import PurePath
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Query
 
-from backend.core.database import SessionDep, SettingsDep
+from backend.core.database import SessionDep
 from backend.features.auth.dependencies import UserDep
 from backend.features.jobs.access import JobId
 from backend.features.jobs.files import service
+from backend.features.jobs.files.content import Store, send_content
 from backend.features.jobs.files.schemas import FileCreate, FileRead, FileWrite, UploadId, UploadRead
-from backend.features.jobs.files.storage import SHOWN, FileStore
 
 router = APIRouter(prefix="/{job_id}/files")
 
-
-def file_store(settings: SettingsDep) -> FileStore:
-    return FileStore(settings.data_dir)
-
-
-Store = Annotated[FileStore, Depends(file_store)]
 Piece = Annotated[bytes, Body(media_type="application/octet-stream")]
 
 
@@ -42,14 +34,7 @@ def add_file(payload: FileCreate, job_id: JobId, user: UserDep, session: Session
 
 @router.get("/{file_id}/content")
 def open_file(file_id: str, job_id: JobId, session: SessionDep, store: Store):
-    file = service.get_file(session, job_id, file_id)
-    shown_as = SHOWN.get(PurePath(file.name).suffix.lower())
-    return FileResponse(
-        store.path(file.id),
-        media_type=shown_as or "application/octet-stream",
-        filename=file.name,
-        content_disposition_type="inline" if shown_as else "attachment",
-    )
+    return send_content(store, service.get_file(session, job_id, file_id))
 
 
 @router.put("/{file_id}", response_model=list[FileRead])

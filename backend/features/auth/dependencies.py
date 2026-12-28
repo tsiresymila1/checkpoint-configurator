@@ -11,7 +11,7 @@ from backend.features.users.schemas import UserRead
 
 
 def current_person(request: Request, session: SessionDep) -> UserRead:
-    """Anyone signed in, clients and suppliers included. Only the client area may use it."""
+    """Anyone signed in, clients and suppliers included: only for the client area and one's own account."""
     return authenticate(session, request.cookies.get(COOKIE_NAME, ""))
 
 
@@ -28,6 +28,7 @@ def administrator(user: Annotated[UserRead, Depends(current_user)]):
     return user
 
 
+PersonDep = Annotated[UserRead, Depends(current_person)]
 UserDep = Annotated[UserRead, Depends(current_user)]
 AdminDep = Annotated[UserRead, Depends(administrator)]
 

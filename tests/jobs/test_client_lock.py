@@ -3,20 +3,25 @@
 import pytest
 
 # Reached without being a member of the team. A new address goes here only on purpose.
-PUBLIC = {
+OPEN = {
     "/api/health",
     "/api/ready",
     "/api/auth/status",
     "/api/auth/setup",
     "/api/auth/login",
     "/api/auth/logout",
+    "/api/auth/me",
+    "/api/auth/password",
+    "/api/my",
+    "/api/my/jobs/{job_id}",
+    "/api/my/files/{file_id}/content",
 }
 
 
 def team_routes(app):
     """Every (method, address) of the API that is kept for the team."""
     for path, methods in app.openapi()["paths"].items():
-        if path.startswith("/api/") and path not in PUBLIC:
+        if path.startswith("/api/") and path not in OPEN:
             yield from ((method.upper(), path) for method in methods)
 
 
