@@ -6,7 +6,7 @@ import {
   type SkuProduct,
 } from "./features/projects/sku-products";
 import { layerBoxes } from "./pallet-engine";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Line, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
@@ -35,6 +35,7 @@ import { usePlanZoom } from "./warehouse-zoom";
 import PlanEditor, { MeasureLayer } from "./WarehousePlanEditor";
 import { underlayLength, type Underlay } from "./warehouse-underlay";
 import type { Design, Measure } from "./warehouse-drag";
+import { ZoneFloor, ZonePlan } from "./WarehouseZones";
 import { createMheMotion, advanceMheMotion } from "./warehouse-motion";
 
 export { productColors };
@@ -817,7 +818,13 @@ export default function WarehouseStudyView({
   design,
   underlay,
   measure,
+  tracing = false,
+  planLayer,
 }: {
+  /** Shows the imported plan at every stage, not only with the racking. */
+  tracing?: boolean;
+  /** Drawn over the 2D plan, in feet: the editor of the zones. */
+  planLayer?: (svg: RefObject<SVGSVGElement | null>) => ReactNode;
   measure?: Measure;
   underlay?: Underlay | null;
   design?: Design;
@@ -872,7 +879,8 @@ export default function WarehouseStudyView({
             showWalls,
           }}
         />
-        {underlay && stage === "storage" && <PlanFloor underlay={underlay} />}
+        <ZoneFloor zones={study.zones} />
+        {underlay && (tracing || stage === "storage") && <PlanFloor underlay={underlay} />}
         {design && stage === "storage" && <DesignLayer study={study} design={design} />}
         {showInfo && stage === "storage" && <SceneInfo study={study} topOf={(levels) => levels * levelPitch(study.products[0], study.system)} />}
       </Canvas>
@@ -931,6 +939,7 @@ export default function WarehouseStudyView({
             </g>
           );
         })}
+      <ZonePlan study={study} />
       {showClearances &&
         g.columns.map((c, i) => (
           <rect
@@ -942,7 +951,7 @@ export default function WarehouseStudyView({
             fill="#c49e85"
           />
         ))}
-      {underlay && stage === "storage" && (
+      {underlay && (tracing || stage === "storage") && (
         <image href={underlay.src} x={underlay.x} y={underlay.z} width={underlay.width} height={underlayLength(underlay)} opacity={underlay.opacity} preserveAspectRatio="none" />
       )}
       {stage === "storage" &&
@@ -1082,7 +1091,8 @@ export default function WarehouseStudyView({
         ))}
       {design && stage === "storage" && <PlanEditor study={study} design={design} svg={planSvg} />}
       {showInfo && stage === "storage" && <PlanInfo study={study} />}
-      {measure && stage === "storage" && <MeasureLayer measure={measure} size={Math.max(b.width, b.length)} svg={planSvg} />}
+      {planLayer?.(planSvg)}
+      {measure && (tracing || stage === "storage") && <MeasureLayer measure={measure} size={Math.max(b.width, b.length)} svg={planSvg} />}
     </svg>
     </div>
   );

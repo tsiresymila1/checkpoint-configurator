@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { Building, Tunnel } from "./warehouse-study";
+import type { Building, Tunnel, Zone } from "./warehouse-study";
 import { FileUp, Grid3x3, Ruler, Shield, Sparkles, Trash2 } from "lucide-react";
 import { api, ApiError, json } from "@/api";
 import { applyFindings, type PlanFindings } from "./warehouse-ai";
@@ -85,7 +85,7 @@ export function usePlanMeasure() {
 export type PlanHost = Pick<ReturnType<typeof usePlanMeasure>, "measure" | "askView" | "applyScale"> & {
   setMeasure: (next: { points: Points } | null) => void;
   /** Sizes the building from the plan; `zones` are the areas to keep free of racking. */
-  applyPlan: (building: Building, zones: Tunnel[]) => void;
+  applyPlan: (building: Building, zones: Tunnel[], areas: Zone[]) => void;
   /** Whether this screen can keep those areas free. */
   keepsZones: boolean;
 };
@@ -210,7 +210,7 @@ function PlanReading({ plan, host: d, study }: { plan: ReturnType<typeof useUnde
   }
   function apply() {
     const result = applyFindings(study, u, found!, size.width, size.length);
-    d.applyPlan(result.building, result.zones);
+    d.applyPlan(result.building, result.zones, result.areas);
     plan.setUnderlay(result.plan);
     setFound(null);
   }

@@ -63,7 +63,16 @@ export type Study = {
   rowsKey?: string;
   /** Tunnels through the racking: no bay is placed where one passes. */
   tunnels?: Tunnel[];
+  /** Areas of the floor used for something else than storage: no bay is placed there. */
+  zones?: Zone[];
+  /** The aisle asked for (ft). Absent: the one of the truck. */
+  aisle?: number;
+  /** Rows of a one-sided system drawn back to back, with no column standing in an aisle. Absent: one aisle for each row. */
+  paired?: boolean;
 };
+export type ZoneKind = "staging" | "office" | "mechanical" | "picking" | "packing" | "other";
+/** A rectangle of the floor, in feet: x across the width, z along the length. */
+export type Zone = { id: string; kind: ZoneKind; name: string; x: number; z: number; width: number; length: number };
 /** One row of racks the designer placed: x across the width, z0..z1 along the length, in feet. */
 export type RackRow = {
   id: string;
@@ -163,6 +172,18 @@ export const trucks = [
     floor: "Specialist floor flatness and guidance required",
   },
 ];
+/** The truck of a study, with the aisle asked for. */
+export const truckOf = (s: Study) => {
+  const truck = trucks.find((t) => t.id === s.truck)!;
+  return s.aisle ? { ...truck, aisle: s.aisle } : truck;
+};
+/** The end of the zones a rectangle would touch, along the building; undefined when it touches none. `room` is kept free around them. */
+export function zoneEnd(s: Study, x: number, z: number, width: number, depth: number, room = 0) {
+  const ends = (s.zones ?? [])
+    .filter((a) => x < a.x + a.width + room - 1e-6 && x + width > a.x - room + 1e-6 && z < a.z + a.length + room - 1e-6 && z + depth > a.z - room + 1e-6)
+    .map((a) => a.z + a.length + room);
+  return ends.length ? Math.max(...ends) : undefined;
+}
 export const systems = [
   "Single Selective",
   "Double Deep",
@@ -410,7 +431,7 @@ export function rackShelves(p: Product, height: number, lift: number) {
 export function autoLayout(s: Study) {
   const b = s.building,
     building = buildingResult(b),
-    t = trucks.find((x) => x.id === s.truck)!,
+    t = truckOf(s),
     bays: Bay[] = [],
     warnings: string[] = [],
     rules = storageRules[s.system],
@@ -460,6 +481,7 @@ export function autoLayout(s: Study) {
     aisleArea = 0,
     aisles = 0;
   const collides = (x: number, z: number, width: number, depth: number) => {
+    if (zoneEnd(s, x, z, width, depth, t.aisle) !== undefined) return true;
     const hx = b.columnWidth / 2 + b.columnGap,
       hz = b.columnDepth / 2 + b.columnGap;
     for (
@@ -584,6 +606,12 @@ export function autoLayout(s: Study) {
             z + lengthOf(wide ?? 1) <= b.length - b.back + 1e-8 &&
             bays.length < 25000
           ) {
+            // Past a zone, with an aisle left around it.
+            const past = zoneEnd(s, x, z, faceDepth, lengthOf(wide ?? 1), t.aisle);
+            if (past !== undefined) {
+              z = past;
+              continue;
+            }
             const shortFirst =
                 p.mode === "single" ||
                 (p.mode === "auto" && plan.remaining <= stored),
@@ -664,7 +692,11 @@ export function autoLayout(s: Study) {
         );
     aisles = accessAisles.length;
     aisleArea = accessAisles.reduce((n, a) => n + a.width * a.depth, 0);
-  } else
+  } else {
+    const pairs = !!s.paired && rules.accessSides === 1,
+      flue = 0.5;
+    let second = false;
+    if (pairs) cursor += t.aisle;
     for (const [index, p] of s.products.entries()) {
       const a = allocations[index],
         cellDepth = Math.max(p.length, p.palletLength) / 12 + 0.5,
@@ -704,8 +736,22 @@ export function autoLayout(s: Study) {
       while (
         remaining > 0 &&
         bays.length < 25000 &&
-        cursor + depth + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
+        cursor + depth * (pairs && !second ? 2 : 1) + t.aisle * rules.accessSides <= b.width - b.right + 1e-8
       ) {
+        if (pairs) {
+          const before = second ? depth : 2 * depth + flue,
+            margin = b.columnWidth / 2 + b.columnGap,
+            column = building.columns.find((c) => c.x > b.left && c.x < b.width - b.right && c.x > cursor + before - margin && c.x < cursor + before + t.aisle + margin);
+          if (column) {
+            cursor = Math.max(cursor + 0.15, column.x + margin + 0.05 - before);
+            continue;
+          }
+          if (!row) {
+            accessAisles.push({ x: cursor - t.aisle, z: b.front, width: t.aisle, depth: Math.max(0, building.usableLength), row: 1, side: "service" });
+            aisles++;
+            aisleArea += t.aisle * Math.max(0, building.usableLength);
+          }
+        }
         if (rules.accessSides === 2) {
           accessAisles.push({
             x: cursor,
@@ -725,6 +771,11 @@ export function autoLayout(s: Study) {
           let z = b.front;
           z + pitch <= b.length - b.back + 1e-8 && bays.length < 25000;
         ) {
+          const past = zoneEnd(s, cursor, z, depth, pitch, t.aisle);
+          if (past !== undefined) {
+            z = past;
+            continue;
+          }
           const desired = rules.singleChannel || p.mode === "single" ? 1 : 2;
           let count = desired;
           const fits = (n: number) =>
@@ -767,17 +818,23 @@ export function autoLayout(s: Study) {
           a.allocated += allocated;
           z += count * pitch;
         }
-        accessAisles.push({
-          x: cursor + depth,
-          z: b.front,
-          width: t.aisle,
-          depth: Math.max(0, building.usableLength),
-          row,
-          side: rules.accessSides === 2 ? "unloading" : "service",
-        });
-        cursor += depth + t.aisle;
-        aisles++;
-        aisleArea += t.aisle * Math.max(0, building.usableLength);
+        if (pairs && !second) {
+          second = true;
+          cursor += depth + flue;
+        } else {
+          second = false;
+          accessAisles.push({
+            x: cursor + depth,
+            z: b.front,
+            width: t.aisle,
+            depth: Math.max(0, building.usableLength),
+            row,
+            side: rules.accessSides === 2 ? "unloading" : "service",
+          });
+          cursor += depth + t.aisle;
+          aisles++;
+          aisleArea += t.aisle * Math.max(0, building.usableLength);
+        }
         if (!placed)
           warnings.push(
             `${p.name}: row ${row} blocked by columns or bay dimensions.`,
@@ -788,6 +845,7 @@ export function autoLayout(s: Study) {
           `${p.name}: ${remaining.toLocaleString("en-CA")} positions missing.`,
         );
     }
+  }
   const capacity = bays.reduce((n, x) => n + x.positions, 0),
     allocated = bays.reduce((n, x) => n + x.allocated, 0),
     demand = s.products.reduce((n, p) => n + p.demand, 0);
@@ -884,7 +942,7 @@ export function clientReport(s: Study, name: string) {
 
 /** What a hand-placed layout is tied to: when the building, the system or the truck changes, the rows are drawn again.
  *  Products can be edited without losing the rows: a row that no longer fits is marked, not erased. */
-export const rowsKey = (s: Study) => JSON.stringify([s.building, s.system, s.truck]);
+export const rowsKey = (s: Study) => JSON.stringify([s.building, s.system, s.truck, ...(s.zones?.length || s.aisle ? [s.zones ?? [], s.aisle ?? 0] : []), ...(s.paired ? ["paired"] : [])]);
 
 /** Does a rectangle (x across, z along, feet) hit a column or its clearance? */
 export function collider(b: Building) {
@@ -959,12 +1017,16 @@ const gapAhead = (row: RackRow, z: number, len: number) => (row.gaps ?? []).some
 /** The racks of a layout placed by hand: the same bays, levels and rules as the generated layout, on the rows as drawn. */
 function manualLayout(s: Study): ReturnType<typeof autoLayout> {
   const b = s.building,
-    t = trucks.find((x) => x.id === s.truck)!,
+    t = truckOf(s),
     rules = storageRules[s.system],
     rows = s.rows ?? [],
     selective = s.system === "Single Selective",
     columns = collider(b),
-    tunnels = (s.tunnels ?? []).filter((t) => !t.clear).map(tunnelRect),
+    // A zone empties the racking as a tunnel without a height does.
+    tunnels = [
+      ...(s.tunnels ?? []).filter((t) => !t.clear).map(tunnelRect),
+      ...(s.zones ?? []).map((a) => ({ x0: a.x, x1: a.x + a.width, z0: a.z, z1: a.z + a.length })),
+    ],
     passages = (s.tunnels ?? []).filter((t) => !!t.clear).map((t) => ({ ...tunnelRect(t), clear: t.clear! })),
     bays: Bay[] = [],
     warnings: string[] = [],

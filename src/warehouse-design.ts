@@ -1,4 +1,4 @@
-import { autoLayout, rowName, buildingResult, bayHeight, bayShelves, collider, layout as floorLayout, floorBay, floorRect, rowBox, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, trucks, tunnelRect, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
+import { autoLayout, truckOf, zoneEnd, rowName, buildingResult, bayHeight, bayShelves, collider, layout as floorLayout, floorBay, floorRect, rowBox, decked, levelLimit, nearestCell, palletCells, rowConflicts, rowSpec, rowsKey, tunnelRect, type Bay, type BayEdit, type RackRow, type Shelf, type Study, type Tunnel } from "./warehouse-study.ts";
 
 /** The bays of a layout in the frame of their rows (a turned row's bays keep x across, z along): the frame these rules edit in. */
 const layout = (s: Study) => floorLayout(s, true);
@@ -14,7 +14,7 @@ const SNAP = 2;
 const round = (n: number, to = STEP) => Math.round(n / to) * to;
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `row-${Math.random().toString(36).slice(2)}`);
 const widthOf = (s: Study, r: RackRow) => rowSpec(s, r.productId).width;
-const aisleOf = (s: Study) => trucks.find((t) => t.id === s.truck)?.aisle ?? 9;
+const aisleOf = (s: Study) => truckOf(s)?.aisle ?? 9;
 
 /** The generated layout, as rows to edit. */
 export function autoRows(s: Study): RackRow[] {
@@ -27,7 +27,18 @@ export function autoRows(s: Study): RackRow[] {
     x: Math.min(...group.map((x) => x.x)),
     z0: Math.min(...group.map((x) => x.z)),
     z1: Math.max(...group.map((x) => x.z + x.depth)),
+    ...zoneGaps(s, group),
   }));
+}
+/** Where a row goes past a zone, the aisle around the zone stays free too. */
+function zoneGaps(s: Study, group: Bay[]): { gaps?: NonNullable<RackRow["gaps"]> } {
+  if (!s.zones?.length) return {};
+  const sorted = [...group].sort((a, b) => a.z - b.z),
+    gaps = sorted.slice(1).flatMap((bay, i) => {
+      const from = sorted[i].z + sorted[i].depth;
+      return zoneEnd(s, bay.x, from, bay.width, bay.z - from, aisleOf(s)) !== undefined ? [{ z0: from, z1: bay.z }] : [];
+    });
+  return gaps.length ? { gaps } : {};
 }
 
 /** Rows ready to edit for this study, drawn again when the inputs behind them changed. */

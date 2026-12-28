@@ -1,5 +1,5 @@
 import { underlayLength, type Underlay } from "./warehouse-underlay.ts";
-import type { Building, Study, Tunnel } from "./warehouse-study.ts";
+import type { Building, Study, Tunnel, Zone } from "./warehouse-study.ts";
 
 /** What the AI read on a plan. Boxes are in thousandths of the picture. It is a proposal: nothing is
  *  changed until the user applies it. */
@@ -46,5 +46,11 @@ export function applyFindings(study: Study, plan: Underlay, found: PlanFindings,
       z1 = clamp((zone.box.y1 - box.y0) * scaleZ, 0, l);
     return { id: `ai-${i}-${Math.round(x0)}-${Math.round(z0)}`, x: x0, z: z0, length: x1 - x0, width: z1 - z0, dir: "x" as const };
   });
-  return { building, plan: placed, zones: zones.filter((t) => t.length >= 2 && t.width >= 2) };
+  // The same areas with what they are, for the screens that keep zones.
+  const areas: Zone[] = zones.map((t, i) => {
+    const { kind, label } = found.zones[i];
+    return { id: t.id, kind: kind === "office" ? "office" : kind === "obstacle" ? "other" : "staging", name: label || kind, x: t.x, z: t.z, width: t.length, length: t.width };
+  });
+  const large = (n: { length: number; width: number }) => n.length >= 2 && n.width >= 2;
+  return { building, plan: placed, zones: zones.filter(large), areas: areas.filter(large) };
 }

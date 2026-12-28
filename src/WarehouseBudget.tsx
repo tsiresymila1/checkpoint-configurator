@@ -12,7 +12,10 @@ export default function WarehouseBudget({
   onChange,
   onValue,
   parts = [],
+  shared = false,
 }: {
+  /** The rates travel with the share link of the study. */
+  shared?: boolean;
   /** What has to be ordered for the layout; empty when a product has no configuration linked. */
   parts?: Array<{ key: string; label: string; spec: string; qty: number }>;
   study: Study;
@@ -285,8 +288,10 @@ export default function WarehouseBudget({
       </dl>
       <p className="study-note">
         Each percentage applies to the same subtotal. Storage uses generated
-        physical positions. Rates are stored separately from technical inputs
-        and excluded from member API responses and client exports.
+        physical positions.{" "}
+        {shared
+          ? "These rates are examples until you change them. They travel with the link you share, but not in the PDF report."
+          : "Rates are stored separately from technical inputs and excluded from member API responses and client exports."}
       </p>
     </>
   );

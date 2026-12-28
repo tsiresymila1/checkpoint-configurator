@@ -20,8 +20,9 @@ const inches = (feet: number) => Math.round(feet * 1200) / 100;
 
 const money = (n: number) => n.toLocaleString("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
 
-/** The state of the design mode: the rows, the selection, the history and every edit made on them. */
-export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Study>>, active: boolean, rate = 0) {
+/** The state of the design mode: the rows, the selection, the history and every edit made on them.
+ *  `basic` leaves out the keys of the drawing aids (snap, ortho), which Warehouse Wizard Lite does not show. */
+export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Study>>, active: boolean, rate = 0, basic = false) {
   type Snap = { rows: RackRow[]; tunnels: Tunnel[] };
   const [selected, setSelected] = useState<string[]>([]),
     [tunnelId, setTunnelId] = useState<string | null>(null),
@@ -411,6 +412,7 @@ export function useRowDesign(study: Study, setStudy: Dispatch<SetStateAction<Stu
       if (mod && key === "z") (e.preventDefault(), e.shiftKey ? redo() : undo());
       else if (mod && key === "y") (e.preventDefault(), redo());
       else if (mod && key === "a") (e.preventDefault(), setSelected((s.rows ?? []).map((r) => r.id)));
+      else if (basic && (key === "f8" || (!mod && key === "s"))) return;
       else if (!mod && key === "s") (e.preventDefault(), toggleSnap());
       else if (key === "f8") (e.preventDefault(), toggleOrtho());
       else if (pickedBay && (key === "delete" || key === "backspace")) (e.preventDefault(), deletePicked());
