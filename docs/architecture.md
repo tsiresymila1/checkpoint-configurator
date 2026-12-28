@@ -70,6 +70,7 @@ clients ─┬─ users.client_id          (the accounts of the client)
          └─ jobs ─┬─ job_access       (who can open it)
                   ├─ projects.job_id  (its designs)
                   ├─ job_stages
+                  ├─ job_tasks        (internal work, never seen by a client)
                   └─ job_systems
 ```
 
@@ -77,7 +78,6 @@ Next, one pull request each:
 
 | Table | Holds | Seen by the client |
 |---|---|---|
-| `job_tasks` | The internal work | Never |
 | `job_files` | Documents, videos, 3D models | Once published |
 | `job_issues`, `job_issue_messages` | Problems reported on the site | Yes |
 | `job_events` | The history of the site, with photos | Once published |

@@ -1,5 +1,6 @@
 from collections import defaultdict
 
+from sqlalchemy import update
 from sqlmodel import Session, col, select
 
 from backend.core.clock import today
@@ -8,6 +9,7 @@ from backend.core.transactions import transactional
 from backend.features.jobs.stages.models import JobStage
 from backend.features.jobs.stages.progress import is_late, states
 from backend.features.jobs.stages.schemas import StageRead, StageWrite
+from backend.features.jobs.tasks.models import JobTask
 
 STANDARD_STAGES = (
     "Design and drawings",
@@ -77,7 +79,10 @@ def move_stage(session: Session, job_id: str, stage_id: str, direction: str) -> 
 
 @transactional
 def delete_stage(session: Session, job_id: str, stage_id: str) -> None:
-    session.delete(_get(session, job_id, stage_id))
+    """Its tasks are kept, without a stage."""
+    stage = _get(session, job_id, stage_id)
+    session.exec(update(JobTask).where(col(JobTask.stage_id) == stage_id).values(stage_id=None))
+    session.delete(stage)
 
 
 def _get(session: Session, job_id: str, stage_id: str) -> JobStage:

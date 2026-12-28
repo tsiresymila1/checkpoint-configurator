@@ -7,6 +7,7 @@ from backend.features.clients.schemas import ClientRead
 from backend.features.jobs.designs.schemas import DesignRead
 from backend.features.jobs.stages.schemas import StageRead
 from backend.features.jobs.systems.schemas import SystemRead
+from backend.features.jobs.tasks.schemas import TaskRead
 from backend.features.jobs.team.schemas import Person
 
 
@@ -55,3 +56,4 @@ class JobRead(BaseModel):
     systems: list[SystemRead]
     designs: list[DesignRead]
     team: list[Person]
+    tasks: list[TaskRead]

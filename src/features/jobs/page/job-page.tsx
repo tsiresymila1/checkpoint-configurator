@@ -6,6 +6,7 @@ import { readJob } from "@/features/jobs/job-api";
 import StageTrack from "@/features/jobs/stages/stage-track";
 import StagesPanel from "@/features/jobs/stages/stages-panel";
 import SystemsPanel from "@/features/jobs/systems/systems-panel";
+import TasksPanel from "@/features/jobs/tasks/tasks-panel";
 import TeamPanel from "@/features/jobs/team/team-panel";
 import type { Job } from "@/features/jobs/types";
 
@@ -29,7 +30,10 @@ export default function JobPage() {
       <JobHeader job={job} onChange={setJob} />
       <StageTrack stages={job.stages} />
       <div className="mt-10 grid items-start gap-10 xl:grid-cols-[1.7fr_1fr]">
-        <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
+        <div className="grid gap-10">
+          <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
+          <TasksPanel jobId={job.id} tasks={job.tasks} stages={job.stages} onChange={(tasks) => change({ tasks })} />
+        </div>
         <div className="grid gap-10">
           <DesignsPanel jobId={job.id} designs={job.designs} onChange={(designs) => change({ designs })} />
           <SystemsPanel jobId={job.id} systems={job.systems} onChange={(systems) => change({ systems })} />
