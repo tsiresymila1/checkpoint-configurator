@@ -11,6 +11,7 @@ from backend.features.jobs.models import Job
 from backend.features.jobs.schemas import JobPage, JobRead, JobRow, JobWrite
 from backend.features.jobs.stages.service import list_stages, stages_by_job
 from backend.features.jobs.systems.service import list_systems
+from backend.features.jobs.tasks.service import list_tasks
 from backend.features.jobs.team.service import list_team
 from backend.features.users.schemas import UserRead
 
@@ -53,6 +54,7 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
         systems=list_systems(session, job_id),
         designs=list_designs(session, user.id, job_id),
         team=list_team(session, job_id),
+        tasks=list_tasks(session, job_id),
     )
 
 

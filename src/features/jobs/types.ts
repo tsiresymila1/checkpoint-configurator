@@ -13,6 +13,7 @@ export type Job = {
   systems: System[];
   designs: Design[];
   team: Choice[];
+  tasks: Task[];
 };
 
 export type JobRow = {
@@ -34,6 +35,18 @@ export type Stage = {
   planned_on: string | null;
   done_on: string | null;
   state: "done" | "current" | "next";
+  late: boolean;
+};
+
+/** Internal work of the team. */
+export type Task = {
+  id: string;
+  title: string;
+  note: string;
+  status: "todo" | "doing" | "done";
+  due_on: string | null;
+  stage_id: string | null;
+  assignee: Choice | null;
   late: boolean;
 };
 

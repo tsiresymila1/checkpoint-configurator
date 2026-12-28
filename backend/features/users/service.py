@@ -1,4 +1,4 @@
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -90,6 +90,7 @@ def delete_users(session: Session, ids: list[str]):
         McpOAuthFlow,
     )
     from backend.features.jobs.models import JobAccess
+    from backend.features.jobs.tasks.models import JobTask
     from backend.features.projects.models import Project, ProjectMember
 
     principal = session.info["principal"]
@@ -118,6 +119,7 @@ def delete_users(session: Session, ids: list[str]):
     )
     session.exec(delete(ProjectMember).where(ProjectMember.user_id.in_(ids)))
     session.exec(delete(JobAccess).where(JobAccess.user_id.in_(ids)))
+    session.exec(update(JobTask).where(JobTask.assignee_id.in_(ids)).values(assignee_id=None))
     tids = [t.id for t in threads]
     session.exec(delete(ChatCall).where(ChatCall.thread_id.in_(tids)))
     session.exec(delete(ChatMessage).where(ChatMessage.thread_id.in_(tids)))
