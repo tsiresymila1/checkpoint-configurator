@@ -3,6 +3,7 @@ import type { Job, JobRow } from "@/features/jobs/types";
 
 export type JobInput = {
   client_id: string;
+  new_client: string;
   deal: string;
   name: string;
   description: string;

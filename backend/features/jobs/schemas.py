@@ -9,7 +9,10 @@ from backend.features.jobs.systems.schemas import SystemRead
 
 
 class JobWrite(Payload):
-    client_id: str
+    """The client is an existing one, or the name of a new one."""
+
+    client_id: str = ""
+    new_client: Line = ""
     deal: Name
     name: Name
     description: Paragraph = ""
