@@ -117,7 +117,7 @@ export default function SystemConfiguratorPage() {
           <p>
             {project
               ? `Build the storage system for “${project.name}” bay by bay. Its SKU Wizard products are the loads; the configuration is saved with the project.`
-              : "Build a storage system bay by bay. Open a project to load its SKU Wizard products and keep the configuration."}
+              : "Build a storage system bay by bay. Open a design to load its SKU Wizard products and keep the configuration."}
           </p>
         </div>
         <div className="system-configurator-heading-actions">
@@ -137,7 +137,7 @@ export default function SystemConfiguratorPage() {
       </div>
       {!project && (
         <p className="system-note">
-          <Link to="/workspaces">Choose a project</Link> to use its SKUs and save the configuration.
+          <Link to="/workspaces">Choose a design</Link> to use its SKUs and save the configuration.
         </p>
       )}
       <SystemConfigurator

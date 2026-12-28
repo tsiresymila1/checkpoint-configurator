@@ -130,7 +130,7 @@ export default function WorkspaceRow({
                 }}
               >
                 <Trash2 size={15} />
-                Delete project
+                Delete design
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

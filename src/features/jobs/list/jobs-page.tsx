@@ -27,7 +27,7 @@ export default function JobsPage() {
     <div className="workspace-page">
       <div className="workspace-page-title">
         <div>
-          <h1>Client projects</h1>
+          <h1>Projects</h1>
           <p>Every project, from the first drawing to the handover.</p>
         </div>
         {user?.role === "admin" && (

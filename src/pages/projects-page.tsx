@@ -95,22 +95,22 @@ export default function ProjectsPage() {
     <div className="workspace-page">
       <div className="workspace-page-title">
         <div>
-          <h1>Projects</h1>
+          <h1>Designs</h1>
           <p>
             Warehouse concepts, pallet plans and the people working on them.
           </p>
         </div>
         <Button onClick={() => setAdding(true)}>
           <Plus size={16} />
-          New project
+          New design
         </Button>
       </div>
       <div className="workspace-list-toolbar">
         <div className="workspace-search">
           <Search size={17} />
           <Input
-            aria-label="Search projects"
-            placeholder="Search projects..."
+            aria-label="Search designs"
+            placeholder="Search designs..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -119,7 +119,7 @@ export default function ProjectsPage() {
           />
         </div>
         <span>
-          {projects.length} project{projects.length === 1 ? "" : "s"}
+          {projects.length} design{projects.length === 1 ? "" : "s"}
         </span>
       </div>
       {zohoProject && (
@@ -159,7 +159,7 @@ export default function ProjectsPage() {
       <div className="workspace-list selectable-list">
         <div className="workspace-list-head">
           <SelectionCheckbox
-            label="Select projects on this page"
+            label="Select designs on this page"
             checked={
               eligible.length > 0 &&
               eligible.every((p) => selected.includes(p.id))
@@ -177,7 +177,7 @@ export default function ProjectsPage() {
               )
             }
           />
-          <span>Project</span>
+          <span>Design</span>
           <span>Tools saved</span>
           <span>Access</span>
           <span />
@@ -207,23 +207,23 @@ export default function ProjectsPage() {
           <div className="workspace-empty">
             <h2>
               {query
-                ? "No matching projects"
+                ? "No matching designs"
                 : "Your next warehouse starts here"}
             </h2>
             <p>
               {query
-                ? "Try another project name."
-                : "Create a project to keep your warehouse and pallet settings together."}
+                ? "Try another design name."
+                : "Create a design to keep your warehouse and pallet settings together."}
             </p>
             {!query && (
-              <Button onClick={() => setAdding(true)}>Create project</Button>
+              <Button onClick={() => setAdding(true)}>Create design</Button>
             )}
           </div>
         )}
       </div>
       <Pagination
         total={filtered.length}
-        label="Projects"
+        label="Designs"
         busy={busy || bulkBusy}
         {...pagination}
       />
@@ -235,7 +235,7 @@ export default function ProjectsPage() {
       >
         <DialogContent className="workspace-rename-dialog">
           <DialogHeader>
-            <DialogTitle>Rename project</DialogTitle>
+            <DialogTitle>Rename design</DialogTitle>
             <DialogDescription>
               Update the name for everyone in this project.
             </DialogDescription>
@@ -256,7 +256,7 @@ export default function ProjectsPage() {
               }}
             >
               <label>
-                Project name
+                Design name
                 <Input
                   autoFocus
                   required
@@ -297,9 +297,9 @@ export default function ProjectsPage() {
         onOpenChange={(value) => {
           if (!value) setDeleting(null);
         }}
-        title="Delete project?"
+        title="Delete design?"
         description={`Deleting "${deleting?.name ?? ""}" permanently removes its saved settings, files and shared access.`}
-        confirmLabel="Delete project"
+        confirmLabel="Delete design"
         destructive
         busy={busy}
         error={actionError}

@@ -22,10 +22,10 @@ export default function AnalysisPage() {
   if (!project)
     return (
       <div className="main-content">
-        <h1>Choose a project</h1>
-        <p>Open or create a project to use this tool.</p>
+        <h1>Choose a design</h1>
+        <p>Open or create a design to use this tool.</p>
         <Link to="/workspaces" className="workspace-empty-link">
-          Go to projects
+          Go to designs
         </Link>
       </div>
     );

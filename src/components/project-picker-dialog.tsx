@@ -64,10 +64,10 @@ export default function ProjectPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="modal project-picker">
         <DialogHeader>
-          <DialogTitle>Choose a project</DialogTitle>
+          <DialogTitle>Choose a design</DialogTitle>
           <DialogDescription>
-            {tool} works on a project.
-            {zohoOnly ? " Only the projects made from Zoho are listed." : ""}
+            {tool} works on a design.
+            {zohoOnly ? " Only the designs made from Zoho are listed." : ""}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -75,8 +75,8 @@ export default function ProjectPickerDialog({
             <div className="workspace-search project-picker-search">
               <Search size={17} />
               <Input
-                aria-label="Search projects"
-                placeholder="Search projects..."
+                aria-label="Search designs"
+                placeholder="Search designs..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -85,11 +85,11 @@ export default function ProjectPickerDialog({
           {!eligible.length ? (
             <p>
               {zohoOnly
-                ? "No project was made from Zoho yet. Create one from a deal in Projects."
-                : "You have no project yet. Create one in Projects."}
+                ? "No design was made from Zoho yet. Create one from a deal in Designs."
+                : "You have no design yet. Create one in Designs."}
             </p>
           ) : (
-            <ul className="project-picker-list" role="listbox" aria-label="Projects">
+            <ul className="project-picker-list" role="listbox" aria-label="Designs">
               {ordered.map((p) => (
                 <li key={p.id}>
                   <button
@@ -116,7 +116,7 @@ export default function ProjectPickerDialog({
                   </button>
                 </li>
               ))}
-              {!ordered.length && <li className="project-picker-empty">No project matches.</li>}
+              {!ordered.length && <li className="project-picker-empty">No design matches.</li>}
             </ul>
           )}
         </DialogBody>

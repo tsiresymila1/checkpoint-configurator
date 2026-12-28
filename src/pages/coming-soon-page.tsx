@@ -18,7 +18,7 @@ export default function ComingSoonPage() {
         <p>{tool.blurb}</p>
         <p className="coming-soon-note">This tool is being built. It will appear here as soon as it is ready.</p>
         <Button asChild variant="outline">
-          <Link to="/workspaces">Back to projects</Link>
+          <Link to="/workspaces">Back to designs</Link>
         </Button>
       </div>
     </div>

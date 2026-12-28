@@ -118,7 +118,7 @@ function AppLayout() {
     (location.pathname === "/chat"
       ? "Chat"
       : location.pathname.startsWith("/projects")
-      ? "Client projects"
+      ? "Projects"
       : location.pathname === "/client-portal"
       ? "Client portal"
       : location.pathname.endsWith("/pallet-calculator")
@@ -136,13 +136,11 @@ function AppLayout() {
               : location.pathname === "/admin/connections"
                 ? "Administration / Connections"
                 : location.pathname === "/workspaces"
-                  ? "Projects"
+                  ? "Designs"
                   : "My profile");
-  // Actions on the current project make no sense on the project list or the global chat.
-  const showProjectActions =
-    project &&
-    location.pathname !== "/chat" &&
-    location.pathname !== "/workspaces";
+  // The current design has no place on the lists of projects and designs, nor on the global chat.
+  const onList = /^\/(projects(\/|$)|workspaces$)/.test(location.pathname);
+  const showProjectActions = project && location.pathname !== "/chat" && !onList;
   async function logout() {
     setSigningOut(true);
     setLogoutError("");
@@ -173,21 +171,21 @@ function AppLayout() {
         <Link
           className="brand mobile-app-brand"
           to="/workspaces"
-          aria-label="CPG Studio projects"
+          aria-label="CPG Studio designs"
         >
           <CpgBrand />
         </Link>
         <div className="appbar-context">
-          {location.pathname === "/workspaces" ? null : location.pathname !==
+          {onList ? null : location.pathname !==
             "/chat" ? (
             <label className="workspace-switch">
               <FolderOpen size={16} />
               <Select
-                aria-label="Current project"
+                aria-label="Current design"
                 className="workspace-select"
                 value={project?.id ?? ""}
                 disabled={busy || !projects.length}
-                placeholder="Choose a project"
+                placeholder="Choose a design"
                 onValueChange={(id) =>
                   void select(id).catch((e) => setError(e.message))
                 }
@@ -246,7 +244,7 @@ function AppLayout() {
                 </Link>
                 <Link to="/workspaces">
                   <FolderOpen size={16} />
-                  All projects
+                  All designs
                 </Link>
                 <button
                   disabled={signingOut}
@@ -294,7 +292,7 @@ function AppLayout() {
               variant="ghost"
               onClick={() => setConfirmReload(true)}
             >
-              Reload project
+              Reload design
             </Button>
           </div>
         )}
@@ -328,9 +326,9 @@ function AppLayout() {
       <ConfirmDialog
         open={confirmReload}
         onOpenChange={setConfirmReload}
-        title="Reload this project?"
+        title="Reload this design?"
         description="Unsaved changes will be discarded."
-        confirmLabel="Reload project"
+        confirmLabel="Reload design"
         destructive
         onConfirm={() => window.location.reload()}
       />

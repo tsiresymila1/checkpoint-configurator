@@ -24,8 +24,8 @@ The exact fields that leave CPG Studio are listed in `client_area/schemas.py`: t
 | In the code | On the screen | What it is |
 |---|---|---|
 | `Client` | Client | A company Checkpoint works for |
-| `Job` | Client project | One contract with a client, known by its deal number |
-| `Project` | Projects (older pages) | A design workspace. Several designs can belong to one job |
+| `Job` | Projects | One contract with a client, known by its deal number |
+| `Project` | Designs | A design workspace. Several designs can belong to one job |
 
 ## Folders
 

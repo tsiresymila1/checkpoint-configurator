@@ -173,9 +173,9 @@ export default function CreateProjectDialog({
     >
       <DialogContent className="modal create-project-dialog">
         <DialogHeader>
-          <DialogTitle>New project</DialogTitle>
+          <DialogTitle>New design</DialogTitle>
           <DialogDescription>
-            Create an independent project or make one from a Zoho CRM deal.
+            Create an independent design or make one from a Zoho CRM deal.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -200,7 +200,7 @@ export default function CreateProjectDialog({
             }}
           >
             <fieldset disabled={busy}>
-              <legend>Project source</legend>
+              <legend>Design source</legend>
               <label>
                 <input
                   type="radio"
@@ -212,7 +212,7 @@ export default function CreateProjectDialog({
                     setError("");
                   }}
                 />{" "}
-                Independent project
+                Independent design
               </label>
               <label>
                 <input
@@ -231,7 +231,7 @@ export default function CreateProjectDialog({
             </fieldset>
             {mode === "local" ? (
               <p className="form-note">
-                This project will have no Zoho association.
+                This design will have no Zoho association.
               </p>
             ) : (
               <>
@@ -307,7 +307,7 @@ export default function CreateProjectDialog({
                       <p>No deals were returned from Zoho CRM.</p>
                     )}
                     <p className="form-note">
-                      The project is linked to the deal. Its Client Data folder
+                      The design is linked to the deal. Its Client Data folder
                       is found in WorkDrive from the deal's pipeline and name.
                       Access depends on the read-only tools enabled in Zoho MCP.
                     </p>
@@ -325,9 +325,9 @@ export default function CreateProjectDialog({
             )}
             {(mode === "local" || selected) && (
               <label>
-                Project name
+                Design name
                 <Input
-                  aria-label="Project name"
+                  aria-label="Design name"
                   autoFocus={mode === "local"}
                   required
                   maxLength={120}
@@ -361,7 +361,7 @@ export default function CreateProjectDialog({
               (mode === "zoho" && (!cap?.deals || !selected))
             }
           >
-            {busy ? "Creating..." : "Create project"}
+            {busy ? "Creating..." : "Create design"}
           </Button>
         </DialogFooter>
       </DialogContent>

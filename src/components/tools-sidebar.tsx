@@ -1,7 +1,8 @@
 import { useProject } from "@/features/projects/project-provider";
 import { useAuth } from "@/features/auth/auth-provider";
 import CpgBrand from "@/components/cpg-brand";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { api } from "@/api";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import ProjectPickerDialog from "@/components/project-picker-dialog";
 import { SOON_TOOLS } from "@/features/coming-soon/tools";
@@ -59,6 +60,12 @@ export default function ToolsSidebar(p: Props) {
     new URLSearchParams(search).get("step") === "budget";
   const insideProject =
     /^\/workspaces\/[^/]+\/(?:configurator|system-configurator|pallet-calculator|data-analysis)$/.test(pathname);
+  // The older client portal is a separate site: only shown where this server is linked to it.
+  const [portalLinked, setPortalLinked] = useState(false);
+  useEffect(() => {
+    if (p.admin)
+      api<{ configured: boolean }>("/portal/status").then((s) => setPortalLinked(s.configured), () => undefined);
+  }, [p.admin]);
   const allowed = (tool: "configurator" | "pallet" | "chat" | "analysis" | "catalog") =>
     user?.role === "admin" || user?.tools.includes(tool);
   function content(compact: boolean, mobile = false) {
@@ -123,7 +130,7 @@ export default function ToolsSidebar(p: Props) {
         <Link
           to="/workspaces"
           className="sidebar-brand"
-          aria-label="CPG Studio projects"
+          aria-label="CPG Studio designs"
           onClick={() => p.onMobileOpenChange(false)}
         >
           <CpgBrand inverse />
@@ -154,7 +161,10 @@ export default function ToolsSidebar(p: Props) {
           </Button>
         </div>
         <nav aria-label="Navigation">
-          {item("Projects", "/workspaces", <FolderOpen size={18} />)}
+          {item("Projects", "/projects", <BriefcaseBusiness size={18} />, undefined, false, {
+            active: pathname.startsWith("/projects"),
+          })}
+          {item("Designs", "/workspaces", <FolderOpen size={18} />)}
         </nav>
         {/* The tools are all at the same level: the ones of a project open it. */}
         <nav className="tool-nav-group" aria-label="Tools">
@@ -195,8 +205,7 @@ export default function ToolsSidebar(p: Props) {
           {/* GeoView is not a sales or presentation tool: it sits with the general ones, next to Chat. */}
           {allowed("chat") &&
             item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
-          {item("Client projects", "/projects", <BriefcaseBusiness size={18} />)}
-          {p.admin && item("Client portal", "/client-portal", <Building2 size={18} />)}
+          {portalLinked && item("Client portal", "/client-portal", <Building2 size={18} />)}
           {allowed("chat") &&
             item("Chat", "/chat", <Sparkles size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
