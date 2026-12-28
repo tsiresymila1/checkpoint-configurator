@@ -18,7 +18,7 @@ function translate(language: Language, text: string, values: Record<string, stri
 
 /** "2026-12-28" written for the reader. The day is never moved by the time zone of the browser. */
 function writeDate(language: Language, day: string) {
-  const format = { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" } as const;
+  const format = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" } as const;
   return new Date(`${day}T00:00:00Z`).toLocaleDateString(`${language}-CA`, format);
 }
 
@@ -28,8 +28,14 @@ function writeSize(language: Language, bytes: number) {
   return language === "fr" ? size.replace(".", ",").replace("B", "o") : size;
 }
 
+/** 1250000 cents as "$12,500.00", or "12 500,00 $" in French. */
+function writeMoney(language: Language, cents: number) {
+  return new Intl.NumberFormat(`${language}-CA`, { style: "currency", currency: "CAD" }).format(cents / 100);
+}
+
 type Value = { language: Language; setLanguage: (language: Language) => void };
-const Context = createContext<Value | null>(null);
+/** In English outside the client area, where CPG Studio uses some of its parts. */
+const Context = createContext<Value>({ language: "en", setLanguage: () => undefined });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, choose] = useState(firstLanguage);
@@ -44,14 +50,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={{ language, setLanguage }}>{children}</Context.Provider>;
 }
 
+export type Translate = ReturnType<typeof useLanguage>["t"];
+
 export function useLanguage() {
   const value = useContext(Context);
-  if (!value) throw new Error("LanguageProvider is missing");
   const { language } = value;
   return {
     ...value,
     t: (text: string, values?: Record<string, string | number>) => translate(language, text, values),
     date: (day: string) => writeDate(language, day),
+    money: (cents: number) => writeMoney(language, cents),
     size: (bytes: number) => writeSize(language, bytes),
   };
 }

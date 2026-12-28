@@ -9,6 +9,8 @@
 !tsconfig.json
 !vite.config.ts
 !components.json
+!scripts/
+!scripts/copy-decoders.mjs
 !backend/
 !backend/**
 !src/

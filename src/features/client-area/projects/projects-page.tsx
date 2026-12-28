@@ -1,38 +1,40 @@
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
+import { useAuth } from "@/features/auth/auth-provider";
+import { useArea } from "@/features/client-area/area";
 import { useLanguage } from "@/features/client-area/language";
-import { useArea } from "@/features/client-area/layout/client-layout";
-import ProjectCard from "@/features/client-area/projects/project-card";
+import { isRunning } from "@/features/client-area/projects/progress";
+import ProjectTile from "@/features/client-area/projects/project-tile";
+import { isPartner } from "@/features/client-area/roles";
 import { matches } from "@/features/client-area/search";
-import { Empty } from "@/features/jobs/page/panel";
+import { Empty, Quiet } from "@/features/client-area/ui/card";
+import ListSearch from "@/features/client-area/ui/list-search";
+import PageHead from "@/features/client-area/ui/page-head";
+import Pager, { usePages } from "@/features/client-area/ui/pager";
 
 export default function ProjectsPage() {
+  const { user } = useAuth();
   const { t } = useLanguage();
-  const { jobs } = useArea();
+  const { jobs, company } = useArea();
   const [search, setSearch] = useState("");
-  const shown = jobs.filter((job) => matches(search, job.name, job.deal, job.city));
+  const found = jobs.filter((job) => matches(search, job.name, job.deal, job.city, job.client));
+  const { rows, ...pager } = usePages(
+    found.sort((a, b) => Number(isRunning(b)) - Number(isRunning(a))),
+    search,
+  );
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-        <h1 className="m-0">{t("Projects")}</h1>
-        {jobs.length > 5 && (
-          <Input
-            type="search"
-            aria-label={t("Search projects")}
-            placeholder={t("Search projects")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-11 w-full sm:w-72"
-          />
-        )}
-      </div>
-      {!jobs.length && <Empty>{t("No project yet. Your Checkpoint contact can give you access.")}</Empty>}
-      {jobs.length > 0 && !shown.length && <Empty>{t("Nothing matches your search.")}</Empty>}
-      <ul>
-        {shown.map((job) => (
-          <ProjectCard key={job.id} job={job} />
+      <PageHead title="Your projects" text={isPartner(user!) ? "Projects you work on, by client." : company} />
+      {!jobs.length && (
+        <Empty title="No project yet" text="Your company administrator or your Checkpoint contact can give you access." />
+      )}
+      {jobs.length > 6 && <ListSearch placeholder="Search projects" value={search} onChange={setSearch} />}
+      {jobs.length > 0 && !rows.length && <Quiet>{t("Nothing matches your search.")}</Quiet>}
+      <div className="stagger grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map((job) => (
+          <ProjectTile key={job.id} job={job} />
         ))}
-      </ul>
+      </div>
+      <Pager {...pager} />
     </>
   );
 }

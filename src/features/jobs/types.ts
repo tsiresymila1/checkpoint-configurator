@@ -7,6 +7,7 @@ export type Job = {
   name: string;
   description: string;
   city: string;
+  picture: string;
   delivered_on: string | null;
   client: Client;
   stages: Stage[];
@@ -15,6 +16,11 @@ export type Job = {
   team: Choice[];
   tasks: Task[];
   files: JobFile[];
+  notes: Note[];
+  issues: Issue[];
+  payments: Payment[];
+  events: SiteEvent[];
+  orders: Order[];
 };
 
 export type JobRow = {
@@ -39,12 +45,13 @@ export type Stage = {
   late: boolean;
 };
 
-/** Internal work of the team. */
+/** Work to do. Only the team sees it, unless it is shared with the client. */
 export type Task = {
   id: string;
   title: string;
   note: string;
   status: "todo" | "doing" | "done";
+  shared: boolean;
   due_on: string | null;
   stage_id: string | null;
   assignee: Choice | null;
@@ -63,6 +70,69 @@ export type JobFile = {
 };
 
 export type System = { id: string; name: string; quantity: string; detail: string };
+
+/** An instruction for the client. The client reads it once it is published. */
+export type Note = {
+  id: string;
+  job_id: string;
+  title: string;
+  text: string;
+  important: boolean;
+  published_on: string | null;
+};
+
+/** A problem reported on the site. `x` and `y` are the spot on the drawing, in percent. */
+export type Issue = {
+  id: string;
+  job_id: string;
+  author: string;
+  zone: string;
+  text: string;
+  photo: string;
+  file_id: string | null;
+  x: number | null;
+  y: number | null;
+  resolved: boolean;
+  reported_on: string;
+  messages: { author: string; by_team: boolean; text: string; written_on: string }[];
+  waiting_for: "client" | "team" | null;
+};
+
+export type Payment = {
+  id: string;
+  job_id: string;
+  stage_id: string | null;
+  label: string;
+  number: string;
+  cents: number;
+  due_on: string;
+  paid_on: string | null;
+  state: "paid" | "late" | "due";
+};
+
+/** What changed on the site one day. `photo` is the name of the picture, or empty. */
+export type SiteEvent = {
+  id: string;
+  job_id: string;
+  happened_on: string;
+  kind: string;
+  title: string;
+  text: string;
+  photo: string;
+  published: boolean;
+};
+
+export type Order = {
+  id: string;
+  job_id: string;
+  supplier_id: string;
+  supplier: string;
+  number: string;
+  title: string;
+  status: "sent" | "confirmed" | "delivered";
+  ordered_on: string;
+  file_ids: string[];
+};
 
 /** Something with a name, to choose in a list. */
 export type Choice = { id: string; name: string };

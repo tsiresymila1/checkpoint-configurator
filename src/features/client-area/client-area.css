@@ -1,0 +1,67 @@
+/* The look of the client portal. The class is on <html>, so that the windows opened over the page have it too. */
+html.client-area {
+  font-size: 16px;
+  --background: #f6f7f8;
+  --foreground: #1d324d;
+  --navy: #1d324d;
+  --primary: #1d324d;
+  --muted-foreground: #5a6a7e;
+  --border: #e1e5ea;
+  --frame: #f6f7f8;
+  --ui-card: #fff;
+  --ui-muted: #eef0f3;
+  --ui-accent: #eef0f3;
+  --ui-input: #d8dde4;
+  --ui-radius: 8px;
+  --ui-aqua-ink: #13756e;
+  --text-xs: 0.78125rem;
+  --sidebar-width: 0px;
+}
+html.client-area[data-theme="dark"] {
+  --background: #0e1621;
+  --foreground: #e7edf4;
+  --navy: #e7edf4;
+  --primary: #2ab0a6;
+  --muted-foreground: #9fb0c3;
+  --border: #26364b;
+  --frame: #0e1621;
+  --ui-card: #152131;
+  --ui-on-primary: #07211f;
+  --ui-muted: #1d2b3e;
+  --ui-accent: #1d2b3e;
+  --ui-input: #2c3e56;
+  --ui-aqua-ink: #63d3ca;
+}
+.client-area body {
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.55;
+  background: var(--background);
+}
+.client-area [data-slot="button"] {
+  font-weight: 500;
+}
+.client-area [data-slot="dialog-content"],
+.client-area [role="menu"] {
+  background: var(--ui-card);
+}
+
+/* Soft fades: nothing moves more than a few pixels. */
+@keyframes client-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.client-area .stagger > * {
+  animation: client-fade-up 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(sibling-index(), 7) * 0.04s);
+}
+.client-area .fade-in {
+  animation: client-fade-up 0.3s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .client-area :is(.stagger > *, .fade-in) {
+    animation: none;
+  }
+}

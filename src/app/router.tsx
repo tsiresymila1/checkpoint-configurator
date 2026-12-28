@@ -25,6 +25,13 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   myProjects: () => import("@/features/client-area/projects/projects-page"),
   myProject: () => import("@/features/client-area/projects/project-page"),
   myDocuments: () => import("@/features/client-area/documents/documents-page"),
+  myVideos: () => import("@/features/client-area/videos/videos-page"),
+  myModels: () => import("@/features/client-area/models/models-page"),
+  myHistory: () => import("@/features/client-area/history/history-page"),
+  myIssues: () => import("@/features/client-area/issues/issues-page"),
+  myOrders: () => import("@/features/client-area/orders/orders-page"),
+  myTeam: () => import("@/features/client-area/team/team-page"),
+  welcome: () => import("@/features/welcome/welcome-page"),
   myAccount: () => import("@/features/client-area/account/account-page"),
   clientPortal: () => import("@/pages/client-portal-page"),
   soon: () => import("@/pages/coming-soon-page"),
@@ -47,6 +54,7 @@ const Loading = () => (
 export const router = createBrowserRouter([
   // Warehouse Wizard Lite stands outside the sign-in: it keeps the study in the browser or in an encrypted link.
   { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage />, HydrateFallback: Loading },
+  { path: "/welcome", lazy: page("welcome"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   {
     element: (
       <AuthProvider>
@@ -97,6 +105,12 @@ export const router = createBrowserRouter([
               { path: "projects", lazy: page("myProjects") },
               { path: "projects/:jobId", lazy: page("myProject") },
               { path: "documents", lazy: page("myDocuments") },
+              { path: "videos", lazy: page("myVideos") },
+              { path: "models", lazy: page("myModels") },
+              { path: "history", lazy: page("myHistory") },
+              { path: "issues", lazy: page("myIssues") },
+              { path: "orders", lazy: page("myOrders") },
+              { path: "team", lazy: page("myTeam") },
               { path: "account", lazy: page("myAccount") },
               { path: "*", element: <Navigate to="/my" replace /> },
             ],

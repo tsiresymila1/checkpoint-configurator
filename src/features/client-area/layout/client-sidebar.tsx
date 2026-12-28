@@ -1,59 +1,44 @@
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Link } from "react-router";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/features/client-area/language";
-import ClientBrand from "@/features/client-area/layout/client-brand";
 import ClientNav from "@/features/client-area/layout/client-nav";
+import SiteList from "@/features/client-area/layout/site-list";
 
-type Props = {
-  collapsed: boolean;
-  onToggle: () => void;
-  drawer: boolean;
-  onDrawerChange: (open: boolean) => void;
-};
+type Props = { drawer: boolean; onDrawerChange: (open: boolean) => void };
 
 /** On the left of a computer, or in a drawer on a phone. */
-export default function ClientSidebar({ collapsed, onToggle, drawer, onDrawerChange }: Props) {
+export default function ClientSidebar({ drawer, onDrawerChange }: Props) {
   const { t } = useLanguage();
   const close = () => onDrawerChange(false);
-  const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <>
-      <aside className={`tools-sidebar ${collapsed ? "is-collapsed" : ""}`}>
-        <Link to="/my" className="sidebar-brand">
-          <ClientBrand />
-        </Link>
-        <Heading label={t(collapsed ? "Expand the menu" : "Collapse the menu")} onClick={onToggle}>
-          <Toggle size={18} />
-        </Heading>
-        <ClientNav compact={collapsed} />
+      <aside className="sticky top-0 hidden h-screen overflow-y-auto bg-brand-navy px-3 py-5 text-white lg:block">
+        <Logo />
+        <ClientNav />
+        <SiteList />
       </aside>
       <Dialog open={drawer} onOpenChange={onDrawerChange}>
-        <DialogContent className="tools-mobile-drawer" showCloseButton={false} aria-describedby={undefined}>
+        <DialogContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="top-0 left-0 block h-dvh w-64 max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none border-0 bg-brand-navy! p-3 text-white!"
+        >
           <DialogTitle className="sr-only">{t("Menu")}</DialogTitle>
-          <Link to="/my" className="sidebar-brand" onClick={close}>
-            <ClientBrand />
-          </Link>
-          <Heading label={t("Close the menu")} onClick={close}>
+          <button type="button" aria-label={t("Close the menu")} onClick={close} className="absolute top-3 right-3 grid size-10 place-items-center">
             <X size={18} />
-          </Heading>
+          </button>
+          <Logo onClick={close} />
           <ClientNav onNavigate={close} />
+          <SiteList onNavigate={close} />
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-type HeadingProps = { label: string; onClick: () => void; children: React.ReactNode };
-
-function Heading({ label, onClick, children }: HeadingProps) {
-  return (
-    <div className="tools-sidebar-heading">
-      <span className="tool-nav-label">Menu</span>
-      <Button variant="ghost" size="icon" className="sidebar-toggle" aria-label={label} onClick={onClick}>
-        {children}
-      </Button>
-    </div>
-  );
-}
+const Logo = ({ onClick }: { onClick?: () => void }) => (
+  <Link to="/my" onClick={onClick} className="mb-6 inline-flex px-2">
+    <img src="/brand/checkpoint-group-white.svg" alt="Checkpoint Group" className="w-36" />
+  </Link>
+);

@@ -1,8 +1,12 @@
+import mimetypes
 from pathlib import Path
 from fastapi import Request
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
+
+# Windows can call it plain text, and a browser refuses to run that.
+mimetypes.add_type("text/javascript", ".mjs")
 
 
 class SPAFiles(StaticFiles):

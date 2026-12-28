@@ -1,79 +1,63 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
-import { readMyJob, type MyJob } from "@/features/client-area/client-api";
-import FileList from "@/features/client-area/documents/file-list";
+import { useArea } from "@/features/client-area/area";
+import { jobPicture, type MyJob } from "@/features/client-area/client-api";
 import { useLanguage } from "@/features/client-area/language";
-import StageList from "@/features/client-area/projects/stage-list";
-import Track from "@/features/client-area/projects/track";
-import { isPartner } from "@/features/client-area/roles";
-import Panel from "@/features/jobs/page/panel";
-import type { System } from "@/features/jobs/types";
+import ReportButton from "@/features/client-area/issues/report-button";
+import { placeOf } from "@/features/client-area/projects/progress";
+import { tabsOf, useProjectParts } from "@/features/client-area/projects/project-tabs";
+import { Empty } from "@/features/client-area/ui/card";
+import Tabs from "@/features/client-area/ui/tabs";
 
 export default function ProjectPage() {
-  const { jobId = "" } = useParams();
+  const { jobId } = useParams();
   const { t } = useLanguage();
-  const [job, setJob] = useState<MyJob>();
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setJob(undefined);
-    setError("");
-    readMyJob(jobId).then(setJob, (reason: Error) => setError(reason.message));
-  }, [jobId]);
-
+  const job = useArea().jobs.find((item) => item.id === jobId);
   return (
     <>
-      <Link to="/my/projects" className="inline-flex h-9 items-center gap-1.5 text-sm text-muted-foreground hover:underline">
-        <ArrowLeft size={14} aria-hidden /> {t("All projects")}
+      <Link to="/my/projects" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground! hover:underline">
+        <ArrowLeft aria-hidden className="size-4" /> {t("All projects")}
       </Link>
-      {error && <p role="alert" className="mt-4">{t(error)}</p>}
-      {!error && !job && <p role="status" className="mt-4">{t("Loading the project...")}</p>}
-      {job && <Project job={job} />}
+      {job ? (
+        <Project key={job.id} job={job} />
+      ) : (
+        <Empty title="Page not available" text="It does not exist, or you do not have access to it." />
+      )}
     </>
   );
 }
 
 function Project({ job }: { job: MyJob }) {
+  const [params] = useSearchParams();
   const { user } = useAuth();
-  const { t, date } = useLanguage();
-  const facts = [job.deal, job.city, job.delivered_on && t("Delivered {date}", { date: date(job.delivered_on) })];
+  const tabs = tabsOf(useProjectParts(job), user!);
+  const current = tabs.find((tab) => tab.key === params.get("tab")) ?? tabs[0];
   return (
     <>
-      <h1 className="mt-2">{job.name}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{facts.filter(Boolean).join(" · ")}</p>
-      {job.description && <p className="mt-4 max-w-[70ch] leading-relaxed">{job.description}</p>}
-      <div className="mt-8">
-        <Track stages={job.stages} />
-      </div>
-      <div className="mt-11 grid items-start gap-11 xl:grid-cols-[1.5fr_1fr]">
-        <Panel title={t("Documents")}>
-          <FileList files={job.files} />
-        </Panel>
-        <div className="grid gap-11">
-          <Panel title={t(isPartner(user!) ? "Where the project is" : "Where your project is")}>
-            <StageList stages={job.stages} />
-          </Panel>
-          {job.systems.length > 0 && (
-            <Panel title={t("Systems")}>
-              <Systems systems={job.systems} />
-            </Panel>
-          )}
-        </div>
+      <Head job={job} />
+      <Tabs tabs={tabs} current={current.key} />
+      <div key={current.key} className="fade-in">
+        {current.content}
       </div>
     </>
   );
 }
 
-const Systems = ({ systems }: { systems: System[] }) => (
-  <ul>
-    {systems.map((system) => (
-      <li key={system.id} className="border-b border-border py-3.5 text-sm">
-        <p>{system.name}</p>
-        {system.quantity && <p className="mt-0.5 text-xs text-muted-foreground">{system.quantity}</p>}
-        {system.detail && <p className="mt-1.5 text-muted-foreground">{system.detail}</p>}
-      </li>
-    ))}
-  </ul>
-);
+function Head({ job }: { job: MyJob }) {
+  const { t, date } = useLanguage();
+  const state = job.delivered_on ? t("delivered {date}", { date: date(job.delivered_on) }) : t("in progress");
+  return (
+    <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-center">
+      <img src={jobPicture(job)} alt="" className="aspect-[3/2] w-full rounded-lg object-cover sm:w-52" />
+      <div>
+        <h1 className="text-2xl!">{job.name}</h1>
+        {job.description && <p className="mt-1 max-w-[75ch] text-muted-foreground">{job.description}</p>}
+        <p className="mt-1 text-muted-foreground">{[placeOf(job), state].join(" · ")}</p>
+        <div className="mt-3">
+          <ReportButton jobs={[job]} outline />
+        </div>
+      </div>
+    </header>
+  );
+}

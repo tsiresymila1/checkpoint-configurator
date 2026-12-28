@@ -6,15 +6,21 @@ export type Field = {
   name: string;
   label: string;
   value?: string | null;
-  type?: "text" | "date" | "password" | "new-password" | "textarea" | "select" | "file";
+  type?: "text" | "email" | "number" | "date" | "password" | "new-password" | "textarea" | "select" | "checks" | "file";
+  /** The options already checked, for "checks". Read them with `form.getAll(name)`. */
+  values?: string[];
   options?: { value: string; label: string }[];
   required?: boolean;
+  placeholder?: string;
   /** The types of file, for a "file" field. */
   accept?: string;
+  /** Only one file. */
+  single?: boolean;
   onChange?: (value: string) => void;
 };
 
 export function FormField({ label, ...field }: Field) {
+  if (field.type === "checks") return <Checks label={label} {...field} />;
   return (
     <label className={cn("grid gap-1.5 text-sm font-medium", field.type === "textarea" && "col-span-full")}>
       {label}
@@ -23,9 +29,25 @@ export function FormField({ label, ...field }: Field) {
   );
 }
 
-function Control({ name, value, type = "text", options, required, accept, onChange }: Omit<Field, "label">) {
-  const common = { name, required, defaultValue: value ?? "" };
-  if (type === "file") return <Input type="file" name={name} required={required} accept={accept} multiple />;
+function Checks({ name, label, values = [], options = [] }: Field) {
+  return (
+    <fieldset className="grid gap-1.5 text-sm">
+      <legend className="mb-1.5 font-medium">{label}</legend>
+      <div className="grid max-h-52 gap-1 overflow-y-auto rounded-md border border-input p-2">
+        {options.map((option) => (
+          <label key={option.value} className="flex items-center gap-2.5 rounded px-1.5 py-1 hover:bg-accent">
+            <input type="checkbox" name={name} value={option.value} defaultChecked={values.includes(option.value)} className="size-4 accent-primary" />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Control({ name, value, type = "text", options, required, placeholder, accept, single, onChange }: Omit<Field, "label" | "values">) {
+  const common = { name, required, placeholder, defaultValue: value ?? "" };
+  if (type === "file") return <Input type="file" name={name} required={required} accept={accept} multiple={!single} />;
   if (type === "textarea") return <Textarea {...common} rows={3} />;
   if (type === "select")
     return (
@@ -44,5 +66,5 @@ function Control({ name, value, type = "text", options, required, accept, onChan
   if (type === "password") return <Input {...common} type="password" autoComplete="current-password" />;
   if (type === "new-password")
     return <Input {...common} type="password" autoComplete="new-password" minLength={12} maxLength={128} />;
-  return <Input {...common} type={type} />;
+  return <Input {...common} type={type} step="any" />;
 }

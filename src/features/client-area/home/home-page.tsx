@@ -1,67 +1,48 @@
-import { Link } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
-import FileList from "@/features/client-area/documents/file-list";
+import { useArea } from "@/features/client-area/area";
+import CurrentProjects from "@/features/client-area/home/current-projects";
+import WaitingForYou from "@/features/client-area/home/waiting-for-you";
+import WhatIsNew from "@/features/client-area/home/what-is-new";
+import IssueLine from "@/features/client-area/issues/issue-line";
+import ReportButton from "@/features/client-area/issues/report-button";
 import { useLanguage } from "@/features/client-area/language";
-import { useArea } from "@/features/client-area/layout/client-layout";
-import ProjectCard from "@/features/client-area/projects/project-card";
-import { isPartner } from "@/features/client-area/roles";
-import Panel, { Empty } from "@/features/jobs/page/panel";
+import Card, { Quiet } from "@/features/client-area/ui/card";
+import PageHead from "@/features/client-area/ui/page-head";
 
-const SHOWN_PROJECTS = 3;
-const SHOWN_FILES = 5;
-
-/** A client reads first where the projects are. A partner comes for the drawings, so they are first. */
+/** It answers, in this order: what do you need from me, where is my project, what is new, what happened to my reports. */
 export default function HomePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const { company } = useArea();
-  const blocks = [<Projects key="projects" />, <Files key="files" />];
+  const { company, jobs } = useArea();
   return (
     <>
-      <h1 className="m-0">{t("Hello {name}", { name: user!.name.split(" ")[0] })}</h1>
-      {company && <p className="mt-2 text-muted-foreground">{company}</p>}
-      <div className="mt-9 grid gap-11">{isPartner(user!) ? blocks.reverse() : blocks}</div>
+      <PageHead title={t("Hello {name}", { name: user!.name.split(" ")[0] })} text={company}>
+        <ReportButton jobs={jobs} />
+      </PageHead>
+      <WaitingForYou />
+      <CurrentProjects />
+      <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <WhatIsNew />
+        <ReportedProblems />
+      </div>
     </>
   );
 }
 
-function Projects() {
-  const { user } = useAuth();
-  const { t } = useLanguage();
-  const { jobs } = useArea();
-  const running = jobs.filter((job) => !job.delivered_on);
-  const shown = (running.length ? running : jobs).slice(0, SHOWN_PROJECTS);
-  const title = isPartner(user!) ? "Projects you work on" : running.length ? "Current projects" : "Your projects";
-  return (
-    <Panel title={t(title)} action={jobs.length > shown.length && <More to="/my/projects" label="All projects" />}>
-      {!jobs.length && <Empty>{t("No project yet. Your Checkpoint contact can give you access.")}</Empty>}
-      <ul>
-        {shown.map((job) => (
-          <ProjectCard key={job.id} job={job} />
-        ))}
-      </ul>
-    </Panel>
-  );
-}
+const SHOWN_ISSUES = 4;
 
-function Files() {
+function ReportedProblems() {
   const { t } = useLanguage();
-  const { files } = useArea();
+  const following = useArea().issues.filter((issue) => issue.waiting_for !== "client");
+  const shown = following.sort((a, b) => Number(a.resolved) - Number(b.resolved)).slice(0, SHOWN_ISSUES);
   return (
-    <Panel
-      title={t("Latest documents")}
-      action={files.length > SHOWN_FILES && <More to="/my/documents" label="All documents" />}
-    >
-      <FileList files={files.slice(0, SHOWN_FILES)} showProject />
-    </Panel>
-  );
-}
-
-function More({ to, label }: { to: string; label: string }) {
-  const { t } = useLanguage();
-  return (
-    <Link to={to} className="text-sm underline-offset-4 hover:underline">
-      {t(label)}
-    </Link>
+    <Card title="Your reported problems">
+      {!shown.length && (
+        <Quiet>{t("Nothing in progress. If something is wrong on site, report it: your Checkpoint team follows it up here.")}</Quiet>
+      )}
+      {shown.map((issue) => (
+        <IssueLine key={issue.id} issue={issue} to="/my/issues" />
+      ))}
+    </Card>
   );
 }
