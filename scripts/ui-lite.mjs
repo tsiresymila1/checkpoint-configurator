@@ -1,15 +1,63 @@
-/** Warehouse Wizard Lite in a real browser: the seven steps, from an area to a verdict. Run by ui-test.mjs. */
-export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage, download, pdfRead, drag, use }) {
+const ADMIN = { name: "UI Test", email: "uitest@example.com", password: "Ui-Test-Password-2026" };
+const AGENT = { name: "Alex Agent", email: "agent@example.com", role: "lite_user", company: "Example Realty" }, PASSWORD = "Agent-Password-2026";
+
+/** An administrator sets the prices and invites an agent, who chooses a password. */
+async function prepare(page, api) {
+  await api(page, "POST", "/api/auth/setup", ADMIN).catch(() => api(page, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password }));
+  await api(page, "PUT", "/api/lite/rates", { racking: { "Single Selective": 120, "Double Deep": 130 }, trucks: { counter: 48500, single: 62500, double: 72000, vna: 131500 }, installation: 12, freight: 5, contingency: 8 });
+  const { token } = await api(page, "POST", "/api/accounts", AGENT);
+  await api(page, "POST", "/api/invitations/password", { token, password: PASSWORD });
+  await api(page, "POST", "/api/auth/logout", {});
+}
+
+/** Warehouse Wizard Lite in a real browser: the sign-in, the projects, then the seven steps from an area to a verdict.
+ *  Run by ui-test.mjs. On a deployed site without an account, only the closed door is checked. */
+export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage, download, pdfRead, drag, use, api, remote }) {
   const page = await openPage(browser);
-  const saved = (p = page) => p.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null"));
+  let project = "";
+  const settled = (p = page) => p.locator('.wl-saving[data-state="saved"]').waitFor();
+  const saved = async (p = page, id = project) => { await sleep(60); await settled(p); return (await (await p.request.get(`${BASE}/api/lite/projects/${id}`)).json()).state; };
   const study = async () => (await saved()).study;
   const button = (name) => page.getByRole("button", { name, exact: true });
   const step = async (name) => { await page.locator(".study-steps button", { hasText: name }).click(); await sleep(500); };
   const fill = async (label, value) => { await page.getByLabel(label).fill(String(value)); await sleep(150); };
   const shot = (name) => page.screenshot({ path: `${OUT}/lite-${name}.png` });
   const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height * 0.4 }; };
-  await page.goto(`${BASE}/wizard-lite`);
-  await page.locator(".study-steps button").first().waitFor();
+  if (!remote) await prepare(page, api);
+
+  await check("Lite: nothing opens without an account", async () => {
+    await page.goto(`${BASE}/wizard-lite`);
+    await page.getByRole("heading", { name: "Sign in" }).waitFor();
+    expect(!(await page.locator(".study-steps").count()), "The wizard shows without a sign-in.");
+    expect((await page.request.get(`${BASE}/api/lite/projects`)).status() === 401, "The projects answer without a sign-in.");
+    await shot("0-sign-in");
+  });
+  if (remote && !process.env.UI_LITE_EMAIL) return page.context().close();
+
+  await check("Lite: an agent signs in, finds no project, and creates one", async () => {
+    await page.goto(`${BASE}/wizard-lite`);
+    await page.getByLabel("Email").fill(process.env.UI_LITE_EMAIL ?? AGENT.email);
+    await page.getByLabel("Password").fill(process.env.UI_LITE_PASSWORD ?? PASSWORD);
+    await button("Sign in").click();
+    await page.getByRole("heading", { name: "My projects" }).waitFor();
+    await shot("0-empty");
+    await button("New project").first().click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Project name").fill("North building");
+    await form.getByLabel("Customer").fill("Example Foods");
+    await form.getByLabel("City or address").fill("Laval");
+    await form.getByLabel("What you already know").fill("9 dock doors, 32 ft clear");
+    expect((await form.locator(".wl-understood li").count()) === 2, "The sentence was not understood.");
+    await shot("0-new");
+    await form.getByRole("button", { name: "Create project" }).click();
+    await page.locator(".study-steps button").first().waitFor();
+    project = page.url().split("/").at(-1);
+    const s = await saved();
+    expect(s.study.building.height === 32 && s.lite.operation.dockDoors === 9, "The sentence was not applied.");
+    await page.locator(".wl-scene canvas").waitFor();
+    await sleep(2500);
+    await shot("0-inside-empty");
+  });
 
   await check("Lite: an area gives a building with a regular grid", async () => {
     await fill("Floor area", 50000);
@@ -29,6 +77,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
 
   await check("Lite: the zoning proposed can be moved and resized", async () => {
     await step("Zoning");
+    await button("Plan").click();
     await button("Propose zoning").click();
     expect(!(await study()).zones.length, "The zones came before Use.");
     await button("Use").click();
@@ -39,6 +88,22 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await drag(page, await middle(page.locator("[data-corner]")), 40, 30);
     expect((await office()).width > moved.width, "The office was not resized.");
     await shot("3-zoning");
+    await button("3D").click();
+    await button("Top").click();
+    await sleep(2500);
+    // Seen from the top the building fills the view: the staging, by the docks, is moved away from them.
+    const staging = async () => (await study()).zones.find((z) => z.kind === "staging"), was = await staging(), b = (await study()).building,
+      box = await page.locator(".wl-scene canvas").boundingBox(), { x: at, y: up } = { x: was.x + was.width * 0.5, y: was.z + was.length * 0.8 };
+    const scale = await page.evaluate(([w, l, height, width]) => { const pad = Math.max(5, Math.max(w, l) * 0.02), v = Math.tan((38 * Math.PI) / 360); return height / (2 * v * 1.08 * Math.max((l / 2 + pad) / v, (w / 2 + pad) / (v * (width / height)))); }, [b.width, b.length, box.height, box.width]);
+    await drag(page, { x: box.x + box.width / 2 + (at - b.width / 2) * scale, y: box.y + box.height / 2 + (up - b.length / 2) * scale }, 0, 90);
+    await sleep(300);
+    const now = await staging();
+    expect(now.z > was.z + 10 && now.width === was.width, `The staging did not move in 3D: ${was.z} then ${now.z}.`);
+    await shot("3-zoning-3d-top");
+    await button("Overview").click();
+    await sleep(2000);
+    await shot("3-zoning-3d");
+    await button("Plan").click();
   });
 
   await check("Lite: a sentence fills the pallets, with their elevation", async () => {
@@ -83,6 +148,15 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     expect((await study()).tunnels.length === 1, "No tunnel.");
   });
 
+  await check("Lite: a change typed in words is shown, then applied", async () => {
+    await page.getByLabel("Type a change").fill("10 dock doors and 42 ft clear");
+    await page.keyboard.press("Enter");
+    expect((await page.locator(".wl-ask li").count()) === 2, "The change was not understood.");
+    await shot("5-ask");
+    await button("Close").click();
+    expect((await saved()).lite.operation.dockDoors === 8, "Closing applied the change.");
+  });
+
   await check("Lite: the full wizard's tools stay out", async () => {
     const before = JSON.stringify((await study()).rows), at = await middle(page.locator(".plan-editor > g > rect:first-child").first());
     await page.mouse.click(at.x, at.y, { button: "right" });
@@ -90,52 +164,119 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     expect(!(await page.getByRole("menu").count()), "The right-click menu opened.");
     expect(JSON.stringify((await study()).rows) === before, "A key changed the rows.");
     await button("3D").click();
-    await sleep(2500);
-    await shot("5-3d");
+    for (const view of ["Inside", "Aisle", "Overview", "Top"]) {
+      await button(view).click();
+      await sleep(2500);
+      await shot(`5-3d-${view.toLowerCase()}`);
+    }
+    // A step forward in the aisle: the picture changes.
+    await button("Aisle").click();
+    await sleep(1500);
+    const canvas = page.locator(".wl-scene canvas"), first = await canvas.screenshot();
+    await page.keyboard.down("ArrowUp");
+    await sleep(900);
+    await page.keyboard.up("ArrowUp");
+    expect(!first.equals(await canvas.screenshot()), "The arrow keys do not walk.");
     await button("Plan").click();
   });
 
   await check("Lite: the budget and the result", async () => {
     await step("Budget");
+    await page.locator(".wl-total strong", { hasText: "$" }).waitFor();
+    expect(await page.locator(".wl-budget").getByText("Not priced").count(), "A line without a price must say so.");
+    expect(!(await page.locator(".study-panel").innerText()).includes("120"), "A unit price is on the screen.");
     await shot("6-budget");
     await step("Result");
     expect((await page.locator(".wl-verdict").getAttribute("data-kind")) === "incompatible", "The aisle made too narrow by hand is not in the result.");
     expect((await page.locator(".wl-checks li", { hasText: "Floor slab" }).getAttribute("data-state")) === "unchecked", "The slab cannot be counted as checked.");
+    expect((await page.locator(".wl-compare tbody tr").count()) === 4, "Four systems to compare are expected.");
     expect(await page.locator(".wl-next li").count(), "Nothing to do next.");
     await shot("7-result");
     const pdf = await pdfRead(await download(page, () => button("PDF report").click()));
-    expect(pdf.pages >= 2, `${pdf.pages} page(s) in the PDF.`);
+    expect(pdf.pages >= 4, `${pdf.pages} page(s) in the PDF.`);
+    for (const word of ["Example Foods", "Floor plan", "Staging", "Budget", "levels"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
   });
 
-  await check("Lite: a shared link brings the whole study back", async () => {
+  await check("Lite: the project is found again after a reload, and only its own window saves", async () => {
+    const before = await saved();
+    await page.reload();
+    await page.locator(".study-steps button").first().waitFor();
+    expect(JSON.stringify(await saved()) === JSON.stringify(before), "The project changed.");
+    const second = await page.context().newPage();
+    await second.goto(page.url());
+    await second.locator(".study-steps button").first().waitFor();
+    // A field that does not touch the rows: changing the building asks first when rows were moved by hand.
+    await second.getByLabel("Postal code").fill("H7L 1A1");
+    await sleep(200);
+    await settled(second);
+    await fill("Postal code", "J4B 2B2");
+    await page.locator('.wl-saving[data-state="conflict"]').waitFor();
+    await page.getByRole("button", { name: "Reload the project" }).click();
+    await page.locator(".study-steps button").first().waitFor();
+    expect((await saved()).lite.postalCode === "H7L 1A1", "The work of the other window was lost.");
+    await second.close();
+  });
+
+  await check("Lite: a shared link gives a copy, after a sign-in", async () => {
     const before = await saved();
     await button("Share").click();
+    const field = page.getByRole("dialog").getByLabel("Link");
     await page.waitForFunction(() => document.querySelector("[role=dialog] input[readonly]")?.value);
-    const link = await page.getByRole("dialog").locator("input[readonly]").inputValue();
+    const link = await field.inputValue();
     expect(link.startsWith(`${BASE}/wizard-lite#v1.`), "Unexpected link: " + link.slice(0, 80));
+    await page.keyboard.press("Escape");
     const other = await openPage(browser);
     await other.goto(link);
+    await other.getByLabel("Email").fill(AGENT.email);
+    await other.getByLabel("Password").fill(PASSWORD);
+    await other.getByRole("button", { name: "Sign in" }).click();
+    await other.getByRole("button", { name: "Add to my projects" }).click();
     await other.locator(".study-steps button").first().waitFor();
-    await sleep(1500);
-    const got = await saved(other);
+    const got = await saved(other, other.url().split("/").at(-1));
     expect(JSON.stringify([got.study, got.lite]) === JSON.stringify([before.study, before.lite]), "The study of the link differs.");
     await other.context().close();
+    use(page);
+  });
+
+  await check("Lite: a study kept in the browser before the accounts can join the projects", async () => {
+    const now = await saved();
+    await page.evaluate((v) => localStorage.setItem("warehouse-wizard-lite", v), JSON.stringify({ v: 2, name: "Old study", study: now.study, budget: { custom: [] }, lite: now.lite }));
+    await page.goto(`${BASE}/wizard-lite`);
+    await button("Add it to my projects").click();
+    await page.locator(".study-steps button").first().waitFor();
+    await page.locator(".wl-back").click();
+    await page.locator(".wl-card").first().waitFor();
+    expect((await page.locator(".wl-card").count()) === 3 && (await page.locator(".wl-card", { hasText: "Old study" }).count()) === 1, "Three projects are expected.");
+    await shot("7-projects");
+  });
+
+  await check("Lite: a project sent reaches the team, and the prices stay with them", async () => {
+    await page.goto(`${BASE}/wizard-lite/p/${project}`);
+    await page.getByRole("button", { name: "Send to Checkpoint" }).click();
+    await shot("7-send");
+    await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).click();
+    await page.getByRole("heading", { name: "Study sent" }).waitFor();
+    for (const closed of ["rates", "received"]) expect((await page.request.get(`${BASE}/api/lite/${closed}`)).status() === 403, `An agent reads /lite/${closed}.`);
+    if (remote) return;
+    const team = await openPage(browser);
+    await api(team, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
+    await team.goto(`${BASE}/wizard-lite/received`);
+    await team.getByRole("link", { name: "North building" }).waitFor();
+    await team.screenshot({ path: `${OUT}/lite-7-received.png` });
+    await team.getByRole("link", { name: "North building" }).click();
+    await team.getByRole("button", { name: "Copy to my projects" }).waitFor();
+    await team.goto(`${BASE}/wizard-lite/prices`);
+    await team.getByLabel("Single Selective").waitFor();
+    await team.screenshot({ path: `${OUT}/lite-7-prices.png` });
+    await team.context().close();
     use(page);
     await page.keyboard.press("Escape");
   });
 
-  await check("Lite: a study of the version before still opens", async () => {
-    const old = await browser.newContext(), tab = await old.newPage(), now = await saved();
-    const { zones: _z, aisle: _a, paired: _p, rows: _r, rowsKey: _k, tunnels: _t, ...rest } = now.study;
-    await tab.addInitScript((v) => { if (!localStorage.getItem("warehouse-wizard-lite")) localStorage.setItem("warehouse-wizard-lite", v); }, JSON.stringify({ v: 1, name: "Old study", study: rest, budget: now.budget }));
-    await tab.goto(`${BASE}/wizard-lite`);
-    await tab.locator(".study-steps button").first().waitFor();
-    expect((await tab.getByLabel("Project name").inputValue()) === "Old study", "The old study was not opened.");
-    await old.close();
-  });
-
   await check("Lite: readable in dark and on a tablet", async () => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await step("Storage");
+    await sleep(1500);
     await shot("8-dark");
     for (const width of [1024, 820, 768]) {
       await page.setViewportSize({ width, height: 1100 });

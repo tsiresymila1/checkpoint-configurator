@@ -2,7 +2,8 @@
 //
 //   npm run build && node scripts/ui-test.mjs          local: starts its own server and throwaway database
 //   UI_GREP="mirror|exact" node scripts/ui-test.mjs lite   only the checks whose name matches
-//   UI_URL=https://host node scripts/ui-test.mjs lite  a deployed site, public Warehouse Wizard Lite only
+//   UI_URL=https://host node scripts/ui-test.mjs lite  a deployed site: Warehouse Wizard Lite stays closed without an account
+//   UI_LITE_EMAIL=... UI_LITE_PASSWORD=...             and with one, the whole of it
 //   UI_URL=... UI_EMAIL=... UI_PASSWORD=... node scripts/ui-test.mjs      a deployed site, Studio too
 //
 // The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
@@ -1315,7 +1316,7 @@ try {
   if (!remote) await startServer();
   browser = await chromium.launch({ channel: process.env.UI_BROWSER ?? "msedge", args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   if (only !== "lite" && (!remote || process.env.UI_EMAIL)) await studio(browser);
-  if (only !== "studio") await lite(browser, { BASE, OUT, check, expect, sleep, openPage, download, pdfRead, drag, use: (page) => { current = page; } });
+  if (only !== "studio") await lite(browser, { BASE, OUT, check, expect, sleep, openPage, download, pdfRead, drag, api, remote, use: (page) => { current = page; } });
 } finally {
   await browser?.close();
   stopServer();
