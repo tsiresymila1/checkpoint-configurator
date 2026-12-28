@@ -225,3 +225,15 @@ test("another grid is proposed only when it holds more, within the limits", () =
     }
   assert.ok(better > 0);
 });
+
+test("3D: a person stands in a free place, sees far, and does not walk through racks or rooms", async () => {
+  const { atDocks, free, inAisle, obstacles } = await import("../src/wizard-lite/scene/place.ts");
+  const { study } = fresh();
+  study.zones = proposeZones(study.building, { dockDoors: 9, picking: true }).values;
+  const made = layout(study), blocks = obstacles(study, made.bays), b = study.building;
+  for (const at of [atDocks(study, blocks), inAisle(study, made.accessAisles, blocks)]) assert.ok(free(at.x, at.z, b, blocks), JSON.stringify(at));
+  const bay = made.bays[0], office = study.zones.find((z) => z.kind === "office");
+  assert.ok(!free(bay.x + 1, bay.z + 1, b, blocks));
+  assert.ok(!free(office.x + office.width / 2, office.z + office.length / 2, b, blocks));
+  assert.ok(!free(-1, 10, b, blocks));
+});

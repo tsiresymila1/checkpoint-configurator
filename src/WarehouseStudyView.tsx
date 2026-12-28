@@ -780,7 +780,7 @@ function World({
 const shownFull = (study: Study, capacity: number) => !!study.rows && study.rowsKey === rowsKey(study) && capacity <= 20000;
 
 /** The imported plan, laid on the floor of the 3D view. */
-function PlanFloor({ underlay: u }: { underlay: Underlay }) {
+export function PlanFloor({ underlay: u }: { underlay: Underlay }) {
   const invalidate = useThree((s) => s.invalidate);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   useEffect(() => {

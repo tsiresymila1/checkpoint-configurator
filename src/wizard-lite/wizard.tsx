@@ -75,7 +75,7 @@ export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (n
         </div>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} racks={racks} plan={plan} onPlan={setPlan} design={at === "storage" ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={at === "zoning" ? setZone : undefined} racks={racks} plan={plan} onPlan={setPlan} design={at === "storage" ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
           planLayer={at === "zoning" ? (svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /> : undefined} />
         <aside className="study-panel" aria-label="Study inputs" tabIndex={0}>
