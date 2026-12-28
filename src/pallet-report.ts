@@ -132,7 +132,7 @@ export function buildReport({ entries, project, metric, origin }: { entries: Rep
   return `<!doctype html><html><head><meta charset="utf-8"><title>Checkpoint Group — ${esc(title)}</title><style>
     @page{size:letter;margin:16mm 14mm}
     *{box-sizing:border-box}
-    body{margin:0;font:13px/1.5 Roboto,Arial,sans-serif;color:#1b3340;background:#fff}
+    body{margin:0;font:13px/1.5 Lexend,Arial,sans-serif;color:#1b3340;background:#fff}
     header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;background:#003144;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     header.top img{height:34px}
     header.top div{text-align:right;font-size:12px;line-height:1.5;color:#c8d8de}

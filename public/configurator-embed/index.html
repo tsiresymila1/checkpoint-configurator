@@ -5,8 +5,8 @@
 <title>System Configurator – Selective Racking</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-@font-face{font-family:Montserrat;font-weight:100 900;font-display:swap;src:url(/brand/montserrat.woff2) format("woff2")}
-@font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(/brand/roboto.woff2) format("woff2")}
+@font-face{font-family:Cabin;font-weight:400 700;font-display:swap;src:url(/brand/cabin.woff2) format("woff2")}
+@font-face{font-family:Lexend;font-weight:300 600;font-display:swap;src:url(/brand/lexend.woff2) format("woff2")}
 /* Inside CPG Studio the page header and the tabs are the application's own. */
 body.embedded .brand,body.embedded .tabs{display:none}
 body.embedded header{height:46px;justify-content:flex-end}
@@ -15,12 +15,12 @@ body.embedded header{height:46px;justify-content:flex-end}
 :root[data-theme=light]{color-scheme:light;--onacc:#ffffff;--line3:#e9edef;--hover:#f0f3f5;--hover2:#e9edef;--scroll:#606d77;--track:#c8d0d6;--stage:#f0f3f5;--glass:rgba(255,255,255,.94);--head:#003144;--head2:#606d77;--dimbg:rgba(255,255,255,.92);--dimtx:#176b67;--dimbd:#34bab0;--measbg:#fff6dc;--measbd:#c99a2e;--tagbg:rgba(52,186,176,.14);--tagtx:#176b67;--bg:#f0f3f5;--panel:#ffffff;--panel2:#f5f7f8;--box:#f5f7f8;--line:#e9edef;--line2:#e2e6e9;--txt:#25323b;--mut:#606d77;--acc:#34bab0;--acc2:#176b67;--warn:#b7791f;--bad:#a33434;--ok:#1d8a52;--amber:#8a5a00}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--txt);font:14px/1.4 Roboto,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+body{background:var(--bg);color:var(--txt);font:14px/1.4 Lexend,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 header{height:54px;flex:none;display:flex;align-items:center;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel2)}
-.brand{font:700 15px Montserrat,sans-serif;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.brand{font:700 15px Cabin,sans-serif;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
 .brand b{color:var(--acc)}
 .tabs{display:flex;gap:6px;overflow:auto}
-.tab{font:600 12px Montserrat,sans-serif;letter-spacing:.04em;padding:7px 12px;border:1px solid var(--line);border-radius:6px;color:var(--mut);background:transparent;white-space:nowrap}
+.tab{font:600 12px Cabin,sans-serif;letter-spacing:.04em;padding:7px 12px;border:1px solid var(--line);border-radius:6px;color:var(--mut);background:transparent;white-space:nowrap}
 .tab.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
 .tab[disabled]{opacity:.45}
 .spacer{flex:1}
@@ -30,7 +30,7 @@ main{flex:1;display:grid;grid-template-columns:400px minmax(0,1fr) 390px;min-hei
 #side{border-left:1px solid var(--line)}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:6px}
 details.grp{border-bottom:1px solid var(--line3)}
-details.grp>summary{list-style:none;cursor:pointer;font:600 12px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--head);padding:20px 0 6px;display:flex;justify-content:space-between}
+details.grp>summary{list-style:none;cursor:pointer;font:600 12px Cabin,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--head);padding:20px 0 6px;display:flex;justify-content:space-between}
 details.grp>summary::-webkit-details-marker{display:none}
 details.grp>summary::after{content:"–";color:var(--mut)}
 details.grp:not([open])>summary::after{content:"+"}
@@ -40,7 +40,7 @@ details.grp:not([open])>summary::after{content:"+"}
 .rowl{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
 .rowl label{margin:0}
 .nb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;background:var(--box);padding:0 12px;height:46px;min-width:136px;justify-content:flex-end}
-.nb input{width:70px;background:none;border:0;color:var(--txt);font:700 17px Roboto;text-align:right;outline:none;-moz-appearance:textfield}
+.nb input{width:70px;background:none;border:0;color:var(--txt);font:700 17px Lexend;text-align:right;outline:none;-moz-appearance:textfield}
 .nb input::-webkit-outer-spin-button,.nb input::-webkit-inner-spin-button{-webkit-appearance:none}
 .nb span{color:var(--mut);font-size:13px}
 .hint{color:var(--mut);font-size:13px;margin-top:6px;min-height:0}
@@ -51,15 +51,15 @@ input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(
 input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--acc)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);box-shadow:0 0 0 2px var(--acc);margin-top:-9px;cursor:pointer}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);box-shadow:0 0 0 2px var(--acc)}
-select,.inp{width:100%;height:44px;background-color:var(--box);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:0 38px 0 12px;font:500 14px Roboto;outline:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' fill='none' stroke='currentColor' stroke-width='1.6'/></svg>");background-repeat:no-repeat;background-position:right 14px center}
+select,.inp{width:100%;height:44px;background-color:var(--box);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:0 38px 0 12px;font:500 14px Lexend;outline:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' fill='none' stroke='currentColor' stroke-width='1.6'/></svg>");background-repeat:no-repeat;background-position:right 14px center}
 select:focus,.inp:focus{border-color:var(--acc)}
 select option{background:var(--panel);color:var(--txt)}
 .inp{background-image:none;padding:0 10px;height:36px}
 .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--box)}
-.seg button{flex:1;height:42px;background:none;border:0;border-left:1px solid var(--line);color:var(--txt);font:500 14px Roboto;cursor:pointer;padding:0 6px}
+.seg button{flex:1;height:42px;background:none;border:0;border-left:1px solid var(--line);color:var(--txt);font:500 14px Lexend;cursor:pointer;padding:0 6px}
 .seg button:first-child{border-left:0}
 .seg button.on{background:var(--acc);color:var(--onacc);font-weight:700}
-.btn{background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px 12px;font:500 13px Roboto;cursor:pointer}
+.btn{background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px 12px;font:500 13px Lexend;cursor:pointer}
 .btn:hover{border-color:var(--acc)}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
 .btn.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:700}
@@ -73,32 +73,32 @@ select option{background:var(--panel);color:var(--txt)}
 .skusum b{color:var(--txt)}
 .addsku{display:none;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
 .addsku.open{display:grid}
-.addsku input{width:100%;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;height:34px;padding:0 6px;font:13px Roboto}
+.addsku input{width:100%;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;height:34px;padding:0 6px;font:13px Lexend}
 .addsku .btn{grid-column:1/-1}
 .btnrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 /* level table */
 table.lv{width:100%;border-collapse:collapse;font-size:13px}
-table.lv th{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
+table.lv th{font:600 10.5px Cabin;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
 table.lv td{padding:4px;border-top:1px solid var(--line3);vertical-align:middle}
-table.lv input[type=number]{width:62px;height:32px;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;text-align:right;padding:0 6px;font:13px Roboto}
+table.lv input[type=number]{width:62px;height:32px;background:var(--box);border:1px solid var(--line);color:var(--txt);border-radius:5px;text-align:right;padding:0 6px;font:13px Lexend}
 table.lv select{height:32px;font-size:12.5px;padding:0 24px 0 8px;background-position:right 8px center}
 table.lv input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{min-width:40px;height:34px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--txt);cursor:pointer;font:500 13px Roboto}
+.chip{min-width:40px;height:34px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--txt);cursor:pointer;font:500 13px Lexend}
 .chip.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:700}
 /* stage */
 #stage{position:relative;min-width:0;min-height:0;background:var(--stage)}
 #viewport{position:absolute;inset:0}
 #viewport canvas{display:block;width:100%;height:100%}
 #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Lexend;padding:2px 7px;border-radius:4px;pointer-events:none}
 .lbl.dim{background:var(--dimbg);color:var(--dimtx);border:1px solid var(--dimbd)}
 .lbl.meas{background:var(--measbg);color:var(--amber);border:1px solid var(--measbd);font-size:13px}
 .lbl.tag{background:var(--tagbg);color:var(--tagtx);border:1px solid var(--dimbd);font-size:11px}
 .toolbar{position:absolute;left:14px;top:12px;right:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .toolbar>*{pointer-events:auto}
 .tg{display:flex;gap:0;background:var(--glass);border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.tg button{background:none;border:0;border-left:1px solid var(--line);color:var(--txt);height:34px;padding:0 12px;font:500 13px Roboto;cursor:pointer}
+.tg button{background:none;border:0;border-left:1px solid var(--line);color:var(--txt);height:34px;padding:0 12px;font:500 13px Lexend;cursor:pointer}
 .tg button:first-child{border-left:0}
 .tg button:hover{background:var(--hover2)}
 .tg button.on{background:var(--acc);color:var(--onacc);font-weight:700}
@@ -111,7 +111,7 @@ table.lv input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
 .stat{position:absolute;right:14px;bottom:12px;background:var(--glass);border:1px solid var(--line);border-radius:7px;padding:8px 12px;font-size:12px;color:var(--mut);pointer-events:none}
 .stage-measure #viewport canvas{cursor:crosshair}
 /* side */
-.sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--head);display:flex;justify-content:space-between;align-items:center}
+.sh{font:600 12px Cabin;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--head);display:flex;justify-content:space-between;align-items:center}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kpi{border:1px solid var(--line);border-radius:6px;background:var(--box);padding:8px 11px}
 .kpi small{display:block;color:var(--mut);font-size:11.5px}
@@ -120,10 +120,10 @@ table.lv input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
 .chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:5px}
 .chk .ok i{background:var(--ok)}.chk .warn i{background:var(--warn)}.chk .bad i{background:var(--bad)}
 table.bom{width:100%;border-collapse:collapse;font-size:13px}
-table.bom th{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
+table.bom th{font:600 10.5px Cabin;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 4px 6px}
 table.bom td{padding:6px 4px;border-top:1px solid var(--line3);vertical-align:top}
 table.bom td.q{font-weight:700;color:var(--acc);text-align:right;white-space:nowrap;padding-right:10px}
-table.bom tr.sec td{border-top:0;padding-top:14px;font:600 11px Montserrat;letter-spacing:.1em;text-transform:uppercase;color:var(--head2)}
+table.bom tr.sec td{border-top:0;padding-top:14px;font:600 11px Cabin;letter-spacing:.1em;text-transform:uppercase;color:var(--head2)}
 table.bom small{display:block;color:var(--mut);font-size:12px}
 .note{color:var(--mut);font-size:12px;margin-top:14px;line-height:1.5}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
@@ -145,7 +145,7 @@ table.bom small{display:block;color:var(--mut);font-size:12px}
  body.pane-side #side{display:block}
  #config,#side{padding-bottom:84px}
  #mnav{display:flex;flex:none;border-top:1px solid var(--line);background:var(--panel2)}
- #mnav button{flex:1;height:52px;background:none;border:0;border-top:3px solid transparent;color:var(--mut);font:600 12px Montserrat,sans-serif;letter-spacing:.04em;cursor:pointer}
+ #mnav button{flex:1;height:52px;background:none;border:0;border-top:3px solid transparent;color:var(--mut);font:600 12px Cabin,sans-serif;letter-spacing:.04em;cursor:pointer}
  #mnav button.on{color:var(--acc);border-top-color:var(--acc)}
  header{padding:0 12px;gap:12px}
  .toolbar{left:8px;right:8px;top:8px}
@@ -590,7 +590,7 @@ function renderSide(){
  <div class="kpi"><small>Max load per bay</small><b>${fmt(bayLoad)} lb</b></div>
  <div class="kpi"><small>Steel (est.)</small><b>${fmt(D.steel)} lb</b></div></div>
  <div class="sh">Checks</div>${checks.map(c=>`<div class="chk"><div class="${c.s}" style="display:contents"><i></i></div><span>${c.t}</span></div>`).join('')}
- <div class="sh">Bill of materials <span style="color:var(--mut);letter-spacing:0;text-transform:none;font:12px Roboto">auto-generated</span></div>
+ <div class="sh">Bill of materials <span style="color:var(--mut);letter-spacing:0;text-transform:none;font:12px Lexend">auto-generated</span></div>
  <table class="bom"><tr><th>Item</th><th style="text-align:right;padding-right:10px">Qty</th></tr>`;
  let sec='';
  BOMROWS.forEach(r=>{if(r.sec!==sec){sec=r.sec;h+=`<tr class="sec"><td colspan="2">${sec}</td></tr>`}

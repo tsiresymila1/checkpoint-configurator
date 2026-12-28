@@ -6,7 +6,7 @@
     background: var(--background);
     color: var(--foreground);
     --chat-muted: #687174;
-    font-family: Roboto, Arial, sans-serif;
+    font-family: Lexend, Arial, sans-serif;
 }
 .chat-page button,
 .chat-page input,
@@ -171,7 +171,7 @@
     font-weight: 600;
     margin: 0 12px 0 0;
     white-space: nowrap;
-    letter-spacing: -0.3px;
+    letter-spacing: 0;
 }
 .chat-header [data-slot="button"] {
     color: var(--foreground);
@@ -229,7 +229,7 @@
     font-size: clamp(25px, 2.3vw, 33px);
     line-height: 1.25;
     font-weight: 500;
-    letter-spacing: -0.8px;
+    letter-spacing: 0;
     margin: 22px 0 14px;
 }
 .chat-welcome p {

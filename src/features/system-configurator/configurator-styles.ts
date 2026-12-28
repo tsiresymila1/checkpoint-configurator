@@ -4,10 +4,10 @@
  * all controls themselves are shadcn/ui components.
  */
 export const configuratorStyles = `
-@font-face{font-family:Montserrat;font-weight:100 900;font-display:swap;src:url(/brand/montserrat.woff2) format("woff2")}
-@font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(/brand/roboto.woff2) format("woff2")}
+@font-face{font-family:Cabin;font-weight:400 700;font-display:swap;src:url(/brand/cabin.woff2) format("woff2")}
+@font-face{font-family:Lexend;font-weight:300 600;font-display:swap;src:url(/brand/lexend.woff2) format("woff2")}
 
-.system-configurator{height:100%;min-height:0;margin:0;background:var(--background);color:var(--foreground);font:14px/1.4 Roboto,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.system-configurator{height:100%;min-height:0;margin:0;background:var(--background);color:var(--foreground);font:14px/1.4 Lexend,Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 .system-configurator *{box-sizing:border-box}
 .system-configurator header{height:46px;flex:none;display:flex;align-items:center;gap:22px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--surface-soft)}
 .system-configurator header [data-slot=trigger]{max-width:240px;height:34px;min-height:34px}
@@ -43,7 +43,7 @@ export const configuratorStyles = `
 
 /* Groups */
 .system-configurator details.grp{border-bottom:1px solid var(--border)}
-.system-configurator details.grp>summary{list-style:none;cursor:pointer;font:600 12px Montserrat,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--heading,var(--primary));padding:18px 0 8px;display:flex;justify-content:space-between}
+.system-configurator details.grp>summary{list-style:none;cursor:pointer;font:600 12px Cabin,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--heading,var(--primary));padding:18px 0 8px;display:flex;justify-content:space-between}
 .system-configurator details.grp>summary::-webkit-details-marker{display:none}
 .system-configurator details.grp>summary::after{content:"–";color:var(--muted-foreground)}
 .system-configurator details.grp:not([open])>summary::after{content:"+"}
@@ -74,7 +74,7 @@ html .system-configurator [data-slot=table-container]{max-width:100%;overflow-x:
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar{height:12px!important;display:block}
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar-track{background:rgba(140,150,160,.3)!important;border-radius:6px}
 html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{background:#8b98a5!important;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
-.system-configurator [data-slot=table-head]{font:600 10.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
+.system-configurator [data-slot=table-head]{font:600 10.5px Cabin;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground);text-align:left;padding:4px 4px 6px;height:auto}
 .system-configurator [data-slot=table-cell]{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
 .system-configurator .lv [data-slot=input]{height:30px;width:54px;padding:0 6px;font-size:12.5px;text-align:right}
 .system-configurator .lv [data-slot=trigger]{height:30px;font-size:12px;min-height:30px;min-width:0;width:100%;padding:0 6px;gap:4px}
@@ -86,7 +86,7 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator #viewport{position:absolute;inset:0}
 .system-configurator #viewport canvas{display:block;width:100%;height:100%}
 .system-configurator #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.system-configurator .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Roboto;padding:2px 7px;border-radius:4px;pointer-events:none;background:color-mix(in srgb,var(--frame) 90%,transparent);color:var(--heading,var(--primary));border:1px solid var(--border)}
+.system-configurator .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 12px Lexend;padding:2px 7px;border-radius:4px;pointer-events:none;background:color-mix(in srgb,var(--frame) 90%,transparent);color:var(--heading,var(--primary));border:1px solid var(--border)}
 .system-configurator .lbl.meas{color:var(--heading,var(--primary));border-color:var(--control)}
 .system-configurator .lbl.tag{font-size:11px;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
 :root[data-theme="dark"] .system-configurator .lbl.tag,:root[data-theme="dark"] .system-configurator .system-configurator-qty{color:var(--teal)}
@@ -123,12 +123,12 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .lbl.meas.level{background:#2fbf71;border-color:#2fbf71;color:#06210f}
 .system-configurator .snapmark.k-face{width:10px;height:10px;border-radius:50%;background:#3b82f6}
 .system-configurator .snapmark.k-axis{width:11px;height:11px;border-radius:50%;background:#ffc247}
-.system-configurator .snaptip{position:absolute;left:0;top:0;margin-top:44px;display:grid;gap:1px;white-space:nowrap;pointer-events:none;z-index:3;padding:5px 9px;border-radius:6px;font:12px/1.35 Roboto,sans-serif;background:color-mix(in srgb,var(--frame) 96%,transparent);border:1px solid var(--border);color:var(--heading,var(--primary));box-shadow:0 4px 14px rgb(0 0 0 / .18)}
+.system-configurator .snaptip{position:absolute;left:0;top:0;margin-top:44px;display:grid;gap:1px;white-space:nowrap;pointer-events:none;z-index:3;padding:5px 9px;border-radius:6px;font:12px/1.35 Lexend,sans-serif;background:color-mix(in srgb,var(--frame) 96%,transparent);border:1px solid var(--border);color:var(--heading,var(--primary));box-shadow:0 4px 14px rgb(0 0 0 / .18)}
 .system-configurator .snaptip b{font-size:12px}
 .system-configurator .stat{position:absolute;right:14px;bottom:12px;background:color-mix(in srgb,var(--frame) 94%,transparent);border:1px solid var(--border);border-radius:7px;padding:8px 12px;font-size:12px;color:var(--muted-foreground);pointer-events:none;z-index:2}
 
 /* Summary + BOM */
-.system-configurator .sh{font:600 12px Montserrat;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--heading,var(--primary));display:flex;justify-content:space-between;align-items:center}
+.system-configurator .sh{font:600 12px Cabin;letter-spacing:.14em;text-transform:uppercase;margin:22px 0 10px;color:var(--heading,var(--primary));display:flex;justify-content:space-between;align-items:center}
 .system-configurator .system-configurator-info{margin:0;padding:8px 10px;border:1px dashed var(--border);border-radius:6px;font-size:13px}
 .system-configurator .grp>summary [data-slot="badge"],.system-configurator .grp>summary .ui-badge{margin-left:8px;font-size:10px;vertical-align:middle;background:color-mix(in srgb,var(--teal) 18%,transparent);color:var(--teal-ink,var(--teal))}
 :root[data-theme="dark"] .system-configurator .grp>summary [data-slot="badge"]{color:var(--teal)}
@@ -165,7 +165,7 @@ html .system-configurator [data-slot=table-container]::-webkit-scrollbar-thumb{b
 .system-configurator .bom em{font-style:normal;font-size:11px}
 .system-configurator .bom-bays{display:grid;grid-template-columns:1fr 72px;gap:8px;align-items:center;font-size:12.5px;margin-top:8px}
 .system-configurator .system-configurator-qty{text-align:right!important;font-weight:700;color:var(--teal-ink,var(--teal));white-space:nowrap}
-.system-configurator .bom .sec [data-slot=table-cell]{border-top:0;padding-top:14px;font:600 11px Montserrat;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
+.system-configurator .bom .sec [data-slot=table-cell]{border-top:0;padding-top:14px;font:600 11px Cabin;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-foreground)}
 .system-configurator .note{color:var(--muted-foreground);font-size:12px;margin-top:14px;line-height:1.5}
 .system-configurator .actions{display:flex;flex-wrap:wrap;gap:8px}
 .system-configurator .actions [data-slot=input]{flex:1;min-width:120px;height:34px}

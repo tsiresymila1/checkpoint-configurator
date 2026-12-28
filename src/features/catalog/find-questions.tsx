@@ -59,7 +59,7 @@ export function Questions({
               onValueChange={(v) => v && pick(v)}
             >
               {options.map(([value, label]) => (
-                <ToggleGroupItem key={String(value)} value={String(value)} title={label}>
+                <ToggleGroupItem key={String(value)} value={String(value)} title={label} className="whitespace-normal leading-tight">
                   {short(label)}
                 </ToggleGroupItem>
               ))}
