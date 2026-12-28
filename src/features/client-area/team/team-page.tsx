@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { Button } from "@/components/ui/button";
-import { companyAccounts, linkAddress, type Account, type PrivateLink } from "@/features/accounts/account-api";
+import { companyAccounts, type Account, type PrivateLink } from "@/features/accounts/account-api";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useLanguage } from "@/features/client-area/language";
 import AccessWindow from "@/features/client-area/team/access-window";
@@ -10,7 +10,7 @@ import LinkWindow from "@/features/client-area/team/link-window";
 import TeamTable from "@/features/client-area/team/team-table";
 import PageHead from "@/features/client-area/ui/page-head";
 
-type Open = { kind: "invite" } | { kind: "edit"; person: Account } | { kind: "link"; address: string };
+type Open = { kind: "invite" } | { kind: "edit"; person: Account } | { kind: "link"; link: PrivateLink };
 
 /** The administrator of a client gives access to colleagues. */
 export default function TeamPage() {
@@ -25,7 +25,7 @@ export default function TeamPage() {
   if (user!.role !== "client_admin") return <Navigate to="/my" replace />;
 
   function showLink(link: PrivateLink) {
-    setOpen({ kind: "link", address: linkAddress(link) });
+    setOpen({ kind: "link", link });
     load();
   }
   return (
@@ -51,7 +51,7 @@ export default function TeamPage() {
           onClose={() => setOpen((now) => (now === open ? undefined : now))}
         />
       )}
-      {open?.kind === "link" && <LinkWindow address={open.address} onClose={() => setOpen(undefined)} />}
+      {open?.kind === "link" && <LinkWindow link={open.link} onClose={() => setOpen(undefined)} />}
     </>
   );
 }

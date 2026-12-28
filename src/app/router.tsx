@@ -36,6 +36,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   myOrders: () => import("@/features/client-area/orders/orders-page"),
   myTeam: () => import("@/features/client-area/team/team-page"),
   welcome: () => import("@/features/welcome/welcome-page"),
+  forgotten: () => import("@/features/welcome/forgotten-page"),
   myAccount: () => import("@/features/client-area/account/account-page"),
   clientPortal: () => import("@/pages/client-portal-page"),
   soon: () => import("@/pages/coming-soon-page"),
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
   // Warehouse Wizard Lite stands outside the sign-in: it keeps the study in the browser or in an encrypted link.
   { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   { path: "/welcome", lazy: page("welcome"), errorElement: <ErrorPage />, HydrateFallback: Loading },
+  { path: "/forgotten", lazy: page("forgotten"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   {
     element: (
       <AuthProvider>

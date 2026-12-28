@@ -14,6 +14,7 @@ OPEN = {
     "/api/auth/password",
     "/api/auth/back",
     "/api/invitations/open",
+    "/api/invitations/forgotten",
     "/api/invitations/password",
     "/api/my",
     "/api/scans/{code}",

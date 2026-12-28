@@ -3,7 +3,7 @@ import WorkspaceLoader from "@/components/workspace-loader";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import CpgBrand from "@/components/cpg-brand";
 import { useState } from "react";
-import { Navigate, useLocation, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -140,6 +140,11 @@ export default function AuthPage() {
             {!busy && <ArrowRight size={17} />}
           </Button>
         </form>
+        {!setup && auth.mailEnabled && (
+          <p className="auth-hint mt-4!">
+            <Link to="/forgotten">Forgotten password?</Link>
+          </p>
+        )}
         <p className="auth-footnote">
           {setup
             ? "Existing local projects will be linked to this account."

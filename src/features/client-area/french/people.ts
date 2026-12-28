@@ -53,6 +53,14 @@ export const people: Record<string, string> = {
   "Send this link to the person": "Envoyez ce lien à la personne",
   "It lets them choose their password. It works once, for 14 days, and is not shown again.":
     "Il lui permet de choisir son mot de passe. Il fonctionne une seule fois, pendant 14 jours, et n’est plus affiché ensuite.",
+  "The email is on its way": "Le courriel est en route",
+  "Look at your email": "Regardez vos courriels",
+  "Forgotten password": "Mot de passe oublié",
+  "If this address has an access, a link to choose a new password is on its way.":
+    "Si cette adresse a un accès, un lien pour choisir un nouveau mot de passe est en route.",
+  "Enter your email. We send you a link to choose a new password.":
+    "Indiquez votre courriel. Nous vous envoyons un lien pour choisir un nouveau mot de passe.",
+  "Send the link": "Envoyer le lien",
   "Private link": "Lien privé",
   Copied: "Copié",
   "Copy the link": "Copier le lien",

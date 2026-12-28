@@ -40,6 +40,11 @@ class LinkRead(BaseModel):
 
     user_id: str
     token: str
+    emailed: bool = False
+
+
+class Forgotten(Payload):
+    email: EmailStr
 
 
 class LinkOpen(Payload):

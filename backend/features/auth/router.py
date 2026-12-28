@@ -21,6 +21,7 @@ def status(session: SessionDep, settings: SettingsDep):
     return {
         "setup_required": service.setup_required(session),
         "setup_enabled": settings.setup_enabled,
+        "mail_enabled": settings.mail_enabled,
     }
 
 

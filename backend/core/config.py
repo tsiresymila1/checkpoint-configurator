@@ -1,6 +1,6 @@
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -41,6 +41,17 @@ class Settings:
     # Optional Google Maps Platform key (needs a billing account). It is public by nature in the browser:
     # restrict it to the app's HTTP referrers in Google Cloud. Empty = OpenStreetMap only.
     geoview_google_maps_key: str = ""
+    # The mail server that sends the invitations. Without it, the team copies the link. The links start with app_url.
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    mail_from: str = ""
+    app_url: str = ""
+
+    @property
+    def mail_enabled(self) -> bool:
+        return all((self.smtp_host, self.smtp_user, self.smtp_password, self.mail_from, self.app_url))
 
     @classmethod
     def from_env(cls):
@@ -69,4 +80,10 @@ class Settings:
             geoview_tile_url=tile_url(os.getenv("GEOVIEW_TILE_URL", "")),
             geoview_tile_attribution=os.getenv("GEOVIEW_TILE_ATTRIBUTION", "").strip()[:400],
             geoview_google_maps_key=google_key(os.getenv("GEOVIEW_GOOGLE_MAPS_KEY", "")),
+            smtp_host=os.getenv("SMTP_HOST", "").strip(),
+            smtp_port=int(os.getenv("SMTP_PORT") or 465),
+            smtp_user=os.getenv("SMTP_USER", "").strip(),
+            smtp_password=os.getenv("SMTP_PASSWORD", ""),
+            mail_from=os.getenv("MAIL_FROM", "").strip() or os.getenv("SMTP_USER", "").strip(),
+            app_url=os.getenv("APP_URL", "").strip().rstrip("/"),
         )

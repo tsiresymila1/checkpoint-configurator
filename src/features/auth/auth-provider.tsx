@@ -22,6 +22,7 @@ type Auth = {
   loading: boolean;
   setupRequired: boolean;
   setupEnabled: boolean;
+  mailEnabled: boolean;
   error: string;
   refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loading, setLoading] = useState(true),
     [setupRequired, setSetup] = useState(false),
     [setupEnabled, setSetupEnabled] = useState(true),
+    [mailEnabled, setMailEnabled] = useState(false),
     [error, setError] = useState("");
   async function refresh() {
     setLoading(true);
@@ -43,9 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const status = await api<{
         setup_required: boolean;
         setup_enabled: boolean;
+        mail_enabled: boolean;
       }>("/auth/status");
       setSetup(status.setup_required);
       setSetupEnabled(status.setup_enabled);
+      setMailEnabled(status.mail_enabled);
       try {
         setUser(await api<User>("/auth/me"));
       } catch (e) {
@@ -103,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         setupRequired,
         setupEnabled,
+        mailEnabled,
         error,
         refresh,
         signIn,

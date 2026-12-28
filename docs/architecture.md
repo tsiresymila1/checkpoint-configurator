@@ -22,7 +22,8 @@ team chose "The client and the partners too". Suppliers and subcontractors never
 
 In the client area, a person can send a document or a sketch (the team accepts it first), report a problem, answer,
 confirm an order and keep a private note. A client administrator also invites colleagues of the company.
-An invitation is a private link that works once, for 14 days; the database only keeps its digest.
+An invitation is a private link that works once, for 14 days; the database only keeps its digest. It is emailed when a
+mail server is set (`SMTP_HOST` and the others in `.env.example`); in any case the team can copy it.
 
 An administrator can open the client area as a client or a partner (`auth/acting.py`), for two hours at most. A bar on top
 says so. The password, the profile and the private notes stay closed. Every such visit is written in the activity log

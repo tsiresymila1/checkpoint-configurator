@@ -14,7 +14,7 @@ export type Account = {
 export type ExternalRole = "client_admin" | "client_user" | "supplier" | "subcontractor";
 export type Access = { name: string; role: ExternalRole; is_active: boolean; job_ids: string[] };
 export type Invitation = Access & { email: string; client_id?: string };
-export type PrivateLink = { user_id: string; token: string };
+export type PrivateLink = { user_id: string; token: string; emailed: boolean };
 
 /** The same actions for Checkpoint, on every account, and for the administrator of a client, on the company. */
 const accountsAt = (address: string) => ({

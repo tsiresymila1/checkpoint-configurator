@@ -10,6 +10,8 @@ export const errors: Record<string, string> = {
   "This is private to the person. Go back to your own account.":
     "Ceci est privé à la personne. Revenez à votre propre compte.",
   "This QR code does not open a project of your account.": "Ce code QR n’ouvre aucun projet de votre compte.",
+  "Ask your Checkpoint contact for a new link.": "Demandez un nouveau lien à votre contact chez Checkpoint.",
+  "Too many sign-in attempts. Try again in 15 minutes.": "Trop d’essais. Réessayez dans 15 minutes.",
   "Account not found.": "Compte introuvable.",
   "File not found.": "Fichier introuvable.",
   "Order not found.": "Commande introuvable.",

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { allAccounts, linkAddress, openAs, type Account, type PrivateLink } from "@/features/accounts/account-api";
+import { allAccounts, openAs, type Account, type PrivateLink } from "@/features/accounts/account-api";
 import AccountForm from "@/features/accounts/account-form";
 import AccountTable from "@/features/accounts/account-table";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -11,7 +11,7 @@ import { matches } from "@/features/client-area/search";
 import LinkWindow from "@/features/client-area/team/link-window";
 import { Pagination, useTablePage } from "@/features/tables/pagination";
 
-type Open = { kind: "invite" } | { kind: "edit"; account: Account } | { kind: "link"; address: string };
+type Open = { kind: "invite" } | { kind: "edit"; account: Account } | { kind: "link"; link: PrivateLink };
 
 /** The people outside Checkpoint who can sign in: clients, suppliers and subcontractors. */
 export default function AccountsPage() {
@@ -30,7 +30,7 @@ export default function AccountsPage() {
   if (!isAdmin) return <Navigate to="/projects" replace />;
 
   function showLink(link: PrivateLink) {
-    setOpen({ kind: "link", address: linkAddress(link) });
+    setOpen({ kind: "link", link });
     load();
   }
   return (
@@ -68,7 +68,7 @@ export default function AccountsPage() {
           onClose={() => setOpen((now) => (now === open ? undefined : now))}
         />
       )}
-      {open?.kind === "link" && <LinkWindow address={open.address} onClose={() => setOpen(undefined)} />}
+      {open?.kind === "link" && <LinkWindow link={open.link} onClose={() => setOpen(undefined)} />}
     </div>
   );
 }

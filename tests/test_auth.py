@@ -45,6 +45,7 @@ def test_setup_is_once_cookie_is_httponly_and_password_is_hashed(workspace):
     assert client.get("/api/auth/status").json() == {
         "setup_required": True,
         "setup_enabled": True,
+        "mail_enabled": False,
     }
     result = client.post("/api/auth/setup", json=ADMIN)
     assert result.status_code == 200
@@ -255,6 +256,7 @@ def test_production_can_disable_public_setup_while_readiness_remains_public(tmp_
         assert client.get("/api/auth/status").json() == {
             "setup_required": True,
             "setup_enabled": False,
+            "mail_enabled": False,
         }
         assert client.post("/api/auth/setup", json=ADMIN).status_code == 403
         assert client.get("/api/ready").json() == {"status": "ok"}
