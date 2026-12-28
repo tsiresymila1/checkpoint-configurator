@@ -2,10 +2,12 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from backend.core.schemas import Line, Name, Paragraph, Payload, Record
+from backend.core.schemas import Line, Name, Paragraph, Payload
 from backend.features.clients.schemas import ClientRead
+from backend.features.jobs.designs.schemas import DesignRead
 from backend.features.jobs.stages.schemas import StageRead
 from backend.features.jobs.systems.schemas import SystemRead
+from backend.features.jobs.team.schemas import Person
 
 
 class JobWrite(Payload):
@@ -39,13 +41,6 @@ class JobPage(BaseModel):
     total: int
 
 
-class DesignRead(Record):
-    """A design workspace of CPG Studio attached to the job."""
-
-    id: str
-    name: str
-
-
 class JobRead(BaseModel):
     """The project page."""
 
@@ -59,3 +54,4 @@ class JobRead(BaseModel):
     stages: list[StageRead]
     systems: list[SystemRead]
     designs: list[DesignRead]
+    team: list[Person]

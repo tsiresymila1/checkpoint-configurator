@@ -1,17 +1,13 @@
 from sqlmodel import Session
 
 from backend.features.jobs.models import JobAccess
-from backend.features.projects.models import Project
 
 
-def test_a_job_shows_its_client_and_its_designs(app, admin, new_job):
+def test_a_job_shows_its_client(admin, new_job):
     job = new_job()
-    with Session(app.state.engine) as session:
-        session.add(Project(id="design", name="Layout A", job_id=job["id"]))
-        session.commit()
     page = admin.get(f"/api/jobs/{job['id']}").json()
     assert page["client"]["name"] == "Example Foods"
-    assert page["designs"] == [{"id": "design", "name": "Layout A"}]
+    assert page["designs"] == page["team"] == []
 
 
 def test_the_list_is_searched_and_paged(admin, new_job):

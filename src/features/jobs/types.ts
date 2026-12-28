@@ -12,6 +12,7 @@ export type Job = {
   stages: Stage[];
   systems: System[];
   designs: Design[];
+  team: Choice[];
 };
 
 export type JobRow = {
@@ -38,5 +39,8 @@ export type Stage = {
 
 export type System = { id: string; name: string; quantity: string; detail: string };
 
+/** Something with a name, to choose in a list. */
+export type Choice = { id: string; name: string };
+
 /** A design workspace of CPG Studio attached to the job. */
-export type Design = { id: string; name: string };
+export type Design = Choice & { can_open: boolean };

@@ -6,11 +6,12 @@ from backend.core.transactions import transactional
 from backend.features.clients.models import Client
 from backend.features.clients.service import find_or_add_client, get_client
 from backend.features.jobs.access import find_job, visible_jobs
+from backend.features.jobs.designs.service import list_designs
 from backend.features.jobs.models import Job
 from backend.features.jobs.schemas import JobPage, JobRead, JobRow, JobWrite
 from backend.features.jobs.stages.service import list_stages, stages_by_job
 from backend.features.jobs.systems.service import list_systems
-from backend.features.projects.models import Project
+from backend.features.jobs.team.service import list_team
 from backend.features.users.schemas import UserRead
 
 
@@ -45,13 +46,13 @@ def _row(job: Job, client: str, stages) -> JobRow:
 
 def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
     job = find_job(session, user, job_id)
-    designs = select(Project).where(Project.job_id == job_id).order_by(Project.name)
     return JobRead(
         **job.model_dump(exclude={"client_id", "crm_id", "created_at"}),
         client=get_client(session, job.client_id).model_dump(),
         stages=list_stages(session, job_id),
         systems=list_systems(session, job_id),
-        designs=[design.model_dump() for design in session.exec(designs)],
+        designs=list_designs(session, user.id, job_id),
+        team=list_team(session, job_id),
     )
 
 
