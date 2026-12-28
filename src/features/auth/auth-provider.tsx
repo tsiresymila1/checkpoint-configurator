@@ -13,6 +13,8 @@ export type User = {
   role: "admin" | "member" | "client_admin" | "client_user" | "supplier" | "subcontractor";
   is_active: boolean;
   tools: ("configurator" | "pallet" | "chat" | "analysis" | "catalog")[];
+  /** The administrator who opened the client area as this person. */
+  opened_by?: string;
 };
 export const isStaff = (user: User) => user.role === "admin" || user.role === "member";
 type Auth = {

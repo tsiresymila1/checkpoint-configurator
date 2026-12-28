@@ -24,6 +24,10 @@ In the client area, a person can send a document or a sketch (the team accepts i
 confirm an order and keep a private note. A client administrator also invites colleagues of the company.
 An invitation is a private link that works once, for 14 days; the database only keeps its digest.
 
+An administrator can open the client area as a client or a partner (`auth/acting.py`), for two hours at most. A bar on top
+says so. The password, the profile and the private notes stay closed. Every such visit is written in the activity log
+(`activity/`), with the sign-ins of the clients, their downloads, the access given and the files published.
+
 The client area has the look of the client portal (`client-area/client-area.css`), in English and in French
 (`client-area/french/`). `tests/client-french.test.mjs` fails when a text has no translation.
 
@@ -109,6 +113,7 @@ clients ─┬─ users.client_id          (the accounts of the client)
                   ├─ job_orders ── job_order_files  (seen by the supplier only)
                   └─ job_memos        (private to the person who wrote it)
 account_links                         (invitations and forgotten passwords)
+activity                              (who did what)
 ```
 
 Next: `job_labels`, the QR codes placed on site.

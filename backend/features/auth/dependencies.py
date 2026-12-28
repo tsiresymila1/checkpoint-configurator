@@ -7,12 +7,19 @@ from backend.core.errors import ServiceError
 from backend.features.auth.security import COOKIE_NAME
 from backend.features.auth.service import authenticate
 from backend.features.users.roles import is_staff
-from backend.features.users.schemas import UserRead
+from backend.features.users.schemas import Me, UserRead
 
 
-def current_person(request: Request, session: SessionDep) -> UserRead:
+def current_person(request: Request, session: SessionDep) -> Me:
     """Anyone signed in, clients and suppliers included: only for the client area and one's own account."""
     return authenticate(session, request.cookies.get(COOKIE_NAME, ""))
+
+
+def own_person(person: Annotated[Me, Depends(current_person)]) -> Me:
+    """For what stays between a person and their account, even when an administrator opens the area as them."""
+    if person.opened_by:
+        raise ServiceError(403, "This is private to the person. Go back to your own account.")
+    return person
 
 
 def current_user(person: Annotated[UserRead, Depends(current_person)]) -> UserRead:
@@ -28,7 +35,8 @@ def administrator(user: Annotated[UserRead, Depends(current_user)]):
     return user
 
 
-PersonDep = Annotated[UserRead, Depends(current_person)]
+PersonDep = Annotated[Me, Depends(current_person)]
+OwnPersonDep = Annotated[Me, Depends(own_person)]
 UserDep = Annotated[UserRead, Depends(current_user)]
 AdminDep = Annotated[UserRead, Depends(administrator)]
 

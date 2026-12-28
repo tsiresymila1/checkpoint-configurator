@@ -5,6 +5,7 @@ from sqlmodel import Session, col, func, select
 from backend.core.clock import today
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
+from backend.features.activity.service import record
 from backend.features.jobs.files.storage import FileStore
 from backend.features.jobs.issues.models import JobIssue, JobIssueMessage
 from backend.features.jobs.issues.schemas import IssueCreate, IssueRead, MessageRead
@@ -50,6 +51,7 @@ def report_issue(session: Session, store: FileStore, person: UserRead, job_id: s
         store.finish_photo(person.id, payload.photo, issue.id)
         issue.photo = payload.photo.name
     session.add(issue)
+    record(session, f"Reported a problem: {payload.zone or payload.text[:80]}")
 
 
 @transactional(immediate=True)

@@ -21,6 +21,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   jobs: () => import("@/features/jobs/list/jobs-page"),
   job: () => import("@/features/jobs/page/job-page"),
   inbox: () => import("@/features/jobs/inbox/inbox-page"),
+  activity: () => import("@/features/activity/activity-page"),
   accounts: () => import("@/features/accounts/accounts-page"),
   clientArea: () => import("@/features/client-area/layout/client-layout"),
   myHome: () => import("@/features/client-area/home/home-page"),
@@ -101,6 +102,7 @@ export const router = createBrowserRouter([
           { path: "/projects/:jobId", lazy: page("job") },
           { path: "/inbox", lazy: page("inbox") },
           { path: "/accounts", lazy: page("accounts") },
+          { path: "/activity", lazy: page("activity") },
           {
             path: "/my",
             lazy: page("clientArea"),

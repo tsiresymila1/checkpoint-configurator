@@ -72,7 +72,7 @@ def update_user(session: Session, user_id: str, payload):
     session.add(user)
     session.exec(
         delete(AuthSession).where(
-            AuthSession.user_id == user_id,
+            AuthSession.opened_by([user_id]),
             AuthSession.digest != session.info["session_digest"],
         )
     )
@@ -134,7 +134,7 @@ def delete_users(session: Session, ids: list[str]):
             id for id in connection.allowed_users if id not in ids
         ]
         session.add(connection)
-    session.exec(delete(AuthSession).where(AuthSession.user_id.in_(ids)))
+    session.exec(delete(AuthSession).where(AuthSession.opened_by(ids)))
     session.exec(delete(McpOAuthFlow).where(McpOAuthFlow.owner_id.in_(ids)))
     session.exec(delete(User).where(User.id.in_(ids)))
     return file_ids

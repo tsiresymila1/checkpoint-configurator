@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet } from "react-router";
 import { AreaProvider } from "@/features/client-area/area";
 import { LanguageProvider } from "@/features/client-area/language";
+import ActingBar from "@/features/client-area/layout/acting-bar";
 import ClientAppbar from "@/features/client-area/layout/client-appbar";
 import ClientSidebar from "@/features/client-area/layout/client-sidebar";
 import { useClientLook } from "@/features/client-area/layout/use-client-look";
@@ -18,6 +19,7 @@ export default function ClientLayout() {
           <div className="min-h-screen bg-background lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
             <ClientSidebar drawer={drawer} onDrawerChange={setDrawer} />
             <div className="min-w-0">
+              <ActingBar />
               <ClientAppbar onOpenMenu={() => setDrawer(true)} />
               <main>
                 <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8">

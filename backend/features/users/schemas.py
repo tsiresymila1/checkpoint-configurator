@@ -16,6 +16,12 @@ class UserRead(BaseModel):
     )
 
 
+class Me(UserRead):
+    """The person signed in."""
+
+    opened_by: str = ""  # the administrator who opened the area as this person
+
+
 class UserCreate(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=100)

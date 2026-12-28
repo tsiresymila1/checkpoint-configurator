@@ -6,6 +6,7 @@ from sqlmodel import Session, col, select
 from backend.core.clock import today
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
+from backend.features.activity.service import record
 from backend.features.jobs.files.models import JobFile
 from backend.features.jobs.files.schemas import FileCreate, FileRead, FileWrite
 from backend.features.jobs.files.storage import ACCEPTED, FileStore
@@ -44,9 +45,10 @@ def add_file(
 
 @transactional
 def _save(session: Session, file: JobFile, published: bool, pending: bool) -> None:
-    _publish(file, published)
+    _publish(session, file, published)
     if pending:
         file.status = "pending"
+        record(session, f"Sent {file.name}")
     session.add(file)
 
 
@@ -56,7 +58,7 @@ def update_file(session: Session, job_id: str, file_id: str, payload: FileWrite)
     extension = _extension(file.name)
     file.name = payload.name if _extension(payload.name) == extension else payload.name + extension
     file.category = payload.category
-    _publish(file, payload.published)
+    _publish(session, file, payload.published)
     session.add(file)
 
 
@@ -73,9 +75,10 @@ def _forget(session: Session, job_id: str, file_id: str) -> None:
     session.delete(file)
 
 
-def _publish(file: JobFile, published: bool) -> None:
+def _publish(session: Session, file: JobFile, published: bool) -> None:
     if published and file.status != "published":
         file.published_on = today()
+        record(session, f"Published {file.name}")
     if not published:
         file.published_on = None
     file.status = "published" if published else "hidden"

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { allAccounts, linkAddress, type Account, type PrivateLink } from "@/features/accounts/account-api";
+import { allAccounts, linkAddress, openAs, type Account, type PrivateLink } from "@/features/accounts/account-api";
 import AccountForm from "@/features/accounts/account-form";
 import AccountTable from "@/features/accounts/account-table";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -57,6 +57,7 @@ export default function AccountsPage() {
         accounts={pagination.visible}
         onEdit={(account) => setOpen({ kind: "edit", account })}
         onLink={(account) => void allAccounts.newLink(account.id).then(showLink, fail)}
+        onOpenAs={(account) => void openAs(account.id).catch(fail)}
       />
       <Pagination label="Accounts" total={found.length} {...pagination} />
       {(open?.kind === "invite" || open?.kind === "edit") && (

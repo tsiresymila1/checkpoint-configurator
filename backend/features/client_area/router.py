@@ -9,6 +9,7 @@ from backend.features.client_area import service
 from backend.features.client_area.access import ExternalDep, MyJobId, find_my_issue
 from backend.features.client_area.schemas import MyArea, SentFile
 from backend.features.client_area.team import router as team
+from backend.features.auth.dependencies import OwnPersonDep
 from backend.features.jobs.files.content import Store, send_content
 from backend.features.jobs.files.router import Piece
 from backend.features.jobs.files.schemas import FileCreate, UploadId, UploadRead
@@ -34,7 +35,12 @@ def read_area(person: ExternalDep, session: SessionDep):
 @router.get("/files/{file_id}/content")
 def open_file(file_id: str, person: ExternalDep, session: SessionDep, store: Store, download: bool = False):
     file = service.get_my_file(session, person, file_id)
-    return send_content(store, file.id, file.name, download)
+    content = send_content(store, file.id, file.name, download)
+    if download:
+        name = file.name
+        session.rollback()  # the write that follows opens its own transaction
+        service.note_download(session, name)
+    return content
 
 
 @router.get("/events/{event_id}/photo")
@@ -86,11 +92,11 @@ def confirm(order_id: str, person: ExternalDep, session: SessionDep):
 
 
 @router.get("/jobs/{job_id}/memo", response_model=Memo)
-def read_my_memo(job_id: MyJobId, person: ExternalDep, session: SessionDep):
+def read_my_memo(job_id: MyJobId, person: OwnPersonDep, session: SessionDep):
     return read_memo(session, job_id, person.id)
 
 
 @router.put("/jobs/{job_id}/memo", response_model=Memo)
-def save_my_memo(payload: Memo, job_id: MyJobId, person: ExternalDep, session: SessionDep):
+def save_my_memo(payload: Memo, job_id: MyJobId, person: OwnPersonDep, session: SessionDep):
     save_memo(session, job_id, person.id, payload)
     return payload

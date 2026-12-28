@@ -2,8 +2,8 @@ from fastapi import APIRouter, Request, Response
 
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
-from backend.features.auth import handler, service
-from backend.features.auth.dependencies import PersonDep
+from backend.features.auth import acting, handler, service
+from backend.features.auth.dependencies import OwnPersonDep, PersonDep
 from backend.features.auth.schemas import (
     LoginInput,
     PasswordChange,
@@ -11,7 +11,7 @@ from backend.features.auth.schemas import (
     SetupInput,
 )
 from backend.features.auth.security import COOKIE_NAME
-from backend.features.users.schemas import UserRead
+from backend.features.users.schemas import Me, UserRead
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -63,9 +63,15 @@ def login(
     )
 
 
-@router.get("/me", response_model=UserRead)
+@router.get("/me", response_model=Me)
 def me(user: PersonDep):
     return user
+
+
+@router.post("/back", status_code=204)
+def go_back(person: PersonDep, response: Response, session: SessionDep, settings: SettingsDep):
+    """An administrator who opened the client area as someone returns to their own account."""
+    handler.set_cookie(response, acting.go_back(session), settings)
 
 
 @router.post("/logout")
@@ -76,11 +82,11 @@ def logout(request: Request, response: Response, session: SessionDep):
 
 
 @router.post("/password")
-def password(payload: PasswordChange, user: PersonDep, session: SessionDep):
+def password(payload: PasswordChange, user: OwnPersonDep, session: SessionDep):
     service.change_password(session, payload)
     return {"ok": True}
 
 
 @router.patch("/me", response_model=UserRead)
-def update_profile(payload: ProfileUpdate, user: PersonDep, session: SessionDep):
+def update_profile(payload: ProfileUpdate, user: OwnPersonDep, session: SessionDep):
     return handler.update_profile(session, payload)

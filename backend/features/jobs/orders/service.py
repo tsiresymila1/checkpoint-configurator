@@ -5,6 +5,7 @@ from sqlmodel import Session, col, delete, select
 from backend.core.clock import today
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
+from backend.features.activity.service import record
 from backend.features.jobs.files.models import JobFile
 from backend.features.jobs.orders.models import JobOrder, JobOrderFile
 from backend.features.jobs.orders.schemas import OrderRead, OrderWrite
@@ -73,3 +74,4 @@ def confirm_order(session: Session, supplier_id: str, order_id: str) -> None:
     if order.status == "sent":
         order.status = "confirmed"
         session.add(order)
+        record(session, f"Confirmed order {order.number}")

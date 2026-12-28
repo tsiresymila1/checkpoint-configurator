@@ -7,6 +7,7 @@ from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.accounts.links import first_password_waits, new_link
 from backend.features.accounts.schemas import AccountCreate, AccountRead, AccountWrite, LinkRead
+from backend.features.activity.service import record
 from backend.features.auth.models import AuthSession
 from backend.features.clients.models import Client
 from backend.features.jobs.models import Job, JobAccess
@@ -49,6 +50,7 @@ def invite(session: Session, payload: AccountCreate, company: str | None = None)
     session.add(user)
     session.flush()
     _open_jobs(session, user, payload.job_ids)
+    record(session, f"Gave access to {user.name}")
     return new_link(session, user, first=True)
 
 
@@ -61,6 +63,7 @@ def update_account(session: Session, user_id: str, payload: AccountWrite, compan
     user.name, user.role, user.is_active = payload.name, payload.role, payload.is_active
     session.add(user)
     _open_jobs(session, user, payload.job_ids)
+    record(session, f"{'Changed' if user.is_active else 'Closed'} the access of {user.name}")
     if not user.is_active:
         session.exec(delete(AuthSession).where(col(AuthSession.user_id) == user.id))
 
@@ -74,6 +77,7 @@ def renew_link(session: Session, user_id: str, company: str | None = None) -> Li
         raise ServiceError(403, "This person already has a password. Ask Checkpoint for a new link.")
     if not user.is_active:
         raise ServiceError(409, "This account is disabled.")
+    record(session, f"Made a password link for {user.name}")
     return new_link(session, user, first)
 
 

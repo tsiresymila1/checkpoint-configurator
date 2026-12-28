@@ -5,9 +5,10 @@ import RowMenu from "@/features/jobs/page/row-menu";
 
 const STATUS = { active: "Active", invited: "Invited", disabled: "Disabled" };
 
-type Props = { accounts: Account[]; onEdit: (account: Account) => void; onLink: (account: Account) => void };
+type Action = (account: Account) => void;
+type Props = { accounts: Account[]; onEdit: Action; onLink: Action; onOpenAs: Action };
 
-export default function AccountTable({ accounts, onEdit, onLink }: Props) {
+export default function AccountTable({ accounts, onEdit, onLink, onOpenAs }: Props) {
   if (!accounts.length) return <p className="py-10 text-center text-muted-foreground">No account found.</p>;
   return (
     <Table>
@@ -37,6 +38,7 @@ export default function AccountTable({ accounts, onEdit, onLink }: Props) {
                 label={`Actions for ${account.name}`}
                 actions={[
                   { label: "Edit", onSelect: () => onEdit(account) },
+                  account.status !== "disabled" && { label: "Open as this person", onSelect: () => onOpenAs(account) },
                   account.status !== "disabled" && { label: "New password link", onSelect: () => onLink(account) },
                 ]}
               />

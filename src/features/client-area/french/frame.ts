@@ -27,4 +27,7 @@ export const frame: Record<string, string> = {
   "Page {page} of {pages}": "Page {page} sur {pages}",
   Next: "Suivant",
   Sections: "Sections",
+  "You see the area as {name}. What you do here is done in their name.":
+    "Vous voyez l’espace comme {name}. Ce que vous faites ici est fait en son nom.",
+  "Back to my account": "Revenir à mon compte",
 };

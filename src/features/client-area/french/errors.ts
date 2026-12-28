@@ -7,6 +7,8 @@ export const errors: Record<string, string> = {
   "This person already has a password. Ask Checkpoint for a new link.":
     "Cette personne a déjà un mot de passe. Demandez un nouveau lien à Checkpoint.",
   "You can only give access to your company.": "Vous ne pouvez donner accès qu’à votre entreprise.",
+  "This is private to the person. Go back to your own account.":
+    "Ceci est privé à la personne. Revenez à votre propre compte.",
   "Account not found.": "Compte introuvable.",
   "File not found.": "Fichier introuvable.",
   "Order not found.": "Commande introuvable.",

@@ -19,6 +19,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings2,
+  History,
   Inbox,
   UserRoundCheck,
   Plug,
@@ -215,6 +216,7 @@ export default function ToolsSidebar(p: Props) {
             item("Chat", "/chat", <Sparkles size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
           {p.admin && item("Client accounts", "/accounts", <UserRoundCheck size={18} />)}
+          {p.admin && item("Activity", "/activity", <History size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}
           {item("My profile", "/profile", <Settings2 size={18} />)}

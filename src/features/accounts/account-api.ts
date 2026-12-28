@@ -26,6 +26,9 @@ const accountsAt = (address: string) => ({
 export type AccountApi = ReturnType<typeof accountsAt>;
 
 export const allAccounts = accountsAt("/accounts");
+/** The administrator sees the client area as this person, then comes back. The page is loaded again as the other person. */
+export const openAs = (id: string) => api(`/accounts/${id}/open`, json({})).then(() => window.location.assign("/my"));
+export const goBack = () => api("/auth/back", json({})).then(() => window.location.assign("/accounts"));
 export const companyAccounts = accountsAt("/my/team");
 
 /** The token is after the #, so it is never written in the logs of a server. */

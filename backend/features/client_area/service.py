@@ -5,6 +5,8 @@ from collections import defaultdict
 from sqlmodel import Session, col, select
 
 from backend.core.errors import ServiceError
+from backend.core.transactions import transactional
+from backend.features.activity.service import record
 from backend.features.client_area.access import company_of, is_partner, my_files, my_jobs, opened_jobs
 from backend.features.client_area.schemas import MyArea, MyFile, MyJob, MyOrder, MyStage, MyTask
 from backend.features.clients.models import Client
@@ -85,6 +87,11 @@ def get_my_file(session: Session, person: UserRead, file_id: str, job_id: str | 
     if file is None or job_id not in (None, file.job_id):
         raise ServiceError(404, "File not found.")
     return file
+
+
+@transactional
+def note_download(session: Session, name: str) -> None:
+    record(session, f"Downloaded {name}")
 
 
 def get_my_event(session: Session, person: UserRead, event_id: str) -> JobEvent:

@@ -9,6 +9,7 @@ from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
 from backend.features.accounts.models import AccountLink
 from backend.features.accounts.schemas import Invited, LinkRead
+from backend.features.activity.service import record
 from backend.features.auth.models import AuthSession
 from backend.features.auth.security import digest, passwords
 from backend.features.users.models import User
@@ -39,6 +40,7 @@ def choose_password(session: Session, token: str, password: str) -> None:
     user.password_hash = passwords.hash(password)
     session.add(user)
     session.delete(link)
+    record(session, "Chose a password", person=user.name)
     session.exec(delete(AuthSession).where(col(AuthSession.user_id) == user.id))
 
 

@@ -12,6 +12,7 @@ OPEN = {
     "/api/auth/logout",
     "/api/auth/me",
     "/api/auth/password",
+    "/api/auth/back",
     "/api/invitations/open",
     "/api/invitations/password",
     "/api/my",

@@ -12,6 +12,7 @@ from backend.core.errors import (
 )
 from backend.core.web import SPAFiles, protect_mutations
 from backend.features.accounts.router import invitations, router as accounts
+from backend.features.activity.router import router as activity
 from backend.features.analysis.router import router as analysis
 from backend.features.auth.router import router as auth
 from backend.features.catalog.router import router as catalog
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         accounts,
         invitations,
+        activity,
         auth,
         users,
         health,
