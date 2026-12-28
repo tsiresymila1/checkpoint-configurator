@@ -120,8 +120,14 @@ class ZohoGateway:
 _client = None
 
 
-def zoho_gateway(mcp):
-    """The MCP gateway itself while the server has no Zoho API credentials."""
+def zoho_client():
+    """The connection of the server to Zoho's API, or nothing without its credentials."""
     global _client
     _client = _client or ZohoClient.from_env()
-    return ZohoGateway(mcp, _client) if _client else mcp
+    return _client
+
+
+def zoho_gateway(mcp):
+    """The MCP gateway itself while the server has no Zoho API credentials."""
+    client = zoho_client()
+    return ZohoGateway(mcp, client) if client else mcp

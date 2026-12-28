@@ -66,6 +66,15 @@ class FileStore:
             self.delete(photo_id)
             raise ServiceError(413, "The photo is too large.")
 
+    def write(self, file_id: str, content: bytes) -> None:
+        """Replaces the content at once: nobody opens half a file."""
+        self.pieces.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(self.pieces).free - len(content) < KEEP_FREE:
+            raise ServiceError(507, "The server is almost full. Ask an administrator to make room.")
+        piece = self.pieces / f"new-{file_id}"
+        piece.write_bytes(content)
+        piece.replace(self.path(file_id))
+
     def delete(self, file_id: str) -> None:
         self.path(file_id).unlink(missing_ok=True)
 

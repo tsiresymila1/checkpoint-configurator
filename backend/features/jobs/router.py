@@ -7,6 +7,7 @@ from backend.features.auth.dependencies import AdminDep, UserDep
 from backend.features.jobs import service
 from backend.features.jobs.access import JobId
 from backend.features.jobs.designs.router import router as designs
+from backend.features.jobs.drive.router import router as drive
 from backend.features.jobs.events.router import router as events
 from backend.features.jobs.files.router import router as files
 from backend.features.jobs.inbox.router import router as inbox
@@ -29,6 +30,7 @@ router.include_router(designs)
 router.include_router(team)
 router.include_router(tasks)
 router.include_router(files)
+router.include_router(drive)
 router.include_router(notes)
 router.include_router(issues)
 router.include_router(payments)

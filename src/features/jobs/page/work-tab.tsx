@@ -13,7 +13,7 @@ export default function WorkTab({ job, change }: TabProps) {
       <div className="grid gap-10">
         <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
         <TasksPanel jobId={job.id} tasks={job.tasks} stages={job.stages} onChange={(tasks) => change({ tasks })} />
-        <FilesPanel jobId={job.id} files={job.files} onChange={(files) => change({ files })} />
+        <FilesPanel jobId={job.id} fromZoho={job.from_zoho} files={job.files} onChange={(files) => change({ files })} />
       </div>
       <div className="grid gap-10">
         <DesignsPanel jobId={job.id} designs={job.designs} onChange={(designs) => change({ designs })} />

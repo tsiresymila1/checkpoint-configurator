@@ -18,4 +18,6 @@ class JobFile(SQLModel, table=True):
     status: str = "hidden"
     added_by: str
     published_on: date | None = None
+    drive_id: str | None = None  # the file of WorkDrive it comes from
+    drive_version: str | None = None
     created_at: float = Field(default_factory=time.time)

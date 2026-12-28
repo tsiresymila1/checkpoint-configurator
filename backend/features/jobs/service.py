@@ -56,6 +56,7 @@ def read_job(session: Session, user: UserRead, job_id: str) -> JobRead:
     job = find_job(session, user, job_id)
     return JobRead(
         **job.model_dump(exclude={"client_id", "crm_id", "created_at"}),
+        from_zoho=job.crm_id is not None,
         client=get_client(session, job.client_id).model_dump(),
         stages=list_stages(session, job_id),
         systems=list_systems(session, job_id),

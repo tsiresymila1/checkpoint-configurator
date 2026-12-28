@@ -62,6 +62,9 @@ backend/features/            src/features/
 The other subjects of a job (`tasks/`, `files/`, `notes/`, `issues/`, `payments/`, `events/`, `orders/`, `labels/`, `inbox/`) follow
 the same rule. Lists where each line is added, changed and deleted share `page/part-panel.tsx`.
 
+"Check WorkDrive" (`jobs/drive/`) takes the as-built drawings, the manuals and the spare parts lists from the folder of the
+Zoho deal, read only. A new file waits in the inbox until the team accepts it; one that left WorkDrive is hidden.
+
 The client area has its own folder on both sides: `client_area/` on the server, `client-area/` on the screen.
 The accounts of the clients and the partners are in `accounts/`, on both sides.
 

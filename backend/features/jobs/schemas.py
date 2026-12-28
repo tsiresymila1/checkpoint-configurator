@@ -70,6 +70,7 @@ class JobRead(BaseModel):
     city: str
     picture: Picture
     delivered_on: date | None
+    from_zoho: bool
     client: ClientRead
     stages: list[StageRead]
     systems: list[SystemRead]

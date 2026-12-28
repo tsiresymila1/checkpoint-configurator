@@ -18,7 +18,7 @@ type Props = {
 
 function visibility({ status, published_on }: JobFile) {
   if (status === "published") return `Published ${published_on ? showDate(published_on) : ""}`.trim();
-  return status === "pending" ? "Sent by the client, to accept" : "Hidden from the client";
+  return status === "pending" ? "Hidden from the client, to accept" : "Hidden from the client";
 }
 
 export default function FileRow({ jobId, file, busy, run, onChange }: Props) {

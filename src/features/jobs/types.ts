@@ -9,6 +9,7 @@ export type Job = {
   city: string;
   picture: string;
   delivered_on: string | null;
+  from_zoho: boolean;
   client: Client;
   stages: Stage[];
   systems: System[];
