@@ -15,6 +15,8 @@ export const rules = {
   stagingDepth: { value: { least: 20, usual: 40, most: 60 }, by: "assumption" },
   /** Width of the wall one dock door takes (ft). */
   doorWidth: { value: 12, by: "assumption" },
+  /** Side of a steel column for a clear height up to so many feet (in). */
+  columnSize: { value: [{ upTo: 24, inches: 10 }, { upTo: 32, inches: 12 }, { upTo: 40, inches: 14 }, { upTo: Infinity, inches: 16 }], by: "assumption" },
   /** Shares of the building, with the least and the most (sqft). */
   office: { value: { share: 0.05, least: 500, most: 5000 }, by: "assumption" },
   mechanical: { value: { share: 0.01, least: 200, most: 600 }, by: "assumption" },

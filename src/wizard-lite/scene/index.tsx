@@ -7,7 +7,7 @@ import { PlanFloor } from "@/WarehouseStudyView";
 import DesignLayer from "@/WarehouseDesign";
 import { frameStudy } from "@/warehouse-camera";
 import type { Design } from "@/warehouse-drag";
-import { buildingResult, layout, type Study } from "@/warehouse-study";
+import { buildingResult, layout, type Study, type Zone } from "@/warehouse-study";
 import type { Underlay } from "@/warehouse-underlay";
 import { doorPlaces } from "./docks";
 import { atDocks, inAisle, obstacles } from "./place";
@@ -20,7 +20,7 @@ import Walk from "./walk";
 import Zones, { Board } from "./zones";
 
 export type SceneView = "Inside" | "Aisle" | "Overview" | "Top";
-export type SceneProps = { study: Study; doors: number; racks: boolean; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; design?: Design; underlay?: Underlay | null };
+export type SceneProps = { study: Study; doors: number; racks: boolean; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; onMoveZone?: (zone: Zone) => void; design?: Design; underlay?: Underlay | null };
 
 /** Daylight from the ceiling: one light casts the shadows, the room itself gives the rest. */
 function Light({ study }: { study: Study }) {
@@ -31,6 +31,7 @@ function Light({ study }: { study: Study }) {
     scene.environment = made.texture;
     scene.environmentIntensity = 0.3;
     invalidate();
+    room.dispose();
     return () => { scene.environment = null; made.dispose(); maker.dispose(); };
   }, [gl, scene, invalidate]);
   // Nothing moves on its own here: the shadows are worked out again only when the study changes.
@@ -65,6 +66,9 @@ function Orbit({ study, view, reset }: { study: Study; view: SceneView; reset: n
       camera.position.copy(target).addScaledVector(new THREE.Vector3(width > length ? -0.55 : -0.95, 0.72, -1).normalize(), far);
       camera.lookAt(target);
     }
+    // A close near plane would make the floor and what is painted on it flicker from this far.
+    camera.near = Math.max(1, camera.position.distanceTo(target) / 150);
+    camera.updateProjectionMatrix();
     controls.current?.target.copy(target);
     controls.current?.update();
     invalidate();
@@ -72,7 +76,7 @@ function Orbit({ study, view, reset }: { study: Study; view: SceneView; reset: n
   return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={8} />;
 }
 
-function World({ study, doors, racks, view, reset, zone, onZone, design, underlay }: SceneProps) {
+function World({ study, doors, racks, view, reset, zone, onZone, onMoveZone, design, underlay }: SceneProps) {
   const b = study.building, inside = view === "Inside" || view === "Aisle",
     grid = useMemo(() => buildingResult(b), [b]),
     result = useMemo(() => layout(study), [study]),
@@ -92,7 +96,7 @@ function World({ study, doors, racks, view, reset, zone, onZone, design, underla
       <fog attach="fog" args={["#dbe6ec", Math.max(b.width, b.length) * 2.5, Math.max(b.width, b.length) * 8]} />
       <Light study={study} />
       <Shell building={b} grid={grid} doors={places} />
-      <Zones zones={zones} building={b} selected={zone} inside={inside} onSelect={inside ? undefined : onZone} />
+      <Zones zones={zones} building={b} selected={zone} inside={inside} onSelect={inside ? undefined : onZone} onMove={inside ? undefined : onMoveZone} />
       {racks ? <><Racks study={study} /><Signs study={study} aisles={aisles} /></> : <Board at={[b.width / 2, 10, (storage + b.length) / 2]} text="Storage" note="Racking comes next" ground="#1f6f6a" inside={inside} />}
       <Movers {...movers} />
       {underlay && !racks && <PlanFloor underlay={underlay} />}

@@ -8,6 +8,8 @@ import { allJobs } from "@/features/jobs/job-api";
 import type { JobRow } from "@/features/jobs/types";
 
 const isClient = (role: ExternalRole) => role === "client_admin" || role === "client_user";
+/** An account stays of its kind: a client, a partner, or a user of Wizard Lite. */
+const kindOf = (role: ExternalRole) => (isClient(role) ? "client" : role === "lite_user" ? "lite" : "partner");
 
 type Props = {
   /** Missing for an invitation. */
@@ -31,7 +33,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
   }, []);
 
   async function save(values: FormValues, form: FormData) {
-    const access = { name: values.name, role, is_active: values.active !== "no", job_ids: form.getAll("jobs") as string[] };
+    const access = { name: values.name, role, is_active: values.active !== "no", job_ids: form.getAll("jobs") as string[], company: values.company ?? "" };
     if (account) onUpdated(await allAccounts.update(account.id, access));
     else onInvited(await allAccounts.invite({ ...access, email: values.email, client_id: clientId || undefined }));
   }
@@ -39,7 +41,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
   function fields({ clients, jobs }: NonNullable<typeof lists>): Field[] {
     const company = clients.find((client) => client.id === clientId)?.name;
     const shown = isClient(role) ? jobs.filter((job) => job.client === company) : jobs;
-    const roles = (Object.keys(ROLE_NAMES) as ExternalRole[]).filter((one) => !account || isClient(one) === isClient(account.role));
+    const roles = (Object.keys(ROLE_NAMES) as ExternalRole[]).filter((one) => !account || kindOf(one) === kindOf(account.role));
     const all: (Field | false)[] = [
       { name: "name", label: "Full name", value: account?.name, required: true },
       !account && { name: "email", label: "Email", type: "email", required: true },
@@ -60,7 +62,8 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
         onChange: setClientId,
         options: [{ value: "", label: "Choose a company" }, ...clients.map(({ id, name }) => ({ value: id, label: name }))],
       },
-      role !== "client_admin" && {
+      role === "lite_user" && { name: "company", label: "Company", value: account?.company },
+      role !== "client_admin" && role !== "lite_user" && {
         name: "jobs",
         label: "Projects they can open",
         type: "checks",
@@ -85,7 +88,9 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
     <FormDialog
       title={account ? `Access of ${account.name}` : "Invite a person"}
       description={
-        role === "client_admin"
+        role === "lite_user"
+          ? "Opens only Warehouse Wizard Lite, with the person's own projects."
+          : role === "client_admin"
           ? "Opens every project of the company, and can invite colleagues."
           : "Opens only the projects chosen below."
       }

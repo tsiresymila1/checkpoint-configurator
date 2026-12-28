@@ -12,14 +12,30 @@ export function noise(seed: number) {
   };
 }
 
+/** The picture at every half size, down to one pixel. Made here rather than by the graphics card: some of them left the
+ *  small sizes black, and a floor seen from far turned dark. */
+function smaller(canvas: HTMLCanvasElement) {
+  const all = [canvas];
+  for (let last = canvas; last.width > 1 || last.height > 1; last = all.at(-1)!) {
+    const next = document.createElement("canvas");
+    next.width = Math.max(1, last.width >> 1);
+    next.height = Math.max(1, last.height >> 1);
+    next.getContext("2d", { willReadFrequently: true })!.drawImage(last, 0, 0, next.width, next.height);
+    all.push(next);
+  }
+  return all;
+}
+
 function draw(key: string, width: number, height: number, paint: (g: CanvasRenderingContext2D, random: () => number) => void, color = true) {
   let texture = made.get(key);
   if (texture) return texture;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  paint(canvas.getContext("2d")!, noise(key.length * 7919 + 17));
+  paint(canvas.getContext("2d", { willReadFrequently: true })!, noise(key.length * 7919 + 17));
   texture = new THREE.CanvasTexture(canvas);
+  texture.mipmaps = smaller(canvas);
+  texture.generateMipmaps = false;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 8;
   if (color) texture.colorSpace = THREE.SRGBColorSpace;

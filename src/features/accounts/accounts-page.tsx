@@ -38,7 +38,7 @@ export default function AccountsPage() {
       <div className="workspace-page-title">
         <div>
           <h1>Client accounts</h1>
-          <p>Clients, suppliers and subcontractors, and the projects each one can open.</p>
+          <p>Clients, partners and users of Wizard Lite, and what each one can open.</p>
         </div>
         <Button onClick={() => setOpen({ kind: "invite" })}>
           <Plus /> Invite a person

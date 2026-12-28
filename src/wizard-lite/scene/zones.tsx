@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Building, Zone } from "@/warehouse-study";
 import { zoneColors } from "@/WarehouseZones";
+import { snapZone } from "../domain/zones";
 import Boxes, { box, Facing, FLAT, Painted } from "./boxes";
 import { isRoom } from "./place";
 import { furnish } from "./rooms";
@@ -15,12 +17,54 @@ export function Board({ at, text, note, ground, inside }: { at: [number, number,
     wide = inside ? 9 : 0.095;
   return (
     <sprite position={at} scale={[wide, wide * (note ? 0.375 : 0.25), 1]} raycast={() => null} renderOrder={inside ? 0 : 5}>
-      <spriteMaterial map={map} sizeAttenuation={inside} depthTest={inside} transparent toneMapped={false} />
+      {/* Made again when the view changes: how its size is worked out is fixed when it is built. */}
+      <spriteMaterial key={String(inside)} map={map} sizeAttenuation={inside} depthTest={inside} transparent toneMapped={false} />
     </sprite>
   );
 }
 
-function Area({ zone: z, building, selected, inside, onSelect }: { zone: Zone; building: Building; selected: boolean; inside: boolean; onSelect?: (id: string) => void }) {
+type Hands = { onSelect?: (id: string) => void; onMove?: (zone: Zone) => void };
+/** An area taken by its floor and let go somewhere else: it follows the pointer, and is only changed when released. */
+function useZoneDrag(zone: Zone, others: Zone[], building: Building, { onSelect, onMove }: Hands) {
+  const [draft, setDraft] = useState<Zone>(),
+    held = useRef<{ x: number; z: number; now: Zone }>(undefined),
+    { controls, invalidate } = useThree();
+  const floor = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  const orbit = (on: boolean) => { if (controls) (controls as unknown as { enabled: boolean }).enabled = on; };
+  const end = () => {
+    const now = held.current?.now;
+    held.current = undefined;
+    orbit(true);
+    setDraft(undefined);
+    if (now && (now.x !== zone.x || now.z !== zone.z)) onMove?.(now);
+  };
+  const events = onSelect && {
+    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+      const p = e.button === 0 && floor(e);
+      if (!p) return;
+      e.stopPropagation();
+      onSelect(zone.id);
+      if (!onMove) return;
+      (e.target as Element).setPointerCapture(e.pointerId);
+      held.current = { x: p.x, z: p.z, now: zone };
+      orbit(false);
+    },
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      const p = held.current && floor(e);
+      if (!held.current || !p) return;
+      e.stopPropagation();
+      held.current.now = snapZone({ ...zone, x: zone.x + p.x - held.current.x, z: zone.z + p.z - held.current.z }, others, building);
+      setDraft(held.current.now);
+      invalidate();
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+  return { shown: draft ?? zone, events };
+}
+
+function Area({ zone, others, building, selected, inside, ...hands }: Hands & { zone: Zone; others: Zone[]; building: Building; selected: boolean; inside: boolean }) {
+  const { shown: z, events } = useZoneDrag(zone, others, building, hands);
   const parts = useMemo(() => furnish(z, building), [z, building]),
     room = isRoom(z),
     x = z.x + z.width / 2, m = z.z + z.length / 2,
@@ -30,7 +74,7 @@ function Area({ zone: z, building, selected, inside, onSelect }: { zone: Zone; b
     }, [z, selected, x, m]);
   return (
     <group name={`zone-${z.kind}`}>
-      <mesh position={[x, 0.022, m]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={onSelect && ((e) => { e.stopPropagation(); onSelect(z.id); })}>
+      <mesh position={[x, 0.022, m]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow {...events}>
         <planeGeometry args={[z.width, z.length]} />
         <meshStandardMaterial color={zoneColors[z.kind]} transparent opacity={room ? 1 : inside ? 0.2 : 0.78} roughness={0.75} polygonOffset polygonOffsetFactor={-1} />
       </mesh>
@@ -46,6 +90,6 @@ function Area({ zone: z, building, selected, inside, onSelect }: { zone: Zone; b
 }
 
 /** The zoning, built: rooms with their walls, painted areas with what they are for. */
-export default function Zones({ zones, building, selected, inside, onSelect }: { zones: Zone[]; building: Building; selected?: string | null; inside: boolean; onSelect?: (id: string) => void }) {
-  return <>{zones.map((z) => <Area key={z.id} zone={z} building={building} selected={selected === z.id} inside={inside} onSelect={onSelect} />)}</>;
+export default function Zones({ zones, building, selected, inside, ...hands }: Hands & { zones: Zone[]; building: Building; selected?: string | null; inside: boolean }) {
+  return <>{zones.map((z) => <Area key={z.id} zone={z} others={zones.filter((o) => o.id !== z.id)} building={building} selected={selected === z.id} inside={inside} {...hands} />)}</>;
 }

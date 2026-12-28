@@ -29,9 +29,9 @@ export default function AccountTable({ accounts, onEdit, onLink, onOpenAs }: Pro
               <p className="font-medium">{account.name}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">{account.email}</p>
             </TableCell>
-            <TableCell className="whitespace-normal">{account.company || "Partner"}</TableCell>
+            <TableCell className="whitespace-normal">{account.company || (account.role === "lite_user" ? "Not given" : "Partner")}</TableCell>
             <TableCell>{ROLE_NAMES[account.role]}</TableCell>
-            <TableCell>{account.role === "client_admin" ? "All of the company" : account.job_ids.length}</TableCell>
+            <TableCell>{account.role === "client_admin" ? "All of the company" : account.role === "lite_user" ? "Wizard Lite only" : account.job_ids.length}</TableCell>
             <TableCell>{STATUS[account.status]}</TableCell>
             <TableCell className="text-right">
               <RowMenu

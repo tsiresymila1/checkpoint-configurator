@@ -8,6 +8,7 @@ export const ROLE_NAMES: Record<string, string> = {
   client_user: "Client user",
   supplier: "Supplier",
   subcontractor: "Subcontractor",
+  lite_user: "Wizard Lite user",
 };
 
 export const ROLE_RIGHTS: Record<string, string> = {

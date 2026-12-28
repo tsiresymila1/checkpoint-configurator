@@ -177,6 +177,8 @@ export default function ToolsSidebar(p: Props) {
             item("WH Wizard", "/configurator", <Warehouse size={18} />, {}, false, {
               active: onConfigurator && !budgetStepActive,
             })}
+          {allowed("configurator") &&
+            item("WH Wizard Lite", "/wizard-lite", <Warehouse size={18} />)}
           {item("Solution Browser", "/solution-browser", <LayoutGrid size={18} />, undefined, false, {
             active: false,
             className: inSolutions ? "is-parent" : "",

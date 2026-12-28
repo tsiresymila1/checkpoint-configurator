@@ -175,7 +175,7 @@ test("the verdict", () => {
 });
 
 test("a study of the version before opens without losing anything", () => {
-  const study = newStudy(), old = JSON.parse(JSON.stringify({ v: 1, name: "Old", study: withRows(study), budget: fresh().budget }));
+  const study = newStudy(), old = JSON.parse(JSON.stringify({ v: 1, name: "Old", study: withRows(study), budget: { custom: [{ id: "m", label: "Mezzanine", unit: "lot", qty: 2, rate: 5000 }], positionRates: { "Single Selective": 120 } } }));
   const now = readSaved(old);
   assert.equal(now.v, 2);
   assert.deepEqual(now.study.rows, old.study.rows);
@@ -236,4 +236,43 @@ test("3D: a person stands in a free place, sees far, and does not walk through r
   assert.ok(!free(bay.x + 1, bay.z + 1, b, blocks));
   assert.ok(!free(office.x + office.width / 2, office.z + office.length / 2, b, blocks));
   assert.ok(!free(-1, 10, b, blocks));
+});
+
+test("a study keeps the person's own costs, and never a price of Checkpoint", () => {
+  const old = readSaved({ v: 2, name: "Old", study: fresh().study, budget: { custom: [{ id: "m", label: "Mezzanine", unit: "lot", qty: 2, rate: 5000 }], positionRates: { x: 120 } }, lite: fresh().lite });
+  assert.deepEqual(old.costs, [{ id: "m", label: "Mezzanine", amount: 10000 }]);
+  assert.ok(!JSON.stringify(old).includes("positionRates"));
+});
+
+test("a typed sentence says what it changes, and changes only that", async () => {
+  const { ask } = await import("../src/wizard-lite/domain/ask.ts");
+  const start = fresh(), all = ask("New building 300 x 200 ft, 32 ft clear, 8 dock doors, 3,000 positions, 40 x 48 pallets 60 in high 2,000 lb, double deep", start), s = all.apply(start);
+  assert.deepEqual([s.study.building.length, s.study.building.width, s.study.building.height], [300, 200, 32]);
+  assert.equal(s.lite.operation.dockDoors, 8);
+  assert.equal(s.study.system, "Double Deep");
+  assert.equal(s.study.products.reduce((n, p) => n + p.demand, 0), 3000);
+  assert.deepEqual([s.study.products[0].palletWidth, s.study.products[0].height, s.study.products[0].weight], [40, 60, 2000]);
+  assert.equal(start.study.building.length, 350);
+  const office = ask("office 3,000 sqft", start).apply(start).study.zones[0];
+  assert.equal(office.kind, "office");
+  assert.ok(Math.abs(office.width * office.length - 3000) < 100);
+  assert.deepEqual(ask("400 pallets in a day and 380 pallets out", start).says, ["400 pallets in a day", "380 pallets out a day"]);
+  const area = ask("50,000 sqft", start).apply(start).study.building;
+  assert.ok(Math.abs(area.length * area.width - 50000) < 500);
+  assert.equal(ask("make it nicer", start), undefined);
+});
+
+test("the slab is only OK or a problem against a limit somebody gave", async () => {
+  const { floorLoads, slabCheck } = await import("../src/wizard-lite/domain/slab.ts");
+  const { study } = fresh();
+  study.products[0].weight = undefined;
+  assert.equal(floorLoads(study), undefined);
+  assert.equal(slabCheck(study, {}).state, "unchecked");
+  study.products[0].weight = 2000;
+  const { post, average } = floorLoads(study), bay = layout(study).bays[0], raised = bay.shelves ? bay.shelves.filter((s) => s.y > 0).length : bay.levels - 1;
+  assert.equal(post, (raised * bay.palletsAcross * 2000) / 2);
+  assert.ok(average > 0);
+  assert.equal(slabCheck(study, { thickness: 6 }).state, "unchecked");
+  assert.equal(slabCheck(study, { postLimit: post + 1 }).state, "ok");
+  assert.equal(slabCheck(study, { postLimit: post - 1 }).state, "problem");
 });

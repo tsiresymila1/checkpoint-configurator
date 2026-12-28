@@ -45,7 +45,12 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionManage: () => import("@/features/catalog/manage-page"),
   solutionEditor: () => import("@/features/catalog/editor-page"),
   solutionSpecs: () => import("@/features/catalog/specs-page"),
-  wizardLite: () => import("@/pages/wizard-lite-page"),
+  lite: () => import("@/wizard-lite/shell/lite-shell"),
+  liteHome: () => import("@/wizard-lite/projects/home-page"),
+  liteReceived: () => import("@/wizard-lite/projects/received-page"),
+  litePrices: () => import("@/wizard-lite/projects/prices-page"),
+  liteProject: () => import("@/wizard-lite/workspace/project-page"),
+  liteReceivedProject: () => import("@/wizard-lite/workspace/received-project-page"),
   notFound: () => import("@/pages/not-found-page"),
 };
 /** Shown while the first page downloads: the same as in index.html, so a slow line never shows a blank screen. */
@@ -56,8 +61,6 @@ const Loading = () => (
   </div>
 );
 export const router = createBrowserRouter([
-  // Warehouse Wizard Lite stands outside the sign-in: it keeps the study in the browser or in an encrypted link.
-  { path: "/wizard-lite", lazy: page("wizardLite"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   { path: "/welcome", lazy: page("welcome"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   { path: "/forgotten", lazy: page("forgotten"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   {
@@ -72,6 +75,20 @@ export const router = createBrowserRouter([
       { path: "/login", lazy: page("auth") },
       { path: "/setup", lazy: page("auth") },
       { path: "/q/:code", lazy: page("scan") },
+      {
+        // Warehouse Wizard Lite has its own entrance and its own bar. Nothing of it is public.
+        path: "/wizard-lite",
+        lazy: page("lite"),
+        errorElement: <ErrorPage />,
+        children: [
+          { index: true, lazy: page("liteHome") },
+          { path: "received", lazy: page("liteReceived") },
+          { path: "received/:projectId", lazy: page("liteReceivedProject") },
+          { path: "prices", lazy: page("litePrices") },
+          { path: "p/:projectId", lazy: page("liteProject") },
+          { path: "*", element: <Navigate to="/wizard-lite" replace /> },
+        ],
+      },
       {
         element: <ProtectedLayout />,
         errorElement: <ErrorPage />,

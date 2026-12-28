@@ -22,7 +22,7 @@ export default function ZoningStep({ saved, change, selected, onSelect }: StepPr
   };
   return (
     <>
-      <p className="study-note">Where each activity goes. Drag an area on the plan to move it, or its corner to resize it. The rest of the floor is for storage.</p>
+      <p className="study-note">Where each activity goes. Drag an area in 3D or on the plan to move it, or its corner on the plan to resize it. The rest of the floor is for storage.</p>
       <Propose label="Propose zoning" propose={() => proposeZones(b, lite.operation)} onUse={(next) => { set(next); onSelect(null); }} />
       {overlaps(zones).map(([a, c]) => <p key={a.id + c.id} role="alert">{a.name} overlaps {c.name}.</p>)}
       <table className="study-table wl-areas">

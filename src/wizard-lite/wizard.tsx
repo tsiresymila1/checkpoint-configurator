@@ -1,18 +1,19 @@
 import { useMemo, useState } from "react";
-import { Activity, Building2, Calculator, ClipboardCheck, Layers, LayoutGrid, Package } from "lucide-react";
+import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package } from "lucide-react";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import WarehouseBudget from "@/WarehouseBudget";
 import { useRowDesign } from "@/WarehouseDesignPanel";
 import { usePlanMeasure, type PlanHost } from "@/WarehouseExtras";
 import { layout } from "@/warehouse-study";
 import { useUnderlay } from "@/warehouse-underlay";
 import "@/warehouse-study.css";
 import "./lite.css";
+import AskBar from "./ask-bar";
 import { compare } from "./domain/applications";
 import type { Saved } from "./domain/types";
 import { areas } from "./domain/zones";
 import { liteDesign } from "./lite-design";
+import BudgetStep from "./steps/budget-step";
 import BuildingStep from "./steps/building-step";
 import OperationStep from "./steps/operation-step";
 import ProductStep from "./steps/product-step";
@@ -20,6 +21,7 @@ import ResultStep from "./steps/result-step";
 import { fmt } from "./steps/step";
 import StorageStep from "./steps/storage-step";
 import ZoningStep from "./steps/zoning-step";
+import { useEstimate } from "./use-estimate";
 import { useLite } from "./use-lite";
 import Viewer from "./viewer";
 import ZoneEditor from "./zone-editor";
@@ -34,12 +36,15 @@ const STEPS = [
   ["result", "Result", ClipboardCheck],
 ] as const;
 
+/** What can be typed at each step. */
+const EXAMPLES = ["300 x 200 ft, 32 ft clear", "8 dock doors, 400 pallets in a day", "office 3,000 sqft, add packing", "40 x 48 pallets, 60 in high, 2,000 lb", "double deep", "3,000 positions", "reach truck, 36 ft clear"];
+
 /** The seven questions of Warehouse Wizard Lite, over the engine of the full wizard. */
-export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (next: Saved) => void }) {
+export default function Wizard({ saved, titles, onChange }: { saved: Saved; titles: { customer: string; location: string }; onChange: (next: Saved) => void }) {
   const lite = useLite(saved, onChange),
     { study } = saved;
   const [step, setStep] = useState(0),
-    [plan, setPlan] = useState(true),
+    [plan, setPlan] = useState(false),
     [zone, setZone] = useState<string | null>(null);
   const at = STEPS[step][0],
     racks = step >= 3;
@@ -48,6 +53,9 @@ export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (n
     underlay = useUnderlay();
   const result = useMemo(() => layout(study), [study]),
     options = useMemo(() => (at === "storage" || at === "result" ? compare(study, saved.lite.operation) : []), [at, study, saved.lite.operation]);
+  const { estimate, error } = useEstimate(saved, at === "budget" || at === "result"),
+    { confirmed, operation } = saved.lite,
+    done: Record<string, boolean> = { building: !!confirmed.building, operation: Object.values(operation).some((v) => v !== undefined), zoning: !!study.zones?.length, products: !!confirmed.products, storage: !!confirmed.products && !result.deficit };
   const host: PlanHost = {
     measure: ruler.measure,
     setMeasure: (next) => { ruler.setMeasure(next); if (next) setPlan(true); },
@@ -63,7 +71,7 @@ export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (n
     <div className="warehouse-study wl-wizard">
       <nav className="study-steps" aria-label="WH Wizard Lite steps">
         {STEPS.map(([id, label, Icon], i) => (
-          <button key={id} type="button" aria-current={step === i ? "step" : undefined} onClick={() => go(i)}><Icon size={16} aria-hidden="true" />{i + 1}. {label}</button>
+          <button key={id} type="button" aria-current={step === i ? "step" : undefined} onClick={() => go(i)}><Icon size={17} aria-hidden="true" /><span>{label}</span>{done[id] && <Check size={14} aria-label="Filled in" />}</button>
         ))}
       </nav>
       <div className="study-statusbar">
@@ -75,9 +83,10 @@ export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (n
         </div>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={at === "zoning" ? setZone : undefined} racks={racks} plan={plan} onPlan={setPlan} design={at === "storage" ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={at === "zoning" ? setZone : undefined} onMoveZone={at === "zoning" ? (next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } })) : undefined} racks={racks} plan={plan} onPlan={setPlan} design={at === "storage" ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
           planLayer={at === "zoning" ? (svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /> : undefined} />
+        <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <aside className="study-panel" aria-label="Study inputs" tabIndex={0}>
           <h2>{STEPS[step][1]}</h2>
           {at === "building" && <BuildingStep {...props} plan={underlay} host={host} />}
@@ -85,8 +94,8 @@ export default function Wizard({ saved, onChange }: { saved: Saved; onChange: (n
           {at === "zoning" && <ZoningStep {...props} selected={zone} onSelect={setZone} />}
           {at === "products" && <ProductStep {...props} />}
           {at === "storage" && <StorageStep {...props} options={options} designer={designer} />}
-          {at === "budget" && <WarehouseBudget shared study={study} initial={saved.budget} onChange={(budget) => { if (JSON.stringify(budget) !== JSON.stringify(saved.budget)) lite.change((s) => ({ ...s, budget })); }} onValue={() => {}} />}
-          {at === "result" && <ResultStep {...props} options={options} />}
+          {at === "budget" && <BudgetStep {...props} estimate={estimate} error={error} />}
+          {at === "result" && <ResultStep {...props} options={options} estimate={estimate} titles={titles} />}
           <div className="study-step-footer">
             <Button variant="ghost" disabled={!step} onClick={() => go(step - 1)}>Back</Button>
             {step < STEPS.length - 1 && <Button onClick={() => go(step + 1)}>Next</Button>}

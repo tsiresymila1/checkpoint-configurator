@@ -55,6 +55,7 @@ export function ProtectedLayout() {
         replace
       />
     );
+  if (auth.user.role === "lite_user") return <Navigate to="/wizard-lite" replace />;
   // One application, two entrances: the team in CPG Studio, the clients and the partners in the client area.
   const inClientArea = /^\/my(\/|$)/.test(location.pathname);
   if (isStaff(auth.user) === inClientArea)

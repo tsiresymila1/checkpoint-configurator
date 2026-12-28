@@ -43,8 +43,9 @@ export default function Shell({ building: b, grid, doors }: { building: Building
     girderWeb = useMemo(() => tiled(joist(), l / 6, 1), [l]);
   const open = useMemo(() => (doors.length ? doors.filter((_, i) => isOpen(i)) : NONE), [doors]);
   const steel = useMemo(() => {
-    const posts = grid.columns.map((c) => box(c.x, eave / 2 - 0.4, c.z, b.columnWidth, eave - 0.8, b.columnDepth)),
-      sleeves = grid.columns.filter((c) => c.x > 0.1 && c.x < w - 0.1 && c.z > 0.1 && c.z < l - 0.1).map((c) => box(c.x, 2.5, c.z, b.columnWidth + 0.18, 5, b.columnDepth + 0.18)),
+    // The size of a column counts its protection: the steel inside is thinner.
+    const posts = grid.columns.map((c) => box(c.x, eave / 2 - 0.4, c.z, b.columnWidth * 0.55, eave - 0.8, b.columnDepth * 0.55)),
+      sleeves = grid.columns.filter((c) => c.x > 0.1 && c.x < w - 0.1 && c.z > 0.1 && c.z < l - 0.1).map((c) => box(c.x, 2, c.z, b.columnWidth, 4, b.columnDepth)),
       step = Math.max(6, l / 120),
       joists = Array.from({ length: Math.floor(l / step) }, (_, i) => box(w / 2, eave - 1.3, (i + 0.5) * step, w, 2.4, 1)),
       lines = [...new Set(grid.columns.map((c) => c.x))].filter((x) => x > 0.1 && x < w - 0.1),
@@ -55,8 +56,8 @@ export default function Shell({ building: b, grid, doors }: { building: Building
   }, [grid, eave, w, l, b.columnWidth, b.columnDepth]);
   return (
     <group name="building">
-      <mesh position={[w / 2, -0.75, l / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><circleGeometry args={[reach * 4, 48]} /><meshStandardMaterial map={ground} roughness={1} /></mesh>
-      <mesh name="building-floor" position={[w / 2, -0.36, l / 2]} receiveShadow><boxGeometry args={[w + 1.2, 0.7, l + 1.2]} /><meshStandardMaterial color="#9b9f9e" /></mesh>
+      <mesh position={[w / 2, -1.1, l / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><circleGeometry args={[reach * 4, 48]} /><meshStandardMaterial map={ground} roughness={1} /></mesh>
+      <mesh name="building-floor" position={[w / 2, -0.6, l / 2]} receiveShadow><boxGeometry args={[w + 1.2, 0.7, l + 1.2]} /><meshStandardMaterial color="#9b9f9e" /></mesh>
       <mesh position={[w / 2, 0, l / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => null}><planeGeometry args={[w, l]} /><meshStandardMaterial map={floor} roughness={0.42} metalness={0.02} envMapIntensity={0.7} /></mesh>
       <Boxes items={steel.posts} cast receive><meshStandardMaterial color="#d3d8d9" roughness={0.6} metalness={0.1} /></Boxes>
       <Boxes items={steel.sleeves}><meshStandardMaterial color="#f2b90c" roughness={0.6} /></Boxes>

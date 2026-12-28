@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode, type RefObject } f
 import { Camera, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import WarehouseStudyView from "@/WarehouseStudyView";
-import type { Study } from "@/warehouse-study";
+import type { Study, Zone } from "@/warehouse-study";
 import type { Design, Measure } from "@/warehouse-drag";
 import type { Underlay } from "@/warehouse-underlay";
 import type { SceneView } from "./scene";
@@ -13,7 +13,7 @@ const VIEWS: SceneView[] = ["Inside", "Aisle", "Overview", "Top"];
 const USUAL_DOORS = 4;
 
 /** The plan or the 3D view of the study, beside the questions. */
-export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, onZone, design, underlay, measure, planLayer }: {
+export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, onZone, onMoveZone, design, underlay, measure, planLayer }: {
   study: Study;
   name: string;
   doors?: number;
@@ -24,6 +24,7 @@ export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, 
   zone?: string | null;
   /** Given when the areas are being worked on: a click in 3D picks one. */
   onZone?: (id: string) => void;
+  onMoveZone?: (zone: Zone) => void;
   design?: Design;
   underlay?: Underlay | null;
   measure?: Measure;
@@ -65,9 +66,9 @@ export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, 
             : (
               <div className="wl-scene">
                 <Suspense fallback={<p className="wl-loading">Building the 3D view…</p>}>
-                  <Scene {...{ study, racks, view, reset, zone, onZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
+                  <Scene {...{ study, racks, view, reset, zone, onZone, onMoveZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
                 </Suspense>
-                <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
+                <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : onZone ? "Drag an area to move it. Drag beside it to turn the view." : design ? "Click a row to pick it, drag it to move it. Drag the floor to turn the view." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
               </div>
             )}
         </div>

@@ -21,8 +21,6 @@ export default function OperationStep({ saved, change }: StepProps) {
         next = { ...s, study: { ...s.study }, lite: { ...s.lite, operation } };
       if ("inbound" in values || "outbound" in values || day !== hours) {
         next.study.shifts = shiftsOf(operation, day);
-        // The trucks of the budget follow the volumes, once there are some.
-        next.budget = { ...s.budget, fleet: operation.inbound || operation.outbound ? null : 1 };
       }
       if (values.targetPositions) next.study.products = shareTarget(s.study.products, values.targetPositions);
       return next;

@@ -1,15 +1,19 @@
 import StudyNumber from "@/StudyNumber";
 import { buildingResult, type Building } from "@/warehouse-study";
 import { proposeClearances, proposeGrid } from "../domain/building";
+import { proposeColumns } from "../domain/slab";
+import OptionalNumber from "../optional-number";
 import Propose from "../propose";
+import type { Slab } from "../domain/types";
 import { fmt, type StepProps } from "./step";
 
 /** The columns and the wall clearances: proposed, and changed only by the people who know theirs. */
-export default function BuildingDetails({ saved, change, setStudy }: StepProps) {
+export default function BuildingDetails({ saved, change, setStudy, setLite }: StepProps) {
   const { study: { building: b }, lite } = saved,
     g = buildingResult(b),
     clearances = proposeClearances(lite.industry);
   const set = (size: Partial<Building>) => setStudy((s) => ({ ...s, building: { ...s.building, ...size } }));
+  const setSlab = (values: Partial<Slab>) => setLite({ slab: { ...lite.slab, ...values } });
   const setGrid = (grid: Partial<Building>) =>
     change((s) => ({ ...s, study: { ...s.study, building: { ...s.study.building, ...grid } }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, grid: true } } }));
   return (
@@ -22,6 +26,17 @@ export default function BuildingDetails({ saved, change, setStudy }: StepProps) 
         {lite.kind === "new" && (
           <Propose label="Propose grid" propose={() => proposeGrid(b)} show={(v) => `${fmt(v.spacingY)} × ${fmt(v.spacingX)} ft`} onUse={setGrid} />
         )}
+        <p className="study-note">{Math.round(b.columnWidth * 12)} × {Math.round(b.columnDepth * 12)} in each, with their protection.</p>
+        <Propose key={b.height} label="Propose a column size" propose={() => proposeColumns(b.height)} show={(v) => `${v.columnWidth * 12} × ${v.columnDepth * 12} in`} onUse={set} />
+      </section>
+      <section>
+        <h3>Floor slab</h3>
+        <div className="study-fields">
+          <OptionalNumber label="Thickness" unit="in" value={lite.slab.thickness} max={60} onChange={(thickness) => setSlab({ thickness })} />
+          <OptionalNumber label="Most under one post" unit="lb" value={lite.slab.postLimit} max={1000000} onChange={(postLimit) => setSlab({ postLimit })} />
+          <OptionalNumber label="Most per sqft" unit="lb" value={lite.slab.areaLimit} max={100000} onChange={(areaLimit) => setSlab({ areaLimit })} />
+        </div>
+        <p className="study-note">Enter the limits the owner or an engineer gave you. The load of the racking is compared with them in Result.</p>
       </section>
       {clearances && (
         <section>

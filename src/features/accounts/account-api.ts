@@ -11,8 +11,8 @@ export type Account = {
   status: "active" | "invited" | "disabled";
   job_ids: string[];
 };
-export type ExternalRole = "client_admin" | "client_user" | "supplier" | "subcontractor";
-export type Access = { name: string; role: ExternalRole; is_active: boolean; job_ids: string[] };
+export type ExternalRole = "client_admin" | "client_user" | "supplier" | "subcontractor" | "lite_user";
+export type Access = { name: string; role: ExternalRole; is_active: boolean; job_ids: string[]; /** Of a Wizard Lite account. */ company?: string };
 export type Invitation = Access & { email: string; client_id?: string };
 export type PrivateLink = { user_id: string; token: string; emailed: boolean };
 

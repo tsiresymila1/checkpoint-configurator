@@ -1,6 +1,7 @@
 import { layout, truckOf, trucks, type Study } from "../../warehouse-study.ts";
 import { blockers, mostPositions, type Option } from "./applications.ts";
 import { narrowAisles, rowsEdited } from "./rows.ts";
+import { slabCheck } from "./slab.ts";
 import type { LiteInput } from "./types.ts";
 
 export type Check = { label: string; state: "ok" | "problem" | "unchecked"; detail: string };
@@ -37,7 +38,7 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
     { label: "Truck and aisle", state: stopped.length || narrow.length ? "problem" : "ok", detail: [...stopped, ...narrow.slice(0, 2)].join(" ") || `${truck.name}, ${truck.aisle} ft aisle` },
     { label: "Pallet weight", state: study.products.every((p) => p.weight) ? "ok" : "unchecked", detail: study.products.every((p) => p.weight) ? "Within the limit of the truck" : "Give the weight of every pallet" },
     { label: "Staging area", state: staging ? "ok" : "unchecked", detail: staging ? "Kept free of racking" : "No staging area on the plan" },
-    { label: "Floor slab", state: "unchecked", detail: "Not checked yet: an engineer confirms what the slab can carry" },
+    { label: "Floor slab", ...slabCheck(study, lite.slab) },
   ];
   if (stopped.length && checks[3].state === "ok") checks[3] = { ...checks[3], state: study.products.some((p) => p.weight! > truck.load) ? "problem" : "ok", detail: study.products.some((p) => p.weight! > truck.load) ? "Over the limit of the truck" : checks[3].detail };
   const short = asked - possible,
@@ -49,9 +50,11 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
     return { ...base, kind: "unknown", title: "Not enough information" };
   }
   if (better && (short > 0 || stopped.length)) next.push(`${better.application.name} with a ${better.application.truckName} holds ${n(better.most)} positions${better.missing ? "" : ", enough for what is asked"}.`);
-  if (low.length || stopped.length || narrow.length || !possible) {
+  const floor = checks[5].state === "problem";
+  if (low.length || stopped.length || narrow.length || floor || !possible) {
     if (narrow.length) next.push(`Widen the aisles in Storage layout: a ${truck.name.toLowerCase()} truck needs ${trucks.find((t) => t.id === study.truck)!.aisle} ft.`);
     if (low.length) next.push("Lower the pallets, or look for a higher building.");
+    if (floor) next.push("Lower the pallets or the number of levels, or have an engineer look at the slab.");
     if (!next.length) next.push("Ask Checkpoint for another way of storing.");
     return { ...base, kind: "incompatible", title: "Not compatible as it is" };
   }

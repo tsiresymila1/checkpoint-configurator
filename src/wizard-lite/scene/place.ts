@@ -1,4 +1,4 @@
-import type { Study, Zone } from "../../warehouse-study.ts";
+import { buildingResult, type Study, type Zone } from "../../warehouse-study.ts";
 
 type Rect = { x: number; z: number; width: number; depth: number };
 export type Stand = { x: number; z: number; yaw: number; pitch: number };
@@ -17,11 +17,12 @@ export function freight(z: Zone) {
     }
   return out;
 }
-/** What stops a person walking: the racks, the rooms and the waiting pallets. */
+/** What stops a person walking: the racks, the columns, the rooms and the waiting pallets. */
 export function obstacles(study: Study, bays: Rect[]): Rect[] {
-  const zones = study.zones ?? [];
+  const zones = study.zones ?? [], { columnWidth: w, columnDepth: d } = study.building;
   return [
     ...bays,
+    ...buildingResult(study.building).columns.map((c) => ({ x: c.x - w / 2, z: c.z - d / 2, width: w, depth: d })),
     ...zones.filter(isRoom).map((z) => ({ x: z.x, z: z.z, width: z.width, depth: z.length })),
     ...zones.filter((z) => z.kind === "staging").flatMap((z) => freight(z).map((p) => ({ x: p.x - 1.7, z: p.z - 2, width: 3.4, depth: 4 }))),
   ];

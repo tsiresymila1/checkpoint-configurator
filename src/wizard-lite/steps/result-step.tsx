@@ -1,26 +1,32 @@
 import { CircleCheck, CircleHelp, CircleX, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { buildWarehousePdf } from "@/warehouse-report";
-import type { Option } from "../domain/applications";
+import type { Estimate } from "../api";
+import { applicationOf, proposeApplication, type Option } from "../domain/applications";
+import { cad, ownCosts } from "../domain/estimate";
 import { rowsEdited } from "../domain/rows";
 import { verdict } from "../domain/verdict";
 import { areas } from "../domain/zones";
 import ElevationView from "../elevation-view";
+import { liteReport } from "../report";
 import { fmt, type StepProps } from "./step";
 
 const icons = { ok: CircleCheck, problem: CircleX, unchecked: CircleHelp };
 const words = { ok: "OK", problem: "Problem", unchecked: "Not checked" };
 
-/** Does the building suit the need, why, and what to try next. */
-export default function ResultStep({ saved, options }: StepProps & { options: Option[] }) {
+/** Does the building suit the need, why, how the other ways of storing compare, and what to try next. */
+export default function ResultStep({ saved, options, estimate, titles }: StepProps & { options: Option[]; estimate?: Estimate; titles: { customer: string; location: string } }) {
   const { study, lite } = saved,
-    v = verdict(study, lite, options);
+    v = verdict(study, lite, options),
+    advised = proposeApplication(options)?.option.application.id,
+    chosen = applicationOf(study)?.id;
   return (
     <>
       <div className="wl-verdict" data-kind={v.kind} role="status">
         <strong>{v.title}</strong>
         <span>{fmt(v.possible)} positions possible, {fmt(v.asked)} asked</span>
+        {!!estimate?.low && <span>{cad(estimate.low + ownCosts(saved))} to {cad(estimate.high + ownCosts(saved))}{estimate.complete ? "" : ", some lines not priced"}</span>}
       </div>
+      <Button className="wl-pdf" onClick={() => liteReport(saved, titles, options, estimate).save(`${saved.name || "Warehouse"} - study.pdf`)}><Download size={15} /> PDF report</Button>
       <ul className="wl-checks">
         {v.checks.map((c) => {
           const Icon = icons[c.state];
@@ -32,6 +38,21 @@ export default function ResultStep({ saved, options }: StepProps & { options: Op
         <ul className="wl-next">{v.next.map((x) => <li key={x}>{x}</li>)}</ul>
       </section>
       <section>
+        <h3>Ways of storing compared</h3>
+        <table className="study-table wl-compare">
+          <thead><tr><th>System</th><th>Aisle</th><th>Positions</th></tr></thead>
+          <tbody>
+            {options.map((o) => (
+              <tr key={o.application.id} aria-selected={o.application.id === chosen}>
+                <td>{o.application.name}<small>{o.application.truckName}{o.application.id === chosen ? ", chosen" : ""}{o.application.id === advised ? ", proposed" : ""}</small></td>
+                <td>{fmt(o.aisle)} ft</td>
+                <td>{fmt(o.most)}<small data-bad={!!o.missing || !!o.blocked.length}>{o.blocked[0] ?? (o.missing ? `${fmt(o.missing)} missing` : `${fmt(o.spare)} to spare`)}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <section>
         <h3>Areas</h3>
         <table className="study-table wl-areas"><tbody>
           {areas(study.building, study.zones).map((a) => <tr key={a.id}><td>{a.name}</td><td>{fmt(Math.round(a.sqft))} sqft</td><td>{a.percent.toFixed(1)} %</td></tr>)}
@@ -39,11 +60,26 @@ export default function ResultStep({ saved, options }: StepProps & { options: Op
       </section>
       <section>
         <h3>Elevation</h3>
-        {study.products.map((p) => <div key={p.id}><strong>{p.name}</strong><ElevationView study={study} product={p} /></div>)}
+        {study.products.map((p) => (
+          <div key={p.id}>
+            <strong>{p.name}</strong>
+            {p.rack && study.system === "Single Selective" && <p className="study-note">Beams of {fmt(p.rack.beam)} in, frames {fmt(p.rack.post)} in wide.</p>}
+            <ElevationView study={study} product={p} />
+          </div>
+        ))}
       </section>
       {rowsEdited(study) && <p className="study-note">The rows of this layout were changed by hand.</p>}
-      <Button onClick={() => buildWarehousePdf(study, saved.name).save("warehouse-study.pdf")}><Download size={15} /> PDF report</Button>
-      <p className="study-note">Concept study, not an engineered design. The report does not show the budget or this result yet.</p>
+      <section className="wl-consult">
+        <h3>What Checkpoint takes on from here</h3>
+        <ul className="wl-next">
+          {lite.kind === "new" && <li>The building itself, with Checkpoint Construction: structure, slab, docks and permits.</li>}
+          <li>The racking drawings, the engineering and the load capacity plates.</li>
+          <li>Fire protection, power and the local code.</li>
+          <li>The trucks, the delivery and the installation.</li>
+        </ul>
+        <p className="study-note">Choose Send to Checkpoint at the top of the page to start.</p>
+      </section>
+      <p className="study-note">Concept study, not an engineered design.</p>
     </>
   );
 }
