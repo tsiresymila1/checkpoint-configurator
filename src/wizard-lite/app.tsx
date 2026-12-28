@@ -1,39 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, Lock, RotateCcw, Share2 } from "lucide-react";
-import WarehouseStudy from "@/WarehouseStudy";
 import CpgBrand from "@/components/cpg-brand";
 import ThemeSwitch from "@/components/theme-switch";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { newStudy, type Study } from "@/warehouse-study";
-import { newBudget, type Budget } from "@/warehouse-budget";
 import { decodeShare, encodeShare, isShareToken, needsPassword } from "./share";
+import { fresh, readSaved, signature } from "./domain/saved";
+import type { Saved } from "./domain/types";
+import Wizard from "./wizard";
 import { UNDERLAY_KEY } from "@/warehouse-underlay";
 
-/** The whole study: what is saved in this browser and what travels, encrypted, in a share link. */
-type Saved = { v: 1; name: string; study: Study; budget: Budget };
 const KEY = "warehouse-wizard-lite";
-const liteStudy = (): Study => { const s = newStudy(); return { ...s, building: { ...s.building, length: 350, width: 220 } }; };
-const fresh = (): Saved => ({ v: 1, name: "My warehouse", study: liteStudy(), budget: newBudget() });
-const valid = (raw: any): raw is Saved => raw?.v === 1 && raw.study?.version === 1 && Array.isArray(raw.study.products) && !!raw.study.building;
-const load = (): Saved => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "null");
-    return valid(raw) ? { ...fresh(), ...raw } : fresh();
-  } catch {
-    return fresh();
-  }
-};
-/** What a link carries, to tell whether two studies are the same one. The rows are drawn again from the rest. */
-const signature = (s: Saved) => JSON.stringify([s.name, { ...s.study, rows: undefined, rowsKey: undefined }, s.budget]);
+const load = (): Saved => kept() ?? fresh();
 const LINKED = "warehouse-wizard-lite-linked";
 /** The study of this browser, only if there is one: nothing to lose otherwise. */
 const kept = (): Saved | null => {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "null");
-    return valid(raw) ? { ...fresh(), ...raw } : null;
+    return readSaved(JSON.parse(localStorage.getItem(KEY) || "null")) ?? null;
   } catch {
     return null;
   }
@@ -83,9 +68,9 @@ export default function App() {
   const open = useCallback(async (value: string, password = "") => {
     try {
       const raw = await decodeShare(value, password);
-      if (!valid(raw)) throw new Error("Not a study.");
-      const next: Saved = { ...fresh(), ...raw },
+      const next = readSaved(raw),
         mine = kept();
+      if (!next) throw new Error("Not a study.");
       setError("");
       // Another study is already here: it is not erased without a word.
       if (mine && signature(mine) !== signature(next)) return setIncoming(next);
@@ -125,18 +110,7 @@ export default function App() {
           </div>
         )}
         {saved && (
-          <WarehouseStudy
-            key={epoch}
-            name={saved.name}
-            initialSettings={saved.study}
-            onChange={(study) => persist({ study })}
-            canBudget
-            design
-            layoutFirst
-            title="WH Wizard Lite"
-            initialBudget={saved.budget}
-            onBudgetChange={(budget) => persist({ budget })}
-          />
+          <Wizard key={epoch} saved={saved} onChange={persist} />
         )}
       </main>
       <Gate open={!saved && !incoming} token={token} error={error} onOpen={open} onNew={() => { setToken(""); setError(""); history.replaceState(null, "", location.pathname); replace(fresh()); }} />

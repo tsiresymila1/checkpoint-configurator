@@ -6,6 +6,7 @@
 //   UI_URL=... UI_EMAIL=... UI_PASSWORD=... node scripts/ui-test.mjs      a deployed site, Studio too
 //
 // The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
+import { lite } from "./ui-lite.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1309,43 +1310,12 @@ async function studio(browser) {
   }
 }
 
-async function lite(browser) {
-  const page = await openPage(browser);
-  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.study ?? {});
-  await page.goto(`${BASE}/wizard-lite`);
-  await page.locator(".study-steps button").first().waitFor();
-  await designTools(page, "Lite", stored);
-  await moreTools(page, "Lite", stored);
-  await budgetTools(page, "Lite", async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.budget)) ?? {});
-
-  await check("Lite: a shared link brings the moved rows back", async () => {
-    const before = await stored();
-    await page.getByRole("button", { name: "Share", exact: true }).click();
-    const field = page.getByRole("dialog").locator("input[readonly]");
-    await page.waitForFunction(() => document.querySelector("[role=dialog] input[readonly]")?.value);
-    const link = await field.inputValue();
-    expect(link.startsWith(`${BASE}/wizard-lite#v1.`), "Unexpected link: " + link.slice(0, 80));
-    const other = await openPage(browser);
-    await other.goto(link);
-    await other.locator(".study-steps button").first().waitFor();
-    await sleep(1500);
-    const got = await other.evaluate(() => JSON.parse(localStorage.getItem("warehouse-wizard-lite") || "null")?.study ?? {});
-    expect(JSON.stringify(got.rows) === JSON.stringify(before.rows), "The rows of the link differ.");
-    expect(JSON.stringify(got.tunnels) === JSON.stringify(before.tunnels), "The tunnels of the link differ.");
-    await other.context().close();
-    current = page;
-  });
-
-  await check("Lite: no page error", async () => expect(!page.errors.length, page.errors[0]));
-  await page.context().close();
-}
-
 let browser;
 try {
   if (!remote) await startServer();
   browser = await chromium.launch({ channel: process.env.UI_BROWSER ?? "msedge", args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   if (only !== "lite" && (!remote || process.env.UI_EMAIL)) await studio(browser);
-  if (only !== "studio") await lite(browser);
+  if (only !== "studio") await lite(browser, { BASE, OUT, check, expect, sleep, openPage, download, pdfRead, drag, use: (page) => { current = page; } });
 } finally {
   await browser?.close();
   stopServer();

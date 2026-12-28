@@ -1,0 +1,57 @@
+/* Warehouse Wizard Lite: what the screens of the full wizard do not have. */
+.wl-wizard .study-workspace { grid-template-columns: minmax(0, 1fr) 380px; }
+.wl-wizard section.study-fields { margin-top: 20px; }
+.wl-wizard .wl-wide { grid-column: 1 / -1; }
+.wl-wizard .study-design-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.wl-wizard .study-note + button, .wl-elevation + button, .wl-wizard section + button { margin-top: 10px; }
+.wl-choice { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; border: 1px solid #258f89; border-radius: 6px; overflow: hidden; }
+.wl-choice button { padding: 9px 8px; font-size: 13px; }
+.wl-choice button[aria-pressed="true"] { background: #1f7a75; color: #fff; font-weight: 600; }
+.wl-details { margin-top: 22px; border-top: 1px solid #dfe6e8; padding-top: 12px; }
+.wl-details summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.wl-details h3 { margin-top: 16px; }
+.wl-areas { width: 100%; margin: 16px 0; }
+.wl-areas td:not(:first-child), .wl-areas th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.wl-areas i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 1px solid #51636b; border-radius: 2px; vertical-align: -1px; }
+.wl-areas button { text-decoration: underline; text-underline-offset: 3px; }
+.wl-areas tr[aria-selected="true"] td { font-weight: 600; }
+.wl-describe { margin-top: 14px; }
+.wl-describe textarea { width: 100%; padding: 8px 10px; border: 1px solid #b9c6ca; border-radius: 6px; background: transparent; font: inherit; font-size: 13px; resize: vertical; }
+.wl-describe > button { margin-top: 10px; }
+.wl-describe ul { margin: 0 0 8px; padding-left: 18px; list-style: disc; font-size: 13px; }
+.wl-product-head { display: flex; gap: 8px; margin-bottom: 14px; }
+.wl-elevations { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.wl-elevations > button, .wl-options > button { text-align: left; border: 1px solid #b9c6ca; border-radius: 6px; padding: 10px; font-size: 12px; }
+.wl-elevations > button[aria-pressed="true"], .wl-options > button[aria-checked="true"] { border-color: #258f89; box-shadow: inset 0 0 0 1px #258f89; background: color-mix(in srgb, #258f89 9%, transparent); }
+.wl-elevation { margin: 8px 0 0; }
+.wl-elevation svg { display: block; width: 100%; max-height: 260px; }
+.wl-elevation figcaption { margin-top: 6px; font-size: 12px; }
+.wl-options { display: grid; gap: 8px; margin-top: 14px; }
+.wl-options strong { display: block; font-size: 13px; }
+.wl-options strong span { font-weight: 400; }
+.wl-options small { display: block; margin-top: 3px; font-size: 12px; }
+.wl-options small[data-bad="true"] { color: #9a3f26; font-weight: 600; }
+.wl-alert { margin-top: 12px; padding: 10px 12px; border: 1px solid #c9702f; border-radius: 6px; }
+.wl-alert p { margin: 0 0 4px; }
+.wl-verdict { margin-top: 14px; padding: 16px; border-radius: 6px; background: #51636b; color: #fff; }
+.wl-verdict strong { display: block; font-size: 18px; line-height: 1.3; }
+.wl-verdict span { display: block; margin-top: 6px; font-size: 13px; }
+.wl-verdict[data-kind="fit"] { background: #1c6b4a; }
+.wl-verdict[data-kind="small"] { background: #8f5310; }
+.wl-verdict[data-kind="incompatible"] { background: #96342a; }
+.wl-checks { margin: 16px 0 0; padding: 0; list-style: none; }
+.wl-checks li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid #e3e8ea; font-size: 13px; }
+.wl-checks svg { flex-shrink: 0; margin-top: 2px; }
+.wl-checks strong, .wl-checks span { display: block; }
+.wl-checks [data-state="ok"] svg { color: #1c8a5c; }
+.wl-checks [data-state="problem"] svg { color: #c0392b; }
+.wl-checks [data-state="unchecked"] svg { color: #8a6d1f; }
+.wl-next { margin: 0; padding-left: 18px; list-style: disc; font-size: 13px; line-height: 1.5; }
+[data-theme="dark"] .wl-options small[data-bad="true"] { color: #f0a08a; }
+[data-theme="dark"] .wl-details, [data-theme="dark"] .wl-checks li { border-color: #34474f; }
+@media (max-width: 900px) {
+  .wl-wizard .study-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 801px) and (max-width: 900px) {
+  .wl-wizard .study-workspace { grid-template-rows: minmax(280px, 45%) minmax(0, 1fr); }
+}
