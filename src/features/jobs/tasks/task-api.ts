@@ -1,7 +1,7 @@
 import { api, json } from "@/api";
 import type { Choice, Task } from "@/features/jobs/types";
 
-export type TaskInput = Pick<Task, "title" | "note" | "status" | "due_on" | "stage_id"> & { assignee_id: string | null };
+export type TaskInput = Pick<Task, "title" | "note" | "status" | "shared" | "due_on" | "stage_id"> & { assignee_id: string | null };
 
 const url = (jobId: string, rest = "") => `/jobs/${jobId}/tasks${rest}`;
 

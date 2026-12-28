@@ -19,6 +19,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings2,
+  Inbox,
+  UserRoundCheck,
   Plug,
   Users,
   Warehouse,
@@ -27,6 +29,7 @@ import {
   MapPinned,
   Blocks,
 } from "lucide-react";
+import InboxCount from "@/features/jobs/inbox/inbox-count";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -75,7 +78,7 @@ export default function ToolsSidebar(p: Props) {
       icon: React.ReactNode,
       needsProject?: { zohoOnly?: boolean },
       soon = false,
-      extra: { active?: boolean; className?: string } = {},
+      extra: { active?: boolean; className?: string; after?: React.ReactNode } = {},
     ) => {
       // Links may carry a query string (e.g. Budget Hub opens the Budget step).
       // Match and prefix only the path part; keep the query when switching to a workspace URL.
@@ -118,6 +121,7 @@ export default function ToolsSidebar(p: Props) {
             >
               {icon}
               <span className="tool-nav-label">{label}</span>
+              {extra.after}
               {soon && <small className="tool-nav-soon tool-nav-label">Soon</small>}
             </NavLink>
           </TooltipTrigger>
@@ -164,6 +168,7 @@ export default function ToolsSidebar(p: Props) {
           {item("Projects", "/projects", <BriefcaseBusiness size={18} />, undefined, false, {
             active: pathname.startsWith("/projects"),
           })}
+          {item("Client inbox", "/inbox", <Inbox size={18} />, undefined, false, { after: <InboxCount /> })}
           {item("Designs", "/workspaces", <FolderOpen size={18} />)}
         </nav>
         {/* The tools are all at the same level: the ones of a project open it. */}
@@ -209,6 +214,7 @@ export default function ToolsSidebar(p: Props) {
           {allowed("chat") &&
             item("Chat", "/chat", <Sparkles size={18} />)}
           {p.admin && item("Users", "/users", <Users size={18} />)}
+          {p.admin && item("Client accounts", "/accounts", <UserRoundCheck size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}
           {item("My profile", "/profile", <Settings2 size={18} />)}

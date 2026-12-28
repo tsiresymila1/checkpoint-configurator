@@ -119,6 +119,10 @@ function AppLayout() {
       ? "Chat"
       : location.pathname.startsWith("/projects")
       ? "Projects"
+      : location.pathname === "/inbox"
+      ? "Client inbox"
+      : location.pathname === "/accounts"
+      ? "Client accounts"
       : location.pathname === "/client-portal"
       ? "Client portal"
       : location.pathname.endsWith("/pallet-calculator")
@@ -139,7 +143,7 @@ function AppLayout() {
                   ? "Designs"
                   : "My profile");
   // The current design has no place on the lists of projects and designs, nor on the global chat.
-  const onList = /^\/(projects(\/|$)|workspaces$)/.test(location.pathname);
+  const onList = /^\/(projects(\/|$)|(workspaces|inbox|accounts)$)/.test(location.pathname);
   const showProjectActions = project && location.pathname !== "/chat" && !onList;
   async function logout() {
     setSigningOut(true);

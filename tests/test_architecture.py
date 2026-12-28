@@ -6,8 +6,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_LINES = 150
-SERVER = ("backend/features/clients", "backend/features/jobs", "backend/features/client_area")
-SCREEN = ("src/features/clients", "src/features/jobs", "src/features/client-area")
+SERVER = ("backend/features/clients", "backend/features/jobs", "backend/features/client_area", "backend/features/accounts")
+SCREEN = (
+    "src/features/clients",
+    "src/features/jobs",
+    "src/features/client-area",
+    "src/features/accounts",
+    "src/features/welcome",
+)
 TESTS = ("tests/jobs",)
 
 

@@ -22,6 +22,7 @@ export default function TaskForm({ jobId, stages, task, onSaved, onClose }: Prop
       title: values.title,
       note: values.note,
       status: values.status as Task["status"],
+      shared: values.shared === "yes",
       due_on: values.due_on || null,
       stage_id: values.stage_id || null,
       assignee_id: values.assignee_id || null,
@@ -60,6 +61,18 @@ function fields(people: Choice[], stages: Stage[], task?: Task, me?: string): Fi
     { name: "due_on", label: "Due date", type: "date", value: task?.due_on },
     { name: "status", label: "Status", type: "select", options: status, value: task?.status ?? "todo" },
     { name: "stage_id", label: "Stage", type: "select", options: choose("No stage", stages), value: task?.stage_id },
-    { name: "note", label: "Notes", type: "textarea", value: task?.note },
+    sharedField(task?.shared),
+    { name: "note", label: "Notes (only the team reads them)", type: "textarea", value: task?.note },
   ];
 }
+
+const sharedField = (shared = false): Field => ({
+  name: "shared",
+  label: "Who can see it",
+  type: "select",
+  options: [
+    { value: "no", label: "Only the team" },
+    { value: "yes", label: "The client and the partners too" },
+  ],
+  value: shared ? "yes" : "no",
+});

@@ -20,6 +20,8 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   geoview: () => import("@/pages/geoview-page"),
   jobs: () => import("@/features/jobs/list/jobs-page"),
   job: () => import("@/features/jobs/page/job-page"),
+  inbox: () => import("@/features/jobs/inbox/inbox-page"),
+  accounts: () => import("@/features/accounts/accounts-page"),
   clientArea: () => import("@/features/client-area/layout/client-layout"),
   myHome: () => import("@/features/client-area/home/home-page"),
   myProjects: () => import("@/features/client-area/projects/projects-page"),
@@ -97,6 +99,8 @@ export const router = createBrowserRouter([
           { path: "/geoview", lazy: page("geoview") },
           { path: "/projects", lazy: page("jobs") },
           { path: "/projects/:jobId", lazy: page("job") },
+          { path: "/inbox", lazy: page("inbox") },
+          { path: "/accounts", lazy: page("accounts") },
           {
             path: "/my",
             lazy: page("clientArea"),

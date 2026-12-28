@@ -22,10 +22,10 @@ export default function TaskRow({ jobId, task, stages, busy, run, onChange }: Pr
   const [open, setOpen] = useState<"edit" | "delete">();
   const close = () => setOpen(undefined);
   const next = NEXT_STATUS[task.status];
-  const { title, note, due_on, assignee } = task;
+  const { title, note, shared, due_on, assignee } = task;
   const stage = stages.find((item) => item.id === task.stage_id);
   const advance = () =>
-    run(updateTask(jobId, task.id, { title, note, due_on, stage_id: stage?.id ?? null, assignee_id: assignee?.id ?? null, status: next.status }));
+    run(updateTask(jobId, task.id, { title, note, shared, due_on, stage_id: stage?.id ?? null, assignee_id: assignee?.id ?? null, status: next.status }));
   const remove = () => {
     close();
     void run(deleteTask(jobId, task.id));
@@ -39,7 +39,7 @@ export default function TaskRow({ jobId, task, stages, busy, run, onChange }: Pr
       <div className="min-w-0 flex-1">
         <p className={cn("text-sm", task.status === "done" && "text-muted-foreground line-through")}>{title}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {[TASK_STATUS[task.status], assignee?.name ?? "Nobody yet", stage?.name].filter(Boolean).join(" · ")}
+          {[TASK_STATUS[task.status], assignee?.name ?? "Nobody yet", stage?.name, shared && "Shown to the client"].filter(Boolean).join(" · ")}
           {due_on && <DueDate day={due_on} late={task.late} />}
         </p>
         {note && <p className="mt-1.5 max-w-[60ch] whitespace-pre-line text-sm text-muted-foreground">{note}</p>}

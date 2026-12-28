@@ -13,11 +13,19 @@ CPG Studio is one application with one database and two entrances:
 | `member` | CPG Studio, with the tools given to them | Those they are added to | All of these projects |
 | `client_admin` | Client area | All the projects of their company | Published |
 | `client_user` | Client area | Those opened to them, in their company | Published |
-| `supplier` | Partner area, documents first | Those opened to them | Published: drawings, 3D models, other documents |
-| `subcontractor` | Partner area, documents first | Those opened to them | Published: drawings, other documents |
+| `supplier` | Client area, with its orders | Those opened to them, or with an order for them | Published: drawings, 3D models, videos, other documents. Those of its orders |
+| `subcontractor` | Client area | Those opened to them | Published: drawings, videos, other documents |
 
-The rules are in one file, `backend/features/client_area/access.py`. The client area only reads, in English and in French.
-The exact fields that leave CPG Studio are listed in `client_area/schemas.py`: tasks, team, designs and lateness are not there.
+The rules are in one file, `backend/features/client_area/access.py`. The exact fields that leave CPG Studio are listed
+in `client_area/schemas.py`: team, designs, lateness and the notes of a task are not there. A task is only there when the
+team chose "The client and the partners too". Suppliers and subcontractors never receive a payment or the site history.
+
+In the client area, a person can send a document or a sketch (the team accepts it first), report a problem, answer,
+confirm an order and keep a private note. A client administrator also invites colleagues of the company.
+An invitation is a private link that works once, for 14 days; the database only keeps its digest.
+
+The client area has the look of the client portal (`client-area/client-area.css`), in English and in French
+(`client-area/french/`). `tests/client-french.test.mjs` fails when a text has no translation.
 
 ## Words
 
@@ -46,7 +54,11 @@ backend/features/            src/features/
     team/
 ```
 
+The other subjects of a job (`tasks/`, `files/`, `notes/`, `issues/`, `payments/`, `events/`, `orders/`, `inbox/`) follow
+the same rule. Lists where each line is added, changed and deleted share `page/part-panel.tsx`.
+
 The client area has its own folder on both sides: `client_area/` on the server, `client-area/` on the screen.
+The accounts of the clients and the partners are in `accounts/`, on both sides.
 
 A new subject of a job (tasks, documents, payments...) is a new folder beside `stages/`, on both sides.
 
@@ -87,18 +99,16 @@ clients ─┬─ users.client_id          (the accounts of the client)
          └─ jobs ─┬─ job_access       (who can open it)
                   ├─ projects.job_id  (its designs)
                   ├─ job_stages
-                  ├─ job_tasks        (internal work, never seen by a client)
+                  ├─ job_tasks        (seen by the client only when shared)
                   ├─ job_files        (seen by the client once published)
-                  └─ job_systems
+                  ├─ job_systems
+                  ├─ job_notes        (instructions, seen once published)
+                  ├─ job_issues ── job_issue_messages
+                  ├─ job_payments     (seen by the client, never by a partner)
+                  ├─ job_events       (site history, seen once published)
+                  ├─ job_orders ── job_order_files  (seen by the supplier only)
+                  └─ job_memos        (private to the person who wrote it)
+account_links                         (invitations and forgotten passwords)
 ```
 
-Next, one subject per commit:
-
-| Table | Holds | Seen by the client |
-|---|---|---|
-| `job_issues`, `job_issue_messages` | Problems reported on the site | Yes |
-| `job_events` | The history of the site, with photos | Once published |
-| `job_payments` | Payments and their dates | Yes. Never a supplier |
-| `job_orders`, `job_order_files` | Orders to suppliers | No. Only the supplier concerned |
-| `job_notes` | Instructions for the client | Once published |
-| `job_labels` | The QR codes on site | Through the code |
+Next: `job_labels`, the QR codes placed on site.

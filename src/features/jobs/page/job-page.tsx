@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
-import DesignsPanel from "@/features/jobs/designs/designs-panel";
-import FilesPanel from "@/features/jobs/files/files-panel";
-import JobHeader from "@/features/jobs/page/job-header";
+import { useParams, useSearchParams } from "react-router";
+import Tabs from "@/features/client-area/ui/tabs";
 import { readJob } from "@/features/jobs/job-api";
+import ClientTab from "@/features/jobs/page/client-tab";
+import JobHeader from "@/features/jobs/page/job-header";
+import WorkTab from "@/features/jobs/page/work-tab";
 import StageTrack from "@/features/jobs/stages/stage-track";
-import StagesPanel from "@/features/jobs/stages/stages-panel";
-import SystemsPanel from "@/features/jobs/systems/systems-panel";
-import TasksPanel from "@/features/jobs/tasks/tasks-panel";
-import TeamPanel from "@/features/jobs/team/team-panel";
 import type { Job } from "@/features/jobs/types";
+
+export type TabProps = { job: Job; change: (part: Partial<Job>) => void };
 
 export default function JobPage() {
   const { jobId = "" } = useParams();
+  const [params] = useSearchParams();
   const [job, setJob] = useState<Job>();
   const [error, setError] = useState("");
 
@@ -26,21 +26,20 @@ export default function JobPage() {
 
   if (error) return <p className="workspace-page" role="alert">{error}</p>;
   if (!job) return <p className="workspace-page" role="status">Loading the project...</p>;
+  const current = params.get("tab") === "client" ? "client" : "work";
+  const toAnswer = job.issues.filter((issue) => issue.waiting_for === "team").length;
+  const tabs = [
+    { key: "work", label: "Project work" },
+    { key: "client", label: "Client and suppliers", count: toAnswer },
+  ];
+  const Tab = current === "client" ? ClientTab : WorkTab;
   return (
     <div className="workspace-page">
       <JobHeader job={job} onChange={setJob} />
       <StageTrack stages={job.stages} />
-      <div className="mt-10 grid items-start gap-10 xl:grid-cols-[1.7fr_1fr]">
-        <div className="grid gap-10">
-          <StagesPanel jobId={job.id} stages={job.stages} onChange={(stages) => change({ stages })} />
-          <TasksPanel jobId={job.id} tasks={job.tasks} stages={job.stages} onChange={(tasks) => change({ tasks })} />
-          <FilesPanel jobId={job.id} files={job.files} onChange={(files) => change({ files })} />
-        </div>
-        <div className="grid gap-10">
-          <DesignsPanel jobId={job.id} designs={job.designs} onChange={(designs) => change({ designs })} />
-          <SystemsPanel jobId={job.id} systems={job.systems} onChange={(systems) => change({ systems })} />
-          <TeamPanel jobId={job.id} team={job.team} onChange={(team) => change({ team })} />
-        </div>
+      <div className="mt-8">
+        <Tabs tabs={tabs} current={current} />
+        <Tab job={job} change={change} />
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import { useAction } from "@/features/jobs/use-action";
 
 type Props = { jobId: string; tasks: Task[]; stages: Stage[]; onChange: (tasks: Task[]) => void };
 
-/** The internal work of the team. A client never sees it. */
+/** The work of the team. A client only sees the tasks shown to them. */
 export default function TasksPanel({ jobId, tasks, stages, onChange }: Props) {
   const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction(onChange);
@@ -20,7 +20,7 @@ export default function TasksPanel({ jobId, tasks, stages, onChange }: Props) {
   );
   return (
     <Panel title="Tasks" action={add} error={error}>
-      {!tasks.length && <Empty>No task yet. The client never sees the tasks.</Empty>}
+      {!tasks.length && <Empty>No task yet. The client only sees the tasks you choose to show.</Empty>}
       <ul>
         {tasks.map((task) => (
           <TaskRow key={task.id} jobId={jobId} task={task} stages={stages} busy={busy} run={run} onChange={onChange} />
