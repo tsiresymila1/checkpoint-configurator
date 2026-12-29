@@ -35,6 +35,7 @@ export type LiteInput = {
   postalCode: string;
   operation: Operation;
   slab: Slab;
+  skuSettings?: Record<string, typeof import("../../PalletCalculator").palletDefaults>;
   /** The parts of the study a person has set, or accepted: the others are examples. */
   confirmed: { building?: boolean; grid?: boolean; zones?: boolean; products?: boolean };
 };

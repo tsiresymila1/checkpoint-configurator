@@ -7,6 +7,7 @@ import type { Product } from "@/warehouse-study";
 import { elevations } from "../domain/elevation";
 import { setShare, shareOf } from "../domain/operation";
 import type { Saved } from "../domain/types";
+import SkuWizard from "./sku-wizard";
 import ElevationView from "../elevation-view";
 import OptionalNumber from "../optional-number";
 import type { StepProps } from "./step";
@@ -15,7 +16,7 @@ const PALLETS = [["40", "48", "GMA / CHEP"], ["42", "42", "Telecom, paint"], ["4
 type Props = StepProps & { product: Product; setProducts: (edit: (s: Saved) => Product[]) => void };
 
 /** One product: its pallet, how many, and the elevation it is stored in. */
-export default function ProductCard({ saved, product: p, setProducts }: Props) {
+export default function ProductCard({ saved, product: p, setProducts, ...props }: Props) {
   const { study } = saved,
     several = study.products.length > 1,
     options = study.system === "Single Selective" ? elevations(p, study.building.height).slice(0, 2) : [],
@@ -41,6 +42,7 @@ export default function ProductCard({ saved, product: p, setProducts }: Props) {
         <StudyNumber label="Positions" value={p.demand} min={0} max={1000000} step={1} onChange={(demand) => edit({ demand })} />
         {several && <StudyNumber label="Share" unit="%" value={shareOf(study.products, p)} min={0} max={100} step={1} onChange={(v) => setProducts((s) => setShare(s.study.products, p.id, v))} />}
       </div>
+      <SkuWizard {...props} saved={saved} product={p} />
       {!p.weight && <p className="study-note">Without a weight, the beams are sized for 2,000 lb and the truck is not checked.</p>}
       {options.length ? (
         <div className="wl-elevations" role="group" aria-label={`Elevations of ${p.name}`}>

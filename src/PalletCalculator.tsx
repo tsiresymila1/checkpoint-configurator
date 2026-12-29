@@ -140,6 +140,8 @@ function PackagingIcon({
 export default function PalletCalculator({
   storageKey = "checkpoint.pallet.v2",
   initialSettings,
+  persistLocally = true,
+  onValidityChange,
   onSettingsChange,
   headerActions,
   productName = "SKU",
@@ -156,6 +158,8 @@ export default function PalletCalculator({
   entries?: ReportEntry[];
   storageKey?: string;
   initialSettings?: typeof palletDefaults;
+  persistLocally?: boolean;
+  onValidityChange?: (valid: boolean) => void;
   onSettingsChange?: (value: typeof palletDefaults) => void;
 }) {
   const [state, setState] = useState(() => read(storageKey, initialSettings)),
@@ -290,11 +294,12 @@ export default function PalletCalculator({
   useEffect(() => {
     if (!error && !configError) {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(state));
+        if (persistLocally) localStorage.setItem(storageKey, JSON.stringify(state));
       } catch {}
       onSettingsChange?.(state);
     }
   }, [state, error, configError]);
+  useEffect(() => { onValidityChange?.(!error && !configError); }, [error, configError, onValidityChange]);
   const lengthUnit = "inch" as const;
   const dimension = (key: keyof PalletInput, label: string, weight = false) => {
     // Lengths are always entered in inches; only weights keep a kg/lbs choice.

@@ -5,6 +5,7 @@ import { withElevation } from "../domain/elevation";
 import { shareTarget } from "../domain/operation";
 import type { Saved } from "../domain/types";
 import DescribeNeed from "./describe-need";
+import ImportSkus from './import-skus';
 import ProductCard from "./product-card";
 import { fmt, type StepProps } from "./step";
 
@@ -18,6 +19,7 @@ export default function ProductStep(props: StepProps) {
   return (
     <>
       <DescribeNeed {...props} />
+      <ImportSkus {...props} />
       {target !== undefined && target !== total && (
         <div className="study-design-card" role="status">
           <p className="study-note">The products add up to {fmt(total)} positions; {fmt(target)} were asked in Operation.</p>
