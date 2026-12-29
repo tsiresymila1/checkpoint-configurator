@@ -1,9 +1,10 @@
 # Architecture
 
-CPG Studio is one application with one database and two entrances:
+CPG Studio is one application with one database and three entrances:
 
 - **The team** uses the whole of CPG Studio.
 - **A client** (or a supplier) only reaches the client area (`/my`), and only sees what the team has opened.
+- **A user of Wizard Lite** only reaches Warehouse Wizard Lite (`/wizard-lite`), and only sees their own projects.
 
 ## What each role sees
 
@@ -15,6 +16,7 @@ CPG Studio is one application with one database and two entrances:
 | `client_user` | Client area | Those opened to them, in their company | Published |
 | `supplier` | Client area, with its orders | Those opened to them, or with an order for them | Published: drawings, 3D models, videos, other documents. Those of its orders |
 | `subcontractor` | Client area | Those opened to them | Published: drawings, videos, other documents |
+| `lite_user` | Warehouse Wizard Lite | Their own Lite projects | None |
 
 The rules are in one file, `backend/features/client_area/access.py`. The exact fields that leave CPG Studio are listed
 in `client_area/schemas.py`: team, designs, lateness and the notes of a task are not there. A task is only there when the
@@ -31,6 +33,18 @@ says so. The password, the profile and the private notes stay closed. Every such
 
 The client area has the look of the client portal (`client-area/client-area.css`), in English and in French
 (`client-area/french/`). `tests/client-french.test.mjs` fails when a text has no translation.
+
+An administrator creates every account in Users, with a password or, when it is left empty, with a private link. A client
+administrator only sends links: they never choose the password of a colleague.
+
+## Warehouse Wizard Lite
+
+Nothing of it is public. The server part is `backend/features/lite/`, the screen `src/wizard-lite/`:
+
+- `shell/`: the sign-in, the sidebar, the account menu. `projects/`: the lists. `workspace/`: one project, saved by itself.
+- `domain/`: the calculations, without screen. `steps/`: the seven steps. `scene/`: the 3D warehouse.
+- A project belongs to one account. The team reads the version that was sent, and nothing else.
+- The unit prices never leave the server, except to administrators: the others receive ranges, and "Not priced" for the rest.
 
 ## Words
 
@@ -119,4 +133,6 @@ clients ─┬─ users.client_id          (the accounts of the client)
                   └─ job_memos        (private to the person who wrote it)
 account_links                         (invitations and forgotten passwords)
 activity                              (who did what)
+lite_projects                         (the studies of Wizard Lite, with the version sent)
+lite_rates                            (the prices behind its ranges)
 ```
