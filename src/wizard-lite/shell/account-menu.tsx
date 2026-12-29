@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { LogOut, PanelsTopLeft } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { goBack } from "@/features/accounts/account-api";
-import { isStaff, useAuth } from "@/features/auth/auth-provider";
+import { useAuth } from "@/features/auth/auth-provider";
 
 /** Who is signed in. `leaving` saves what is open before the sign-out. */
 export default function AccountMenu({ leaving, named }: { leaving?: () => Promise<unknown>; /** With the name beside the initials. */ named?: boolean }) {
@@ -31,7 +31,7 @@ export default function AccountMenu({ leaving, named }: { leaving?: () => Promis
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="row-menu" align="end" sideOffset={8}>
           <DropdownMenu.Label><b>{user.name}</b><br />{user.email}</DropdownMenu.Label>
-          {isStaff(user) && <DropdownMenu.Item asChild><Link to="/workspaces"><PanelsTopLeft size={16} /> CPG Studio</Link></DropdownMenu.Item>}
+          <DropdownMenu.Item asChild><Link to="/wizard-lite/account"><UserRound size={16} /> My account</Link></DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => void out()}><LogOut size={16} /> Sign out</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

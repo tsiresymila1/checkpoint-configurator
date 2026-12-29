@@ -1,5 +1,5 @@
 import { Link, NavLink } from "react-router";
-import { DollarSign, FolderOpen, Inbox, PanelsTopLeft, UserRoundCheck } from "lucide-react";
+import { DollarSign, FolderOpen, Inbox, UserRoundCheck } from "lucide-react";
 import ThemeSwitch from "@/components/theme-switch";
 import { isStaff, type User } from "@/features/auth/auth-provider";
 import AccountMenu from "./account-menu";
@@ -17,7 +17,7 @@ export default function Sidebar({ user }: { user: User }) {
         {staff && <NavLink to="/wizard-lite/received"><Inbox size={18} /><span>Received</span></NavLink>}
         {admin && <NavLink to="/wizard-lite/prices"><DollarSign size={18} /><span>Prices</span></NavLink>}
         {admin && <NavLink to="/accounts"><UserRoundCheck size={18} /><span>Accounts</span></NavLink>}
-        {staff && <NavLink to="/workspaces"><PanelsTopLeft size={18} /><span>CPG Studio</span></NavLink>}
+        <NavLink to="/wizard-lite/account"><UserRoundCheck size={18} /><span>My account</span></NavLink>
       </nav>
       <div className="wl-side-end"><AccountMenu named /><ThemeSwitch /></div>
     </aside>

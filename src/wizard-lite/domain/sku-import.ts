@@ -33,8 +33,8 @@ export function importSkus(text: string, height: number): ImportResult {
   const header = (rows.shift() ?? []).map((x) => x.toLowerCase().trim());
   const required = ["name", "width_in", "depth_in", "height_in", "positions"];
   if (required.some((x) => !header.includes(x))) return { products, errors: ["Required columns: name, width_in, depth_in, height_in, positions."] };
-  if (rows.length > 3) errors.push("Lite supports at most 3 products. Split or combine the rows first.");
-  rows.slice(0, 3).forEach((row, i) => {
+  if (rows.length > 30) errors.push("Lite supports at most 30 products. Split or combine the rows first.");
+  rows.slice(0, 30).forEach((row, i) => {
     const get = (key: string) => row[header.indexOf(key)] ?? "";
     const name = get("name"), width = Number(get("width_in")), depth = Number(get("depth_in")), h = Number(get("height_in")), positions = Number(get("positions")), weightText = get("weight_lb"), weight = Number(weightText);
     if (!name || name.length > 80 || ![width, depth, h].every((v) => Number.isFinite(v) && v >= 6 && v <= 200) || !Number.isInteger(positions) || positions < 1 || positions > 1000000 || (weightText && (!Number.isFinite(weight) || weight <= 0 || weight > 20000))) {

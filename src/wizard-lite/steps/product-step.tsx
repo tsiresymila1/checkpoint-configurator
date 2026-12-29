@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { product } from "@/warehouse-study";
@@ -10,6 +11,7 @@ import ProductCard from "./product-card";
 import { fmt, type StepProps } from "./step";
 
 export default function ProductStep(props: StepProps) {
+  const [active, setActive] = useState<string | null>(null);
   const { saved, change } = props,
     { study, lite } = saved,
     total = study.products.reduce((n, p) => n + p.demand, 0),
@@ -29,9 +31,12 @@ export default function ProductStep(props: StepProps) {
           </div>
         </div>
       )}
-      {study.products.map((p) => <ProductCard key={p.id} {...props} product={p} setProducts={setProducts} />)}
-      {study.products.length < 3 && (
-        <Button variant="outline" onClick={() => setProducts((s) => [...s.study.products, withElevation({ ...product(), name: `Product ${"ABC"[s.study.products.length]}`, height: 60, demand: 0 }, s.study.building.height)])}>
+      <div className="wl-product-tabs" role="group" aria-label="Products">
+        {study.products.map((p) => <button key={p.id} type="button" aria-pressed={(study.products.find((x) => x.id === active) ?? study.products[0])?.id === p.id} onClick={() => setActive(p.id)}>{p.name || "Product"}</button>)}
+      </div>
+      {study.products.filter((p) => p.id === (study.products.find((x) => x.id === active) ?? study.products[0])?.id).map((p) => <ProductCard key={p.id} {...props} product={p} setProducts={setProducts} />)}
+      {study.products.length < 30 && (
+        <Button variant="outline" onClick={() => { const next = withElevation({ ...product(), name: `Product ${study.products.length + 1}`, height: 60, demand: 0 }, study.building.height); setActive(next.id); setProducts((s) => [...s.study.products, next]); }}>
           <Plus size={14} /> Add a product
         </Button>
       )}

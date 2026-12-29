@@ -16,7 +16,7 @@ export default function ImportSkus({ saved, change }: StepProps) {
   return (
     <section className="study-design-card">
       <h3>Import products from CSV</h3>
-      <p className="study-note">Columns: name, width_in, depth_in, height_in, positions, optional weight_lb. Up to 3 products.</p>
+      <p className="study-note">Columns: name, width_in, depth_in, height_in, positions, optional weight_lb. Up to 30 products.</p>
       <input aria-label="Import SKU CSV" type="file" accept=".csv,text/csv" onChange={(e) => void read(e.target.files?.[0])} />
       {error && <p role="alert">{error}</p>}
       {result && <>

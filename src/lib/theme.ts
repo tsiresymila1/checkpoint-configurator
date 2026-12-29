@@ -2,11 +2,11 @@ export type ThemePreference = "light" | "dark" | "system";
 export function themePreference(): ThemePreference {
   try {
     const value = localStorage.getItem("checkpoint.theme");
-    if (value === "light" || value === "dark") return value;
+    if (value === "light" || value === "dark" || value === "system") return value;
   } catch {
-    /* Use the system preference without storage. */
+    /* Use the light theme without storage. */
   }
-  return "system";
+  return "light";
 }
 export function applyTheme(preference: ThemePreference = themePreference()) {
   const dark =

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package } from "lucide-react";
+import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package, PanelRightOpen, X } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useRowDesign } from "@/WarehouseDesignPanel";
@@ -8,6 +9,8 @@ import { layout } from "@/warehouse-study";
 import { useUnderlay } from "@/warehouse-underlay";
 import "@/warehouse-study.css";
 import "./lite.css";
+import { useDialogDrag } from "./use-dialog-drag";
+import { verdict } from "./domain/verdict";
 import AskBar from "./ask-bar";
 import { compare } from "./domain/applications";
 import type { Saved } from "./domain/types";
@@ -43,7 +46,12 @@ const EXAMPLES = ["300 x 200 ft, 32 ft clear", "8 dock doors, 400 pallets in a d
 export default function Wizard({ saved, titles, onChange }: { saved: Saved; titles: { customer: string; location: string }; onChange: (next: Saved) => void }) {
   const lite = useLite(saved, onChange),
     { study } = saved;
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
+    try { const p = JSON.parse(localStorage.getItem("wizard-lite.dialog-position") ?? "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: Math.max(0, Math.min(p.x, window.innerWidth - 100)), y: Math.max(0, Math.min(p.y, window.innerHeight - 80)) } : null; } catch { return null; }
+  });
+  const [resultPosition, setResultPosition] = useState<{ x: number; y: number } | null>(null);
   const [step, setStep] = useState(0),
+    [panelOpen, setPanelOpen] = useState(true),
     [plan, setPlan] = useState(false),
     [zone, setZone] = useState<string | null>(null);
   const at = STEPS[step][0],
@@ -65,13 +73,19 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     keepsZones: true,
   };
   const props = { saved, change: lite.change, setStudy: lite.setStudy, setLite: lite.setLite };
-  const go = (next: number) => { ruler.setMeasure(null); setZone(null); setStep(next); };
+  const go = (next: number) => { setPanelOpen(true); ruler.setMeasure(null); setZone(null); setStep(next); };
+  const dragHandlers = useDialogDrag((next) => {
+    if (at === "result") { setResultPosition(next); return; }
+    setPosition(next);
+    try { localStorage.setItem("wizard-lite.dialog-position", JSON.stringify(next)); } catch { /* Storage unavailable. */ }
+  });
+  const status = useMemo(() => verdict(study, saved.lite, options), [study, saved.lite, options]);
   const storage = areas(study.building, study.zones).at(-1)!.sqft;
   return (
-    <div className="warehouse-study wl-wizard">
+    <div className="warehouse-study wl-wizard" data-panel-open={panelOpen}>
       <nav className="study-steps" aria-label="WH Wizard Lite steps">
         {STEPS.map(([id, label, Icon], i) => (
-          <button key={id} type="button" aria-current={step === i ? "step" : undefined} onClick={() => go(i)}><Icon size={17} aria-hidden="true" /><span>{label}</span>{done[id] && <Check size={14} aria-label="Filled in" />}</button>
+          <button key={id} type="button" title={label} aria-label={label} aria-current={step === i ? "step" : undefined} onClick={() => go(i)}><Icon size={17} aria-hidden="true" /><span>{label}</span>{done[id] && <Check size={14} aria-label="Filled in" />}</button>
         ))}
       </nav>
       <div className="study-statusbar">
@@ -87,8 +101,19 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
           planLayer={at === "zoning" ? (svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /> : undefined} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
-        <aside className="study-panel" aria-label="Study inputs" tabIndex={0}>
-          <h2>{STEPS[step][1]}</h2>
+        <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
+        <button type="button" className="wl-live-verdict" data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
+        <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>
+          <DialogContent className={at === "result" ? "wl-floating-dialog wl-result-dialog" : "wl-floating-dialog"} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()}
+            style={(at === "result" ? resultPosition : position) ? { left: (at === "result" ? resultPosition : position)!.x, top: (at === "result" ? resultPosition : position)!.y, right: "auto", bottom: "auto", translate: "none" } : undefined}>
+            <DialogDescription className="sr-only">Study settings</DialogDescription>
+            <div className="wl-drag-header"
+              {...dragHandlers}>
+              <DialogTitle>{STEPS[step][1]}</DialogTitle>
+              <button type="button" aria-label="Close study inputs" onClick={() => setPanelOpen(false)}><X size={18} /></button>
+            </div>
+          <div className="wl-panel-scroll" key={at}>
+
           {at === "building" && <BuildingStep {...props} plan={underlay} host={host} />}
           {at === "operation" && <OperationStep {...props} />}
           {at === "zoning" && <ZoningStep {...props} selected={zone} onSelect={setZone} />}
@@ -96,11 +121,13 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           {at === "storage" && <StorageStep {...props} options={options} designer={designer} />}
           {at === "budget" && <BudgetStep {...props} estimate={estimate} error={error} />}
           {at === "result" && <ResultStep {...props} options={options} estimate={estimate} titles={titles} />}
+          </div>
           <div className="study-step-footer">
             <Button variant="ghost" disabled={!step} onClick={() => go(step - 1)}>Back</Button>
             {step < STEPS.length - 1 && <Button onClick={() => go(step + 1)}>Next</Button>}
           </div>
-        </aside>
+          </DialogContent>
+        </Dialog>
       </div>
       <ConfirmDialog open={lite.waiting} onOpenChange={(open) => { if (!open) lite.refuse(); }} title="Draw the rows again?" description="You have changed the rows by hand. This change draws them again and your own changes are lost." confirmLabel="Draw them again" destructive onConfirm={lite.accept} />
     </div>

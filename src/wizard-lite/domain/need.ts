@@ -14,9 +14,9 @@ const PALLETS = /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*[x×]\s*(\d+(?:\
 const PERCENT = /(\d+(?:\.\d+)?)\s*%/g;
 
 /** What a person writes about their pallets, over the products of the study. Several sizes make several products, up to
- *  three. Lengths are inches; the short side of the pallet faces the aisle. */
+ *  thirty. Lengths are inches; the short side of the pallet faces the aisle. */
 export function readNeed(text: string, study: Study): NeedResult {
-  const sizes = [...text.matchAll(PALLETS)].slice(0, 3),
+  const sizes = [...text.matchAll(PALLETS)].slice(0, 30),
     // Each product is read in its own piece of the text: from its size to the next one.
     starts = sizes.map((m, i) => (i ? m.index : 0)),
     pieces = sizes.length > 1 ? starts.map((from, i) => text.slice(from, starts[i + 1])) : [text],
@@ -28,7 +28,7 @@ export function readNeed(text: string, study: Study): NeedResult {
     levels ??= r.requirements.find((q) => q.key === "levels")?.value ?? undefined;
     height ??= r.clearHeightIn;
   }
-  let products = reads.length > 1 ? reads.map((_, i) => study.products[i] ?? { ...product(), name: `Product ${"ABC"[i]}`, demand: 0 }) : study.products;
+  let products = reads.length > 1 ? reads.map((_, i) => study.products[i] ?? { ...product(), name: `Product ${i + 1}`, demand: 0 }) : study.products;
   products = products.map((p, i) => {
     const pallet = (reads.length > 1 ? reads[i] : reads[0]).pallet,
       next = { ...p };

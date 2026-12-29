@@ -207,8 +207,7 @@ export default function ToolsSidebar(p: Props) {
             item("CPG GeoView", "/geoview", <MapPinned size={18} />)}
           {allowed("chat") &&
             item("Chat", "/chat", <Sparkles size={18} />)}
-          {p.admin && item("Users", "/users", <Users size={18} />)}
-          {p.admin && item("Client accounts", "/accounts", <UserRoundCheck size={18} />)}
+          {p.admin && item("People", "/users", <Users size={18} />, undefined, false, { active: pathname === "/users" || pathname === "/accounts" })}
           {p.admin && item("Activity", "/activity", <History size={18} />)}
           {p.admin &&
             item("Connections", "/admin/connections", <Plug size={18} />)}

@@ -22,5 +22,5 @@ test("invalid files are not accepted", () => {
   for (const csv of ["name,width_in\nA,40", 'name,width_in,depth_in,height_in,positions\n"A,40,48,60,100', "name,width_in,depth_in,height_in,positions\nA,0,48,60,100", "name,width_in,depth_in,height_in,positions\nA,40,48,60,1.5"]) {
     assert.ok(importSkus(csv, 28).errors.length);
   }
-  assert.ok(importSkus("name,width_in,depth_in,height_in,positions\nA,40,48,60,1\nB,40,48,60,1\nC,40,48,60,1\nD,40,48,60,1", 28).errors.length);
+  assert.equal(importSkus("name,width_in,depth_in,height_in,positions\nA,40,48,60,1\nB,40,48,60,1\nC,40,48,60,1\nD,40,48,60,1", 28).products.length, 4);
 });
