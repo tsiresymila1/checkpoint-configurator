@@ -20,7 +20,7 @@ export default function AuthPage() {
     [showPassword, setShowPassword] = useState(false);
   const next = params.get("next"),
     destination =
-      next?.startsWith("/") && !next.startsWith("//") ? next : "/workspaces";
+      next?.startsWith("/") && !next.startsWith("//") ? next : "/projects";
   if (auth.loading) return <WorkspaceLoader />;
   if (auth.user) return <Navigate to={destination} replace />;
   if (auth.error)

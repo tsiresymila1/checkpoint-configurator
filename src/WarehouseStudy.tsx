@@ -62,7 +62,7 @@ import { budgetResult, newBudget, type Budget } from "./warehouse-budget";
 import StudyNumber from "./StudyNumber";
 import { storageRules } from "./warehouse-systems";
 import { Popover } from "radix-ui";
-import { api } from "./api";
+import SendModel from "./features/jobs/files/send-model";
 import {
   choose,
   useActiveToolInteraction,
@@ -100,13 +100,16 @@ export default function WarehouseStudy({
   link,
   requirements,
   dealNumber = "",
+  canSend = false,
 }: {
   /** The System Configurator of the project: its bays, and the parts of a layout built with them. */
   link?: { racks: NonNullable<Product["rack"]>[]; bom: (study: Study) => ReturnType<typeof warehouseBom> };
   /** The figures read from the client's brief. */
   requirements?: Requirement[];
-  /** The Zoho deal number of the project: where the client portal finds the project. */
+  /** The Zoho deal number of the project. */
   dealNumber?: string;
+  /** The 3D model can be added to the files of a project: only for a person who is signed in. */
+  canSend?: boolean;
   /** Design mode: the storage step is edited in the 3D view, row by row. */
   design?: boolean;
   /** The racking is designed before the operation data (Warehouse Wizard Lite). */
@@ -128,32 +131,6 @@ export default function WarehouseStudy({
   productDefaults?: Partial<Product>;
   skuProducts?: SkuProduct[];
 }) {
-  const [portal, setPortal] = useState<{ linked: boolean; busy: boolean; message: string }>({ linked: false, busy: false, message: "" });
-  useEffect(() => {
-    api<{ configured: boolean }>("/portal/status")
-      .then((s) => setPortal((p) => ({ ...p, linked: s.configured })))
-      .catch(() => {});
-  }, []);
-  const sendToPortal = async () => {
-    const deal = (dealNumber || window.prompt("Deal number of the project in the client portal (for example D-0570)") || "").trim();
-    if (!deal) return;
-    setPortal((p) => ({ ...p, busy: true, message: "" }));
-    try {
-      const { warehouseGlb } = await import("./warehouse-export");
-      const form = new FormData();
-      form.set("deal", deal);
-      form.set("name", `${name || "Warehouse"} 3D model`);
-      form.set("file", new Blob([await warehouseGlb(study)], { type: "model/gltf-binary" }), "warehouse.glb");
-      const sent = await api<{ status?: string; replaced: boolean }>("/portal/models", { method: "POST", body: form });
-      setPortal((p) => ({
-        ...p,
-        busy: false,
-        message: `Sent to the client portal${sent.replaced ? " (replaces the previous one)" : ""}. ${sent.status === "pending" ? "It waits for approval before the client sees it." : "The client can see it."}`,
-      }));
-    } catch (error) {
-      setPortal((p) => ({ ...p, busy: false, message: error instanceof Error ? error.message : "The model could not be sent." }));
-    }
-  };
   const [study, setStudy] = useState<Study>(() => {
     if (initialSettings?.version === 1) {
       // Rows placed by hand belong to the design mode only; without it the layout is always generated.
@@ -1574,17 +1551,13 @@ export default function WarehouseStudy({
                 >
                   3D model (GLB)
                 </Button>
-                {portal.linked && (
-                  <Button
-                    variant="outline"
-                    disabled={portal.busy}
-                    title="Sends the 3D model to the project's page in the client portal, where it waits for approval"
-                    onClick={sendToPortal}
-                  >
-                    {portal.busy ? "Sending…" : "Send to client portal"}
-                  </Button>
+                {canSend && (
+                  <SendModel
+                    deal={dealNumber}
+                    name={`${name || "Warehouse"} 3D model`}
+                    build={async () => (await import("./warehouse-export")).warehouseGlb(study)}
+                  />
                 )}
-                {portal.message && <p className="study-note" role="status">{portal.message}</p>}
                 {!!parts?.rows.length && (
                   <Button variant="outline" onClick={() => {
                     const url = URL.createObjectURL(new Blob([totalCsv(parts.names, parts.rows)], { type: "text/csv" }));

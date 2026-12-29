@@ -58,7 +58,7 @@ export function ProtectedLayout() {
   // One application, two entrances: the team in CPG Studio, the clients and the partners in the client area.
   const inClientArea = /^\/my(\/|$)/.test(location.pathname);
   if (isStaff(auth.user) === inClientArea)
-    return <Navigate to={inClientArea ? "/workspaces" : "/my"} replace />;
+    return <Navigate to={inClientArea ? "/projects" : "/my"} replace />;
   if (inClientArea) return <Outlet />;
   const tool = location.pathname.endsWith("/configurator") || location.pathname.endsWith("/system-configurator")
     ? "configurator"
@@ -125,8 +125,6 @@ function AppLayout() {
       ? "Client accounts"
       : location.pathname === "/activity"
       ? "Activity"
-      : location.pathname === "/client-portal"
-      ? "Client portal"
       : location.pathname.endsWith("/pallet-calculator")
         ? "SKU Wizard"
         : location.pathname.endsWith("/system-configurator")
@@ -176,8 +174,8 @@ function AppLayout() {
         </Button>
         <Link
           className="brand mobile-app-brand"
-          to="/workspaces"
-          aria-label="CPG Studio designs"
+          to="/projects"
+          aria-label="CPG Studio projects"
         >
           <CpgBrand />
         </Link>
