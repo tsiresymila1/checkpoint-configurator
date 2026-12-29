@@ -7,7 +7,7 @@ import Sidebar from "./sidebar";
 import SignIn from "./sign-in";
 
 /** Wizard Lite accounts, and the members of the team who have the configurators. */
-export const canOpenLite = (user: User) => user.role === "lite_user" || user.role === "admin" || (isStaff(user) && user.tools.includes("configurator"));
+export const canOpenLite = (user: User) => user.lite_access || user.role === "lite_user" || user.role === "admin" || (isStaff(user) && user.tools.includes("configurator"));
 
 /** Nothing of Lite is shown before the sign-in: it is not a public page. */
 export default function LiteShell() {

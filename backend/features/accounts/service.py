@@ -30,6 +30,7 @@ def list_accounts(session: Session, company: str | None = None) -> list[AccountR
         AccountRead(
             **user.model_dump(include={"id", "name", "email", "role", "client_id"}),
             company=client or user.company,
+            lite_access=user.lite_access or user.role == "lite_user",
             status="disabled" if not user.is_active else "invited" if user.id in waiting else "active",
             job_ids=[access.job_id for access in jobs if access.user_id == user.id],
         )
@@ -45,7 +46,7 @@ def invite(
     email = payload.email.strip().lower()
     if session.exec(select(User.id).where(User.email == email)).first():
         raise ServiceError(409, "This email already has an account.")
-    user = User(email=email, name=payload.name, role=payload.role, password_hash="", client_id=payload.client_id)
+    user = User(email=email, name=payload.name, role=payload.role, password_hash="", client_id=payload.client_id, lite_access=payload.lite_access or payload.role == "lite_user")
     if user.role in CLIENT_ROLES and session.get(Client, user.client_id or "") is None:
         raise ServiceError(422, "Choose a company.")
     if user.role not in CLIENT_ROLES:
@@ -71,6 +72,7 @@ def update_account(
         raise ServiceError(422, "The kind of an account cannot change. Create another account.")
     _check_company(user, payload, company)
     user.name, user.role, user.is_active = payload.name, payload.role, payload.is_active
+    user.lite_access = payload.lite_access or payload.role == "lite_user"
     _set_company(user, payload)
     session.add(user)
     _open_jobs(session, user, payload.job_ids)

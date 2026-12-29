@@ -76,6 +76,8 @@ export const router = createBrowserRouter([
     HydrateFallback: Loading,
     children: [
       { path: "/login", lazy: page("auth") },
+      { path: "/portal/login", lazy: page("auth") },
+      { path: "/studio/login", lazy: page("auth") },
       { path: "/setup", lazy: page("auth") },
       { path: "/q/:code", lazy: page("scan") },
       {

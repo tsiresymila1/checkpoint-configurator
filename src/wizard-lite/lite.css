@@ -378,7 +378,7 @@ button.wl-project:hover { background: #ffffff1a; }
 
 .wl-floating-dialog[data-dragging="true"] { animation: none !important; transition: none !important; will-change: transform; }
 .wl-floating-dialog.wl-result-dialog[data-slot="dialog-content"] { left: 50%; top: 50%; right: auto; bottom: auto; translate: -50% -50%; }
-.wl-live-verdict { position: fixed; right: 14px; bottom: 14px; z-index: 4; display: grid; gap: 3px; text-align: left; padding: 10px 14px; border-radius: 7px; background: #51636b; color: white; box-shadow: 0 4px 14px #102c4040; font-size: 12px; }
+.wl-live-verdict { position: fixed; right: 14px; bottom: 78px; z-index: 4; display: grid; gap: 3px; text-align: left; padding: 10px 14px; border-radius: 7px; background: #51636b; color: white; box-shadow: 0 4px 14px #102c4040; font-size: 12px; }
 .wl-live-verdict strong { font-weight: 500; font-size: 14px; }
 .wl-live-verdict[data-kind="fit"] { background: #1c6b4a; }
 .wl-live-verdict[data-kind="small"] { background: #8f5310; }
@@ -390,3 +390,6 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-account-page form button { justify-self: start; }
 .wl-account-page label, .wl-account-appearance { font-size: 13px; font-weight: 400; }
 .wl-account-appearance { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.wl-subtabs { display: flex; gap: 6px; margin: 0 0 14px; padding-bottom: 8px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.wl-subtabs button { flex: 0 0 auto; padding: 7px 11px; border-radius: 5px; color: var(--muted-foreground); white-space: nowrap; }
+.wl-subtabs button[aria-selected="true"] { background: #1f7a75; color: white; }

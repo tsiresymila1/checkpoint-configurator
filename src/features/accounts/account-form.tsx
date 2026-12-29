@@ -22,6 +22,7 @@ type Props = {
 /** Who the person is, and what they can open. */
 export default function AccountForm({ account, onInvited, onUpdated, onClose }: Props) {
   const [role, setRole] = useState<ExternalRole>(account?.role ?? "client_admin");
+  const [liteAccess, setLiteAccess] = useState(account?.lite_access ?? account?.role === "lite_user");
   const [clientId, setClientId] = useState(account?.client_id ?? "");
   const [lists, setLists] = useState<{ clients: Client[]; jobs: JobRow[] }>();
   const [error, setError] = useState("");
@@ -33,7 +34,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
   }, []);
 
   async function save(values: FormValues, form: FormData) {
-    const access = { name: values.name, role, is_active: values.active !== "no", job_ids: form.getAll("jobs") as string[], company: values.company ?? "" };
+    const access = { name: values.name, role, lite_access: liteAccess, is_active: values.active !== "no", job_ids: form.getAll("jobs") as string[], company: values.company ?? "" };
     const password = values.password || undefined;
     if (account) onUpdated(await allAccounts.update(account.id, { ...access, new_password: password }));
     else onInvited(await allAccounts.invite({ ...access, email: values.email, client_id: clientId || undefined, password }));
@@ -63,6 +64,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
         onChange: setClientId,
         options: [{ value: "", label: "Choose a company" }, ...clients.map(({ id, name }) => ({ value: id, label: name }))],
       },
+      { name: "lite_access", label: "Warehouse Wizard Lite access", type: "select", value: liteAccess ? "yes" : "no", onChange: (value) => setLiteAccess(value === "yes"), options: [{ value: "yes", label: "Allowed" }, { value: "no", label: "Not allowed" }] },
       role === "lite_user" && { name: "company", label: "Company", value: account?.company },
       role !== "client_admin" && role !== "lite_user" && {
         name: "jobs",
@@ -95,9 +97,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
     <FormDialog
       title={account ? `Access of ${account.name}` : "Add a person"}
       description={
-        role === "lite_user"
-          ? "Opens only Warehouse Wizard Lite, with the person's own projects."
-          : role === "client_admin"
+        role === "client_admin"
           ? "Opens every project of the company, and can invite colleagues."
           : "Opens only the projects chosen below."
       }

@@ -12,6 +12,7 @@ class User(SQLModel, table=True):
     name: str
     password_hash: str
     role: str = "member"
+    lite_access: bool = False
     is_active: bool = True
     client_id: str | None = Field(default=None, index=True)  # the company of a client account
     company: str = ""  # the company of a Lite account, which is not a client

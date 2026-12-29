@@ -24,7 +24,7 @@ PARTNER_CATEGORIES = {
 
 
 def external_person(person: Annotated[UserRead, Depends(current_person)]) -> UserRead:
-    if is_staff(person.role) or person.role == "lite_user":
+    if is_staff(person.role) or person.role == "lite_user" or person.role not in ("client_admin", "client_user", "supplier", "subcontractor"):
         raise ServiceError(403, "This page is for the clients and the partners of Checkpoint.")
     return person
 

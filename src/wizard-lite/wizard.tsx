@@ -56,7 +56,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     [zone, setZone] = useState<string | null>(null);
   const at = STEPS[step][0],
     racks = step >= 3;
-  const designer = useRowDesign(study, lite.design, at === "storage", 0, true),
+  const designer = useRowDesign(study, lite.design, !!saved.lite.confirmed.products, 0, true),
     ruler = usePlanMeasure(),
     underlay = useUnderlay();
   const result = useMemo(() => layout(study), [study]),
@@ -97,9 +97,9 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
         </div>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={at === "zoning" ? setZone : undefined} onMoveZone={at === "zoning" ? (next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } })) : undefined} racks={racks} plan={plan} onPlan={setPlan} design={at === "storage" ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} plan={plan} onPlan={setPlan} design={confirmed.products ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
-          planLayer={at === "zoning" ? (svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /> : undefined} />
+          planLayer={(svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} />} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <button type="button" className="wl-live-verdict" data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>

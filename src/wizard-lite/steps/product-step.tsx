@@ -12,6 +12,7 @@ import { fmt, type StepProps } from "./step";
 
 export default function ProductStep(props: StepProps) {
   const [active, setActive] = useState<string | null>(null);
+  const [tab, setTab] = useState<"describe" | "import" | "products">("describe");
   const { saved, change } = props,
     { study, lite } = saved,
     total = study.products.reduce((n, p) => n + p.demand, 0),
@@ -20,8 +21,11 @@ export default function ProductStep(props: StepProps) {
     change((s) => ({ ...s, study: { ...s.study, products: edit(s) }, lite: { ...s.lite, operation: { ...s.lite.operation, ...values }, confirmed: { ...s.lite.confirmed, products: true } } }));
   return (
     <>
-      <DescribeNeed {...props} />
-      <ImportSkus {...props} />
+      <nav className="wl-subtabs" role="tablist" aria-label="Pallet details">
+        <button type="button" role="tab" aria-selected={tab === "describe"} onClick={() => setTab("describe")}>Describe</button>
+        <button type="button" role="tab" aria-selected={tab === "import"} onClick={() => setTab("import")}>Import CSV</button>
+        <button type="button" role="tab" aria-selected={tab === "products"} onClick={() => setTab("products")}>Products ({study.products.length})</button>
+      </nav>
       {target !== undefined && target !== total && (
         <div className="study-design-card" role="status">
           <p className="study-note">The products add up to {fmt(total)} positions; {fmt(target)} were asked in Operation.</p>
@@ -31,6 +35,9 @@ export default function ProductStep(props: StepProps) {
           </div>
         </div>
       )}
+      {tab === "describe" && <DescribeNeed {...props} />}
+      {tab === "import" && <ImportSkus {...props} />}
+      {tab === "products" && <>
       <div className="wl-product-tabs" role="group" aria-label="Products">
         {study.products.map((p) => <button key={p.id} type="button" aria-pressed={(study.products.find((x) => x.id === active) ?? study.products[0])?.id === p.id} onClick={() => setActive(p.id)}>{p.name || "Product"}</button>)}
       </div>
@@ -40,6 +47,7 @@ export default function ProductStep(props: StepProps) {
           <Plus size={14} /> Add a product
         </Button>
       )}
+      </>}
     </>
   );
 }

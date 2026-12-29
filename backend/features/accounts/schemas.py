@@ -15,6 +15,7 @@ class AccountWrite(Payload):
 
     name: FullName
     role: ExternalRole
+    lite_access: bool = False
     is_active: bool = True
     job_ids: list[str] = []
     company: Line = ""  # of a Lite account; the other companies are the clients
@@ -40,6 +41,7 @@ class AccountRead(BaseModel):
     name: str
     email: str
     role: ExternalRole
+    lite_access: bool = False
     client_id: str | None
     company: str
     status: Literal["active", "invited", "disabled"]

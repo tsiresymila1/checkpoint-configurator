@@ -4,12 +4,17 @@ import FileRow from "@/features/jobs/files/file-row";
 import { readInbox, type InboxJob } from "@/features/jobs/inbox/inbox-api";
 import IssueRow from "@/features/jobs/issues/issue-row";
 import { useAction } from "@/features/jobs/use-action";
+import { lite, type ReceivedCard } from "@/wizard-lite/api";
 
 /** Everything the clients and the partners sent that the team has not handled yet. */
 export default function InboxPage() {
   const [jobs, setJobs] = useState<InboxJob[]>();
+  const [liteStudies, setLiteStudies] = useState<ReceivedCard[]>([]);
   const [error, setError] = useState("");
-  const load = useCallback(() => void readInbox().then(setJobs, (reason: Error) => setError(reason.message)), []);
+  const load = useCallback(() => {
+    void readInbox().then(setJobs, (reason: Error) => setError(reason.message));
+    void lite.received().then(setLiteStudies, (reason: Error) => setError(reason.message));
+  }, []);
   useEffect(load, [load]);
   return (
     <div className="workspace-page">
@@ -20,6 +25,16 @@ export default function InboxPage() {
         </div>
       </div>
       {error && <p className="message error" role="alert">{error}</p>}
+      <section className="mb-8">
+        <h2 className="mb-3 text-base font-medium">Warehouse Wizard Lite studies</h2>
+        {!liteStudies.length && <p className="text-sm text-muted-foreground">No Lite studies have been sent yet.</p>}
+        <ul className="grid max-w-4xl gap-2">
+          {liteStudies.map((study) => <li key={study.id} className="rounded-md border border-border p-3">
+            <Link to={`/wizard-lite/received/${study.id}`} className="font-medium hover:underline">{study.name}</Link>
+            <p className="text-xs text-muted-foreground">{study.sender.name}{study.sender.company ? ` · ${study.sender.company}` : ""} · {new Date(study.sent_at * 1000).toLocaleString()}</p>
+          </li>)}
+        </ul>
+      </section>
       {jobs?.length === 0 && <p className="py-10 text-center text-muted-foreground">Nothing is waiting for you.</p>}
       <div className="grid max-w-4xl gap-10">
         {jobs?.map((job) => (

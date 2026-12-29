@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import StudyNumber from "@/StudyNumber";
 import type { RowDesigner } from "@/WarehouseDesignPanel";
@@ -12,6 +12,7 @@ import RowTools from "./row-tools";
 import { fmt, type StepProps } from "./step";
 
 export default function StorageStep(props: StepProps & { options: Option[]; designer: RowDesigner }) {
+  const [tab, setTab] = useState<"systems" | "layout">("systems");
   const { saved, change, setStudy, options, designer } = props,
     { study, lite } = saved,
     chosen = applicationOf(study),
@@ -23,6 +24,11 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
   const use = (a: Application) => setStudy((s) => withApplication(s, a));
   return (
     <>
+      <nav className="wl-subtabs" role="tablist" aria-label="Storage layout details">
+        <button type="button" role="tab" aria-selected={tab === "systems"} onClick={() => setTab("systems")}>Systems</button>
+        <button type="button" role="tab" aria-selected={tab === "layout"} onClick={() => setTab("layout")}>Aisle &amp; rows</button>
+      </nav>
+      {tab === "systems" && <>
       <p className="study-note">Choose how the pallets are stored. The truck and the aisle come with it.</p>
       {proposal ? (
         <Propose label="Propose a system" propose={() => ({ values: proposal.option.application, reason: proposal.reason, missing: lite.operation.skus ? [] : ["number of different products"] })}
@@ -38,6 +44,8 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
         ))}
       </div>
       {!chosen && <p className="study-note">This study uses {study.system}, which Lite no longer offers. It stays as it is until you choose another system.</p>}
+      </>}
+      {tab === "layout" && <>
       {lite.kind === "new" && (
         <section>
           <h3>Columns</h3>
@@ -59,9 +67,10 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
             </div>
           </div>
         )}
-        {needs && <p className="study-note">{needs.trucks} {needs.trucks > 1 ? "trucks" : "truck"} for the volumes given.</p>}
       </section>
       <RowTools {...props} result={result} />
+      </>}
+      {needs && <p className="study-note">{needs.trucks} {needs.trucks > 1 ? "trucks" : "truck"} for the volumes given.</p>}
     </>
   );
 }

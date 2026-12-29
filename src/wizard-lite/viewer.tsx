@@ -30,7 +30,7 @@ export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, 
   measure?: Measure;
   planLayer?: (svg: RefObject<SVGSVGElement | null>) => ReactNode;
 }) {
-  const [view, setView] = useState<SceneView>("Inside"),
+  const [view, setView] = useState<SceneView>("Overview"),
     [reset, setReset] = useState(0),
     walking = view === "Inside" || view === "Aisle";
   // The areas are placed from above: that is where they are seen together.

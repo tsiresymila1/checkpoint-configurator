@@ -11,6 +11,7 @@ export type User = {
   email: string;
   name: string;
   role: "admin" | "member" | "client_admin" | "client_user" | "supplier" | "subcontractor" | "lite_user";
+  lite_access: boolean;
   is_active: boolean;
   tools: ("configurator" | "pallet" | "chat" | "analysis" | "catalog")[];
   /** The administrator who opened the client area as this person. */

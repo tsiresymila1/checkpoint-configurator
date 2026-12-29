@@ -10,6 +10,7 @@ class UserRead(BaseModel):
     email: str
     name: str
     role: Role
+    lite_access: bool = False
     is_active: bool
     tools: list[Literal["configurator", "pallet", "chat", "analysis", "catalog"]] = Field(
         default_factory=lambda: ["configurator", "pallet"]

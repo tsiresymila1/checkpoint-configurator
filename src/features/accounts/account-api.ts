@@ -6,13 +6,14 @@ export type Account = {
   name: string;
   email: string;
   role: ExternalRole;
+  lite_access: boolean;
   client_id: string | null;
   company: string;
   status: "active" | "invited" | "disabled";
   job_ids: string[];
 };
 export type ExternalRole = "client_admin" | "client_user" | "supplier" | "subcontractor" | "lite_user";
-export type Access = { name: string; role: ExternalRole; is_active: boolean; job_ids: string[]; /** Of a Wizard Lite account. */ company?: string };
+export type Access = { name: string; role: ExternalRole; lite_access?: boolean; is_active: boolean; job_ids: string[]; /** Of a Wizard Lite account. */ company?: string };
 export type Invitation = Access & { email: string; client_id?: string };
 export type PrivateLink = { user_id: string; token: string; emailed: boolean; page: string };
 /** What an administrator can also do: choose the password. The administrator of a client cannot. */

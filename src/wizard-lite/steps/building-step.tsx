@@ -15,7 +15,7 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
   const { saved, change, setLite, setStudy, plan, host } = props,
     { study, lite } = saved,
     b = study.building;
-  const [source, setSource] = useState<"type" | "plan">(plan.underlay ? "plan" : "type");
+  const [tab, setTab] = useState<"size" | "structure" | "plan">("size");
   /** A new size. The grid of a new building follows it until the person sets another one. */
   const resize = (size: Partial<Building>) =>
     change((s) => {
@@ -25,6 +25,10 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
     });
   return (
     <>
+      <nav className="wl-subtabs" role="tablist" aria-label="Building details">
+        {([ ["size", "Size"], ["structure", "Columns & floor"], ["plan", "Plan"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+      </nav>
+      {tab === "size" && <>
       <div className="wl-choice" role="group" aria-label="New or existing building">
         {(["new", "existing"] as BuildingKind[]).map((kind) => (
           <button key={kind} type="button" aria-pressed={lite.kind === kind} onClick={() => setLite({ kind })}>
@@ -33,11 +37,6 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
         ))}
       </div>
       <p className="study-note">{lite.kind === "new" ? "Not built yet: the columns can still move." : "Already built: the columns stay where they are."}</p>
-      <div className="wl-choice" role="group" aria-label="How to describe the building">
-        <button type="button" aria-pressed={source === "type"} onClick={() => setSource("type")}>Enter dimensions</button>
-        <button type="button" aria-pressed={source === "plan"} onClick={() => setSource("plan")}>Upload a plan</button>
-      </div>
-      {source === "plan" && <section className="study-design"><PlanImport plan={plan} host={host} study={study} setStudy={(next) => setStudy(typeof next === "function" ? next : () => next)} /></section>}
       <section>
         <h3>Size</h3>
         <div className="study-fields">
@@ -58,7 +57,9 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
           <Input aria-label="Postal code" placeholder="Optional" maxLength={10} value={lite.postalCode} onChange={(e) => setLite({ postalCode: e.target.value.toUpperCase() })} />
         </label>
       </section>
-      <BuildingDetails {...props} />
+      </>}
+      {tab === "structure" && <BuildingDetails {...props} />}
+      {tab === "plan" && <section className="study-design"><PlanImport plan={plan} host={host} study={study} setStudy={(next) => setStudy(typeof next === "function" ? next : () => next)} /></section>}
     </>
   );
 }
