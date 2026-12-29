@@ -16,12 +16,14 @@ const SHOWN_FILES = 4;
 /** Where the project is, what is being done, and what needs attention. */
 export default function Summary({ job, files, notes, issues, payments }: Parts) {
   const { t, date } = useLanguage();
-  const { stages, systems, tasks, delivered_on } = job;
+  const { stages, systems, tasks, delivered, delivered_on } = job;
   const important = notes.filter((note) => note.important).slice(0, 2);
   const open = issues.filter((issue) => !issue.resolved).slice(0, 3);
   const none = delivered_on
     ? t("This project was delivered on {date}.", { date: date(delivered_on) })
-    : t("Your Checkpoint team will add the stages and the dates here.");
+    : delivered
+      ? t("This project was delivered.")
+      : t("Your Checkpoint team will add the stages and the dates here.");
   return (
     <>
       {payments.filter((payment) => payment.state === "late").map((payment) => (
@@ -40,7 +42,7 @@ export default function Summary({ job, files, notes, issues, payments }: Parts) 
             </Card>
           )}
           {systems.length > 0 && (
-            <Card title={delivered_on ? "Delivered systems" : "Systems of this project"}>
+            <Card title={delivered ? "Delivered systems" : "Systems of this project"}>
               <SystemList systems={systems} />
             </Card>
           )}

@@ -5,7 +5,7 @@ import { useArea } from "@/features/client-area/area";
 import { jobPicture, type MyJob } from "@/features/client-area/client-api";
 import { useLanguage } from "@/features/client-area/language";
 import ReportButton from "@/features/client-area/issues/report-button";
-import { placeOf } from "@/features/client-area/projects/progress";
+import { deliveredText, isRunning, placeOf } from "@/features/client-area/projects/progress";
 import { tabsOf, useProjectParts } from "@/features/client-area/projects/project-tabs";
 import { Empty } from "@/features/client-area/ui/card";
 import Tabs from "@/features/client-area/ui/tabs";
@@ -45,8 +45,8 @@ function Project({ job }: { job: MyJob }) {
 }
 
 function Head({ job }: { job: MyJob }) {
-  const { t, date } = useLanguage();
-  const state = job.delivered_on ? t("delivered {date}", { date: date(job.delivered_on) }) : t("in progress");
+  const language = useLanguage();
+  const state = isRunning(job) ? language.t("in progress") : deliveredText(job, language);
   return (
     <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-center">
       <img src={jobPicture(job)} alt="" className="aspect-[3/2] w-full rounded-lg object-cover sm:w-52" />

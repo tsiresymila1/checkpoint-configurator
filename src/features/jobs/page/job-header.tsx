@@ -10,7 +10,8 @@ import { showDate } from "@/lib/dates";
 export default function JobHeader({ job, onChange }: { job: Job; onChange: (job: Job) => void }) {
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
-  const facts = [job.deal, job.client.name, job.city, job.delivered_on && `Delivered ${showDate(job.delivered_on)}`];
+  const delivered = job.delivered && ["Delivered", job.delivered_on && showDate(job.delivered_on)].filter(Boolean).join(" ");
+  const facts = [job.deal, job.client.name, job.city, delivered];
   return (
     <header className="mb-8">
       <Link to="/projects" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:underline">

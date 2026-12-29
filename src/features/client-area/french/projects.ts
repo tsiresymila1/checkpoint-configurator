@@ -68,6 +68,7 @@ export const projects: Record<string, string> = {
   "date to come": "date à venir",
   "Page not available": "Page non disponible",
   "It does not exist, or you do not have access to it.": "Elle n’existe pas, ou vous n’y avez pas accès.",
+  delivered: "livré",
   "delivered {date}": "livré le {date}",
   "in progress": "en cours",
   Summary: "Résumé",
@@ -82,6 +83,7 @@ export const projects: Record<string, string> = {
   "stage {n} of {total}": "étape {n} sur {total}",
   "planned {date}": "prévu le {date}",
   "All stages are finished": "Toutes les étapes sont terminées",
+  "This project was delivered.": "Ce projet a été livré.",
   "This project was delivered on {date}.": "Ce projet a été livré le {date}.",
   "Your Checkpoint team will add the stages and the dates here.":
     "Votre équipe Checkpoint ajoutera les étapes et les dates ici.",

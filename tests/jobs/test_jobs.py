@@ -71,3 +71,14 @@ def test_a_project_loaded_from_zoho_keeps_its_deal(app, admin):
     assert admin.put(f"/api/jobs/{created.json()['id']}", json=change).status_code == 200
     with Session(app.state.engine) as session:
         assert session.get(Job, created.json()["id"]).crm_id == "5886157"
+
+
+def test_a_project_can_be_delivered_without_a_known_date(admin, new_job):
+    job = new_job()
+    page = f"/api/jobs/{job['id']}"
+    change = {"client_id": job["client"]["id"], "deal": job["deal"], "name": job["name"]}
+    old = admin.put(page, json=change | {"delivered": True}).json()
+    assert (old["delivered"], old["delivered_on"]) == (True, None)
+    dated = admin.put(page, json=change | {"delivered_on": "2024-05-01"}).json()
+    assert (dated["delivered"], dated["delivered_on"]) == (True, "2024-05-01")
+    assert admin.put(page, json=change).json()["delivered"] is False

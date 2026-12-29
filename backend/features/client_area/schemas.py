@@ -65,6 +65,7 @@ class MyJob(BaseModel):
     city: str
     description: str
     picture: str
+    delivered: bool
     delivered_on: date | None
     by_order: bool
     stages: list[MyStage]

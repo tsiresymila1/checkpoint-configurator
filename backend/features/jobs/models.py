@@ -19,7 +19,8 @@ class Job(SQLModel, table=True):
     description: str = ""
     city: str = ""
     picture: str = "racking"  # one of `Picture` in schemas.py
-    delivered_on: date | None = None
+    delivered: bool = False
+    delivered_on: date | None = None  # the date of an old project is not always known
     crm_id: str | None = Field(default=None, unique=True, index=True)
     created_at: float = Field(default_factory=time.time)
 

@@ -15,6 +15,8 @@ export type MyJob = {
   city: string;
   description: string;
   picture: string;
+  delivered: boolean;
+  /** The date is not always known. */
   delivered_on: string | null;
   /** A supplier who only has an order on this project sees its files, not its progress. */
   by_order: boolean;

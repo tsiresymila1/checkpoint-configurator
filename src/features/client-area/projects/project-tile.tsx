@@ -2,15 +2,15 @@ import { Link } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { jobPicture, type MyJob } from "@/features/client-area/client-api";
 import { useLanguage } from "@/features/client-area/language";
-import { placeOf } from "@/features/client-area/projects/progress";
+import { deliveredText, isRunning, placeOf } from "@/features/client-area/projects/progress";
 import ProjectTag from "@/features/client-area/projects/project-tag";
 import StepBar from "@/features/client-area/projects/step-bar";
 import { isPartner } from "@/features/client-area/roles";
 
 export default function ProjectTile({ job }: { job: MyJob }) {
   const { user } = useAuth();
-  const { t, date } = useLanguage();
-  const delivered = job.delivered_on && t("delivered {date}", { date: date(job.delivered_on) });
+  const language = useLanguage();
+  const delivered = !isRunning(job) && deliveredText(job, language);
   return (
     <Link
       to={`/my/projects/${job.id}`}

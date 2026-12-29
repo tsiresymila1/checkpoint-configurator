@@ -29,6 +29,7 @@ export function useJobFields(start: JobStart) {
       city: values.city,
       picture: values.picture,
       description: values.description,
+      delivered: values.delivered === DELIVERED,
       delivered_on: values.delivered_on || null,
     }),
   };
@@ -51,6 +52,12 @@ function clientFields(clients: Client[], value: string, newName: string | undefi
   return value === NEW ? [list, { name: "new_client", label: "Name of the new client", value: newName, required: true }] : [list];
 }
 
+const DELIVERED = "delivered";
+const STATES = [
+  { value: "", label: "In progress" },
+  { value: DELIVERED, label: "Delivered" },
+];
+
 /** The files of public/job-pictures. */
 const PICTURES = [
   { value: "racking", label: "Pallet racking" },
@@ -65,7 +72,8 @@ const projectFields = (start: JobStart): Field[] => [
   { name: "deal", label: "Deal number", value: start.deal, required: true },
   { name: "name", label: "Project name", value: start.name, required: true },
   { name: "city", label: "City", value: start.city },
-  { name: "delivered_on", label: "Delivered on", type: "date", value: start.delivered_on },
+  { name: "delivered", label: "State", type: "select", options: STATES, value: start.delivered ? DELIVERED : "" },
+  { name: "delivered_on", label: "Delivered on, if known", type: "date", value: start.delivered_on },
   { name: "picture", label: "Picture for the client", type: "select", options: PICTURES, value: start.picture },
   { name: "description", label: "Description", type: "textarea", value: start.description },
 ];

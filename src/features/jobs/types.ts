@@ -8,6 +8,8 @@ export type Job = {
   description: string;
   city: string;
   picture: string;
+  delivered: boolean;
+  /** The date is not always known. */
   delivered_on: string | null;
   from_zoho: boolean;
   client: Client;

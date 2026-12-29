@@ -87,7 +87,7 @@ def test_a_project_shows_nothing_internal(admin, person, world):
     area = person("client_admin").get("/api/my").json()
     page = next(row for row in area["jobs"] if row["name"] == "Freezer")
     assert set(page) == {
-        "id", "deal", "name", "client", "city", "description", "picture", "delivered_on", "by_order",
+        "id", "deal", "name", "client", "city", "description", "picture", "delivered", "delivered_on", "by_order",
         "stages", "systems", "tasks",
     }  # fmt: skip
     assert set(page["stages"][0]) == {"id", "name", "detail", "planned_on", "done_on", "state"}

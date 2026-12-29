@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 
 from backend.core.schemas import Line, Name, Paragraph, Payload
 from backend.features.clients.schemas import ClientRead
@@ -32,7 +32,13 @@ class JobWrite(Payload):
     description: Paragraph = ""
     city: Line = ""
     picture: Picture = "racking"
+    delivered: bool = False
     delivered_on: date | None = None
+
+    @model_validator(mode="after")
+    def a_date_means_delivered(self):
+        self.delivered = self.delivered or self.delivered_on is not None
+        return self
 
 
 class JobCreate(JobWrite):
@@ -69,6 +75,7 @@ class JobRead(BaseModel):
     description: str
     city: str
     picture: Picture
+    delivered: bool
     delivered_on: date | None
     from_zoho: bool
     client: ClientRead
