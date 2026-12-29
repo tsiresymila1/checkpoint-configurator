@@ -25,18 +25,25 @@ def first_password_waits(session: Session) -> set[str]:
     return set(session.exec(select(AccountLink.user_id).where(col(AccountLink.first))).all())
 
 
+def welcome_page(user: User) -> str:
+    """A user of Wizard Lite never sees the client portal."""
+    return "/wizard-lite/welcome" if user.role == "lite_user" else "/welcome"
+
+
 def new_link(session: Session, user: User, first: bool, valid_for: int = VALID_FOR) -> LinkRead:
     """Replaces the link this person had. The caller owns the transaction."""
     token = secrets.token_urlsafe(32)
     link = AccountLink(user_id=user.id, digest=digest(token), expires_at=time.time() + valid_for, first=first)
     session.merge(link)
-    return LinkRead(user_id=user.id, token=token)
+    return LinkRead(user_id=user.id, token=token, page=welcome_page(user))
 
 
 def send_link(session: Session, settings: Settings, link: LinkRead) -> LinkRead:
     """Emails the link when there is a mail server. The team can copy it in any case."""
+    if not link.token:
+        return link
     first = link.user_id in first_password_waits(session)
-    letter = write_link(settings, session.get(User, link.user_id), link.token, first)
+    letter = write_link(settings, session.get(User, link.user_id), link.page, link.token, first)
     return link.model_copy(update={"emailed": send(settings, letter)})
 
 
@@ -51,7 +58,7 @@ def forgotten(session: Session, settings: Settings, email: str) -> Letter | None
     first = user.id in first_password_waits(session)
     link = new_link(session, user, first, VALID_FOR if first else FORGOTTEN_VALID_FOR)
     record(session, "Asked for a new password", person=user.name)
-    return write_link(settings, user, link.token, first)
+    return write_link(settings, user, link.page, link.token, first)
 
 
 def read_link(session: Session, token: str) -> Invited:
@@ -61,11 +68,16 @@ def read_link(session: Session, token: str) -> Invited:
 
 @transactional(immediate=True)
 def choose_password(session: Session, token: str, password: str) -> None:
-    user, link = _find(session, token)
+    user, _ = _find(session, token)
+    set_password(session, user, password)
+    record(session, "Chose a password", person=user.name)
+
+
+def set_password(session: Session, user: User, password: str) -> None:
+    """The link waiting and the open sessions stop working. The caller owns the transaction."""
     user.password_hash = passwords.hash(password)
     session.add(user)
-    session.delete(link)
-    record(session, "Chose a password", person=user.name)
+    session.exec(delete(AccountLink).where(col(AccountLink.user_id) == user.id))
     session.exec(delete(AuthSession).where(col(AuthSession.user_id) == user.id))
 
 

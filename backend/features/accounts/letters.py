@@ -13,6 +13,13 @@ INVITATION = (
     "Checkpoint Group vous a ouvert un accès au portail client : documents, vidéos et consignes de vos projets. "
     "Choisissez votre mot de passe avec ce lien. Il fonctionne une seule fois, pendant 14 jours.",
 )
+LITE_INVITATION = (
+    "Your access to Warehouse Wizard Lite / Votre accès à Warehouse Wizard Lite",
+    "Checkpoint Group has opened your access to Warehouse Wizard Lite, to study a warehouse and its storage. "
+    "Choose your password with this link. It works once, for 14 days.",
+    "Checkpoint Group vous a ouvert un accès à Warehouse Wizard Lite, pour étudier un entrepôt et son entreposage. "
+    "Choisissez votre mot de passe avec ce lien. Il fonctionne une seule fois, pendant 14 jours.",
+)
 FORGOTTEN = (
     "Choose a new password / Choisissez un nouveau mot de passe",
     "Choose a new password with this link. It works once. If you did not ask for it, ignore this message: "
@@ -22,9 +29,10 @@ FORGOTTEN = (
 )
 
 
-def write_link(settings: Settings, user: User, token: str, first: bool) -> Letter:
-    subject, english, french = INVITATION if first else FORGOTTEN
-    address = f"{settings.app_url}/welcome#{token}"
+def write_link(settings: Settings, user: User, page: str, token: str, first: bool) -> Letter:
+    invitation = LITE_INVITATION if user.role == "lite_user" else INVITATION
+    subject, english, french = invitation if first else FORGOTTEN
+    address = f"{settings.app_url}{page}#{token}"
     paragraphs = [f"Hello / Bonjour {user.name},", english, french]
     body = "".join(f"<p>{escape(paragraph)}</p>" for paragraph in paragraphs)
     link = f'<p><a href="{escape(address)}">{escape(address)}</a></p><p>Checkpoint Group</p>'

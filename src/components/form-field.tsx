@@ -1,3 +1,5 @@
+import { useId, useState } from "react";
+import PasswordGenerator from "@/components/password-generator";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -6,7 +8,7 @@ export type Field = {
   name: string;
   label: string;
   value?: string | null;
-  type?: "text" | "email" | "number" | "date" | "password" | "new-password" | "textarea" | "select" | "checks" | "file";
+  type?: "text" | "email" | "number" | "date" | "password" | "new-password" | "chosen-password" | "textarea" | "select" | "checks" | "file";
   /** The options already checked, for "checks". Read them with `form.getAll(name)`. */
   values?: string[];
   options?: { value: string; label: string }[];
@@ -21,11 +23,25 @@ export type Field = {
 
 export function FormField({ label, ...field }: Field) {
   if (field.type === "checks") return <Checks label={label} {...field} />;
+  if (field.type === "chosen-password") return <ChosenPassword label={label} {...field} />;
   return (
     <label className={cn("grid gap-1.5 text-sm font-medium", field.type === "textarea" && "col-span-full")}>
       {label}
       <Control {...field} />
     </label>
+  );
+}
+
+/** A password chosen for someone else: it can be generated, then copied to be given. */
+function ChosenPassword({ name, label, required, placeholder }: Field) {
+  const id = useId();
+  const [value, setValue] = useState("");
+  return (
+    <div className="grid gap-1.5 text-sm font-medium">
+      <label htmlFor={id}>{label}</label>
+      <Input id={id} name={name} type="password" autoComplete="new-password" minLength={12} maxLength={128} required={required} placeholder={placeholder} value={value} onChange={(event) => setValue(event.target.value)} />
+      <PasswordGenerator value={value} onGenerate={setValue} />
+    </div>
   );
 }
 

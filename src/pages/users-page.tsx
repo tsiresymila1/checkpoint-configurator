@@ -8,6 +8,7 @@ import { Plus } from "lucide-react";
 import { api, json } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import PeopleTabs from "@/features/users/people-tabs";
 import UserForm from "@/features/users/user-form";
 import { useAuth, type User } from "@/features/auth/auth-provider";
 export default function UsersPage() {
@@ -53,12 +54,13 @@ export default function UsersPage() {
       <div className="workspace-page-title">
         <div>
           <h1>Users</h1>
-          <p>Manage accounts and project access.</p>
+          <p>The Checkpoint team, its passwords and its tools.</p>
         </div>
         <Button onClick={() => edit(null)}>
           <Plus size={16} /> Add user
         </Button>
       </div>
+      <PeopleTabs />
       {error && (
         <div className="message error" role="alert">
           {error}

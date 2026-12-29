@@ -34,8 +34,9 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
 
   async function save(values: FormValues, form: FormData) {
     const access = { name: values.name, role, is_active: values.active !== "no", job_ids: form.getAll("jobs") as string[], company: values.company ?? "" };
-    if (account) onUpdated(await allAccounts.update(account.id, access));
-    else onInvited(await allAccounts.invite({ ...access, email: values.email, client_id: clientId || undefined }));
+    const password = values.password || undefined;
+    if (account) onUpdated(await allAccounts.update(account.id, { ...access, new_password: password }));
+    else onInvited(await allAccounts.invite({ ...access, email: values.email, client_id: clientId || undefined, password }));
   }
 
   function fields({ clients, jobs }: NonNullable<typeof lists>): Field[] {
@@ -70,6 +71,12 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
         values: account?.job_ids,
         options: shown.map((job) => ({ value: job.id, label: `${job.deal}, ${job.name}` })),
       },
+      {
+        name: "password",
+        label: account ? "New password" : "Password",
+        type: "chosen-password",
+        placeholder: account ? "Leave empty to keep the present one" : "Leave empty to send a private link",
+      },
       !!account && {
         name: "active",
         label: "Access",
@@ -86,7 +93,7 @@ export default function AccountForm({ account, onInvited, onUpdated, onClose }: 
 
   return (
     <FormDialog
-      title={account ? `Access of ${account.name}` : "Invite a person"}
+      title={account ? `Access of ${account.name}` : "Add a person"}
       description={
         role === "lite_user"
           ? "Opens only Warehouse Wizard Lite, with the person's own projects."

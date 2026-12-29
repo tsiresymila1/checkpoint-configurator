@@ -25,6 +25,16 @@ class AccountCreate(AccountWrite):
     client_id: str | None = None
 
 
+class AccountOpen(AccountCreate):
+    """By an administrator. Without a password, the person receives a private link to choose one."""
+
+    password: Password | None = None
+
+
+class AccountChange(AccountWrite):
+    new_password: Password | None = None
+
+
 class AccountRead(BaseModel):
     id: str
     name: str
@@ -37,10 +47,12 @@ class AccountRead(BaseModel):
 
 
 class LinkRead(BaseModel):
-    """`token` is shown once: only its digest is kept."""
+    """`token` is shown once: only its digest is kept. It is empty when the password is already set.
+    `page` is where it is used."""
 
     user_id: str
-    token: str
+    token: str = ""
+    page: str = "/welcome"
     emailed: bool = False
 
 

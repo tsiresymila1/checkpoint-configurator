@@ -1,6 +1,9 @@
 """Warehouse Wizard Lite: a study belongs to one account, and the team only reads what was sent."""
 
 import pytest
+from sqlmodel import Session
+
+from backend.features.users.models import User
 
 STATE = {"v": 2, "study": {"zones": []}}
 STUDY = {"name": "North building", "customer": "Example Foods", "location": "Laval", "state": STATE}
@@ -74,3 +77,42 @@ def test_a_lite_account_is_invited_with_its_company(admin):
     assert (account["company"], account["status"], account["job_ids"]) == ("Example Realty", "invited", [])
     change = {"name": "Alex", "role": "supplier", "is_active": True}
     assert admin.put(f"/api/accounts/{account['id']}", json=change).status_code == 422
+
+
+def test_an_administrator_opens_an_account_with_its_password(app, admin):
+    from fastapi.testclient import TestClient
+
+    first, second = "A first password 1", "A second password 2"
+    person = {"name": "Sam Agent", "email": "sam@example.com", "role": "lite_user", "company": "Example Realty"}
+    made = admin.post("/api/accounts", json=person | {"password": first})
+    assert made.status_code == 201 and made.json()["token"] == ""
+    assert admin.get("/api/accounts").json()[0]["status"] == "active"
+    agent = TestClient(app, headers={"X-Requested-With": "checkpoint"})
+    enter = lambda password: agent.post("/api/auth/login", json={"email": person["email"], "password": password}).status_code  # noqa: E731
+    assert enter(first) == 200 and agent.get("/api/lite/projects").status_code == 200
+    change = {"name": "Sam Agent", "role": "lite_user", "new_password": second}
+    assert admin.put(f"/api/accounts/{made.json()['user_id']}", json=change).status_code == 200
+    assert agent.get("/api/lite/projects").status_code == 401
+    assert enter(first) == 401 and enter(second) == 200
+
+
+def test_a_password_replaces_the_link_and_a_short_one_is_refused(admin):
+    person = {"name": "Sam Agent", "email": "sam@example.com", "role": "lite_user"}
+    assert admin.post("/api/accounts", json=person | {"password": "short"}).status_code == 422
+    link = admin.post("/api/accounts", json=person).json()
+    assert link["page"] == "/wizard-lite/welcome"
+    change = {"name": "Sam Agent", "role": "lite_user", "new_password": "A first password 1"}
+    assert admin.put(f"/api/accounts/{link['user_id']}", json=change).json()[0]["status"] == "active"
+    assert admin.post("/api/invitations/open", json={"token": link["token"]}).status_code == 404
+
+
+def test_the_administrator_of_a_client_never_chooses_a_password(admin, sign_in):
+    client = admin.post("/api/clients", json={"name": "Example Foods"}).json()
+    boss_id, boss = sign_in("client_admin")
+    with Session(admin.app.state.engine) as session:
+        session.get(User, boss_id).client_id = client["id"]
+        session.commit()
+    person = {"name": "Ana", "email": "ana@example.com", "role": "client_user", "password": "A first password 1"}
+    assert boss.post("/api/my/team", json=person).status_code == 422
+    assert boss.post("/api/my/team", json=person | {"password": None}).status_code == 422
+    assert boss.post("/api/my/team", json={key: person[key] for key in ("name", "email", "role")}).status_code == 201

@@ -5,7 +5,7 @@ from sqlmodel import Session, col, delete, select
 
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
-from backend.features.accounts.links import first_password_waits, new_link
+from backend.features.accounts.links import first_password_waits, new_link, set_password
 from backend.features.accounts.schemas import AccountCreate, AccountRead, AccountWrite, LinkRead
 from backend.features.activity.service import record
 from backend.features.auth.models import AuthSession
@@ -38,7 +38,10 @@ def list_accounts(session: Session, company: str | None = None) -> list[AccountR
 
 
 @transactional(immediate=True)
-def invite(session: Session, payload: AccountCreate, company: str | None = None) -> LinkRead:
+def invite(
+    session: Session, payload: AccountCreate, company: str | None = None, password: str | None = None
+) -> LinkRead:
+    """Answers a link to choose a password, unless an administrator gave one."""
     email = payload.email.strip().lower()
     if session.exec(select(User.id).where(User.email == email)).first():
         raise ServiceError(409, "This email already has an account.")
@@ -53,11 +56,16 @@ def invite(session: Session, payload: AccountCreate, company: str | None = None)
     session.flush()
     _open_jobs(session, user, payload.job_ids)
     record(session, f"Gave access to {user.name}")
+    if password:
+        set_password(session, user, password)
+        return LinkRead(user_id=user.id)
     return new_link(session, user, first=True)
 
 
 @transactional(immediate=True)
-def update_account(session: Session, user_id: str, payload: AccountWrite, company: str | None = None) -> None:
+def update_account(
+    session: Session, user_id: str, payload: AccountWrite, company: str | None = None, password: str | None = None
+) -> None:
     user = _get(session, user_id, company)
     if any((user.role in kind) != (payload.role in kind) for kind in (CLIENT_ROLES, PARTNER_ROLES)):
         raise ServiceError(422, "The kind of an account cannot change. Create another account.")
@@ -67,6 +75,9 @@ def update_account(session: Session, user_id: str, payload: AccountWrite, compan
     session.add(user)
     _open_jobs(session, user, payload.job_ids)
     record(session, f"{'Changed' if user.is_active else 'Closed'} the access of {user.name}")
+    if password:
+        set_password(session, user, password)
+        record(session, f"Set the password of {user.name}")
     if not user.is_active:
         session.exec(delete(AuthSession).where(col(AuthSession.user_id) == user.id))
 

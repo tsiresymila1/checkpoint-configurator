@@ -7,9 +7,9 @@ from backend.core.database import SessionDep, SettingsDep
 from backend.core.mail import send
 from backend.features.accounts import links, service
 from backend.features.accounts.schemas import (
-    AccountCreate,
+    AccountChange,
+    AccountOpen,
     AccountRead,
-    AccountWrite,
     Forgotten,
     Invited,
     LinkOpen,
@@ -30,13 +30,13 @@ def list_accounts(session: SessionDep):
 
 
 @router.post("", response_model=LinkRead, status_code=201)
-def invite(payload: AccountCreate, session: SessionDep, settings: SettingsDep):
-    return links.send_link(session, settings, service.invite(session, payload))
+def invite(payload: AccountOpen, session: SessionDep, settings: SettingsDep):
+    return links.send_link(session, settings, service.invite(session, payload, password=payload.password))
 
 
 @router.put("/{user_id}", response_model=list[AccountRead])
-def update_account(user_id: str, payload: AccountWrite, session: SessionDep):
-    service.update_account(session, user_id, payload)
+def update_account(user_id: str, payload: AccountChange, session: SessionDep):
+    service.update_account(session, user_id, payload, password=payload.new_password)
     return service.list_accounts(session)
 
 

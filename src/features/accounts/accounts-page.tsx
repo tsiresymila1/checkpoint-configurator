@@ -9,6 +9,7 @@ import AccountTable from "@/features/accounts/account-table";
 import { useAuth } from "@/features/auth/auth-provider";
 import { matches } from "@/features/client-area/search";
 import LinkWindow from "@/features/client-area/team/link-window";
+import PeopleTabs from "@/features/users/people-tabs";
 import { Pagination, useTablePage } from "@/features/tables/pagination";
 
 type Open = { kind: "invite" } | { kind: "edit"; account: Account } | { kind: "link"; link: PrivateLink };
@@ -30,7 +31,8 @@ export default function AccountsPage() {
   if (!isAdmin) return <Navigate to="/projects" replace />;
 
   function showLink(link: PrivateLink) {
-    setOpen({ kind: "link", link });
+    // Without a link, the password was given in the form: the account is ready.
+    setOpen(link.token ? { kind: "link", link } : undefined);
     load();
   }
   return (
@@ -41,9 +43,10 @@ export default function AccountsPage() {
           <p>Clients, partners and users of Wizard Lite, and what each one can open.</p>
         </div>
         <Button onClick={() => setOpen({ kind: "invite" })}>
-          <Plus /> Invite a person
+          <Plus /> Add a person
         </Button>
       </div>
+      <PeopleTabs />
       <Input
         type="search"
         aria-label="Search accounts"
