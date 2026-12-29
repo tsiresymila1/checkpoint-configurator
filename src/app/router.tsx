@@ -46,6 +46,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionEditor: () => import("@/features/catalog/editor-page"),
   solutionSpecs: () => import("@/features/catalog/specs-page"),
   lite: () => import("@/wizard-lite/shell/lite-shell"),
+  liteWelcome: () => import("@/wizard-lite/shell/welcome-page"),
   liteHome: () => import("@/wizard-lite/projects/home-page"),
   liteReceived: () => import("@/wizard-lite/projects/received-page"),
   litePrices: () => import("@/wizard-lite/projects/prices-page"),
@@ -62,6 +63,7 @@ const Loading = () => (
 );
 export const router = createBrowserRouter([
   { path: "/welcome", lazy: page("welcome"), errorElement: <ErrorPage />, HydrateFallback: Loading },
+  { path: "/wizard-lite/welcome", lazy: page("liteWelcome"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   { path: "/forgotten", lazy: page("forgotten"), errorElement: <ErrorPage />, HydrateFallback: Loading },
   {
     element: (

@@ -1,18 +1,13 @@
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import WorkspaceLoader from "@/components/workspace-loader";
-import ThemeSwitch from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { isStaff, useAuth, type User } from "@/features/auth/auth-provider";
 import "../lite.css";
-import AccountMenu from "./account-menu";
+import Sidebar from "./sidebar";
 import SignIn from "./sign-in";
 
 /** Wizard Lite accounts, and the members of the team who have the configurators. */
 export const canOpenLite = (user: User) => user.role === "lite_user" || user.role === "admin" || (isStaff(user) && user.tools.includes("configurator"));
-
-export const Brand = () => (
-  <span className="wl-brand"><img src="/brand/cpg-symbol-white.png" alt="" width={34} height={26} /><span>Warehouse Wizard <b>Lite</b></span></span>
-);
 
 /** Nothing of Lite is shown before the sign-in: it is not a public page. */
 export default function LiteShell() {
@@ -31,16 +26,8 @@ export default function LiteShell() {
   // A project takes the whole window, with its own bar.
   if (working) return <Outlet />;
   return (
-    <div className="wl-app">
-      <header className="wl-bar">
-        <Link to="/wizard-lite" aria-label="Warehouse Wizard Lite, my projects"><Brand /></Link>
-        <nav aria-label="Wizard Lite">
-          <NavLink to="/wizard-lite" end>My projects</NavLink>
-          {isStaff(user) && <NavLink to="/wizard-lite/received">Received</NavLink>}
-          {user.role === "admin" && <NavLink to="/wizard-lite/prices">Prices</NavLink>}
-        </nav>
-        <div className="wl-bar-end"><ThemeSwitch /><AccountMenu /></div>
-      </header>
+    <div className="wl-app wl-home">
+      <Sidebar user={user} />
       <main className="wl-page"><Outlet /></main>
     </div>
   );

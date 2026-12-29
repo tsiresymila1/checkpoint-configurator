@@ -19,7 +19,7 @@ export default function BudgetStep({ saved, change, estimate, error }: StepProps
       {estimate && (
         <>
           <div className="wl-total" role="status">
-            {priced || own ? <><span>{estimate.complete ? "Likely between" : "Priced so far"}</span><strong>{cad(estimate.low + own)} and {cad(estimate.high + own)}</strong></> : <><span>No price yet</span><strong>Checkpoint has not set the prices</strong></>}
+            {priced || own ? <><span>{estimate.complete ? "Likely range" : "Priced so far"}</span><strong>{cad(estimate.low + own)} to {cad(estimate.high + own)}</strong></> : <><span>No price yet</span><strong>Checkpoint has not set the prices</strong></>}
             {!estimate.complete && priced && <span>Some lines have no price, so the project costs more than this.</span>}
           </div>
           <table className="study-table wl-budget"><tbody>
