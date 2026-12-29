@@ -273,6 +273,41 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await page.keyboard.press("Escape");
   });
 
+  if (!remote) await check("Lite: an administrator opens an account with its password, from Users", async () => {
+    const boss = await openPage(browser), tap = (name) => boss.getByRole("button", { name, exact: true }).click();
+    await api(boss, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
+    await boss.goto(`${BASE}/users`);
+    await boss.getByRole("link", { name: "Clients, partners and Wizard Lite" }).click();
+    await tap("Add a person");
+    const form = boss.getByRole("dialog");
+    await form.getByLabel("Role").selectOption("lite_user");
+    await form.getByLabel("Full name").fill("Sam Broker");
+    await form.getByLabel("Email").fill("sam@example.com");
+    await form.getByLabel("Company").fill("Example Realty");
+    await tap("Generate password");
+    const password = await form.getByLabel("Password", { exact: true }).inputValue();
+    await boss.screenshot({ path: `${OUT}/lite-9-account.png` });
+    await tap("Create access");
+    await boss.getByText("sam@example.com").waitFor();
+    await boss.screenshot({ path: `${OUT}/lite-9-accounts.png` });
+    expect(!(await boss.getByRole("dialog").count()), "A window is still open.");
+    await api(boss, "POST", "/api/auth/logout", {});
+    await boss.goto(`${BASE}/wizard-lite`);
+    await boss.getByLabel("Email").fill("sam@example.com");
+    await boss.getByLabel("Password").fill(password);
+    await tap("Sign in");
+    await boss.getByRole("heading", { name: "No project yet" }).waitFor();
+    expect(!(await boss.getByRole("link", { name: "Prices" }).count()), "An agent sees the prices.");
+    await boss.screenshot({ path: `${OUT}/lite-9-agent.png` });
+    for (const width of [820, 390]) {
+      await boss.setViewportSize({ width, height: 900 });
+      expect(await boss.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `The page is wider than ${width} px.`);
+      await boss.screenshot({ path: `${OUT}/lite-9-agent-${width}.png` });
+    }
+    await boss.context().close();
+    use(page);
+  });
+
   await check("Lite: readable in dark and on a tablet", async () => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     await step("Storage");

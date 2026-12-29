@@ -6,6 +6,8 @@
 //   UI_LITE_EMAIL=... UI_LITE_PASSWORD=...             and with one, the whole of it
 //   UI_URL=... UI_EMAIL=... UI_PASSWORD=... node scripts/ui-test.mjs      a deployed site, Studio too
 //
+//   UI_PORT=8011                                       another port, to run two at the same time
+//
 // The projects it creates are deleted at the end. Screenshots and downloads go to UI_OUT (a temp folder).
 import { lite } from "./ui-lite.mjs";
 import { spawn, spawnSync } from "node:child_process";
@@ -16,7 +18,7 @@ import { chromium } from "playwright-core";
 
 const remote = process.env.UI_URL?.replace(/\/$/, "");
 const only = process.argv[2];
-const PORT = 8010;
+const PORT = Number(process.env.UI_PORT ?? 8010);
 const BASE = remote ?? `http://127.0.0.1:${PORT}`;
 const OUT = process.env.UI_OUT ?? mkdtempSync(join(tmpdir(), "cpg-ui-"));
 mkdirSync(OUT, { recursive: true });
