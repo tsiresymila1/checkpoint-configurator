@@ -1,6 +1,6 @@
 """Versioned warehouse study inputs; geometry remains a concept, not engineering approval."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -10,8 +10,8 @@ class StrictInput(BaseModel):
 
 
 class Building(StrictInput):
-    length: float = Field(ge=50, le=1000)
-    width: float = Field(ge=50, le=1000)
+    length: float = Field(ge=50, le=2000)
+    width: float = Field(ge=50, le=2000)
     height: float = Field(ge=10, le=80)
     spacingX: float = Field(ge=10, le=1000)
     spacingY: float = Field(ge=10, le=1000)
@@ -22,6 +22,9 @@ class Building(StrictInput):
     back: float = Field(ge=0, le=1000)
     left: float = Field(ge=0, le=1000)
     right: float = Field(ge=0, le=1000)
+    # The bays one by one, when they are not equal.
+    gridX: list[Annotated[float, Field(gt=0, le=2000)]] | None = Field(default=None, max_length=210)
+    gridY: list[Annotated[float, Field(gt=0, le=2000)]] | None = Field(default=None, max_length=210)
 
     @model_validator(mode="after")
     def usable_grid(self):
@@ -119,8 +122,8 @@ class Tunnel(StrictInput):
     id: str = Field(min_length=1, max_length=80)
     x: float
     z: float
-    length: float = Field(gt=0, le=1000)
-    width: float = Field(gt=0, le=1000)
+    length: float = Field(gt=0, le=2000)
+    width: float = Field(gt=0, le=2000)
     dir: Literal["x", "z"]
     clear: float | None = Field(default=None, ge=0, le=80)
 

@@ -1,8 +1,8 @@
-import type { Building } from "../../warehouse-study.ts";
+import { MOST_FEET, type Building } from "../../warehouse-study.ts";
 import { rules } from "./rules.ts";
 import type { Industry, Proposal } from "./types.ts";
 
-export const SIZE = { least: 50, most: 1000 };
+export const SIZE = { least: 50, most: MOST_FEET };
 const clamp = (n: number) => Math.min(SIZE.most, Math.max(SIZE.least, n));
 /** Never a hair over the exact share, or the last bay of the grid would be lost. */
 const share = (length: number, bays: number) => Math.floor((length / bays) * 1e6) / 1e6;

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { drawingOf, type Drawing } from "./warehouse-dxf.ts";
 
-/** A plan of the client's building, drawn under the racking to trace over. It stays in this browser:
+/** `words` are the texts of the page with their places, for the AI: exact, where the picture is only read.
+ *  A plan of the client's building, drawn under the racking to trace over. It stays in this browser:
  *  it is not part of the study, so it never travels in a share link. */
-export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number };
+export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number; words?: string };
 export const underlayLength = (u: Underlay) => (u.width * u.py) / u.px;
 
 export const UNDERLAY_KEY = "warehouse-wizard-lite-plan";
@@ -15,6 +16,79 @@ export function calibrate(u: Underlay, a: { x: number; z: number }, b: { x: numb
   if (!(drawn > 0) || !(feet > 0) || !Number.isFinite(feet)) return u;
   const k = feet / drawn;
   return { ...u, width: u.width * k, x: a.x + (u.x - a.x) * k, z: a.z + (u.z - a.z) * k };
+}
+
+const MAX_WORDS = 60_000;
+/** One text a line, `x,y,angle text`, in thousandths of the picture and degrees clockwise. */
+export const wordLines = (texts: { x: number; y: number; angle: number; value: string }[]) => {
+  const lines: string[] = [];
+  let size = 0;
+  for (const t of texts) {
+    const value = t.value.replace(/\s+/g, " ").trim(),
+      line = `${Math.round(t.x)},${Math.round(t.y)},${Math.round(t.angle)} ${value}`;
+    if (!value) continue;
+    if ((size += line.length + 1) > MAX_WORDS) break;
+    lines.push(line);
+  }
+  return lines.join("\n");
+};
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+/** How far (thousandths of the picture) a wall is looked for around the place the AI gave. */
+const REACH = 10;
+
+/** The outline moved onto the walls as drawn: each side goes to the darkest line along it. `dark` says how dark a pixel
+ *  is, from 0 to 1. A side with no clear line near it stays where it was. */
+export function snapBox(box: Box, width: number, height: number, dark: (x: number, y: number) => number): Box {
+  const side = (at: number, from: number, to: number, size: number, other: number, pixel: (along: number, over: number) => number) => {
+    const middle = Math.round((at / 1000) * size), reach = Math.round((REACH / 1000) * size),
+      // The corners are left out: the lines that cross there are of the other sides.
+      start = Math.round(((from + (to - from) * 0.05) / 1000) * other), end = Math.round(((to - (to - from) * 0.05) / 1000) * other);
+    let best = middle, most = 0;
+    for (let n = Math.max(1, middle - reach); n <= Math.min(size - 2, middle + reach); n++) {
+      let sum = 0;
+      // Three pixels wide: a wall is thicker than a dimension line.
+      for (let i = start; i < end; i++) sum += pixel(n - 1, i) + pixel(n, i) + pixel(n + 1, i);
+      const share = sum / (3 * Math.max(1, end - start));
+      if (share > most) { most = share; best = n; }
+    }
+    return most >= 0.35 ? ((best + 0.5) / size) * 1000 : at;
+  };
+  const across = (n: number, i: number) => dark(n, i), down = (n: number, i: number) => dark(i, n);
+  return {
+    x0: side(box.x0, box.y0, box.y1, width, height, across),
+    x1: side(box.x1, box.y0, box.y1, width, height, across),
+    y0: side(box.y0, box.x0, box.x1, height, width, down),
+    y1: side(box.y1, box.x0, box.x1, height, width, down),
+  };
+}
+
+/** The outline read by the AI, on the walls of the plan. */
+export async function onWalls(u: Underlay, box: Box): Promise<Box> {
+  const image = new Image();
+  image.src = u.src;
+  await image.decode();
+  const { context } = canvasOf(u.px, u.py);
+  context.drawImage(image, 0, 0, u.px, u.py);
+  const { data } = context.getImageData(0, 0, u.px, u.py);
+  return snapBox(box, u.px, u.py, (x, y) => {
+    const i = (y * u.px + x) * 4;
+    return 1 - Math.max(data[i], data[i + 1], data[i + 2]) / 255;
+  });
+}
+
+/** The same plan after quarter turns clockwise. */
+export async function turnPlan(u: Underlay, turns: number): Promise<Underlay> {
+  if (!turns) return u;
+  const image = new Image();
+  image.src = u.src;
+  await image.decode();
+  const across = turns % 2 === 1,
+    { canvas, context } = canvasOf(across ? u.py : u.px, across ? u.px : u.py);
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate((turns * Math.PI) / 2);
+  context.drawImage(image, -u.px / 2, -u.py / 2, u.px, u.py);
+  return { ...u, ...picture(canvas) };
 }
 
 const picture = (canvas: HTMLCanvasElement) => ({ src: canvas.toDataURL("image/jpeg", 0.82), px: canvas.width, py: canvas.height });
@@ -48,11 +122,12 @@ function draw(d: Drawing) {
     context.fillText(t.value, 0, 0);
     context.restore();
   }
-  return { ...picture(canvas), feet: d.feetPerUnit ? (canvas.width / k) * d.feetPerUnit : undefined, pages: 1 };
+  const words = wordLines(d.texts.map((t) => { const [x, y] = at(t.x, t.y); return { ...t, x: (x / canvas.width) * 1000, y: (y / canvas.height) * 1000, angle: -t.angle }; }));
+  return { ...picture(canvas), words, feet: d.feetPerUnit ? (canvas.width / k) * d.feetPerUnit : undefined, pages: 1 };
 }
 
 /** A page of a PDF, an AutoCAD DXF, or an image, as a picture of at most MAX_SIDE pixels. Everything happens in the browser. */
-export async function readPlan(file: File, page = 1): Promise<{ src: string; px: number; py: number; pages: number; feet?: number }> {
+export async function readPlan(file: File, page = 1): Promise<{ src: string; px: number; py: number; pages: number; feet?: number; words?: string }> {
   if (/\.dwg$/i.test(file.name)) throw new Error("A DWG file cannot be read here. In AutoCAD, use Save As and choose DXF.");
   if (/\.dxf$/i.test(file.name)) {
     if (file.size > 40 * 1024 * 1024) throw new Error("This DXF is larger than 40 MB. Export only the floor plan.");
@@ -70,7 +145,13 @@ export async function readPlan(file: File, page = 1): Promise<{ src: string; px:
         viewport = sheet.getViewport({ scale: MAX_SIDE / Math.max(base.width, base.height) }),
         { canvas, context } = canvasOf(viewport.width, viewport.height);
       await sheet.render({ canvas, canvasContext: context, viewport }).promise;
-      return { ...picture(canvas), pages: doc.numPages };
+      const { items } = await sheet.getTextContent(),
+        words = wordLines(items.flatMap((item) => {
+          if (!("str" in item)) return [];
+          const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, item.transform);
+          return [{ x: (x / viewport.width) * 1000, y: (y / viewport.height) * 1000, angle: (Math.atan2(b, a) * 180) / Math.PI, value: item.str }];
+        }));
+      return { ...picture(canvas), words, pages: doc.numPages };
     } finally {
       await task.destroy();
     }

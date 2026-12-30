@@ -51,6 +51,11 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
   rules of `domain/ask.ts` read. It changes nothing itself: the screen shows the change and waits for a yes. An outside account uses the
   model connection an administrator shares (an API key, or Claude Code or Codex on the server), and has a number of calls a day.
   `chat/one_shot.py` asks either kind one question, with no tool, and checks the answer.
+- How to read a plan is written in `plan_reading/SKILL.md`: the server gives it to the model. The browser sends the picture of the page and,
+  for a PDF or a DXF, its texts with their places (`warehouse-underlay.ts`): they are exact, the picture is only read. The answer lists
+  every building and unit; `warehouse-ai.ts` checks its figures against each other and turns the plan to put the docks on the front wall.
+- A building has equal bays, or a list of them (`gridX`, `gridY`) that is used while it fills its side: `buildingResult` alone says where the
+  column lines are.
 - `domain/conflicts.ts` compares the rows as drawn with the same rows without columns: the columns in the way are red, and the
   positions they cost are said. `domain/rules.ts` holds every limit used by a proposal, with who gave it.
 - `domain/example.ts` is the made-up project of "Open an example"; `shell/guide-page.tsx` is the page of help to print.

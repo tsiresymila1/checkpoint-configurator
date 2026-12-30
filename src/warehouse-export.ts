@@ -2,7 +2,7 @@
  *  metres, Y up, X across the building width and Z along its length, one named part per kind of thing in each row. */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bayShelves, layout, rowName, type Study } from "./warehouse-study.ts";
+import { bayShelves, buildingResult, layout, rowName, type Study } from "./warehouse-study.ts";
 import { productColors } from "./warehouse-preview.ts";
 
 const M = 0.3048, // a foot, in metres
@@ -33,11 +33,8 @@ export function warehouseModel(study: Study) {
   root.add(floor);
 
   const columnGeometry: THREE.BufferGeometry[] = [];
-  const spacingX = b.length / Math.max(1, Math.floor(b.length / (b.spacingX || 20))),
-    spacingY = b.width / Math.max(1, Math.floor(b.width / (b.spacingY || 20)));
-  for (let x = 0; x <= b.width + 1e-6; x += spacingY)
-    for (let z = 0; z <= b.length + 1e-6; z += spacingX)
-      columnGeometry.push(box((x - b.columnWidth / 24) * M, 0, (z - b.columnDepth / 24) * M, (b.columnWidth / 12) * M, b.height * M, (b.columnDepth / 12) * M));
+  for (const { x, z } of buildingResult(b).columns)
+    columnGeometry.push(box((x - b.columnWidth / 2) * M, 0, (z - b.columnDepth / 2) * M, b.columnWidth * M, b.height * M, b.columnDepth * M));
   if (columnGeometry.length) {
     const m = new THREE.Mesh(mergeGeometries(columnGeometry)!, column);
     m.name = "Building columns";
