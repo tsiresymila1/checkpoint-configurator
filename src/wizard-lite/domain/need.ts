@@ -13,12 +13,23 @@ export type NeedResult = {
 const PALLETS = /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*[x×]\s*(\d+(?:\.\d+)?))?/gi;
 /** "60 in high" is about the pallet; the reader shared with the other tools knows it as "height 60 in". */
 const HIGH = /(\d+(?:\.\d+)?)\s*(in|inches|inch|"|cm)\s*(?:high|tall)\b/gi;
+/** Sizes in centimetres or millimetres, as they come from Europe. */
+const METRIC = /(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*[x×]\s*(\d+(?:\.\d+)?))?\s*(cm|mm)\b/gi;
 const PERCENT = /(\d+(?:\.\d+)?)\s*%/g;
+
+/** The same text in the words the shared reader knows. */
+const plain = (text: string) =>
+  text
+    .replace(/(\d)\s*by\s*(?=\d)/gi, "$1 x ")
+    .replace(/(\d)\s*po\b/gi, "$1 in")
+    .replace(METRIC, (_, a, b, c, unit) => [a, b, c].filter(Boolean).map((v) => Math.round(Number(v) / (unit.toLowerCase() === "mm" ? 25.4 : 2.54))).join(" x "))
+    .replace(/\b(?:store|hold|stock)\s+(\d[\d,]*)\s+pallets\b/gi, "$1 positions")
+    .replace(HIGH, "height $1 $2");
 
 /** What a person writes about their pallets, over the products of the study. Several sizes make several products, up to
  *  thirty. Lengths are inches; the short side of the pallet faces the aisle. */
 export function readNeed(written: string, study: Study): NeedResult {
-  const text = written.replace(HIGH, "height $1 $2");
+  const text = plain(written);
   const sizes = [...text.matchAll(PALLETS)].slice(0, 30),
     // Each product is read in its own piece of the text: from its size to the next one.
     starts = sizes.map((m, i) => (i ? m.index : 0)),

@@ -34,6 +34,12 @@
 .wl-alert p { margin: 0 0 4px; }
 .wl-clash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 8px 0; padding: 6px 12px; border: 1px solid #d92d20; border-radius: 6px; background: color-mix(in srgb, #d92d20 8%, transparent); }
 .wl-clash p { margin: 0; }
+.wl-rules { display: grid; gap: 1px; font-size: 11.5px; line-height: 1.35; }
+.wl-rules li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 1px solid var(--border); }
+.wl-rules span { flex-shrink: 0; color: #1f7a75; }
+.wl-rules [data-by="assumption"] span { color: #8f5310; }
+[data-theme="dark"] .wl-rules span { color: #6fd6cd; }
+[data-theme="dark"] .wl-rules [data-by="assumption"] span { color: #f0b98a; }
 .wl-options .wl-caution, .wl-compare .wl-caution { color: #8f5310; }
 [data-theme="dark"] :is(.wl-options, .wl-compare) .wl-caution { color: #f0b98a; }
 .wl-verdict { margin-top: 14px; padding: 16px; border-radius: 6px; background: #51636b; color: #fff; }

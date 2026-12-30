@@ -2,7 +2,7 @@ import { layout, truckOf, trucks, type Study } from "../../warehouse-study.ts";
 import { applicationOf, blockers, mostPositions, movements, type Option } from "./applications.ts";
 import { narrowAisles, rowsEdited } from "./rows.ts";
 import { rules } from "./rules.ts";
-import { slabCheck } from "./slab.ts";
+import { slabAdvice, slabCheck } from "./slab.ts";
 import type { LiteInput } from "./types.ts";
 
 export type Check = { label: string; state: "ok" | "problem" | "unchecked"; detail: string };
@@ -58,7 +58,7 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
   if (low.length || stopped.length || narrow.length || floor || !possible) {
     if (narrow.length) next.push(`Widen the aisles in Storage layout: a ${truck.name.toLowerCase()} truck needs ${trucks.find((t) => t.id === study.truck)!.aisle} ft.`);
     if (low.length) next.push("Lower the pallets, or look for a higher building.");
-    if (floor) next.push("Lower the pallets or the number of levels, or have an engineer look at the slab.");
+    if (floor) next.push(slabAdvice(study, lite.slab)!);
     if (!next.length) next.push("Ask Checkpoint for another way of storing.");
     return { ...base, kind: "incompatible", title: "Not compatible as it is" };
   }

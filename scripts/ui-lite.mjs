@@ -261,11 +261,14 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     expect(await page.locator(".wl-next li").count(), "Nothing to do next.");
     await shot("7-result");
     await tab("Systems compared");
+    await tab("Rules");
+    expect((await page.locator(".wl-rules li").count()) > 15 && (await page.locator(".wl-rules li", { hasText: "Assumption" }).count()), "The rules are not shown.");
+    await tab("Systems compared");
     expect((await page.locator(".wl-compare tbody tr").count()) === 4, "Four systems to compare are expected.");
     await tab("Verdict");
     const pdf = await pdfRead(await download(page, () => button("PDF report").click()));
     expect(pdf.pages >= 4, `${pdf.pages} page(s) in the PDF.`);
-    for (const word of ["Changed by the author", "too narrow", "Example Foods", "Floor plan", "Staging", "Budget", "levels", "Prices of"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
+    for (const word of ["Changed by the author", "too narrow", "Example Foods", "Floor plan", "Staging", "Budget", "levels", "Prices of", "Rules and assumptions"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
   });
 
   await check("Lite: the project is found again after a reload, and only its own window saves", async () => {

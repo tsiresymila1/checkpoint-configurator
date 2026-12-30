@@ -1,5 +1,5 @@
-/** Feet, square feet, inches and pounds from metres, square metres, centimetres and kilograms; feet to inches and back; tons and thousands. */
-const FACTORS = [1, 3.28084, 10.7639, 39.3701, 0.393701, 2.20462, 2204.62, 12, 1 / 12, 1000, 2000];
+/** Feet, square feet, inches and pounds from metres, square metres, centimetres, millimetres and kilograms; feet to inches and back; tons and thousands. */
+const FACTORS = [1, 3.28084, 10.7639, 39.3701, 0.393701, 2.20462, 2204.62, 12, 1 / 12, 1000, 2000, 1 / 25.4];
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.51, Math.abs(b) * 0.01);
 
 /** The numbers written in a text: "50 000", "50,000" and "1,5" are 50000, 50000 and 1.5. */

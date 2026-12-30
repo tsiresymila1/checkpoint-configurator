@@ -26,7 +26,7 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
     // The person may have typed something else, or closed, in the meantime.
     if (asked.current === turn) setAnswer(next);
   };
-  const read = () => { const made = ask(text, saved); if (made) show({ made }); else void withAi(); };
+  const read = () => { const made = ask(text, saved); if (made) show({ made, lost: lostNumbers(text, made.says, figuresOf(saved)) }); else void withAi(); };
   const got = answer === "reading" ? undefined : answer;
   return (
     <div className="wl-ask">
@@ -37,7 +37,7 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
             <div className="wl-ask-said">
               {got.made && <ul>{got.made.says.map((x) => <li key={x}>{x}</li>)}</ul>}
               {got.byAi && got.made && <small>Read by AI: check it before you apply it.</small>}
-              {!!got.lost?.length && <small role="alert" className="wl-ask-lost">Not found in this answer: {got.lost.join(", ")}. Check the figures above.</small>}
+              {!!got.lost?.length && <small role="alert" className="wl-ask-lost">{got.byAi ? "Not found in this answer" : "Not read"}: {got.lost.join(", ")}. Check the figures above.</small>}
               {!!got.missed?.length && <small>Not understood, or not possible here: {got.missed.join("; ")}.</small>}
               {!got.made && <p>Nothing understood. Try for example: {example}</p>}
               {got.error && <small>{got.error}</small>}

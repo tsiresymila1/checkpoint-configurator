@@ -4,14 +4,12 @@ import { rules } from "./rules.ts";
 import type { Proposal } from "./types.ts";
 
 type Grid = Pick<Building, "spacingX" | "spacingY">;
-/** Closer columns than this cost too much steel to be worth proposing (ft). */
-const LEAST = 25;
 /** A few spacings tried on each side, so the screen never waits. */
 const TRIES = 8;
 
 function spacings(length: number): number[] {
   const all: number[] = [];
-  for (let bays = Math.max(1, Math.ceil(length / rules.gridMost.value)); length / bays >= LEAST; bays++) all.push(Math.floor((length / bays) * 1e6) / 1e6);
+  for (let bays = Math.max(1, Math.ceil(length / rules.gridMost.value)); length / bays >= rules.gridLeast.value; bays++) all.push(Math.floor((length / bays) * 1e6) / 1e6);
   const step = Math.max(1, all.length / TRIES);
   return Array.from({ length: Math.min(TRIES, all.length) }, (_, i) => all[Math.floor(i * step)]);
 }

@@ -9,6 +9,7 @@ import { betterGrid } from "../domain/better-grid";
 import { betterRows } from "../domain/better-rows";
 import { handling } from "../domain/operation";
 import { narrowAisles } from "../domain/rows";
+import { slabAdvice } from "../domain/slab";
 import Propose from "../propose";
 import RowTools from "./row-tools";
 import { fmt, type StepProps } from "./step";
@@ -23,6 +24,7 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
     result = useMemo(() => layout(study), [study]),
     narrow = narrowAisles(study),
     needs = handling(study, lite.operation),
+    slab = useMemo(() => slabAdvice(study, lite.slab), [study, lite.slab]),
     proposal = proposeApplication(options);
   const use = (a: Application) => setStudy((s) => withApplication(s, a));
   return (
@@ -35,6 +37,7 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
           {!!clash.lost && tab !== "aisle" && <Button variant="outline" size="sm" onClick={() => setTab("aisle")}>Look for a better layout</Button>}
         </div>
       )}
+      {slab && <p role="alert" className="wl-clash">{slab}</p>}
       {tab === "systems" && <>
       <p className="study-note">Choose how the pallets are stored. The truck and the aisle come with it.</p>
       {proposal ? (

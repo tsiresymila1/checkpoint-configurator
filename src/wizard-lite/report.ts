@@ -6,6 +6,7 @@ import { narrowAisles, rowsEdited } from "./domain/rows.ts";
 import { conflicts, conflictWords } from "./domain/conflicts.ts";
 import { elevationOf } from "./domain/elevation.ts";
 import { cad, ownCosts, priceDate, SECTIONS } from "./domain/estimate.ts";
+import { ruleLines } from "./domain/rules.ts";
 import type { Saved } from "./domain/types.ts";
 import { verdict } from "./domain/verdict.ts";
 import { areas } from "./domain/zones.ts";
@@ -101,6 +102,7 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
   page("Systems compared, and budget");
   row([["System", M], ["Truck", M + 62], ["Aisle", M + 130, true], ["Positions", M + 160, true], ["", M + 168]], true);
   for (const o of options) row([[o.application.name, M], [o.application.truckName, M + 62], [`${n(o.aisle)} ft`, M + 130, true], [n(o.most), M + 160, true], [o.blocked[0]?.slice(0, 60) ?? (o.missing ? `${n(o.missing)} missing` : `${n(o.spare)} to spare`), M + 168]]);
+  for (const o of options) if (o.caution) line(`${o.application.name}: ${o.caution}`, M, W - 2 * M, 9);
   y += 8;
   if (estimate) {
     row([["Budget, before tax", M], ["Range in CAD", M + 160, true]], true);
@@ -110,5 +112,10 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
     if (estimate.low || own) row([[estimate.complete ? "Total" : "Total of the priced lines only", M], [`${cad(estimate.low + own)} to ${cad(estimate.high + own)}`, M + 160, true]], true);
     text("Taxes, land, permits, engineering, fire protection, power and software are not included." + (estimate.low && priceDate(estimate) ? ` ${priceDate(estimate)}.` : ""), M, y + 2, 8.5, { color: TEAL });
   }
+
+  page("Rules and assumptions");
+  line("The proposals of this study come from these rules. An assumption is a working value that Checkpoint has not confirmed yet.");
+  y += 2;
+  for (const r of ruleLines()) { text(r.says, M, y, 9); text(r.by === "assumption" ? "Assumption" : "Checkpoint", W - M, y, 9, { right: true, color: r.by === "assumption" ? "#8f5310" : TEAL }); y += 6.4; }
   return doc;
 }

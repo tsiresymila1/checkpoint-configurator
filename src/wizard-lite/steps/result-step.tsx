@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { Estimate } from "../api";
 import { applicationOf, proposeApplication, type Option } from "../domain/applications";
 import { cad, ownCosts, priceDate } from "../domain/estimate";
+import { ruleLines } from "../domain/rules";
 import { rowsEdited } from "../domain/rows";
 import { verdict } from "../domain/verdict";
 import { areas } from "../domain/zones";
@@ -17,14 +18,14 @@ const words = { ok: "OK", problem: "Problem", unchecked: "Not checked" };
 
 /** Does the building suit the need, why, how the other ways of storing compare, and what to try next. */
 export default function ResultStep({ saved, options, estimate, titles }: StepProps & { options: Option[]; estimate?: Estimate; titles: { customer: string; location: string } }) {
-  const [tab, setTab] = useState<"verdict" | "systems" | "areas" | "elevation" | "next">("verdict");
+  const [tab, setTab] = useState<"verdict" | "systems" | "areas" | "elevation" | "rules" | "next">("verdict");
   const { study, lite } = saved,
     v = verdict(study, lite, options),
     advised = proposeApplication(options)?.option.application.id,
     chosen = applicationOf(study)?.id;
   return (
     <>
-      <SubTabs label="Result details" value={tab} onChange={setTab} tabs={[["verdict", "Verdict"], ["systems", "Systems compared"], ["areas", "Areas"], ["elevation", "Elevation"], ["next", "With Checkpoint"]]} />
+      <SubTabs label="Result details" value={tab} onChange={setTab} tabs={[["verdict", "Verdict"], ["systems", "Systems compared"], ["areas", "Areas"], ["elevation", "Elevation"], ["rules", "Rules"], ["next", "With Checkpoint"]]} />
       {tab === "verdict" && <>
       <div className="wl-verdict" data-kind={v.kind} role="status">
         <strong>{v.title}</strong>
@@ -75,6 +76,10 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
         ))}
       </section>}
       {tab === "verdict" && rowsEdited(study) && <p className="study-note">The rows of this layout were changed by hand.</p>}
+      {tab === "rules" && <section>
+        <h3>Rules behind the proposals</h3>
+        <ul className="wl-rules">{ruleLines().map((r) => <li key={r.says} data-by={r.by} title={`${r.source}, ${r.on}`}>{r.says}<span>{r.by === "assumption" ? "Assumption" : "Checkpoint"}</span></li>)}</ul>
+      </section>}
       {tab === "next" && <section className="wl-consult">
         <h3>What Checkpoint takes on from here</h3>
         <ul className="wl-next">

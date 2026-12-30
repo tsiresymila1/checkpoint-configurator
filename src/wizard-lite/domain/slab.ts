@@ -24,6 +24,25 @@ export function floorLoads(study: Study) {
   return bays.length ? { post, average: all / storage } : undefined;
 }
 
+/** What would stay within the limits given: fewer levels as they are, or lighter pallets on the same levels. The limits are only compared,
+ *  never worked out: the engineer still confirms them. */
+export function slabAdvice(study: Study, slab: Slab): string | undefined {
+  const loads = floorLoads(study);
+  if (!loads || (!slab.postLimit && !slab.areaLimit)) return undefined;
+  const within = (l: { post: number; average: number }) => l.post <= (slab.postLimit || Infinity) && l.average <= (slab.areaLimit || Infinity);
+  if (within(loads)) return undefined;
+  const levels = Math.max(...layout(study).bays.map((b) => b.levels)),
+    lower = Array.from({ length: Math.max(0, levels - 1) }, (_, i) => levels - 1 - i).find((most) => {
+      const next = { ...study, rows: study.rows?.map((r) => ({ ...r, levels: Math.min(r.levels ?? most, most), edits: undefined })), products: study.products.map((p) => ({ ...p, levels: Math.min(p.levels || most, most) })) },
+        got = floorLoads(next);
+      return got && within(got);
+    }),
+    share = Math.min((slab.postLimit || Infinity) / loads.post, (slab.areaLimit || Infinity) / loads.average),
+    heaviest = Math.floor((Math.max(...study.products.map((p) => p.weight ?? 0)) * share) / 50) * 50;
+  const out = [lower ? `up to ${lower} ${lower > 1 ? "levels" : "level"} with these pallets` : "", heaviest ? `${levels} levels with pallets of ${n(heaviest)} lb at most` : ""].filter(Boolean);
+  return out.length ? `Within the slab limits given: ${out.join(", or ")}. An engineer confirms it.` : "No number of levels stays within the slab limits given.";
+}
+
 /** The floor against the limits somebody gave. Without a limit it stays unchecked, whatever the thickness. */
 export function slabCheck(study: Study, slab: Slab): { state: "ok" | "problem" | "unchecked"; detail: string } {
   const loads = floorLoads(study);

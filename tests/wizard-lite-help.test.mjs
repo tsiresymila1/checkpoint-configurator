@@ -55,6 +55,6 @@ test("the example is complete, can be saved, and gives a report with the day of 
   const v = verdict(e.study, e.lite, compare(e.study, e.lite.operation));
   assert.equal(v.kind, "fit", JSON.stringify(v));
   const estimate = { sections: [{ id: "racking", low: 1000, high: 2000 }], low: 1000, high: 2000, complete: true, priced_at: Date.UTC(2026, 11, 30, 17) / 1000 };
-  const text = liteReport({ ...e, study: withRows(e.study) }, exampleTitles, [], estimate).output();
-  assert.ok(text.includes("Prices of December 30, 2026") && text.includes("In red on the plan"));
+  const text = liteReport({ ...e, study: withRows(e.study) }, exampleTitles, compare(e.study, e.lite.operation), estimate).output();
+  assert.ok(text.includes("Prices of December 30, 2026") && text.includes("In red on the plan") && text.includes("Double deep: 730 pallets move"));
 });

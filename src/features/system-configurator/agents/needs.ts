@@ -6,7 +6,9 @@ import type { Requirement } from "./pipeline.ts";
 const IN = { in: 1, '"': 1, inch: 1, inches: 1, pouce: 1, pouces: 1, ft: 12, foot: 12, feet: 12, "'": 12, pied: 12, pieds: 12, m: 39.3700787, mm: 1 / 25.4, cm: 1 / 2.54 } as const;
 const LB = { lb: 1, lbs: 1, pound: 1, pounds: 1, livres: 1, kg: 2.2046226 } as const;
 const number = (text: string) => Number(text.replace(/[\s,](?=\d{3}\b)/g, "").replace(",", "."));
-const UNIT = "(ft|feet|foot|pieds?|in|inch(?:es)?|pouces?|mm|cm|m|\"|')";
+const UNIT = "(ft|feet|foot|pieds?|inch(?:es)?|in|pouces?|mm|cm|m|\"|')";
+/** 3000, 3,000 or 3 000. In "x 50, 2000 positions" the 50 is another figure. */
+const COUNT = "(\\d{1,3}(?:[,\\s]\\d{3})+|\\d+)";
 const inches = (value: string, unit: string) => number(value) * (IN[unit.toLowerCase() as keyof typeof IN] ?? 1);
 
 export type Need = {
@@ -44,7 +46,7 @@ export function parseNeed(text: string): Need {
     out.understood.push(`Aisle ${value} in`);
   }
 
-  m = take(/(\d[\d,\s]*)\s*(?:pallet\s*)?(?:positions?|emplacements?)/i);
+  m = take(new RegExp(`${COUNT}\\s*(?:pallet\\s*)?(?:positions?|emplacements?)`, "i"));
   if (m) {
     const value = Math.round(number(m[1]));
     out.requirements.push({ key: "target", value, confirmed: true });
@@ -65,7 +67,7 @@ export function parseNeed(text: string): Need {
     if (m[3]) out.pallet.h = Number(m[3]);
     out.understood.push(`Pallet ${m[1]} × ${m[2]}${m[3] ? ` × ${m[3]}` : ""} in`);
   }
-  m = take(/(\d[\d,\s]*)\s*(lbs?|pounds?|livres|kg)\b/i);
+  m = take(new RegExp(`${COUNT}\\s*(lbs?|pounds?|livres|kg)\\b`, "i"));
   if (m) {
     out.pallet.wt = Math.round(number(m[1]) * LB[m[2].toLowerCase() as keyof typeof LB]);
     out.understood.push(`Pallet weight ${out.pallet.wt} lb`);
