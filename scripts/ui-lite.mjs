@@ -199,7 +199,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await page.keyboard.press("Enter");
     await page.getByText("Read by AI: check it before you apply it.").waitFor();
     expect((await page.locator(".wl-ask li").count()) === 2, "Two changes are expected.");
-    expect(await page.getByText("Not possible here: paint it blue; a lift.").count(), "What was not understood is not said.");
+    expect(await page.getByText("Not understood, or not possible here: paint it blue; a lift.").count(), "What was not understood is not said.");
     expect(sent.now.dock_doors === 8 && !JSON.stringify(sent).includes("Example Foods"), JSON.stringify(sent));
     await shot("5-ask-ai");
     await page.locator(".wl-ask").getByRole("button", { name: "Close", exact: true }).click();

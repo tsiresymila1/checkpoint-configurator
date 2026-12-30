@@ -180,6 +180,8 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-ask ul { flex: 1; margin: 0; padding-left: 18px; list-style: disc; line-height: 1.6; }
 .wl-ask p { flex: 1; }
 .wl-ask .wl-ask-said { flex: 1; min-width: 0; }
+.wl-ask .wl-ask-lost { color: #96342a; font-weight: 500; }
+html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
 .wl-ask small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
 .wl-total { margin-top: 14px; padding: 16px; border-radius: 6px; background: #003144; color: #fff; }
 .wl-total strong { display: block; font-size: 18px; line-height: 1.35; font-variant-numeric: tabular-nums; }

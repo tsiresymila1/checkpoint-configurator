@@ -7,4 +7,5 @@ const figures = ({ study: { building: b, products }, lite: { kind, operation: o 
   pallet_width_in: products[0].palletWidth, pallet_length_in: products[0].palletLength, pallet_height_in: products[0].height, pallet_weight_lb: products[0].weight,
 });
 /** The request rewritten in the phrases the rules read. What they would change is still shown before it is applied. */
+export const figuresOf = (saved: Saved) => Object.values(figures(saved)).filter((v): v is number => typeof v === "number");
 export const readWithAi = (text: string, saved: Saved): Promise<Rewritten> => lite.ask(text, figures(saved));

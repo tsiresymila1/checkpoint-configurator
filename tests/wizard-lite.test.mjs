@@ -281,10 +281,33 @@ test("every phrase the AI may write is read by the rules, alone and together", a
   const { ask, askAll } = await import("../src/wizard-lite/domain/ask.ts");
   const { readFileSync } = await import("node:fs");
   const start = fresh(), phrases = JSON.parse(readFileSync(new URL("../backend/features/lite/phrases.json", import.meta.url), "utf8"));
-  for (const phrase of phrases) assert.ok(ask(phrase, start), phrase);
+  const two = { ...start, study: { ...start.study, products: [start.study.products[0], { ...start.study.products[0], id: "b", name: "Product B" }] } };
+  for (const phrase of phrases) assert.ok(ask(phrase, two), phrase);
   const { made, missed } = askAll(["existing building", "300 x 200 ft", "32 ft clear", "10 dock doors", "400 pallets in a day", "office 3,000 sqft", "3,000 positions", "40 x 48 pallets, 60 in high, 2,000 lb", "paint it blue"], start), s = made.apply(start);
   assert.deepEqual(missed, ["paint it blue"]);
   assert.deepEqual([s.lite.kind, s.study.building.length, s.study.building.height, s.lite.operation.dockDoors, s.lite.operation.inbound], ["existing", 300, 32, 10, 400]);
   assert.deepEqual([s.study.products[0].palletWidth, s.study.products[0].weight, s.study.products[0].demand], [40, 2000, 3000]);
   assert.deepEqual(askAll(["paint it blue"], start), { made: undefined, missed: ["paint it blue"] });
+});
+
+test("the requests given as examples in the meeting change what they say", async () => {
+  const { ask } = await import("../src/wizard-lite/domain/ask.ts");
+  const start = fresh();
+  start.study.zones = proposeZones(start.study.building, { dockDoors: 8, picking: true, packing: true }).values;
+  const zone = (s, kind) => s.study.zones.find((z) => z.kind === kind), run = (text, from = start) => ask(text, from).apply(from);
+  assert.equal(run("Widen the aisles to 10 ft").study.aisle, 10);
+  assert.equal(run("double deep, 13 ft aisles").study.aisle, 13);
+  const far = { ...start, study: { ...start.study, zones: start.study.zones.map((z) => (z.kind === "picking" ? { ...z, z: 200 } : z)) } }, moved = run("Move picking next to the docks", far);
+  assert.ok(zone(moved, "picking").z < 100 && zone(moved, "picking").width === zone(far, "picking").width);
+  assert.equal(overlaps(moved.study.zones).length, 0);
+  const p = run("40 x 48 pallets, 59 in high, 2,205 lb").study.products[0];
+  assert.deepEqual([p.palletWidth, p.height, p.weight], [40, 59, 2205]);
+});
+
+test("a number of the request that the answer lost is shown", async () => {
+  const { lostNumbers, numbersIn } = await import("../src/wizard-lite/domain/numbers.ts");
+  assert.deepEqual(numbersIn("50 000 pieds, 50,000 sqft, 1,5 m, 3PL"), [50000, 50000, 1.5]);
+  assert.deepEqual(lostNumbers("50 000 pieds carrés, 28 pieds libres", ["50,000 sqft", "32 ft clear"], [300, 200, 32]), [28]);
+  assert.deepEqual(lostNumbers("90 m sur 60 m, 1000 kg", ["295 x 197 ft", "2,205 lb"], []), []);
+  assert.deepEqual(lostNumbers("20 ft longer", ["320 x 200 ft"], [300, 200]), []);
 });

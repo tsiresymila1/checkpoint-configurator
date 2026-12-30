@@ -1,11 +1,11 @@
-import type { Zone, ZoneKind } from "../../warehouse-study.ts";
+import { trucks, type Zone, type ZoneKind } from "../../warehouse-study.ts";
 import { applications, withApplication } from "./applications.ts";
 import { proposeGrid, SIZE, sizeFromArea } from "./building.ts";
 import { withElevation } from "./elevation.ts";
 import { readNeed } from "./need.ts";
 import { shareTarget, shiftsOf } from "./operation.ts";
 import type { Operation, Saved } from "./types.ts";
-import { addZone, fitZone, zoneNames } from "./zones.ts";
+import { addZone, besideDocks, fitZone, zoneNames } from "./zones.ts";
 
 type Change = { says: string; apply: (s: Saved) => Saved };
 export type Asked = { says: string[]; apply: (s: Saved) => Saved };
@@ -32,6 +32,14 @@ const area = (kind: ZoneKind, sqft?: number) => (s: Saved): Saved => {
   if (!here) return s;
   const zone: Zone = sqft ? fitZone({ ...here, width: sqft / here.length }, b) : here;
   return { ...s, study: { ...s.study, zones: [...zones.filter((z) => z.id !== zone.id), zone] }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } };
+};
+const byDocks = (kind: ZoneKind) => (s: Saved): Saved => {
+  const next = area(kind)(s), zones = next.study.zones ?? [];
+  return { ...next, study: { ...next.study, zones: zones.map((z) => (z.kind === kind ? besideDocks(z, zones, next.study.building) : z)) } };
+};
+const aisle = (width: number) => (s: Saved): Saved => {
+  const { aisle: _, ...study } = s.study;
+  return { ...s, study: width === trucks.find((t) => t.id === study.truck)?.aisle ? study : { ...study, aisle: width } };
 };
 const SYSTEMS: [RegExp, (typeof applications)[number]["id"]][] = [
   [/\b(very narrow aisle|vna)\b/i, "vna"],
@@ -62,6 +70,7 @@ export function ask(text: string, saved: Saved): Asked | undefined {
   });
   for (const word of Object.keys(ZONES)) {
     const kind = ZONES[word];
+    take(new RegExp(`\\b${word}\\b(?: area| zone)? (?:next to|near|beside|by) the docks?\\b`, "i"), () => ({ says: `${zoneNames[kind]} next to the docks`, apply: byDocks(kind) }));
     take(new RegExp(`${NUMBER}\\s*(?:sq\\.? ?ft|sqft|square feet)\\s*(?:of |for (?:the )?)?${word}\\b|\\b${word}\\s*(?:area |zone )?(?:of |is |at )?${NUMBER}\\s*(?:sq\\.? ?ft|sqft|square feet)`, "i"), (m) => { const sqft = num(m[1] ?? m[2]); return { says: `${zoneNames[kind]}: ${fmt(sqft)} sqft`, apply: area(kind, sqft) }; });
     take(new RegExp(`\\badd (?:an? )?${word}\\b(?: area| zone| room)?`, "i"), () => ({ says: `Add an area: ${zoneNames[kind]}`, apply: area(kind) }));
   }
@@ -81,6 +90,11 @@ export function ask(text: string, saved: Saved): Asked | undefined {
   take(/\bfood\b/i, () => ({ says: "Food industry", apply: (s) => ({ ...s, lite: { ...s.lite, industry: "food" } }) }));
   for (const [pattern, id] of SYSTEMS)
     if (!changes.some((c) => c.says.startsWith("Storage:"))) take(pattern, () => { const a = applications.find((x) => x.id === id)!; return { says: `Storage: ${a.name.toLowerCase()} with a ${a.truckName}`, apply: (s) => ({ ...s, study: withApplication(s.study, a) }) }; });
+  // After the way of storing, which brings its own aisle.
+  take(new RegExp(`${NUMBER}\\s*(?:ft|feet|')\\s*(?:wide )?aisles?\\b|\\baisles?\\s*(?:of |to |at |are )?${NUMBER}\\s*(?:ft|feet|')`, "i"), (m) => {
+    const width = num(m[1] ?? m[2]);
+    return width >= 5 && width <= 40 ? { says: `Aisles of ${fmt(width)} ft`, apply: aisle(width) } : undefined;
+  });
   // What is left can only be about the pallets.
   if (/\d/.test(rest)) {
     const need = readNeed(rest, saved.study);

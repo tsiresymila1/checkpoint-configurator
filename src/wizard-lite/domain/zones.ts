@@ -84,6 +84,17 @@ export function addZone(kind: ZoneKind, zones: Zone[], b: Building): Zone | unde
     }
 }
 
+/** The same area as close to the docks, on the front wall, as the others leave room for. */
+export function besideDocks(zone: Zone, zones: Zone[], b: Building): Zone {
+  const others = zones.filter((z) => z.id !== zone.id);
+  for (const z of [0, ...others.map((o) => o.z + o.length)].sort((a, c) => a - c))
+    for (const x of [0, ...others.map((o) => o.x + o.width)]) {
+      const next = { ...zone, x, z };
+      if (x + zone.width <= b.width && z + zone.length <= b.length && !others.some((o) => overlap(o, next))) return next;
+    }
+  return zone;
+}
+
 const overlap = (a: Zone, c: Zone) => a.x < c.x + c.width - 1e-6 && a.x + a.width > c.x + 1e-6 && a.z < c.z + c.length - 1e-6 && a.z + a.length > c.z + 1e-6;
 export const overlaps = (zones: Zone[]): [Zone, Zone][] => zones.flatMap((a, i) => zones.slice(i + 1).filter((c) => overlap(a, c)).map((c) => [a, c] as [Zone, Zone]));
 

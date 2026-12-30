@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { CornerDownLeft, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { readWithAi } from "./ask-ai";
+import { figuresOf, readWithAi } from "./ask-ai";
 import { ask, askAll, type Asked } from "./domain/ask";
+import { lostNumbers } from "./domain/numbers";
 import type { Saved } from "./domain/types";
 
-type Answer = { made?: Asked; byAi?: boolean; missed?: string[]; error?: string };
+type Answer = { made?: Asked; byAi?: boolean; missed?: string[]; lost?: number[]; error?: string };
 
 /** A line to type a change in plain words, at every step. It says what it understood, and waits for a yes. Plain rules read it first;
  *  what they cannot read goes to the AI, whose answer is read by the same rules. */
@@ -20,7 +21,7 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
     let next: Answer;
     try {
       const { phrases, not_possible } = await readWithAi(text, saved), { made, missed } = askAll(phrases, saved);
-      next = { made, byAi: true, missed: [...missed, ...not_possible] };
+      next = { made, byAi: true, missed: [...missed, ...not_possible], lost: made && lostNumbers(text, phrases, figuresOf(saved)) };
     } catch (e) { next = { error: (e as Error).message }; }
     // The person may have typed something else, or closed, in the meantime.
     if (asked.current === turn) setAnswer(next);
@@ -36,7 +37,8 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
             <div className="wl-ask-said">
               {got.made && <ul>{got.made.says.map((x) => <li key={x}>{x}</li>)}</ul>}
               {got.byAi && got.made && <small>Read by AI: check it before you apply it.</small>}
-              {!!got.missed?.length && <small>Not possible here: {got.missed.join("; ")}.</small>}
+              {!!got.lost?.length && <small role="alert" className="wl-ask-lost">Not found in this answer: {got.lost.join(", ")}. Check the figures above.</small>}
+              {!!got.missed?.length && <small>Not understood, or not possible here: {got.missed.join("; ")}.</small>}
               {!got.made && <p>Nothing understood. Try for example: {example}</p>}
               {got.error && <small>{got.error}</small>}
             </div>
