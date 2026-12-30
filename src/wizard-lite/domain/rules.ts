@@ -24,6 +24,12 @@ export const rules = {
   packing: { value: { share: 0.05, least: 600, most: 10000 }, by: "assumption" },
   /** Hours a day the pallets move, when nothing is said. */
   hours: { value: 8, by: "assumption" },
+  /** Fewer pallets than this for each product, and the pallet behind is often another product. */
+  deepPallets: { value: 4, by: "assumption" },
+  /** Share of the positions moved in a day from which every pallet should be reached directly. */
+  busyShare: { value: 0.1, by: "assumption" },
+  /** Pallets in and out a day from which a shuttle or an automated system deserves a study. */
+  intensive: { value: 1000, by: "assumption" },
   /** Pallet weight used to size the beams when it is not known (lb). */
   palletWeight: { value: 2000, by: "assumption" },
 } satisfies Record<string, Rule<unknown>>;

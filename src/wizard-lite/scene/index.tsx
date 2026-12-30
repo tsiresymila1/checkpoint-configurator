@@ -20,7 +20,7 @@ import Walk from "./walk";
 import Zones, { Board } from "./zones";
 
 export type SceneView = "Inside" | "Aisle" | "Overview" | "Top";
-export type SceneProps = { study: Study; doors: number; racks: boolean; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; onMoveZone?: (zone: Zone) => void; design?: Design; underlay?: Underlay | null };
+export type SceneProps = { study: Study; doors: number; racks: boolean; clash?: { x: number; z: number }[]; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; onMoveZone?: (zone: Zone) => void; design?: Design; underlay?: Underlay | null };
 
 /** Daylight from the ceiling: one light casts the shadows, the room itself gives the rest. */
 function Light({ study }: { study: Study }) {
@@ -76,7 +76,7 @@ function Orbit({ study, view, reset }: { study: Study; view: SceneView; reset: n
   return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={8} />;
 }
 
-function World({ study, doors, racks, view, reset, zone, onZone, onMoveZone, design, underlay }: SceneProps) {
+function World({ study, doors, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay }: SceneProps) {
   const b = study.building, inside = view === "Inside" || view === "Aisle",
     grid = useMemo(() => buildingResult(b), [b]),
     result = useMemo(() => layout(study), [study]),
@@ -95,7 +95,7 @@ function World({ study, doors, racks, view, reset, zone, onZone, onMoveZone, des
       <color attach="background" args={["#dbe6ec"]} />
       <fog attach="fog" args={["#dbe6ec", Math.max(b.width, b.length) * 2.5, Math.max(b.width, b.length) * 8]} />
       <Light study={study} />
-      <Shell building={b} grid={grid} doors={places} />
+      <Shell building={b} grid={grid} doors={places} clash={clash} />
       <Zones zones={zones} building={b} selected={zone} inside={inside} onSelect={inside ? undefined : onZone} onMove={inside ? undefined : onMoveZone} />
       {racks ? <><Racks study={study} /><Signs study={study} aisles={aisles} /></> : <Board at={[b.width / 2, 10, (storage + b.length) / 2]} text="Storage" note="Racking comes next" ground="#1f6f6a" inside={inside} />}
       <Movers {...movers} />

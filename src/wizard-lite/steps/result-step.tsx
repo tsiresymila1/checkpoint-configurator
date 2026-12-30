@@ -3,7 +3,7 @@ import { CircleCheck, CircleHelp, CircleX, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Estimate } from "../api";
 import { applicationOf, proposeApplication, type Option } from "../domain/applications";
-import { cad, ownCosts } from "../domain/estimate";
+import { cad, ownCosts, priceDate } from "../domain/estimate";
 import { rowsEdited } from "../domain/rows";
 import { verdict } from "../domain/verdict";
 import { areas } from "../domain/zones";
@@ -29,7 +29,7 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
       <div className="wl-verdict" data-kind={v.kind} role="status">
         <strong>{v.title}</strong>
         <span>{fmt(v.possible)} positions possible, {fmt(v.asked)} asked</span>
-        {!!estimate?.low && <span>{cad(estimate.low + ownCosts(saved))} to {cad(estimate.high + ownCosts(saved))}{estimate.complete ? "" : ", some lines not priced"}</span>}
+        {!!estimate?.low && <span>{cad(estimate.low + ownCosts(saved))} to {cad(estimate.high + ownCosts(saved))}{estimate.complete ? "" : ", some lines not priced"}{priceDate(estimate) && `. ${priceDate(estimate)}`}</span>}
       </div>
       <Button className="wl-pdf" onClick={() => liteReport(saved, titles, options, estimate).save(`${saved.name || "Warehouse"} - study.pdf`)}><Download size={15} /> PDF report</Button>
       <ul className="wl-checks">
@@ -52,7 +52,7 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
               <tr key={o.application.id} aria-selected={o.application.id === chosen}>
                 <td>{o.application.name}<small>{o.application.truckName}{o.application.id === chosen ? ", chosen" : ""}{o.application.id === advised ? ", proposed" : ""}</small></td>
                 <td>{fmt(o.aisle)} ft</td>
-                <td>{fmt(o.most)}<small data-bad={!!o.missing || !!o.blocked.length}>{o.blocked[0] ?? (o.missing ? `${fmt(o.missing)} missing` : `${fmt(o.spare)} to spare`)}</small></td>
+                <td>{fmt(o.most)}<small data-bad={!!o.missing || !!o.blocked.length}>{o.blocked[0] ?? (o.missing ? `${fmt(o.missing)} missing` : `${fmt(o.spare)} to spare`)}</small>{o.caution && <small className="wl-caution">{o.caution}</small>}</td>
               </tr>
             ))}
           </tbody>

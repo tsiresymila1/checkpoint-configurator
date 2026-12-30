@@ -1,4 +1,5 @@
 import { layout, truckOf, trucks, type Study } from "../../warehouse-study.ts";
+import { rules } from "./rules.ts";
 import type { Operation } from "./types.ts";
 
 /** The ways of storing offered in Lite. The truck comes with the way of storing, never the other way round. */
@@ -26,7 +27,7 @@ export function mostPositions(s: Study): number {
   return layout({ ...rest, products: s.products.map((p) => ({ ...p, demand: total ? Math.round(p.demand * scale) : 1_000_000 })) }).capacity;
 }
 
-export type Option = { application: Application; aisle: number; most: number; missing: number; spare: number; blocked: string[] };
+export type Option = { application: Application; aisle: number; most: number; missing: number; spare: number; blocked: string[]; /** Why it does not suit this operation, although it fits. */ caution?: string };
 
 /** What stops a way of storing here, in plain words. */
 export function blockers(s: Study, op: Operation): string[] {
@@ -37,23 +38,40 @@ export function blockers(s: Study, op: Operation): string[] {
   return out;
 }
 
+/** Pallets in and out a day. */
+export const movements = (op: Operation) => (op.inbound ?? 0) + (op.outbound ?? 0);
+
+/** Two pallets deep, the one behind waits for the one in front: that needs several pallets of a product, and few movements. */
+function caution(a: Application, op: Operation, positions: number): string | undefined {
+  if (a.system !== "Double Deep" || !positions) return undefined;
+  const each = op.skus ? positions / op.skus : Infinity, moved = movements(op) / positions;
+  if (each < rules.deepPallets.value) return `About ${each < 1.5 ? "1 pallet" : `${Math.round(each)} pallets`} for each product: the pallet behind would often be another product.`;
+  if (moved >= rules.busyShare.value) return `${movements(op).toLocaleString("en-CA")} pallets move each day, ${Math.round(moved * 100)} % of the positions: one pallet would often block another.`;
+}
+
+/** What would make the proposal better. */
+export const missingFor = (op: Operation) => [...(op.skus ? [] : ["number of different products"]), ...(movements(op) ? [] : ["pallets in and out a day"])];
+
 /** Every way of storing on the same building, zones and products. */
 export function compare(s: Study, op: Operation): Option[] {
   const demand = s.products.reduce((n, p) => n + p.demand, 0);
   return applications.map((application) => {
     const study = withApplication(s, application),
       most = mostPositions(study);
-    return { application, aisle: truckOf(study).aisle, most, missing: Math.max(0, demand - most), spare: Math.max(0, most - demand), blocked: [...blockers(study, op), ...(most ? [] : ["No rack fits."])] };
+    return { application, aisle: truckOf(study).aisle, most, missing: Math.max(0, demand - most), spare: Math.max(0, most - demand), blocked: [...blockers(study, op), ...(most ? [] : ["No rack fits."])], caution: caution(application, op, demand) };
   });
 }
 
-/** The widest aisle that holds what is asked, or else the most positions. Undefined when nothing is possible. */
+/** Among what suits the products and the movements: the widest aisle that holds what is asked, or else the most positions. Undefined when
+ *  nothing is possible. */
 export function proposeApplication(options: Option[]): { option: Option; reason: string } | undefined {
-  const open = options.filter((o) => !o.blocked.length);
+  const able = options.filter((o) => !o.blocked.length), suited = able.filter((o) => !o.caution), open = suited.length ? suited : able;
   if (!open.length) return undefined;
+  const left = suited.length ? able.find((o) => o.caution) : undefined,
+    why = left ? ` ${left.application.name} is left out. ${left.caution} The limit is a working assumption.` : "";
   // Direct access to every pallet before density: a wider aisle and a common truck suit most operations.
   const enough = open.filter((o) => !o.missing && o.application.system === "Single Selective").sort((a, b) => b.aisle - a.aisle)[0] ?? open.find((o) => !o.missing);
-  if (enough) return { option: enough, reason: `It holds the positions asked, with ${enough.aisle} ft aisles.${enough.application.truck === "vna" ? " This is a specialised truck: check that the customer accepts it." : ""} Checkpoint confirms the choice.` };
+  if (enough) return { option: enough, reason: `It holds the positions asked, with ${enough.aisle} ft aisles.${enough.application.truck === "vna" ? " This is a specialised truck: check that the customer accepts it." : ""}${why} Checkpoint confirms the choice.` };
   const best = [...open].sort((a, b) => b.most - a.most)[0];
-  return { option: best, reason: `None holds the positions asked; this one holds the most (${best.most.toLocaleString("en-CA")}).` };
+  return { option: best, reason: `None holds the positions asked; this one holds the most (${best.most.toLocaleString("en-CA")}).${why}` };
 }

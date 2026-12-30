@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import StudyNumber from "@/StudyNumber";
 import type { RowDesigner } from "@/WarehouseDesignPanel";
 import { layout, rowsKey, trucks, truckOf } from "@/warehouse-study";
-import { applicationOf, proposeApplication, withApplication, type Application, type Option } from "../domain/applications";
+import { applicationOf, missingFor, proposeApplication, withApplication, type Application, type Option } from "../domain/applications";
+import { conflictWords, type Conflicts } from "../domain/conflicts";
 import { betterGrid } from "../domain/better-grid";
 import { betterRows } from "../domain/better-rows";
 import { handling } from "../domain/operation";
@@ -13,9 +14,9 @@ import RowTools from "./row-tools";
 import { fmt, type StepProps } from "./step";
 import SubTabs from "./sub-tabs";
 
-export default function StorageStep(props: StepProps & { options: Option[]; designer: RowDesigner }) {
+export default function StorageStep(props: StepProps & { options: Option[]; designer: RowDesigner; clash?: Conflicts }) {
   const [tab, setTab] = useState<"systems" | "aisle" | "rows">("systems");
-  const { saved, change, setStudy, options, designer } = props,
+  const { saved, change, setStudy, options, designer, clash } = props,
     { study, lite } = saved,
     chosen = applicationOf(study),
     truck = trucks.find((t) => t.id === study.truck)!,
@@ -27,18 +28,25 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
   return (
     <>
       <SubTabs label="Storage layout details" value={tab} onChange={setTab} tabs={[["systems", "Systems"], ["aisle", "Columns & aisle"], ["rows", "Rows & tunnels"]]} />
+      {clash && (!!clash.columns.length || !!clash.rows.length) && (
+        <div className="wl-clash" role="status">
+          {!!clash.columns.length && <p>{conflictWords(clash)} In red on the plan and in 3D.</p>}
+          {clash.rows.slice(0, 3).map((x) => <p key={x}>{x}</p>)}
+          {!!clash.lost && tab !== "aisle" && <Button variant="outline" size="sm" onClick={() => setTab("aisle")}>Look for a better layout</Button>}
+        </div>
+      )}
       {tab === "systems" && <>
       <p className="study-note">Choose how the pallets are stored. The truck and the aisle come with it.</p>
       {proposal ? (
-        <Propose label="Propose a system" propose={() => ({ values: proposal.option.application, reason: proposal.reason, missing: lite.operation.skus ? [] : ["number of different products"] })}
+        <Propose label="Propose a system" propose={() => ({ values: proposal.option.application, reason: proposal.reason, missing: missingFor(lite.operation) })}
           show={(a) => `${a.name} (${a.truckName})`} onUse={use} />
       ) : <p role="alert">None of these systems suits this building and these pallets.</p>}
       <div className="wl-options" role="radiogroup" aria-label="Storage system">
         {options.map((o) => (
           <button key={o.application.id} type="button" role="radio" aria-checked={chosen?.id === o.application.id} onClick={() => use(o.application)}>
             <strong>{o.application.name} <span>({o.application.truckName})</span></strong>
-            <small>{fmt(o.aisle)} ft aisle · up to {fmt(o.most)} positions</small>
-            <small data-bad={!!o.missing || !!o.blocked.length}>{o.blocked[0] ?? (o.missing ? `${fmt(o.missing)} missing` : `Room for ${fmt(o.spare)} more`)}</small>
+            <small>{fmt(o.aisle)} ft aisle · up to {fmt(o.most)} positions · <span data-bad={!!o.missing || !!o.blocked.length}>{o.blocked[0] ?? (o.missing ? `${fmt(o.missing)} missing` : `room for ${fmt(o.spare)} more`)}</span></small>
+            {o.caution && <small className="wl-caution">{o.caution}</small>}
           </button>
         ))}
       </div>

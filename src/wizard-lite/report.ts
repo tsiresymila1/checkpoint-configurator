@@ -3,8 +3,9 @@ import { buildingResult, layout, truckOf } from "../warehouse-study.ts";
 import type { Estimate } from "./api";
 import type { Option } from "./domain/applications.ts";
 import { narrowAisles, rowsEdited } from "./domain/rows.ts";
+import { conflicts, conflictWords } from "./domain/conflicts.ts";
 import { elevationOf } from "./domain/elevation.ts";
-import { cad, ownCosts, SECTIONS } from "./domain/estimate.ts";
+import { cad, ownCosts, priceDate, SECTIONS } from "./domain/estimate.ts";
 import type { Saved } from "./domain/types.ts";
 import { verdict } from "./domain/verdict.ts";
 import { areas } from "./domain/zones.ts";
@@ -18,7 +19,7 @@ const n = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 1 })
 /** The study on paper: the answer, the plan with its areas, the elevation, the other systems and the budget. */
 export function liteReport(saved: Saved, titles: { customer: string; location: string }, options: Option[], estimate?: Estimate) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" }),
-    { study, lite } = saved, b = study.building, v = verdict(study, lite, options), made = layout(study), edited = rowsEdited(study), narrow = narrowAisles(study);
+    { study, lite } = saved, b = study.building, v = verdict(study, lite, options), made = layout(study), edited = rowsEdited(study), narrow = narrowAisles(study), clash = conflicts(study), inWay = new Set(clash.columns.map((c) => `${c.x} ${c.z}`));
   let y = 0;
   const text = (value: string | string[], x: number, at: number, size = 10, { bold = false, color = "#17303b", right = false } = {}) => {
     doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color);
@@ -60,7 +61,7 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
 
   page("Floor plan");
   // The length of the building runs across the sheet, the docks on the left.
-  const k = Math.min((W - 2 * M - 62) / b.length, (H - y - 24) / b.width), px = (z: number) => M + z * k, py = (x: number) => y + x * k;
+  const k = Math.min((W - 2 * M - 62) / b.length, (H - y - 30) / b.width), px = (z: number) => M + z * k, py = (x: number) => y + x * k;
   doc.setFillColor("#f4f6f7").setDrawColor(NAVY).setLineWidth(0.6).rect(px(0), py(0), b.length * k, b.width * k, "FD");
   for (const z of study.zones ?? []) {
     doc.setFillColor(TINTS[z.kind]).rect(px(z.z), py(z.x), z.length * k, z.width * k, "F");
@@ -70,10 +71,10 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
   }
   doc.setFillColor("#24586b");
   for (const x of made.bays) doc.rect(px(x.z), py(x.x), x.depth * k, x.width * k, "F");
-  doc.setFillColor("#8a9499");
-  for (const c of buildingResult(b).columns) doc.rect(px(c.z - b.columnDepth / 2), py(c.x - b.columnWidth / 2), b.columnDepth * k, b.columnWidth * k, "F");
+  for (const c of buildingResult(b).columns) doc.setFillColor(inWay.has(`${c.x} ${c.z}`) ? "#d92d20" : "#8a9499").rect(px(c.z - b.columnDepth / 2), py(c.x - b.columnWidth / 2), b.columnDepth * k, b.columnWidth * k, "F");
   text(`${n(b.length)} ft long, ${n(b.width)} ft wide${edited ? ". The rows were changed by the author of this study." : ""}`, px(0), py(b.width) + 6, 9);
   if (narrow.length) text(`Aisles too narrow for the truck: ${narrow.slice(0, 2).join(" ")}${narrow.length > 2 ? ` And ${narrow.length - 2} more.` : ""}`, px(0), py(b.width) + 11, 9, { color: "#96342a" });
+  if (clash.columns.length) text(`${conflictWords(clash)} In red on the plan; the positions of this study are counted without them.`, px(0), py(b.width) + (narrow.length ? 16 : 11), 9);
   const side = W - M - 54;
   let at = y + 3;
   text("Areas", side, at, 11, { bold: true });
@@ -107,7 +108,7 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
     for (const c of saved.costs) row([[`${c.label || "Other cost"} (given by the author)`, M], [cad(c.amount), M + 160, true]]);
     const own = ownCosts(saved);
     if (estimate.low || own) row([[estimate.complete ? "Total" : "Total of the priced lines only", M], [`${cad(estimate.low + own)} to ${cad(estimate.high + own)}`, M + 160, true]], true);
-    text("Taxes, land, permits, engineering, fire protection, power and software are not included.", M, y + 2, 8.5, { color: TEAL });
+    text("Taxes, land, permits, engineering, fire protection, power and software are not included." + (estimate.low && priceDate(estimate) ? ` ${priceDate(estimate)}.` : ""), M, y + 2, 8.5, { color: TEAL });
   }
   return doc;
 }

@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Estimate } from "../api";
-import { cad, ownCosts, quantities, SECTIONS } from "../domain/estimate";
+import { cad, ownCosts, priceDate, quantities, SECTIONS } from "../domain/estimate";
 import type { OwnCost } from "../domain/types";
 import { fmt, type StepProps } from "./step";
 
@@ -13,14 +13,14 @@ export default function BudgetStep({ saved, change, estimate, error }: StepProps
   const priced = estimate?.sections.some((s) => s.low !== null);
   return (
     <>
-      <p className="study-note">A first range in Canadian dollars, before tax. It is not a quote: Checkpoint confirms every price.</p>
+      <p className="study-note">A first range in Canadian dollars, before tax. Not a quote: steel prices change, and Checkpoint confirms them.</p>
       {error && <p role="alert">The budget is unavailable: {error}</p>}
       {!estimate && !error && <p role="status" className="study-note">Working out the range…</p>}
       {estimate && (
         <>
           <div className="wl-total" role="status">
             {priced || own ? <><span>{estimate.complete ? "Likely range" : "Priced so far"}</span><strong>{cad(estimate.low + own)} to {cad(estimate.high + own)}</strong></> : <><span>No price yet</span><strong>Checkpoint has not set the prices</strong></>}
-            {!estimate.complete && priced && <span>Some lines have no price, so the project costs more than this.</span>}
+            {priced && <span>{priceDate(estimate)}.{!estimate.complete && " Some lines have no price, so the project costs more than this."}</span>}
           </div>
           <table className="study-table wl-budget"><tbody>
             {estimate.sections.map((s) => <tr key={s.id}><td>{SECTIONS[s.id]}<small>{counted[s.id]}</small></td><td>{s.low === null ? "Not priced" : `${cad(s.low)} to ${cad(s.high!)}`}</td></tr>)}

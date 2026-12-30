@@ -13,12 +13,14 @@ const VIEWS: SceneView[] = ["Inside", "Aisle", "Overview", "Top"];
 const USUAL_DOORS = 4;
 
 /** The plan or the 3D view of the study, beside the questions. */
-export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, onZone, onMoveZone, design, underlay, measure, planLayer }: {
+export default function Viewer({ study, name, doors, racks, clash, plan, onPlan, zone, onZone, onMoveZone, design, underlay, measure, planLayer }: {
   study: Study;
   name: string;
   doors?: number;
   /** Whether the racking is shown: not before the products are known. */
   racks: boolean;
+  /** The columns to show in red, where a rack would be. */
+  clash?: { x: number; z: number }[];
   plan: boolean;
   onPlan: (plan: boolean) => void;
   zone?: string | null;
@@ -66,7 +68,7 @@ export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, 
             : (
               <div className="wl-scene">
                 <Suspense fallback={<p className="wl-loading">Building the 3D view…</p>}>
-                  <Scene {...{ study, racks, view, reset, zone, onZone, onMoveZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
+                  <Scene {...{ study, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
                 </Suspense>
                 <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : racks && design ? "Drag a row or an area to move it. Drag the floor to turn the view." : study.zones?.length ? "Drag an area to move it. Drag beside it to turn the view." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
               </div>

@@ -34,7 +34,7 @@ function Wall({ width, height, at, turn, shown, open = [], children }: { width: 
 
 const NONE: number[] = [];
 /** The building as it stands: ground, slab, columns, walls, roof, lights and docks. */
-export default function Shell({ building: b, grid, doors }: { building: Building; grid: Grid; doors: number[] }) {
+export default function Shell({ building: b, grid, doors, clash }: { building: Building; grid: Grid; doors: number[]; /** The columns in the way of the racks, in red. */ clash?: { x: number; z: number }[] }) {
   const eave = b.height + ROOF, w = b.width, l = b.length, reach = Math.max(w, l);
   const floor = useMemo(() => tiled(concrete(), w / 20, l / 20), [w, l]),
     ground = useMemo(() => tiled(asphalt(), reach / 8, reach / 8), [reach]),
@@ -61,6 +61,7 @@ export default function Shell({ building: b, grid, doors }: { building: Building
       <mesh position={[w / 2, 0, l / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => null}><planeGeometry args={[w, l]} /><meshStandardMaterial map={floor} roughness={0.42} metalness={0.02} envMapIntensity={0.7} /></mesh>
       <Boxes items={steel.posts} cast receive><meshStandardMaterial color="#d3d8d9" roughness={0.6} metalness={0.1} /></Boxes>
       <Boxes items={steel.sleeves}><meshStandardMaterial color="#f2b90c" roughness={0.6} /></Boxes>
+      {!!clash?.length && <Boxes items={clash.map((c) => box(c.x, eave / 2 - 0.4, c.z, b.columnWidth * 1.04, eave - 0.8, b.columnDepth * 1.04))}><meshStandardMaterial color="#d92d20" roughness={0.6} /></Boxes>}
       <Wall width={w} height={eave} at={[0, 0, 0]} turn={0} open={open} shown={(c) => c.z > 0}><DockWall places={doors} /></Wall>
       <Wall width={w} height={eave} at={[w, 0, l]} turn={Math.PI} shown={(c) => c.z < l} />
       <Wall width={l} height={eave} at={[0, 0, l]} turn={Math.PI / 2} shown={(c) => c.x > 0} />

@@ -1,6 +1,7 @@
 import { layout, truckOf, trucks, type Study } from "../../warehouse-study.ts";
-import { blockers, mostPositions, type Option } from "./applications.ts";
+import { applicationOf, blockers, mostPositions, movements, type Option } from "./applications.ts";
 import { narrowAisles, rowsEdited } from "./rows.ts";
+import { rules } from "./rules.ts";
 import { slabCheck } from "./slab.ts";
 import type { LiteInput } from "./types.ts";
 
@@ -42,7 +43,7 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
   ];
   if (stopped.length && checks[3].state === "ok") checks[3] = { ...checks[3], state: study.products.some((p) => p.weight! > truck.load) ? "problem" : "ok", detail: study.products.some((p) => p.weight! > truck.load) ? "Over the limit of the truck" : checks[3].detail };
   const short = asked - possible,
-    better = options.filter((o) => !o.blocked.length && o.most > possible).sort((a, b) => a.missing - b.missing || b.aisle - a.aisle)[0],
+    better = options.filter((o) => !o.blocked.length && o.most > possible).sort((a, b) => Number(!!a.caution) - Number(!!b.caution) || a.missing - b.missing || b.aisle - a.aisle)[0],
     next: string[] = [];
   const base = { asked, possible, checks, next };
   if (missing.length) {
@@ -50,6 +51,9 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
     return { ...base, kind: "unknown", title: "Not enough information" };
   }
   if (better && (short > 0 || stopped.length)) next.push(`${better.application.name} with a ${better.application.truckName} holds ${n(better.most)} positions${better.missing ? "" : ", enough for what is asked"}.`);
+  const chosen = applicationOf(study), caution = options.find((o) => o.application.id === chosen?.id)?.caution;
+  if (caution) next.push(`${chosen!.name}: ${caution}`);
+  if (movements(lite.operation) >= rules.intensive.value) next.push(`${n(movements(lite.operation))} pallets move each day: a shuttle or an automated system deserves a study with Checkpoint.`);
   const floor = checks[5].state === "problem";
   if (low.length || stopped.length || narrow.length || floor || !possible) {
     if (narrow.length) next.push(`Widen the aisles in Storage layout: a ${truck.name.toLowerCase()} truck needs ${trucks.find((t) => t.id === study.truck)!.aisle} ft.`);

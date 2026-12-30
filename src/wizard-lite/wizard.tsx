@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package, PanelRightOpen, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import ConfirmDialog from "@/components/confirm-dialog";
@@ -12,7 +12,9 @@ import "./lite.css";
 import { useDialogDrag } from "./use-dialog-drag";
 import { verdict } from "./domain/verdict";
 import AskBar from "./ask-bar";
+import ConflictMarks from "./conflict-marks";
 import { compare } from "./domain/applications";
+import { conflicts } from "./domain/conflicts";
 import type { Saved } from "./domain/types";
 import { areas } from "./domain/zones";
 import { liteDesign } from "./lite-design";
@@ -62,6 +64,9 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     underlay = useUnderlay();
   const result = useMemo(() => layout(study), [study]),
     options = useMemo(() => (at === "storage" || at === "result" ? compare(study, saved.lite.operation) : []), [at, study, saved.lite.operation]);
+  // Counted a moment after the rows: moving one stays smooth in a large building.
+  const settled = useDeferredValue(study),
+    clash = useMemo(() => (at === "storage" ? conflicts(settled) : undefined), [at, settled]);
   const { estimate, error } = useEstimate(saved, at === "budget" || at === "result"),
     { confirmed, operation } = saved.lite,
     done: Record<string, boolean> = { building: !!confirmed.building, operation: Object.values(operation).some((v) => v !== undefined), zoning: !!study.zones?.length, products: !!confirmed.products, storage: !!confirmed.products && !result.deficit };
@@ -100,9 +105,9 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
         </div>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
-          planLayer={(svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} />} />
+          planLayer={(svg) => <>{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <button type="button" className="wl-live-verdict" data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
@@ -121,7 +126,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           {at === "operation" && <OperationStep {...props} />}
           {at === "zoning" && <ZoningStep {...props} selected={zone} onSelect={setZone} />}
           {at === "products" && <ProductStep {...props} />}
-          {at === "storage" && <StorageStep {...props} options={options} designer={designer} />}
+          {at === "storage" && <StorageStep {...props} options={options} designer={designer} clash={clash} />}
           {at === "budget" && <BudgetStep {...props} estimate={estimate} error={error} />}
           {at === "result" && <ResultStep {...props} options={options} estimate={estimate} titles={titles} />}
           </div>
