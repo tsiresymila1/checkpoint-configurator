@@ -2,7 +2,7 @@
 import { bomForRun, evaluate } from "./features/system-configurator/domain/evaluate.ts";
 import { totalBom, type BomRow, type TotalRow } from "./features/system-configurator/domain/bom-total.ts";
 import type { Rack } from "./warehouse-rack.ts";
-import { canonicalBay, type layout, type Study } from "./warehouse-study.ts";
+import { canonicalBay, MOST_FEET, type layout, type Study } from "./warehouse-study.ts";
 
 export type RackSource = { id: string; name: string; config: any };
 
@@ -77,8 +77,8 @@ export function applyBrief(study: Study, requirements: Requirement[] = []): { st
     building[key] = Math.round(Math.min(max, Math.max(min, metres * FEET)) * 10) / 10;
     applied.push(`${key} ${building[key]} ft`);
   };
-  size("length", Math.max(50, building.spacingX), 1000);
-  size("width", Math.max(50, building.spacingY), 1000);
+  size("length", Math.max(50, building.spacingX), MOST_FEET);
+  size("width", Math.max(50, building.spacingY), MOST_FEET);
   size("height", 10, 80);
   let products = study.products;
   const target = asked("target"),

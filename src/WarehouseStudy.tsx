@@ -39,6 +39,7 @@ import {
   trucks,
   systems,
   clientReport,
+  MOST_FEET,
   type Study,
   type Building,
   type Product,
@@ -452,7 +453,7 @@ export default function WarehouseStudy({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function field(key: keyof Building, label: string, min: number, max: number) {
+  function field(key: Exclude<keyof Building, "gridX" | "gridY">, label: string, min: number, max: number) {
     return (
       <StudyNumber
         key={key}
@@ -832,8 +833,8 @@ export default function WarehouseStudy({
               <section>
                 <h3>Building envelope</h3>
                 <div className="study-fields">
-                  {field("length", "Length", Math.max(50, b.spacingX), 1000)}
-                  {field("width", "Width", Math.max(50, b.spacingY), 1000)}
+                  {field("length", "Length", Math.max(50, b.spacingX), MOST_FEET)}
+                  {field("width", "Width", Math.max(50, b.spacingY), MOST_FEET)}
                   {field("height", "Building height", 10, 80)}
                 </div>
                 <dl className="study-facts">
@@ -886,7 +887,7 @@ export default function WarehouseStudy({
                         </Button>
                         <Button
                           variant="outline"
-                          disabled={b[key] + spacing > 1000}
+                          disabled={b[key] + spacing > MOST_FEET}
                           onClick={() => building(key, b[key] + spacing)}
                         >
                           Add {axis}

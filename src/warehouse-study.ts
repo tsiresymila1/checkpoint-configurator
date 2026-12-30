@@ -6,6 +6,8 @@ const GAP = 0.35;
 /** Kept free under the roof over the load of a linked rack (ft), for the sprinklers. */
 const ROOF = 1.5;
 export const RULES = "warehouse-concept-3";
+/** The most a building can measure (ft): distribution centres go over 1,000. */
+export const MOST_FEET = 2000;
 export type Building = {
   length: number;
   width: number;
@@ -19,6 +21,10 @@ export type Building = {
   back: number;
   left: number;
   right: number;
+  /** The bays one by one, when they are not equal: along the length from the front wall, and along the width from the left
+   *  wall. Used while they fill that side and hold its spacing: another size or spacing goes back to equal bays. */
+  gridX?: number[];
+  gridY?: number[];
 };
 export type Product = {
   sourceSkuId?: string;
@@ -250,22 +256,72 @@ export function newStudy(): Study {
     system: systems[0],
   };
 }
+/** A first or last bay under this (ft) is a column line that stands off the wall: the wall itself has none. */
+const OFF_WALL = 3;
+const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
+
+/** Bays read or typed, made to fill a side of the building. What is missing, up to 6 ft, is between the walls and the
+ *  first and last columns. Undefined when they are not the bays of this side. */
+export function fitBays(bays: number[], size: number): { bays: number[]; usual: number } | undefined {
+  if (!bays.length || bays.length > 200 || bays.some((n) => !(n >= 0.5))) return undefined;
+  const sum = bays.reduce((n, x) => n + x, 0),
+    left = size - sum,
+    exact = (n: number) => Math.round(n * 1e4) / 1e4;
+  if (left > 6 || left < -0.01 * size) return undefined;
+  const filled = (left > 1 ? [left / 2, ...bays, left / 2] : bays.map((n) => (n * size) / sum)).map(exact);
+  const times = (n: number) => filled.filter((x) => near(x, n, 0.05)).length,
+    usual = filled.reduce((best, n) => (times(n) > times(best) || (times(n) === times(best) && n > best) ? n : best));
+  return usual >= 10 ? { bays: filled, usual } : undefined;
+}
+
+/** Bays as people write them: "57 + 6 × 42.17". */
+export function sayBays(bays: number[]) {
+  const groups: { bay: number; times: number }[] = [];
+  for (const n of bays) {
+    const last = groups[groups.length - 1];
+    if (last && near(last.bay, n, 0.02)) last.times++;
+    else groups.push({ bay: n, times: 1 });
+  }
+  return groups.map((g) => `${g.times > 1 ? `${g.times} × ` : ""}${Math.round(g.bay * 100) / 100}`).join(" + ");
+}
+/** The same, read back; undefined when it is something else. */
+export function readBays(text: string): number[] | undefined {
+  const parts = text.split(/[+,;]/).map((t) => /^\s*(?:(\d{1,3})\s*[x×*]\s*)?(\d+(?:\.\d+)?)\s*(?:ft|')?\s*$/i.exec(t));
+  if (parts.some((m) => !m)) return undefined;
+  return parts.flatMap((m) => Array.from({ length: Number(m![1] ?? 1) }, () => Number(m![2])));
+}
+
+/** Where the column lines of a side are (ft from its first wall). */
+function columnLines(size: number, spacing: number, bays?: number[]) {
+  if (bays?.length && near(bays.reduce((n, x) => n + x, 0), size, 0.05) && bays.some((n) => near(n, spacing, 1e-3))) {
+    const lines = [0];
+    for (const n of bays) lines.push(lines[lines.length - 1] + n);
+    lines[lines.length - 1] = size;
+    return { lines: lines.slice(bays[0] < OFF_WALL ? 1 : 0, bays[bays.length - 1] < OFF_WALL ? -1 : undefined), spacing, uneven: true };
+  }
+  const count = Math.floor(size / spacing);
+  return { lines: Array.from({ length: count + 1 }, (_, i) => (i * size) / count), spacing: size / count, uneven: false };
+}
+
 export function buildingResult(b: Building) {
-  const baysX = Math.floor(b.length / b.spacingX),
-    baysY = Math.floor(b.width / b.spacingY);
-  const columns: { x: number; z: number }[] = [];
-  for (let x = 0; x <= baysX; x++)
-    for (let y = 0; y <= baysY; y++)
-      columns.push({ x: (y * b.width) / baysY, z: (x * b.length) / baysX });
+  const x = columnLines(b.length, b.spacingX, b.gridX),
+    y = columnLines(b.width, b.spacingY, b.gridY),
+    inside = (lines: number[], size: number) => lines.filter((n) => n > 1e-6 && n < size - 1e-6).length;
   return {
     area: b.length * b.width,
     volume: b.length * b.width * b.height,
-    baysX,
-    baysY,
-    spacingX: b.length / baysX,
-    spacingY: b.width / baysY,
-    columns,
-    interior: Math.max(0, baysX - 1) * Math.max(0, baysY - 1),
+    baysX: x.lines.length - 1,
+    baysY: y.lines.length - 1,
+    spacingX: x.spacing,
+    spacingY: y.spacing,
+    /** The bays are not all equal: the spacing is the one that repeats. */
+    unevenX: x.uneven,
+    unevenY: y.uneven,
+    /** The column lines: distances from the front wall, and from the left wall. */
+    linesX: x.lines,
+    linesY: y.lines,
+    columns: x.lines.flatMap((z) => y.lines.map((at) => ({ x: at, z }))),
+    interior: inside(x.lines, b.length) * inside(y.lines, b.width),
     usableLength: b.length - b.front - b.back,
     usableWidth: b.width - b.left - b.right,
   };
@@ -480,41 +536,8 @@ export function autoLayout(s: Study) {
     row = 0,
     aisleArea = 0,
     aisles = 0;
-  const collides = (x: number, z: number, width: number, depth: number) => {
-    if (zoneEnd(s, x, z, width, depth, t.aisle) !== undefined) return true;
-    const hx = b.columnWidth / 2 + b.columnGap,
-      hz = b.columnDepth / 2 + b.columnGap;
-    for (
-      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingY));
-      ix <=
-      Math.min(
-        building.baysY,
-        Math.floor((x + width + hx) / building.spacingY),
-      );
-      ix++
-    ) {
-      for (
-        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingX));
-        iz <=
-        Math.min(
-          building.baysX,
-          Math.floor((z + depth + hz) / building.spacingX),
-        );
-        iz++
-      ) {
-        const cx = ix * building.spacingY,
-          cz = iz * building.spacingX;
-        if (
-          x < cx + hx &&
-          x + width > cx - hx &&
-          z < cz + hz &&
-          z + depth > cz - hz
-        )
-          return true;
-      }
-    }
-    return false;
-  };
+  const onColumn = collider(b),
+    collides = (x: number, z: number, width: number, depth: number) => zoneEnd(s, x, z, width, depth, t.aisle) !== undefined || onColumn(x, z, width, depth);
   if (s.system === "Single Selective") {
     const specs = s.products.map(selectiveBay),
       faceDepth = Math.max(...specs.map((x) => x.depth)) / 12,
@@ -884,6 +907,8 @@ export function clientReport(s: Study, name: string) {
         height: s.building.height,
         spacingX: s.building.spacingX,
         spacingY: s.building.spacingY,
+        ...(s.building.gridX ? { gridX: s.building.gridX } : {}),
+        ...(s.building.gridY ? { gridY: s.building.gridY } : {}),
         columnWidth: s.building.columnWidth,
         columnDepth: s.building.columnDepth,
         columnGap: s.building.columnGap,
@@ -946,26 +971,11 @@ export const rowsKey = (s: Study) => JSON.stringify([s.building, s.system, s.tru
 
 /** Does a rectangle (x across, z along, feet) hit a column or its clearance? */
 export function collider(b: Building) {
-  const building = buildingResult(b);
-  return (x: number, z: number, width: number, depth: number) => {
-    const hx = b.columnWidth / 2 + b.columnGap,
-      hz = b.columnDepth / 2 + b.columnGap;
-    for (
-      let ix = Math.max(0, Math.ceil((x - hx) / building.spacingY));
-      ix <= Math.min(building.baysY, Math.floor((x + width + hx) / building.spacingY));
-      ix++
-    )
-      for (
-        let iz = Math.max(0, Math.ceil((z - hz) / building.spacingX));
-        iz <= Math.min(building.baysX, Math.floor((z + depth + hz) / building.spacingX));
-        iz++
-      ) {
-        const cx = ix * building.spacingY,
-          cz = iz * building.spacingX;
-        if (x < cx + hx && x + width > cx - hx && z < cz + hz && z + depth > cz - hz) return true;
-      }
-    return false;
-  };
+  const { linesX, linesY } = buildingResult(b),
+    hx = b.columnWidth / 2 + b.columnGap,
+    hz = b.columnDepth / 2 + b.columnGap;
+  return (x: number, z: number, width: number, depth: number) =>
+    linesY.some((cx) => x < cx + hx && x + width > cx - hx) && linesX.some((cz) => z < cz + hz && z + depth > cz - hz);
 }
 
 /** The footprint a row of this product takes across the building, and the length of its smallest bay. */

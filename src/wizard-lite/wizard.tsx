@@ -75,7 +75,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     setMeasure: (next) => { ruler.setMeasure(next); if (next) setPlan(true); },
     askView: () => setPlan(true),
     applyScale: ruler.applyScale,
-    applyPlan: (building, _, zones) => lite.change((s) => ({ ...s, study: { ...s.study, building, zones }, lite: { ...s.lite, kind: "existing", confirmed: { ...s.lite.confirmed, building: true, grid: true, zones: !!zones.length } } })),
+    docksInFront: true,
+    applyPlan: (building, _, zones, dockDoors) => lite.change((s) => ({ ...s, study: { ...s.study, building, zones }, lite: { ...s.lite, kind: "existing", operation: { ...s.lite.operation, ...(dockDoors ? { dockDoors } : {}) }, confirmed: { ...s.lite.confirmed, building: true, grid: true, zones: !!zones.length } } })),
     keepsZones: true,
   };
   const props = { saved, change: lite.change, setStudy: lite.setStudy, setLite: lite.setLite };

@@ -88,7 +88,7 @@ export function snapMove(s: Study, row: RackRow, x: number, z0: number, snap = t
   };
   // A column line: the row stands against its clearance, on either side, so the column can sit between two rows.
   const half = b.columnWidth / 2 + b.columnGap,
-    lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
+    lines = buildingResult(b).linesY,
     xs = [b.left, xMax, ...lines.flatMap((c) => [c - half - w, c + half]), ...others.flatMap((o) => [o.x1, o.x1 + aisle, o.x0 - w, o.x0 - w - aisle])],
     zs = [b.front, zMax, ...others.flatMap((o) => [o.z1, o.z0 - length, o.z0, o.z1 - length])];
   const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
@@ -755,7 +755,7 @@ export function snapGuides(s: Study, ids: string[]): Guide[] {
     rows = s.rows ?? [],
     aisle = aisleOf(s),
     half = b.columnWidth / 2 + b.columnGap,
-    lines = buildingResult(b).columns.filter((c) => c.z === 0).map((c) => c.x),
+    lines = buildingResult(b).linesY,
     out: Guide[] = [],
     same = (a: number, c: number) => Math.abs(a - c) < 0.02;
   for (const r of rows.filter((x) => ids.includes(x.id) && !x.turned)) {
@@ -816,7 +816,7 @@ export function straddleColumn(s: Study, ids: string[]): RackRow[] | undefined {
     b = s.building,
     half = b.columnWidth / 2 + b.columnGap,
     middle = (a.x + wa + c.x) / 2,
-    lines = buildingResult(b).columns.filter((x) => x.z === 0).map((x) => x.x),
+    lines = buildingResult(b).linesY,
     line = lines.reduce((best, x) => (Math.abs(x - middle) < Math.abs(best - middle) ? x : best), Infinity);
   if (!Number.isFinite(line)) return undefined;
   const next = rows.map((r) => (r.id === a.id ? { ...r, x: line - half - wa } : r.id === c.id ? { ...r, x: line + half } : r)),

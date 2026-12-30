@@ -12,7 +12,7 @@ function turnedFloor(s: Study): Study {
   return {
     ...s,
     building: {
-      ...b, length: b.width, width: b.length, spacingX: b.spacingY, spacingY: b.spacingX, columnWidth: b.columnDepth, columnDepth: b.columnWidth,
+      ...b, length: b.width, width: b.length, spacingX: b.spacingY, spacingY: b.spacingX, gridX: b.gridY, gridY: b.gridX, columnWidth: b.columnDepth, columnDepth: b.columnWidth,
       // Rows across the building start an aisle away from a side wall: the trucks go from one aisle to the next there.
       front: Math.max(b.left, truckOf(s).aisle), back: b.right, left: b.front, right: b.back,
     },

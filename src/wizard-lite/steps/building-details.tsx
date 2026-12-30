@@ -1,5 +1,7 @@
 import StudyNumber from "@/StudyNumber";
-import { buildingResult, type Building } from "@/warehouse-study";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { buildingResult, fitBays, readBays, sayBays, type Building } from "@/warehouse-study";
 import { proposeClearances, proposeGrid } from "../domain/building";
 import { proposeColumns } from "../domain/slab";
 import OptionalNumber from "../optional-number";
@@ -21,7 +23,7 @@ export default function BuildingDetails({ saved, change, setStudy, setLite }: St
       <section>
         <h3>Columns</h3>
         <p className="study-note">
-          {fmt(g.spacingY)} × {fmt(g.spacingX)} ft between columns{lite.confirmed.grid ? "." : lite.kind === "existing" ? ": assumed. Enter the real spacing under Customize." : ": proposed."}
+          {fmt(g.spacingY)} × {fmt(g.spacingX)} ft between columns{g.unevenX || g.unevenY ? ", with other bays" : ""}{lite.confirmed.grid ? "." : lite.kind === "existing" ? ": assumed. Enter the real spacing under Customize." : ": proposed."}
         </p>
         {lite.kind === "new" && (
           <Propose label="Propose grid" propose={() => proposeGrid(b)} show={(v) => `${fmt(v.spacingY)} × ${fmt(v.spacingX)} ft`} onUse={setGrid} />
@@ -50,6 +52,8 @@ export default function BuildingDetails({ saved, change, setStudy, setLite }: St
         <div className="study-fields">
           <StudyNumber label="Spacing along the width" unit="ft" value={b.spacingY} min={10} max={b.width} onChange={(spacingY) => setGrid({ spacingY })} />
           <StudyNumber label="Spacing along the length" unit="ft" value={b.spacingX} min={10} max={b.length} onChange={(spacingX) => setGrid({ spacingX })} />
+          <Bays label="Unequal bays along the width" size={b.width} bays={g.unevenY ? b.gridY : undefined} onChange={(gridY, spacingY) => setGrid({ gridY, spacingY })} />
+          <Bays label="Unequal bays along the length" size={b.length} bays={g.unevenX ? b.gridX : undefined} onChange={(gridX, spacingX) => setGrid({ gridX, spacingX })} />
           <StudyNumber label="Column width" unit="in" value={b.columnWidth * 12} min={6} max={240} onChange={(v) => set({ columnWidth: v / 12 })} />
           <StudyNumber label="Column depth" unit="in" value={b.columnDepth * 12} min={6} max={240} onChange={(v) => set({ columnDepth: v / 12 })} />
           <StudyNumber label="Free around columns" unit="in" value={b.columnGap * 12} min={0} max={600} onChange={(v) => set({ columnGap: v / 12 })} />
@@ -64,5 +68,25 @@ export default function BuildingDetails({ saved, change, setStudy, setLite }: St
         {(g.usableLength <= 0 || g.usableWidth <= 0) && <p role="alert">These clearances leave no floor to use.</p>}
       </details>
     </>
+  );
+}
+
+/** The bays of one side when they are not equal, typed as "57 + 6 x 42.17". */
+function Bays({ label, size, bays, onChange }: { label: string; size: number; bays?: number[]; onChange: (bays: number[], usual: number) => void }) {
+  const said = bays ? sayBays(bays) : "",
+    [error, setError] = useState("");
+  const read = (text: string) => {
+    setError("");
+    if (!text.trim() || text === said) return;
+    const typed = readBays(text), fit = typed && fitBays(typed, size);
+    if (fit) onChange(fit.bays, fit.usual);
+    else setError(typed ? `These bays make ${fmt(typed.reduce((n, x) => n + x, 0))} ft, and this side is ${fmt(size)} ft.` : "Type the bays from wall to wall, such as 57 + 6 x 42.17.");
+  };
+  return (
+    <label className="study-field wl-wide">
+      <span>{label}<small>ft</small></span>
+      <Input key={said} aria-label={label} placeholder="Equal bays. Or type them: 57 + 6 x 42.17" defaultValue={said} onBlur={(e) => read(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") read(e.currentTarget.value); }} />
+      {error && <small role="alert">{error}</small>}
+    </label>
   );
 }

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import type { Building, Tunnel, Zone } from "./warehouse-study";
 import { FileUp, Grid3x3, Ruler, Shield, Sparkles, Trash2 } from "lucide-react";
 import { api, ApiError, json } from "@/api";
-import { applyFindings, type PlanFindings } from "./warehouse-ai";
+import { applyFindings, doubts, hundredth, turnSpace, turnsFor, turnWords, type PlanFindings, type PlanSpace } from "./warehouse-ai";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import StudyNumber from "./StudyNumber";
-import { trucks, type Study } from "./warehouse-study";
-import { calibrate, readPlan, underlayLength, type useUnderlay } from "./warehouse-underlay";
+import { fitBays, MOST_FEET, sayBays, trucks, type Study } from "./warehouse-study";
+import { calibrate, onWalls, readPlan, turnPlan, underlayLength, type useUnderlay } from "./warehouse-underlay";
 import type { RowDesigner } from "./WarehouseDesignPanel";
 import { GUARD_DRAG } from "./warehouse-drag";
 
@@ -85,7 +85,9 @@ export function usePlanMeasure() {
 export type PlanHost = Pick<ReturnType<typeof usePlanMeasure>, "measure" | "askView" | "applyScale"> & {
   setMeasure: (next: { points: Points } | null) => void;
   /** Sizes the building from the plan; `zones` are the areas to keep free of racking. */
-  applyPlan: (building: Building, zones: Tunnel[], areas: Zone[]) => void;
+  applyPlan: (building: Building, zones: Tunnel[], areas: Zone[], dockDoors?: number) => void;
+  /** This screen draws the docks on the front wall: the plan is turned to bring them there. */
+  docksInFront?: boolean;
   /** Whether this screen can keep those areas free. */
   keepsZones: boolean;
 };
@@ -108,7 +110,7 @@ export function PlanImport({ plan, host: d, study, setStudy }: { plan: ReturnTyp
       setPages(picture.pages);
       setPage(number);
       // A DXF that says its unit arrives at its real size; otherwise the scale is set by hand.
-      plan.setUnderlay((old) => ({ width: picture.feet ?? old?.width ?? 200, x: picture.feet ? 0 : (old?.x ?? 0), z: picture.feet ? 0 : (old?.z ?? 0), opacity: old?.opacity ?? 0.6, name: next.name, src: picture.src, px: picture.px, py: picture.py }));
+      plan.setUnderlay((old) => ({ width: picture.feet ?? old?.width ?? 200, x: picture.feet ? 0 : (old?.x ?? 0), z: picture.feet ? 0 : (old?.z ?? 0), opacity: old?.opacity ?? 0.6, name: next.name, src: picture.src, px: picture.px, py: picture.py, words: picture.words }));
       d.askView();
     } catch (e) {
       setError(/DWG|DXF is larger/.test((e as Error).message) ? (e as Error).message : "This file could not be read. Use a PDF, a DXF (text format), a PNG or a JPEG plan that is not password protected.");
@@ -172,8 +174,21 @@ function PlanReading({ plan, host: d, study }: { plan: ReturnType<typeof useUnde
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [found, setFound] = useState<PlanFindings | null>(null),
+    [chosen, setChosen] = useState(0),
     [size, setSize] = useState({ width: 0, length: 0 });
-  const u = plan.underlay!;
+  const u = plan.underlay!,
+    spaces: PlanSpace[] = found ? [found, ...(found.others ?? [])] : [],
+    space = spaces[chosen];
+  /** The building, or the unit of it, that the study is for. */
+  function choose(list: PlanSpace[], i: number) {
+    const s = list[i], box = s.building ?? { x0: 0, y0: 0, x1: 1000, y1: 1000 };
+    setChosen(i);
+    // A size that is not written on the plan is taken from the scale already set.
+    setSize({
+      width: hundredth(s.width_ft ?? ((box.x1 - box.x0) / 1000) * u.width),
+      length: hundredth(s.length_ft ?? ((box.y1 - box.y0) / 1000) * underlayLength(u)),
+    });
+  }
   async function check() {
     setAccess("checking");
     setError("");
@@ -193,13 +208,8 @@ function PlanReading({ plan, host: d, study }: { plan: ReturnType<typeof useUnde
     setBusy(true);
     setError("");
     try {
-      const answer = await api<PlanFindings>("/plan-reading", json({ image: u.src, model }));
-      const box = answer.building ?? { x0: 0, y0: 0, x1: 1000, y1: 1000 };
-      // A size that is not written on the plan is taken from the scale already set.
-      setSize({
-        width: Math.round(answer.width_ft ?? ((box.x1 - box.x0) / 1000) * u.width),
-        length: Math.round(answer.length_ft ?? ((box.y1 - box.y0) / 1000) * underlayLength(u)),
-      });
+      const answer = await api<PlanFindings>("/plan-reading", json({ image: u.src, words: u.words ?? "", model }));
+      choose([answer, ...(answer.others ?? [])], 0);
       setFound(answer);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setAccess("signin");
@@ -208,9 +218,18 @@ function PlanReading({ plan, host: d, study }: { plan: ReturnType<typeof useUnde
       setBusy(false);
     }
   }
-  function apply() {
-    const result = applyFindings(study, u, found!, size.width, size.length);
-    d.applyPlan(result.building, result.zones, result.areas);
+  async function apply() {
+    const turns = d.docksInFront ? turnsFor(space.dock_side) : 0,
+      across = turns % 2 === 1;
+    let turned = u, placed = space;
+    try {
+      if (space.building) placed = { ...space, building: await onWalls(u, space.building) };
+      turned = { ...(await turnPlan(u, turns)), words: turnWords(u.words ?? "", turns) };
+    } catch {
+      return setError("The plan could not be placed. Import it again.");
+    }
+    const result = applyFindings(study, turned, turnSpace(placed, turns), across ? size.length : size.width, across ? size.width : size.length);
+    d.applyPlan(result.building, result.zones, result.areas, space.dock_doors ?? undefined);
     plan.setUnderlay(result.plan);
     setFound(null);
   }
@@ -231,27 +250,39 @@ function PlanReading({ plan, host: d, study }: { plan: ReturnType<typeof useUnde
       {access === "ready" && (
         <>
           {models.length > 1 && <Select aria-label="AI model" value={model} onValueChange={setModel} options={models} />}
-          <p className="study-note">The picture of this page is sent to the AI model through the CPG Studio server. It is not stored there.</p>
+          <p className="study-note">The picture and the texts of this page are sent to the AI model through the CPG Studio server. They are not stored there. A plan with several buildings takes a minute or two.</p>
           <Button disabled={busy} onClick={() => void read()}>{busy ? "Reading the plan…" : found ? "Read again" : "Read the plan"}</Button>
         </>
       )}
       {error && <p role="alert" className="study-note study-bad">{error}</p>}
-      {found && (
+      {found && space && (
         <>
+          {spaces.length > 1 && (
+            <label className="study-field">
+              <span>Building or unit ({spaces.length} on the plan)</span>
+              <Select aria-label="Building or unit" value={String(chosen)} onValueChange={(i) => choose(spaces, Number(i))} options={spaces.map((s, i) => ({ value: String(i), label: `${s.name || (s.kind === "unit" ? "Unit" : "Building")}${s.area_sqft ? ` · ${s.area_sqft.toLocaleString("en-CA")} sqft` : ""}` }))} />
+            </label>
+          )}
           <div className="study-fields">
-            <StudyNumber label={found.width_ft ? "Width (read on the plan)" : "Width (check it)"} unit="ft" value={size.width} min={50} max={1000} onChange={(width) => setSize((s) => ({ ...s, width }))} />
-            <StudyNumber label={found.length_ft ? "Length (read on the plan)" : "Length (check it)"} unit="ft" value={size.length} min={50} max={1000} onChange={(length) => setSize((s) => ({ ...s, length }))} />
+            <StudyNumber label={space.width_ft ? "Width (read on the plan)" : "Width (check it)"} unit="ft" value={size.width} min={50} max={MOST_FEET} onChange={(width) => setSize((s) => ({ ...s, width }))} />
+            <StudyNumber label={space.length_ft ? "Length (read on the plan)" : "Length (check it)"} unit="ft" value={size.length} min={50} max={MOST_FEET} onChange={(length) => setSize((s) => ({ ...s, length }))} />
           </div>
+          <p className="study-note">Width is from left to right on the plan, length from top to bottom.</p>
+          {doubts(space, u, size.width, size.length).map((text) => <p key={text} role="alert" className="study-note study-bad">{text}</p>)}
           <ul className="study-findings">
-            <li>Clear height: {found.clear_height_ft ? `${found.clear_height_ft} ft` : "not on the plan, kept as it is"}</li>
-            <li>Column grid: {found.column_spacing_x_ft || found.column_spacing_y_ft ? `${found.column_spacing_x_ft ?? "?"} × ${found.column_spacing_y_ft ?? "?"} ft` : "not on the plan, kept as it is"}</li>
-            <li>{d.keepsZones ? "Areas kept free of racking" : "Areas seen, not removed from the layout"}: {found.zones.length ? found.zones.map((z) => z.label || z.kind).join(", ") : "none found"}</li>
+            <li>Clear height: {space.clear_height_ft ? `${space.clear_height_ft} ft` : "not on the plan, kept as it is"}</li>
+            <li>Column grid: {space.column_spacing_x_ft || space.column_spacing_y_ft ? `${space.column_spacing_x_ft ?? "?"} × ${space.column_spacing_y_ft ?? "?"} ft` : "not on the plan, kept as it is"}</li>
+            {([["left to right", space.bays_x_ft, size.width], ["top to bottom", space.bays_y_ft, size.length]] as const).map(([way, bays, long]) => !!bays?.length && fitBays(bays, long) && <li key={way}>Bays, {way}: {sayBays(bays)} ft</li>)}
+            {space.bays_note && <li>{space.bays_note}</li>}
+            {(!!space.dock_doors || !!space.drive_in_doors) && <li>Docks: {[space.dock_doors && `${space.dock_doors} dock doors`, space.drive_in_doors && `${space.drive_in_doors} drive-in doors`].filter(Boolean).join(", ")}{space.dock_side ? `, on the ${space.dock_side} of the plan` : ""}</li>}
+            {d.docksInFront && !!turnsFor(space.dock_side) && <li>The plan will be turned to put the docks on the front wall.</li>}
+            <li>{d.keepsZones ? "Areas kept free of racking" : "Areas seen, not removed from the layout"}: {space.zones.length ? space.zones.map((z) => z.label || z.kind).join(", ") : "none found"}</li>
             {found.evidence.map((e) => <li key={e}>Read: {e}</li>)}
             {found.questions.map((q) => <li key={q}>To confirm: {q}</li>)}
           </ul>
           <p className="study-note">AI can misread a drawing. Check the figures on the plan before you use them.</p>
           <div className="study-design-actions">
-            <Button disabled={!(size.width >= 50 && size.length >= 50)} onClick={apply}>Apply to the building</Button>
+            <Button disabled={!(size.width >= 50 && size.length >= 50)} onClick={() => void apply()}>Apply to the building</Button>
             <Button variant="outline" onClick={() => setFound(null)}>Discard</Button>
           </div>
         </>
