@@ -25,17 +25,16 @@ export default function InboxPage() {
         </div>
       </div>
       {error && <p className="message error" role="alert">{error}</p>}
-      <section className="mb-8">
+      {liteStudies.length > 0 && <section className="mb-8">
         <h2 className="mb-3 text-base font-medium">Warehouse Wizard Lite studies</h2>
-        {!liteStudies.length && <p className="text-sm text-muted-foreground">No Lite studies have been sent yet.</p>}
         <ul className="grid max-w-4xl gap-2">
           {liteStudies.map((study) => <li key={study.id} className="rounded-md border border-border p-3">
             <Link to={`/wizard-lite/received/${study.id}`} className="font-medium hover:underline">{study.name}</Link>
             <p className="text-xs text-muted-foreground">{study.sender.name}{study.sender.company ? ` · ${study.sender.company}` : ""} · {new Date(study.sent_at * 1000).toLocaleString()}</p>
           </li>)}
         </ul>
-      </section>
-      {jobs?.length === 0 && <p className="py-10 text-center text-muted-foreground">Nothing is waiting for you.</p>}
+      </section>}
+      {jobs?.length === 0 && !liteStudies.length && <p className="py-10 text-center text-muted-foreground">Nothing is waiting for you.</p>}
       <div className="grid max-w-4xl gap-10">
         {jobs?.map((job) => (
           <Waiting key={job.id} job={job} onChange={load} />
