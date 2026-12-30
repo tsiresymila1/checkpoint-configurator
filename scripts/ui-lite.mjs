@@ -375,6 +375,28 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     const boss = await openPage(browser), tap = (name) => boss.getByRole("button", { name, exact: true }).click();
     await api(boss, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
     await boss.goto(`${BASE}/users`);
+    // On a low screen the last links of the sidebar are reached by scrolling it, open or folded.
+    await boss.setViewportSize({ width: 1280, height: 560 });
+    for (const next of ["Collapse sidebar", "Expand sidebar"]) {
+      await boss.locator(".tools-sidebar-scroll").hover();
+      await boss.mouse.wheel(0, 3000);
+      await sleep(400);
+      const help = await boss.locator('.tools-sidebar a[href="/help"]').boundingBox();
+      expect(help && help.y + help.height <= 560, `Help is out of the screen: ${JSON.stringify(help)}`);
+      await boss.screenshot({ path: `${OUT}/lite-9-low-${next[0]}.png` });
+      await tap(next);
+      await sleep(300);
+    }
+    await boss.setViewportSize({ width: 390, height: 560 });
+    await tap("Open tools navigation");
+    await boss.locator(".tools-mobile-drawer .tools-sidebar-scroll").hover();
+    await boss.mouse.wheel(0, 3000);
+    await sleep(400);
+    expect((await boss.locator('.tools-mobile-drawer a[href="/help"]').boundingBox()).y < 540, "Help is out of the drawer.");
+    await boss.screenshot({ path: `${OUT}/lite-9-low-mobile.png` });
+    await tap("Close navigation");
+    await boss.setViewportSize({ width: 1800, height: 1000 });
+    await boss.screenshot({ path: `${OUT}/lite-9-tall.png` });
     await boss.getByRole("link", { name: "Clients, partners and Wizard Lite" }).click();
     await tap("Add a person");
     const form = boss.getByRole("dialog");

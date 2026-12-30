@@ -1458,6 +1458,10 @@ body:has(.tools-layout) {
 .sidebar-brand .cpg-symbol{background:transparent}
 .sidebar-brand .cpg-brand--inverse{color:#fff}
 .tools-sidebar-heading{margin-top:18px}
+/* On a low screen the links scroll under the brand; none of them is out of reach. */
+.tools-sidebar-scroll{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 -10px;padding:0 10px 4px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+.tools-sidebar-scroll>nav{flex-shrink:0}
+.tools-sidebar-heading{flex-shrink:0}
 .tools-sidebar.is-collapsed .sidebar-brand{padding:0 12px;margin:0 -12px;justify-content:center}
 .tools-sidebar.is-collapsed .sidebar-brand .cpg-wordmark{display:none}
 .tools-sidebar.is-collapsed .sidebar-brand .cpg-brand{gap:0}

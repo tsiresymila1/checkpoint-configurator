@@ -157,6 +157,7 @@ export default function ToolsSidebar(p: Props) {
             )}
           </Button>
         </div>
+        <div className="tools-sidebar-scroll">
         <nav aria-label="Navigation">
           {item("Projects", "/projects", <BriefcaseBusiness size={18} />, undefined, false, {
             active: pathname.startsWith("/projects"),
@@ -214,6 +215,7 @@ export default function ToolsSidebar(p: Props) {
           {item("My profile", "/profile", <Settings2 size={18} />)}
           {item("Help", "/help", <CircleHelp size={18} />)}
         </nav>
+        </div>
       </TooltipProvider>
     );
   }
