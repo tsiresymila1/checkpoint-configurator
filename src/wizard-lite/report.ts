@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 import { buildingResult, layout, truckOf } from "../warehouse-study.ts";
 import type { Estimate } from "./api";
 import type { Option } from "./domain/applications.ts";
+import { narrowAisles, rowsEdited } from "./domain/rows.ts";
 import { elevationOf } from "./domain/elevation.ts";
 import { cad, ownCosts, SECTIONS } from "./domain/estimate.ts";
 import type { Saved } from "./domain/types.ts";
@@ -10,12 +11,14 @@ import { areas } from "./domain/zones.ts";
 
 const W = 297, H = 210, M = 16, NAVY = "#003144", TEAL = "#1f7a75", GREY = "#5b6a72";
 const TINTS = { staging: "#f2c879", office: "#a9c3ea", mechanical: "#c5b3dc", picking: "#a8d8b9", packing: "#f0b3a0", other: "#c9c9c9" };
+/** Rows moved by a person, or replaced by another layout: the reader must know they are not the usual drawing. */
+const EDITED = "Changed by the author of this study: not the rows generated from the inputs";
 const n = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 1 });
 
 /** The study on paper: the answer, the plan with its areas, the elevation, the other systems and the budget. */
 export function liteReport(saved: Saved, titles: { customer: string; location: string }, options: Option[], estimate?: Estimate) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" }),
-    { study, lite } = saved, b = study.building, v = verdict(study, lite, options), made = layout(study);
+    { study, lite } = saved, b = study.building, v = verdict(study, lite, options), made = layout(study), edited = rowsEdited(study), narrow = narrowAisles(study);
   let y = 0;
   const text = (value: string | string[], x: number, at: number, size = 10, { bold = false, color = "#17303b", right = false } = {}) => {
     doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color);
@@ -48,6 +51,7 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
     ["Building", `${lite.kind === "new" ? "New" : "Existing"}, ${n(b.length)} x ${n(b.width)} ft, ${n(b.height)} ft clear, ${n(Math.round(b.length * b.width))} sqft`],
     ["Columns", `${n(b.spacingY)} x ${n(b.spacingX)} ft${lite.confirmed.grid ? "" : ", assumed"}`],
     ["Storage", `${study.system}, ${truckOf(study).name} truck, ${n(truckOf(study).aisle)} ft aisles, ${made.rows} rows`],
+    ...(edited ? [["Rows", EDITED]] : []),
   ]) { text(label, M, y, 10, { bold: true }); text(value, M + 36, y); y += 6.4; }
   y += 4;
   for (const c of v.checks) { text({ ok: "OK", problem: "Problem", unchecked: "Not checked" }[c.state], M, y, 9.5, { bold: true, color: { ok: "#1c6b4a", problem: "#96342a", unchecked: "#8f5310" }[c.state] }); text(c.label, M + 24, y, 9.5, { bold: true }); const at = y; line(c.detail, M + 64, W - 2 * M - 64, 9.5); y = Math.max(y, at + 6); }
@@ -68,7 +72,8 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
   for (const x of made.bays) doc.rect(px(x.z), py(x.x), x.depth * k, x.width * k, "F");
   doc.setFillColor("#8a9499");
   for (const c of buildingResult(b).columns) doc.rect(px(c.z - b.columnDepth / 2), py(c.x - b.columnWidth / 2), b.columnDepth * k, b.columnWidth * k, "F");
-  text(`${n(b.length)} ft long, ${n(b.width)} ft wide`, px(0), py(b.width) + 6, 9);
+  text(`${n(b.length)} ft long, ${n(b.width)} ft wide${edited ? ". The rows were changed by the author of this study." : ""}`, px(0), py(b.width) + 6, 9);
+  if (narrow.length) text(`Aisles too narrow for the truck: ${narrow.slice(0, 2).join(" ")}${narrow.length > 2 ? ` And ${narrow.length - 2} more.` : ""}`, px(0), py(b.width) + 11, 9, { color: "#96342a" });
   const side = W - M - 54;
   let at = y + 3;
   text("Areas", side, at, 11, { bold: true });
