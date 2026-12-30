@@ -48,6 +48,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   solutionSpecs: () => import("@/features/catalog/specs-page"),
   lite: () => import("@/wizard-lite/shell/lite-shell"),
   liteWelcome: () => import("@/wizard-lite/shell/welcome-page"),
+  liteGuide: () => import("@/wizard-lite/shell/guide-page"),
   liteAccount: () => import("@/wizard-lite/shell/account-page"),
   liteHome: () => import("@/wizard-lite/projects/home-page"),
   liteReceived: () => import("@/wizard-lite/projects/received-page"),
@@ -89,6 +90,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, lazy: page("liteHome") },
           { path: "account", lazy: page("liteAccount") },
+          { path: "guide", lazy: page("liteGuide") },
           { path: "received", lazy: page("liteReceived") },
           { path: "received/:projectId", lazy: page("liteReceivedProject") },
           { path: "prices", lazy: page("litePrices") },

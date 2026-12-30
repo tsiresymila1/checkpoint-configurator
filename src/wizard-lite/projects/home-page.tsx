@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Plus } from "lucide-react";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
 import { lite, type ProjectCard as Card } from "../api";
+import { example, exampleTitles } from "../domain/example";
 import { readSaved } from "../domain/saved";
 import { written } from "../domain/summary";
 import { isShareToken } from "../share";
@@ -42,13 +43,14 @@ export default function HomePage() {
     await lite.create(written({ ...state, name: `${card.name} (copy)`.slice(0, 200) }, card));
     await load();
   });
+  const showExample = () => run(async () => open((await lite.create(written(example(), exampleTitles))).id));
   const word = search.trim().toLowerCase(),
     shown = projects?.filter((p) => [p.name, p.customer, p.location].some((x) => x.toLowerCase().includes(word)));
   return (
     <>
       <div className="wl-title">
         <div><h1>My projects</h1><p>Welcome, {user!.name.split(" ")[0]}. Each project is saved in your account; Checkpoint sees it only when you send it.</p></div>
-        <Button onClick={() => setCreating(true)}><Plus size={16} /> New project</Button>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => void showExample()}>Open an example</Button><Button onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
       </div>
       {error && <p className="message error" role="alert">{error}</p>}
       {kept && (
@@ -61,7 +63,7 @@ export default function HomePage() {
       {!!projects?.length && <Input type="search" className="wl-search" aria-label="Search projects" placeholder="Search a name, customer or city" value={search} onChange={(e) => setSearch(e.target.value)} />}
       {!projects && !error && <p role="status" className="wl-empty">Loading your projects…</p>}
       {projects && !projects.length && (
-        <div className="wl-empty"><h2>No project yet</h2><p>Start with a floor area or a sentence about the need. The rest is proposed step by step.</p><Button onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
+        <div className="wl-empty"><h2>No project yet</h2><p>Start with a floor area or a sentence about the need. The rest is proposed step by step. The <Link to="/wizard-lite/guide">guide</Link> says what to ask the customer.</p><Button onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
       )}
       {!!projects?.length && !shown?.length && <p className="wl-empty">No project matches this search.</p>}
       <div className="wl-cards">{shown?.map((p) => <ProjectCard key={p.id} project={p} onCopy={() => void copy(p)} onDelete={() => setRemoving(p)} />)}</div>

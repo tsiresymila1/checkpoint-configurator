@@ -44,6 +44,12 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await button("Sign in").click();
     await page.getByRole("heading", { name: "My projects" }).waitFor();
     await shot("0-empty");
+    await page.getByRole("link", { name: "Guide", exact: true }).click();
+    await page.getByRole("heading", { name: "What to ask the customer" }).waitFor();
+    await shot("0-guide");
+    const sheet = (await page.pdf({ path: `${OUT}/lite-guide.pdf`, format: "Letter", margin: { top: "12mm", bottom: "12mm", left: "12mm", right: "12mm" } })).toString("latin1").match(/\/Type\s*\/Page\b/g);
+    expect(sheet?.length === 1, `The guide prints on ${sheet?.length} pages.`);
+    await page.getByRole("link", { name: "My projects", exact: true }).click();
     await button("New project").first().click();
     const form = page.getByRole("dialog");
     await form.getByLabel("Project name").fill("North building");
@@ -143,6 +149,17 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await shot("5-storage");
   });
 
+  await check("Lite: the columns in the way of the racks are red, with what they cost", async () => {
+    await clear();
+    const drawn = async () => (await saved()).study.rows?.length;
+    expect(await drawn(), "No rows.");
+    await step("Storage");
+    const marks = await page.locator(".wl-conflict-marks > g").count(), said = page.locator(".wl-clash");
+    if (marks) expect((await said.innerText()).includes(`${marks} column`), `${marks} marks, but: ${await said.innerText()}`);
+    else expect(!(await said.count()), "Columns are said to be in the way, and none is red.");
+    await shot("5-clash");
+  });
+
   await check("Lite: a row moves, and a change that would lose it asks first", async () => {
     await clear();
     const before = await study(), row = page.locator(".plan-editor > g > rect:first-child").nth(2);
@@ -235,6 +252,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await step("Budget");
     await page.locator(".wl-total strong", { hasText: "$" }).waitFor();
     expect(await page.locator(".wl-budget").getByText("Not priced").count(), "A line without a price must say so.");
+    expect((await page.locator(".wl-total").innerText()).includes(`Prices of`), "The day of the prices is not said.");
     expect(!(await page.locator(".wl-panel-scroll").innerText()).includes("120"), "A unit price is on the screen.");
     await shot("6-budget");
     await step("Result");
@@ -247,7 +265,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await tab("Verdict");
     const pdf = await pdfRead(await download(page, () => button("PDF report").click()));
     expect(pdf.pages >= 4, `${pdf.pages} page(s) in the PDF.`);
-    for (const word of ["Changed by the author", "too narrow", "Example Foods", "Floor plan", "Staging", "Budget", "levels"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
+    for (const word of ["Changed by the author", "too narrow", "Example Foods", "Floor plan", "Staging", "Budget", "levels", "Prices of"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
   });
 
   await check("Lite: the project is found again after a reload, and only its own window saves", async () => {
@@ -303,6 +321,33 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await shot("7-projects");
   });
 
+  await check("Lite: the example opens filled in, and a problem is reported from it", async () => {
+    await button("Open an example").click();
+    await page.locator(".study-steps button").first().waitFor();
+    const id = page.url().split("/").at(-1), s = await saved(page, id);
+    expect(s.lite.operation.skus === 700 && s.study.zones.length >= 4 && s.study.products[0].demand === 3600, "The example is not complete.");
+    await step("Storage");
+    await sleep(800);
+    expect(await page.locator(".wl-options .wl-caution").count(), "Many movements must be said for double deep.");
+    const words = await page.locator(".wl-clash").innerText();
+    expect(/\d+ columns? stands? in the rows: [\d,]+ positions lost/.test(words), words);
+    await sleep(2500);
+    await shot("7-example-3d");
+    await button("Plan").click();
+    await sleep(500);
+    expect(words.startsWith(String(await page.locator(".wl-conflict-marks > g").count())), "The red columns are not those counted.");
+    await shot("7-example-plan");
+    await step("Result");
+    await page.locator(".wl-verdict", { hasText: "Prices of" }).waitFor();
+    await shot("7-example-result");
+    await button("Report a problem").click();
+    await page.getByLabel("What went wrong").fill("The picking area is too small.");
+    await shot("7-problem");
+    await button("Send the report").click();
+    await page.getByRole("heading", { name: "Problem reported" }).waitFor();
+    await button("Close").last().click();
+  });
+
   await check("Lite: a project sent reaches the team, and the prices stay with them", async () => {
     await page.goto(`${BASE}/wizard-lite/p/${project}`);
     await page.getByRole("button", { name: "Send to Checkpoint" }).click();
@@ -315,6 +360,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await api(team, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
     await team.goto(`${BASE}/wizard-lite/received`);
     await team.getByRole("link", { name: "North building" }).waitFor();
+    await team.getByText("The picking area is too small.").waitFor();
     await team.screenshot({ path: `${OUT}/lite-7-received.png` });
     await team.getByRole("link", { name: "North building" }).click();
     await team.getByRole("button", { name: "Copy to my projects" }).waitFor();

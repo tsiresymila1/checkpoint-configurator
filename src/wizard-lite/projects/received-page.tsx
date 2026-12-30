@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { isStaff, useAuth } from "@/features/auth/auth-provider";
 import { lite, type ReceivedCard } from "../api";
+import Problems from "./problems";
 import { day, VERDICTS } from "./project-card";
 
 /** For the team: the studies the agents and the customers have sent. */
@@ -34,6 +35,7 @@ export default function ReceivedPage() {
           </TableBody>
         </Table>
       )}
+      <Problems />
     </>
   );
 }
