@@ -21,6 +21,9 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
   const button = (name) => page.getByRole("button", { name, exact: true });
   const step = async (name) => { await page.locator(".study-steps button", { hasText: name }).click(); await sleep(500); };
   const fill = async (label, value) => { await page.getByLabel(label).fill(String(value)); await sleep(150); };
+  /** Puts the window of the step away, to work on the plan behind it. */
+  const clear = async () => { const x = page.locator(".wl-drag-header button"); if (await x.count()) await x.click(); await sleep(250); };
+  const tab = async (name) => { await page.getByRole("tab", { name }).click(); await sleep(250); };
   const shot = (name) => page.screenshot({ path: `${OUT}/lite-${name}.png` });
   const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height * 0.4 }; };
   if (!remote) await prepare(page, api);
@@ -70,7 +73,9 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
   await check("Lite: unknown volumes give no truck count, given volumes give one", async () => {
     await step("Operation");
     expect(!(await page.getByText("Trucks needed").count()), "Trucks counted without volumes.");
-    for (const [label, value] of [["Pallet positions wanted", 3000], ["Dock doors", 8], ["Pallets in", 400], ["Pallets out", 480]]) await fill(label, value);
+    for (const [label, value] of [["Pallet positions wanted", 3000], ["Dock doors", 8]]) await fill(label, value);
+    await tab("Daily flows");
+    for (const [label, value] of [["Pallets in", 400], ["Pallets out", 480]]) await fill(label, value);
     expect(await page.getByText("Trucks needed").count(), "No truck count.");
     await shot("2-operation");
   });
@@ -81,6 +86,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await button("Propose zoning").click();
     expect(!(await study()).zones.length, "The zones came before Use.");
     await button("Use").click();
+    await clear();
     const office = async () => (await study()).zones.find((z) => z.kind === "office"), before = await office();
     await drag(page, await middle(page.locator("[data-zone=office]")), 20, 150);
     const moved = await office();
@@ -112,8 +118,10 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await button("Read this text").click();
     await button("Use").click();
     await sleep(300);
+    await tab("Products");
     const p = (await study()).products[0];
     expect(p.palletWidth === 40 && p.height === 60 && p.weight === 2000 && p.demand === 3000, JSON.stringify(p));
+    await tab("Elevation");
     expect((await page.locator(".wl-elevations > button").count()) >= 2, "No choice of elevation.");
     await shot("4-pallets");
   });
@@ -125,27 +133,54 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await options.nth(1).click();
     await sleep(300);
     const most = async () => Number((await options.nth(1).innerText()).match(/up to ([\d,]+)/)[1].replace(/,/g, "")), before = await most();
+    await tab("Columns & aisle");
     await button("Propose another column grid").click();
     await shot("5-grid");
     await button("Use").click();
     await sleep(500);
+    await tab("Systems");
     expect((await study()).truck === "single" && (await most()) > before, `${before} then ${await most()}`);
     await shot("5-storage");
   });
 
   await check("Lite: a row moves, and a change that would lose it asks first", async () => {
+    await clear();
     const before = await study(), row = page.locator(".plan-editor > g > rect:first-child").nth(2);
     await drag(page, await middle(row), -14, 0);
     await sleep(300);
     const moved = await study();
     expect(moved.rows[2].x < before.rows[2].x - 1, "The row did not move.");
     await shot("5-moved");
+    await step("Storage");
     await page.locator(".wl-options button").nth(3).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
     expect((await study()).rows[2].x === moved.rows[2].x && (await study()).truck === "single", "Cancel changed the study.");
+    await tab("Rows & tunnels");
     await button("Tunnel").click();
     await sleep(300);
     expect((await study()).tunnels.length === 1, "No tunnel.");
+    await step("Building");
+    expect(await page.locator(".plan-editor > g > rect:first-child").count(), "The rows cannot be edited from another step.");
+  });
+
+  await check("Lite: the window stays where it is dropped", async () => {
+    await step("Storage");
+    await sleep(400);
+    const box = page.locator(".wl-floating-dialog"), from = await box.boundingBox(), hand = { x: from.x + 200, y: from.y + 20 };
+    await page.mouse.move(hand.x, hand.y);
+    await page.mouse.down();
+    await page.mouse.move(hand.x + 250, hand.y + 60, { steps: 6 });
+    await sleep(60);
+    // Its place at every picture just after it is dropped: it must not go back, even for an instant.
+    await page.evaluate(() => { window.places = []; const look = () => { const b = document.querySelector(".wl-floating-dialog").getBoundingClientRect(); window.places.push([b.x, b.y, Number(getComputedStyle(document.querySelector(".wl-floating-dialog")).opacity)]); if (window.places.length < 40) requestAnimationFrame(look); }; look(); });
+    await page.mouse.up();
+    await sleep(1200);
+    const places = await page.evaluate(() => window.places);
+    expect(places.length > 10 && places.every(([x, y, seen]) => Math.abs(x - from.x - 250) < 3 && Math.abs(y - from.y - 60) < 3 && seen === 1), JSON.stringify([from, places.slice(0, 8)]));
+    await shot("5-dropped");
+    await clear();
+    const edge = (selector) => page.locator(selector).boundingBox(), zoom = await edge(".study-zoom"), said = await edge(".wl-live-verdict");
+    expect(zoom.y + zoom.height <= said.y && said.x + said.width > 1750, "The zoom is over the verdict.");
   });
 
   await check("Lite: a change typed in words is shown, then applied", async () => {
@@ -153,7 +188,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await page.keyboard.press("Enter");
     expect((await page.locator(".wl-ask li").count()) === 2, "The change was not understood.");
     await shot("5-ask");
-    await button("Close").click();
+    await page.locator(".wl-ask").getByRole("button", { name: "Close", exact: true }).click();
     expect((await saved()).lite.operation.dockDoors === 8, "Closing applied the change.");
   });
 
@@ -169,6 +204,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
       await sleep(2500);
       await shot(`5-3d-${view.toLowerCase()}`);
     }
+    await button("Reset camera").click({ timeout: 3000 });
     // A step forward in the aisle: the picture changes.
     await button("Aisle").click();
     await sleep(1500);
@@ -184,14 +220,16 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await step("Budget");
     await page.locator(".wl-total strong", { hasText: "$" }).waitFor();
     expect(await page.locator(".wl-budget").getByText("Not priced").count(), "A line without a price must say so.");
-    expect(!(await page.locator(".study-panel").innerText()).includes("120"), "A unit price is on the screen.");
+    expect(!(await page.locator(".wl-panel-scroll").innerText()).includes("120"), "A unit price is on the screen.");
     await shot("6-budget");
     await step("Result");
     expect((await page.locator(".wl-verdict").getAttribute("data-kind")) === "incompatible", "The aisle made too narrow by hand is not in the result.");
     expect((await page.locator(".wl-checks li", { hasText: "Floor slab" }).getAttribute("data-state")) === "unchecked", "The slab cannot be counted as checked.");
-    expect((await page.locator(".wl-compare tbody tr").count()) === 4, "Four systems to compare are expected.");
     expect(await page.locator(".wl-next li").count(), "Nothing to do next.");
     await shot("7-result");
+    await tab("Systems compared");
+    expect((await page.locator(".wl-compare tbody tr").count()) === 4, "Four systems to compare are expected.");
+    await tab("Verdict");
     const pdf = await pdfRead(await download(page, () => button("PDF report").click()));
     expect(pdf.pages >= 4, `${pdf.pages} page(s) in the PDF.`);
     for (const word of ["Example Foods", "Floor plan", "Staging", "Budget", "levels"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
@@ -308,6 +346,51 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     use(page);
   });
 
+  if (!remote) await check("Three platforms: each one has its sign-in, and one account can open two", async () => {
+    const boss = await openPage(browser), email = "ana@example.com";
+    await api(boss, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
+    const client = await api(boss, "POST", "/api/clients", { name: "Example Foods" });
+    await api(boss, "POST", "/api/accounts", { name: "Ana Client", email, role: "client_admin", client_id: client.id, lite_access: true, password: PASSWORD });
+    await boss.goto(`${BASE}/inbox`);
+    await boss.getByRole("link", { name: "North building" }).waitFor();
+    await boss.screenshot({ path: `${OUT}/lite-10-inbox.png` });
+    await api(boss, "POST", "/api/auth/logout", {});
+    await boss.goto(`${BASE}/studio/login`);
+    await boss.getByRole("heading", { name: "Welcome back" }).waitFor();
+    await boss.screenshot({ path: `${OUT}/lite-10-studio.png` });
+    await boss.goto(`${BASE}/my/projects`);
+    await boss.getByRole("heading", { name: "Client portal" }).waitFor();
+    expect(boss.url().includes("/portal/login"), "The portal does not have its own sign-in.");
+    await boss.screenshot({ path: `${OUT}/lite-10-portal.png` });
+    await boss.getByLabel("Email").fill(email);
+    await boss.getByLabel("Password").fill(PASSWORD);
+    await boss.getByRole("button", { name: "Sign in", exact: true }).click();
+    await boss.waitForURL(`${BASE}/my/projects`);
+    await boss.getByRole("link", { name: "Warehouse Wizard Lite" }).first().click();
+    await boss.getByRole("heading", { name: "My projects" }).waitFor();
+    await boss.getByRole("link", { name: "Client portal" }).click();
+    await boss.waitForURL(`${BASE}/my`);
+    await sleep(800);
+    await boss.screenshot({ path: `${OUT}/lite-10-client.png` });
+    await boss.context().close();
+    use(page);
+  });
+
+  await check("Lite: no long step has to be scrolled", async () => {
+    const long = [];
+    for (const name of ["Building", "Operation", "Zoning", "Pallets", "Storage", "Budget", "Result"]) {
+      await step(name);
+      const tabs = page.locator(".wl-subtabs [role=tab]"), n = await tabs.count();
+      for (let i = 0; i < Math.max(1, n); i++) {
+        if (n) { await tabs.nth(i).click(); await sleep(150); }
+        const over = await page.locator(".wl-panel-scroll").evaluate((e) => e.scrollHeight - e.clientHeight);
+        if (over > 4) long.push(`${name}${n ? ` / ${await tabs.nth(i).innerText()}` : ""}: ${over} px`);
+      }
+      await shot(`9-step-${name.toLowerCase()}`);
+    }
+    expect(!long.length, long.join(", "));
+  });
+
   await check("Lite: readable in dark and on a tablet", async () => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     await step("Storage");
@@ -317,6 +400,8 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
       await page.setViewportSize({ width, height: 1100 });
       await sleep(400);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `The page is wider than ${width} px.`);
+      const box = await page.locator(".wl-floating-dialog").boundingBox();
+      expect(box.x >= 0 && box.x + box.width <= width + 1, `The window is out of the screen at ${width} px.`);
       expect((await page.locator(".study-canvas").boundingBox()).height > 200, `The plan is hidden at ${width} px.`);
       await shot(`8-tablet-${width}`);
     }

@@ -65,7 +65,7 @@ function stopServer() {
 
 /** A page of its own, with the errors it logs. */
 async function openPage(browser) {
-  const context = await browser.newContext({ viewport: { width: 1800, height: 1000 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+  const context = await browser.newContext({ locale: "en-CA", viewport: { width: 1800, height: 1000 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
