@@ -5,6 +5,7 @@ import type { RowDesigner } from "@/WarehouseDesignPanel";
 import { layout, rowsKey, trucks, truckOf } from "@/warehouse-study";
 import { applicationOf, proposeApplication, withApplication, type Application, type Option } from "../domain/applications";
 import { betterGrid } from "../domain/better-grid";
+import { betterRows } from "../domain/better-rows";
 import { handling } from "../domain/operation";
 import { narrowAisles } from "../domain/rows";
 import Propose from "../propose";
@@ -49,6 +50,12 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
           <h3>Columns</h3>
           <Propose key={rowsKey(study)} label="Propose another column grid" propose={() => betterGrid(study)} show={(v) => `${fmt(v.spacingY)} × ${fmt(v.spacingX)} ft`}
             onUse={(grid) => change((s) => ({ ...s, study: { ...s.study, building: { ...s.study.building, ...grid } }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, grid: true } } }))} />
+        </section>
+      )}
+      {lite.kind === "existing" && (
+        <section>
+          <h3>Rows around the columns</h3>
+          <Propose key={rowsKey(study)} label="Propose another layout" propose={() => (study.rows ? betterRows(study) : "Give the pallets to store first.")} show={(rows) => `${rows.length} rows${rows[0].turned ? ", across the building" : ""}`} onUse={(rows) => designer.setRows(rows, study.rows)} />
         </section>
       )}
       <section>
