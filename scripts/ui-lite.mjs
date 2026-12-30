@@ -192,6 +192,21 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     expect((await saved()).lite.operation.dockDoors === 8, "Closing applied the change.");
   });
 
+  await check("Lite: what the rules cannot read goes to the AI, and is shown before it is applied", async () => {
+    let sent;
+    await page.route("**/api/lite/ask", (route) => { sent = route.request().postDataJSON(); return route.fulfill({ json: { phrases: ["10 dock doors", "42 ft clear", "paint it blue"], not_possible: ["a lift"] } }); });
+    await page.getByLabel("Type a change").fill("ajoute deux quais et monte le plafond");
+    await page.keyboard.press("Enter");
+    await page.getByText("Read by AI: check it before you apply it.").waitFor();
+    expect((await page.locator(".wl-ask li").count()) === 2, "Two changes are expected.");
+    expect(await page.getByText("Not possible here: paint it blue; a lift.").count(), "What was not understood is not said.");
+    expect(sent.now.dock_doors === 8 && !JSON.stringify(sent).includes("Example Foods"), JSON.stringify(sent));
+    await shot("5-ask-ai");
+    await page.locator(".wl-ask").getByRole("button", { name: "Close", exact: true }).click();
+    expect((await saved()).lite.operation.dockDoors === 8, "Closing applied the change.");
+    await page.unroute("**/api/lite/ask");
+  });
+
   await check("Lite: the full wizard's tools stay out", async () => {
     const before = JSON.stringify((await study()).rows), at = await middle(page.locator(".plan-editor > g > rect:first-child").first());
     await page.mouse.click(at.x, at.y, { button: "right" });
@@ -232,7 +247,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await tab("Verdict");
     const pdf = await pdfRead(await download(page, () => button("PDF report").click()));
     expect(pdf.pages >= 4, `${pdf.pages} page(s) in the PDF.`);
-    for (const word of ["Example Foods", "Floor plan", "Staging", "Budget", "levels"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
+    for (const word of ["Changed by the author", "too narrow", "Example Foods", "Floor plan", "Staging", "Budget", "levels"]) expect(pdf.text.includes(word), `${word} is not in the PDF.`);
   });
 
   await check("Lite: the project is found again after a reload, and only its own window saves", async () => {
@@ -303,12 +318,57 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await team.screenshot({ path: `${OUT}/lite-7-received.png` });
     await team.getByRole("link", { name: "North building" }).click();
     await team.getByRole("button", { name: "Copy to my projects" }).waitFor();
+    // An existing building: the columns stay, the rows are laid out another way. Then the study goes on in the full wizard.
+    await team.getByLabel("Type a change").fill("existing building, 20,000 positions, 40 x 48 pallets");
+    await team.keyboard.press("Enter");
+    await team.locator(".wl-ask").getByRole("button", { name: "Apply" }).click();
+    await team.locator(".study-steps button", { hasText: "Storage" }).click();
+    await team.getByRole("tab", { name: "Columns & aisle" }).click();
+    const placed = async () => Number((await team.locator(".study-metrics div", { hasText: "Positions placed" }).locator("strong").innerText()).replace(/,/g, "")), was = await placed();
+    await team.getByRole("button", { name: "Propose another layout" }).click();
+    await team.screenshot({ path: `${OUT}/lite-7-other-rows.png` });
+    await team.locator(".wl-proposal").getByRole("button", { name: "Use", exact: true }).click();
+    await sleep(500);
+    const most = await placed();
+    expect(most > was, `${was} positions, then ${most}.`);
+    await team.screenshot({ path: `${OUT}/lite-7-other-rows-used.png` });
+    await team.getByRole("button", { name: "Open in WH Wizard" }).click();
+    await team.waitForURL(/\/workspaces\/[^/]+\/configurator/);
+    await team.locator(".study-steps button", { hasText: "Storage System" }).click();
+    await sleep(2500);
+    await team.screenshot({ path: `${OUT}/lite-7-wh-wizard.png` });
+    const [design] = await (await team.request.get(`${BASE}/api/projects`)).json();
+    expect(design.name === "North building" && design.tool_settings.warehouse.rows.length > 3 && design.tool_settings.warehouse.tunnels.length, "The study is not in WH Wizard.");
+    expect((await team.locator("body").innerText()).includes(most.toLocaleString("en-CA")), `WH Wizard does not show ${most} positions.`);
     await team.goto(`${BASE}/wizard-lite/prices`);
     await team.getByLabel("Single Selective").waitFor();
     await team.screenshot({ path: `${OUT}/lite-7-prices.png` });
     await team.context().close();
     use(page);
     await page.keyboard.press("Escape");
+  });
+
+  await check("Lite: an agent has a plan read by the AI, checks the sizes and applies them", async () => {
+    const other = await page.context().newPage(), box = { x0: 100, y0: 100, x1: 900, y1: 900 };
+    await other.route("**/api/plan-reading/models", (route) => route.fulfill({ json: { default: "checkpoint", models: [{ value: "checkpoint", label: "Checkpoint" }] } }));
+    await other.route("**/api/plan-reading", (route) => route.fulfill({ json: { building: box, width_ft: 160, length_ft: 240, clear_height_ft: 28, column_spacing_x_ft: 40, column_spacing_y_ft: 30, zones: [{ kind: "office", label: "Office", box: { x0: 100, y0: 700, x1: 300, y1: 900 } }], evidence: [], questions: [] } }));
+    await other.goto(`${BASE}/wizard-lite`);
+    await other.locator(".wl-card", { hasText: "Old study" }).getByRole("link").first().click();
+    await other.locator(".study-steps button").first().waitFor();
+    const id = other.url().split("/").at(-1);
+    await other.locator(".wl-subtabs [role=tab]", { hasText: /plan/i }).click();
+    await other.locator("input[type=file]").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: await other.locator(".study-steps").screenshot() });
+    await other.getByRole("button", { name: "Read the plan", exact: true }).click();
+    await other.getByLabel("Width (read on the plan)").waitFor();
+    await other.screenshot({ path: `${OUT}/lite-7-plan-read.png` });
+    await other.getByRole("button", { name: /^(Apply|Use)/ }).last().click();
+    const again = other.getByRole("alertdialog").getByRole("button", { name: "Draw them again" });
+    await sleep(500);
+    if (await again.count()) await again.click();
+    const s = await saved(other, id);
+    expect(s.study.building.width === 160 && s.study.building.length === 240 && s.study.building.height === 28 && s.lite.kind === "existing" && s.study.zones.length === 1, JSON.stringify(s.study.building));
+    await other.screenshot({ path: `${OUT}/lite-7-plan-applied.png` });
+    await other.close();
   });
 
   if (!remote) await check("Lite: an administrator opens an account with its password, from Users", async () => {

@@ -47,6 +47,10 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
 - `shell/`: the sign-in, the sidebar, the account menu. `projects/`: the lists. `workspace/`: one project, saved by itself.
 - `domain/`: the calculations, without screen. `steps/`: the seven steps. `scene/`: the 3D warehouse.
 - A project belongs to one account. The team reads the version that was sent, and nothing else.
+- The AI reads a plan (`plan_reading/`) or rewrites a typed request (`lite/ask_ai.py`) into the phrases of `lite/phrases.json`, which the
+  rules of `domain/ask.ts` read. It changes nothing itself: the screen shows the change and waits for a yes. An outside account uses the
+  model connection an administrator shares, with an API key and never a command line login, and has a number of calls a day.
+- "Open in WH Wizard" on a study received makes a design from it (`domain/to-wizard.ts`): the areas become floor kept free.
 - The unit prices never leave the server, except to administrators: the others receive ranges, and "Not priced" for the rest.
 
 ## Words
