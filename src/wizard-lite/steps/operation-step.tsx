@@ -6,6 +6,7 @@ import { handling, shareTarget, shiftsOf } from "../domain/operation";
 import type { Operation } from "../domain/types";
 import OptionalNumber from "../optional-number";
 import { type StepProps } from "./step";
+import SubTabs from "./sub-tabs";
 
 const YES_NO = [{ value: "", label: "Not known" }, { value: "yes", label: "Yes" }, { value: "no", label: "No" }];
 const said = (v?: boolean) => (v === undefined ? "" : v ? "yes" : "no");
@@ -30,10 +31,7 @@ export default function OperationStep({ saved, change }: StepProps) {
   return (
     <>
       <p className="study-note">Leave empty what the customer has not said. The more you give, the better the proposals.</p>
-      <nav className="wl-subtabs" role="tablist" aria-label="Operation details">
-        <button type="button" role="tab" aria-selected={tab === "profile"} onClick={() => setTab("profile")}>Operation</button>
-        <button type="button" role="tab" aria-selected={tab === "flows"} onClick={() => setTab("flows")}>Daily flows</button>
-      </nav>
+      <SubTabs label="Operation details" value={tab} onChange={setTab} tabs={[["profile", "Operation"], ["flows", "Daily flows"]]} />
       <section className="study-fields">
         {tab === "profile" && <>
         <label className="study-field wl-wide">

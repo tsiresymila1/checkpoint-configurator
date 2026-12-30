@@ -55,7 +55,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     [plan, setPlan] = useState(false),
     [zone, setZone] = useState<string | null>(null);
   const at = STEPS[step][0],
-    racks = step >= 3;
+    // Once the pallets are known the rows are on every step, to be moved from any of them.
+    racks = step >= 3 || !!saved.lite.confirmed.products;
   const designer = useRowDesign(study, lite.design, !!saved.lite.confirmed.products, 0, true),
     ruler = usePlanMeasure(),
     underlay = useUnderlay();
@@ -79,6 +80,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     setPosition(next);
     try { localStorage.setItem("wizard-lite.dialog-position", JSON.stringify(next)); } catch { /* Storage unavailable. */ }
   });
+  const design = confirmed.products ? liteDesign(designer.view, () => setZone(null)) : undefined,
+    place = at === "result" ? resultPosition : position;
   const status = useMemo(() => verdict(study, saved.lite, options), [study, saved.lite, options]);
   const storage = areas(study.building, study.zones).at(-1)!.sqft;
   return (
@@ -97,15 +100,15 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
         </div>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} plan={plan} onPlan={setPlan} design={confirmed.products ? liteDesign(designer.view) : undefined} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
-          planLayer={(svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} />} />
+          planLayer={(svg) => <ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} />} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <button type="button" className="wl-live-verdict" data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>
           <DialogContent className={at === "result" ? "wl-floating-dialog wl-result-dialog" : "wl-floating-dialog"} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()}
-            style={(at === "result" ? resultPosition : position) ? { left: (at === "result" ? resultPosition : position)!.x, top: (at === "result" ? resultPosition : position)!.y, right: "auto", bottom: "auto", translate: "none" } : undefined}>
+            style={place ? { left: `clamp(0px, ${place.x}px, 100vw - var(--wl-window-width))`, top: `clamp(0px, ${place.y}px, 100dvh - var(--wl-window-height))`, right: "auto", bottom: "auto", translate: "none" } : undefined}>
             <DialogDescription className="sr-only">Study settings</DialogDescription>
             <div className="wl-drag-header"
               {...dragHandlers}>

@@ -4,9 +4,9 @@ import { fitZone, overlaps, snapZone } from "./domain/zones";
 
 type Drag = { zone: Zone; kind: "move" | "size"; x: number; z: number };
 
-/** The areas on the 2D plan: drag one to move it, its corner to resize it. */
-export default function ZoneEditor({ zones, building, selected, svg, onSelect, onChange }: {
-  zones: Zone[]; building: Building; selected: string | null; svg: RefObject<SVGSVGElement | null>;
+/** The areas on the 2D plan: drag one to move it, its corner to resize it. With rows under it, the floor stays theirs. */
+export default function ZoneEditor({ zones, building, selected, rows, svg, onSelect, onChange }: {
+  zones: Zone[]; building: Building; selected: string | null; rows: boolean; svg: RefObject<SVGSVGElement | null>;
   onSelect: (id: string | null) => void; onChange: (zones: Zone[]) => void;
 }) {
   const drag = useRef<Drag | null>(null),
@@ -38,7 +38,7 @@ export default function ZoneEditor({ zones, building, selected, svg, onSelect, o
   const events = { onPointerMove: move, onPointerUp: () => { drag.current = null; }, onPointerCancel: () => { drag.current = null; } };
   return (
     <g className="wl-zone-editor">
-      <rect width={building.width} height={building.length} fill="transparent" onPointerDown={() => onSelect(null)} />
+      {!rows && <rect width={building.width} height={building.length} fill="transparent" onPointerDown={() => onSelect(null)} />}
       {zones.map((z) => (
         <g key={z.id}>
           <rect data-zone={z.kind} x={z.x} y={z.z} width={z.width} height={z.length} fill={clash.has(z.id) ? "#c0392b" : "transparent"} fillOpacity={0.3}

@@ -68,7 +68,7 @@ export default function Viewer({ study, name, doors, racks, plan, onPlan, zone, 
                 <Suspense fallback={<p className="wl-loading">Building the 3D view…</p>}>
                   <Scene {...{ study, racks, view, reset, zone, onZone, onMoveZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
                 </Suspense>
-                <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : onZone ? "Drag an area to move it. Drag beside it to turn the view." : design ? "Click a row to pick it, drag it to move it. Drag the floor to turn the view." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
+                <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : racks && design ? "Drag a row or an area to move it. Drag the floor to turn the view." : study.zones?.length ? "Drag an area to move it. Drag beside it to turn the view." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
               </div>
             )}
         </div>

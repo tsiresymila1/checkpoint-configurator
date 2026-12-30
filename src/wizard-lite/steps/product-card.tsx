@@ -13,15 +13,35 @@ import OptionalNumber from "../optional-number";
 import type { StepProps } from "./step";
 
 const PALLETS = [["40", "48", "GMA / CHEP"], ["42", "42", "Telecom, paint"], ["48", "48", "Drums"], ["32", "48", "Euro"]] as const;
-type Props = StepProps & { product: Product; setProducts: (edit: (s: Saved) => Product[]) => void };
+type Props = StepProps & { product: Product; part: "products" | "elevation"; setProducts: (edit: (s: Saved) => Product[]) => void };
 
-/** One product: its pallet, how many, and the elevation it is stored in. */
-export default function ProductCard({ saved, product: p, setProducts, ...props }: Props) {
+/** One product: its pallet and how many, or the elevation it is stored in. */
+export default function ProductCard({ saved, product: p, part, setProducts, ...props }: Props) {
   const { study } = saved,
     several = study.products.length > 1,
     options = study.system === "Single Selective" ? elevations(p, study.building.height).slice(0, 2) : [],
     size = `${p.palletWidth}x${p.palletLength}`;
   const edit = (values: Partial<Product>) => setProducts((s) => s.study.products.map((x) => (x.id === p.id ? { ...x, ...values } : x)));
+  if (part === "elevation")
+    return (
+      <section className="study-item wl-product" aria-label={p.name}>
+        {options.length ? (
+          <div className="wl-elevations" role="group" aria-label={`Elevations of ${p.name}`}>
+            {options.map((rack, i) => (
+              <button key={rack.pallets} type="button" aria-pressed={p.rack?.pallets === rack.pallets} onClick={() => edit({ rack })}>
+                <strong>Elevation {i + 1}: {rack.name.toLowerCase()}</strong>
+                <ElevationView study={study} product={p} rack={rack} />
+              </button>
+            ))}
+          </div>
+        ) : study.system === "Single Selective" ? (
+          <p role="alert">No elevation suits this pallet under a {study.building.height} ft roof. Lower the load or its weight.</p>
+        ) : (
+          <ElevationView study={study} product={p} />
+        )}
+        <p className="study-note">Preliminary sizes. An engineer confirms the frames and the beams.</p>
+      </section>
+    );
   return (
     <section className="study-item wl-product" aria-label={p.name}>
       <div className="wl-product-head">
@@ -44,21 +64,6 @@ export default function ProductCard({ saved, product: p, setProducts, ...props }
       </div>
       <SkuWizard {...props} saved={saved} product={p} />
       {!p.weight && <p className="study-note">Without a weight, the beams are sized for 2,000 lb and the truck is not checked.</p>}
-      {options.length ? (
-        <div className="wl-elevations" role="group" aria-label={`Elevations of ${p.name}`}>
-          {options.map((rack, i) => (
-            <button key={rack.pallets} type="button" aria-pressed={p.rack?.pallets === rack.pallets} onClick={() => edit({ rack })}>
-              <strong>Elevation {i + 1}: {rack.name.toLowerCase()}</strong>
-              <ElevationView study={study} product={p} rack={rack} />
-            </button>
-          ))}
-        </div>
-      ) : study.system === "Single Selective" ? (
-        <p role="alert">No elevation suits this pallet under a {study.building.height} ft roof. Lower the load or its weight.</p>
-      ) : (
-        <ElevationView study={study} product={p} />
-      )}
-      <p className="study-note">Preliminary sizes. An engineer confirms the frames and the beams.</p>
     </section>
   );
 }

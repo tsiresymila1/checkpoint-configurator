@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CircleCheck, CircleHelp, CircleX, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Estimate } from "../api";
@@ -9,18 +10,22 @@ import { areas } from "../domain/zones";
 import ElevationView from "../elevation-view";
 import { liteReport } from "../report";
 import { fmt, type StepProps } from "./step";
+import SubTabs from "./sub-tabs";
 
 const icons = { ok: CircleCheck, problem: CircleX, unchecked: CircleHelp };
 const words = { ok: "OK", problem: "Problem", unchecked: "Not checked" };
 
 /** Does the building suit the need, why, how the other ways of storing compare, and what to try next. */
 export default function ResultStep({ saved, options, estimate, titles }: StepProps & { options: Option[]; estimate?: Estimate; titles: { customer: string; location: string } }) {
+  const [tab, setTab] = useState<"verdict" | "systems" | "areas" | "elevation" | "next">("verdict");
   const { study, lite } = saved,
     v = verdict(study, lite, options),
     advised = proposeApplication(options)?.option.application.id,
     chosen = applicationOf(study)?.id;
   return (
     <>
+      <SubTabs label="Result details" value={tab} onChange={setTab} tabs={[["verdict", "Verdict"], ["systems", "Systems compared"], ["areas", "Areas"], ["elevation", "Elevation"], ["next", "With Checkpoint"]]} />
+      {tab === "verdict" && <>
       <div className="wl-verdict" data-kind={v.kind} role="status">
         <strong>{v.title}</strong>
         <span>{fmt(v.possible)} positions possible, {fmt(v.asked)} asked</span>
@@ -37,7 +42,8 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
         <h3>What to do next</h3>
         <ul className="wl-next">{v.next.map((x) => <li key={x}>{x}</li>)}</ul>
       </section>
-      <section>
+      </>}
+      {tab === "systems" && <section>
         <h3>Ways of storing compared</h3>
         <table className="study-table wl-compare">
           <thead><tr><th>System</th><th>Aisle</th><th>Positions</th></tr></thead>
@@ -51,14 +57,14 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
             ))}
           </tbody>
         </table>
-      </section>
-      <section>
+      </section>}
+      {tab === "areas" && <section>
         <h3>Areas</h3>
         <table className="study-table wl-areas"><tbody>
           {areas(study.building, study.zones).map((a) => <tr key={a.id}><td>{a.name}</td><td>{fmt(Math.round(a.sqft))} sqft</td><td>{a.percent.toFixed(1)} %</td></tr>)}
         </tbody></table>
-      </section>
-      <section>
+      </section>}
+      {tab === "elevation" && <section>
         <h3>Elevation</h3>
         {study.products.map((p) => (
           <div key={p.id}>
@@ -67,9 +73,9 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
             <ElevationView study={study} product={p} />
           </div>
         ))}
-      </section>
-      {rowsEdited(study) && <p className="study-note">The rows of this layout were changed by hand.</p>}
-      <section className="wl-consult">
+      </section>}
+      {tab === "verdict" && rowsEdited(study) && <p className="study-note">The rows of this layout were changed by hand.</p>}
+      {tab === "next" && <section className="wl-consult">
         <h3>What Checkpoint takes on from here</h3>
         <ul className="wl-next">
           {lite.kind === "new" && <li>The building itself, with Checkpoint Construction: structure, slab, docks and permits.</li>}
@@ -78,7 +84,7 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
           <li>The trucks, the delivery and the installation.</li>
         </ul>
         <p className="study-note">Choose Send to Checkpoint at the top of the page to start.</p>
-      </section>
+      </section>}
       <p className="study-note">Concept study, not an engineered design.</p>
     </>
   );

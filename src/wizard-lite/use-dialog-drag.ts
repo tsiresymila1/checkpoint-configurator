@@ -28,7 +28,8 @@ export function useDialogDrag(onFinish: (point: Point) => void) {
     if (!d) return;
     if (d.frame) cancelAnimationFrame(d.frame);
     Object.assign(d.element.style, { left: d.next.x + "px", top: d.next.y + "px", transform: "none" });
-    delete d.element.dataset.dragging;
+    // Kept on the window: without it the opening animation would start again, from the first place.
+    d.element.dataset.dragging = "false";
     drag.current = null;
     onFinish(d.next);
   }

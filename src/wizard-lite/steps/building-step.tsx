@@ -10,6 +10,7 @@ import type { BuildingKind } from "../domain/types";
 import OptionalNumber from "../optional-number";
 import BuildingDetails from "./building-details";
 import { fmt, type StepProps } from "./step";
+import SubTabs from "./sub-tabs";
 
 export default function BuildingStep(props: StepProps & { plan: ReturnType<typeof useUnderlay>; host: PlanHost }) {
   const { saved, change, setLite, setStudy, plan, host } = props,
@@ -25,9 +26,7 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
     });
   return (
     <>
-      <nav className="wl-subtabs" role="tablist" aria-label="Building details">
-        {([ ["size", "Size"], ["structure", "Columns & floor"], ["plan", "Plan"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
-      </nav>
+      <SubTabs label="Building details" value={tab} onChange={setTab} tabs={[["size", "Size"], ["structure", "Columns & floor"], ["plan", "Plan"]]} />
       {tab === "size" && <>
       <div className="wl-choice" role="group" aria-label="New or existing building">
         {(["new", "existing"] as BuildingKind[]).map((kind) => (

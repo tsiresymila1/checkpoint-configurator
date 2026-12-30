@@ -338,12 +338,18 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-door [data-slot="button"] { font-weight: 500; }
 
 .wl-door aside p { font-size: 16px; line-height: 1.5; font-weight: 400; max-width: 40ch; }
-.wl-floating-dialog[data-slot="dialog-content"] { width: min(680px, calc(100vw - 24px)); }
+/* Its size is known to its place too: a window left near an edge comes back when the screen gets smaller. */
+.wl-floating-dialog[data-slot="dialog-content"] {
+  --wl-window-width: min(680px, 100vw - 24px); --wl-window-height: min(680px, 100dvh - 32px);
+  width: var(--wl-window-width); height: var(--wl-window-height);
+}
 .wl-floating-dialog.wl-result-dialog[data-slot="dialog-content"] {
-  width: min(800px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 32px));
+  --wl-window-width: min(800px, 100vw - 24px); --wl-window-height: min(760px, 100dvh - 32px);
   left: auto; top: auto; bottom: 16px; right: 16px; translate: none;
 }
 .wl-result-dialog .wl-verdict { padding: 14px; }
+.wl-floating-dialog .wl-elevation svg { max-height: min(240px, 32dvh); }
+@media (min-width: 700px) { .wl-result-dialog .wl-checks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; } }
 .wl-floating-dialog[data-state="open"] { animation: wl-window-in 180ms ease-out; }
 .wl-wizard .study-steps button, .wl-product-tabs button, .wl-door button,
 .wl-floating-dialog button { transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
@@ -376,9 +382,13 @@ button.wl-project:hover { background: #ffffff1a; }
   .wl-floating-dialog[data-state], .wl-floating-dialog .wl-panel-scroll { animation: none !important; }
 }
 
-.wl-floating-dialog[data-dragging="true"] { animation: none !important; transition: none !important; will-change: transform; }
+.wl-floating-dialog[data-dragging] { animation: none !important; transition: none !important; }
+.wl-floating-dialog[data-dragging="true"] { will-change: transform; }
 .wl-floating-dialog.wl-result-dialog[data-slot="dialog-content"] { left: 50%; top: 50%; right: auto; bottom: auto; translate: -50% -50%; }
 .wl-live-verdict { position: fixed; right: 14px; bottom: 78px; z-index: 4; display: grid; gap: 3px; text-align: left; padding: 10px 14px; border-radius: 7px; background: #51636b; color: white; box-shadow: 0 4px 14px #102c4040; font-size: 12px; }
+/* The verdict keeps the corner: the zoom goes above it, and the views leave room for "Inputs". */
+.wl-wizard .study-zoom { bottom: 72px; }
+.wl-wizard .study-toolbar { padding-right: 100px; }
 .wl-live-verdict strong { font-weight: 500; font-size: 14px; }
 .wl-live-verdict[data-kind="fit"] { background: #1c6b4a; }
 .wl-live-verdict[data-kind="small"] { background: #8f5310; }
