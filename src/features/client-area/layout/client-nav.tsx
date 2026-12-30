@@ -1,4 +1,4 @@
-import { Box, FileText, Folder, History, Inbox, LayoutDashboard, Play, TriangleAlert, Users, type LucideIcon } from "lucide-react";
+import { Box, Calculator, FileText, Folder, History, Inbox, LayoutDashboard, Play, TriangleAlert, Users, type LucideIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import { useAuth, type User } from "@/features/auth/auth-provider";
 import { useArea } from "@/features/client-area/area";
@@ -25,6 +25,7 @@ const pages = (user: User, area: MyArea): Page[] => [
     hidden: user.role !== "supplier",
   },
   { to: "/my/team", label: "Team", icon: Users, hidden: user.role !== "client_admin" },
+  { to: "/wizard-lite", label: "Warehouse Wizard Lite", icon: Calculator, hidden: !user.lite_access },
 ];
 
 export default function ClientNav({ onNavigate }: { onNavigate?: () => void }) {

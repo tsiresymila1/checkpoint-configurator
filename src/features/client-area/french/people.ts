@@ -69,4 +69,10 @@ export const people: Record<string, string> = {
   "Sign in with your email and the password you have just chosen.":
     "Connectez-vous avec votre courriel et le mot de passe que vous venez de choisir.",
   "The two passwords are different.": "Les deux mots de passe sont différents.",
+  "Warehouse Wizard Lite": "Warehouse Wizard Lite",
+  "Invalid email or password.": "Courriel ou mot de passe incorrect.",
+  "Client portal": "Portail client",
+  "Sign in to see your projects and their documents.": "Connectez-vous pour voir vos projets et leurs documents.",
+  "Sign in": "Se connecter",
+  "No access, or a forgotten password? Ask your Checkpoint contact.": "Pas d’accès, ou mot de passe oublié ? Demandez à votre contact Checkpoint.",
 };

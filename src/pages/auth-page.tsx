@@ -44,7 +44,7 @@ export default function AuthPage() {
         </main>
       </div>
     );
-  if (setup && !auth.setupRequired) return <Navigate to="/login" replace />;
+  if (setup && !auth.setupRequired) return <Navigate to="/studio/login" replace />;
   if (!setup && auth.setupRequired) return <Navigate to="/setup" replace />;
   return (
     <div className="auth-page">

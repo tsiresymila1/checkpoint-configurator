@@ -46,11 +46,12 @@ def invite(
     email = payload.email.strip().lower()
     if session.exec(select(User.id).where(User.email == email)).first():
         raise ServiceError(409, "This email already has an account.")
-    user = User(email=email, name=payload.name, role=payload.role, password_hash="", client_id=payload.client_id, lite_access=payload.lite_access or payload.role == "lite_user")
+    user = User(email=email, name=payload.name, role=payload.role, password_hash="", client_id=payload.client_id)
     if user.role in CLIENT_ROLES and session.get(Client, user.client_id or "") is None:
         raise ServiceError(422, "Choose a company.")
     if user.role not in CLIENT_ROLES:
         user.client_id = None
+    _set_lite(user, payload, company)
     _set_company(user, payload)
     _check_company(user, payload, company)
     session.add(user)
@@ -72,7 +73,7 @@ def update_account(
         raise ServiceError(422, "The kind of an account cannot change. Create another account.")
     _check_company(user, payload, company)
     user.name, user.role, user.is_active = payload.name, payload.role, payload.is_active
-    user.lite_access = payload.lite_access or payload.role == "lite_user"
+    _set_lite(user, payload, company)
     _set_company(user, payload)
     session.add(user)
     _open_jobs(session, user, payload.job_ids)
@@ -109,6 +110,12 @@ def _get(session: Session, user_id: str, company: str | None) -> User:
 def _check_company(user: User, payload: AccountWrite, company: str | None) -> None:
     if company and (user.client_id != company or payload.role not in CLIENT_ROLES):
         raise ServiceError(403, "You can only give access to your company.")
+
+
+def _set_lite(user: User, payload: AccountWrite, company: str | None) -> None:
+    """Only Checkpoint opens or closes Wizard Lite: a client administrator leaves it as it is."""
+    if not company:
+        user.lite_access = payload.lite_access or payload.role == "lite_user"
 
 
 def _set_company(user: User, payload: AccountWrite) -> None:

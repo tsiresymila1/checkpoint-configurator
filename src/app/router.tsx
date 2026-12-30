@@ -36,6 +36,7 @@ const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
   myOrders: () => import("@/features/client-area/orders/orders-page"),
   myTeam: () => import("@/features/client-area/team/team-page"),
   welcome: () => import("@/features/welcome/welcome-page"),
+  portalLogin: () => import("@/features/welcome/portal-login-page"),
   forgotten: () => import("@/features/welcome/forgotten-page"),
   myAccount: () => import("@/features/client-area/account/account-page"),
   soon: () => import("@/pages/coming-soon-page"),
@@ -76,7 +77,7 @@ export const router = createBrowserRouter([
     HydrateFallback: Loading,
     children: [
       { path: "/login", lazy: page("auth") },
-      { path: "/portal/login", lazy: page("auth") },
+      { path: "/portal/login", lazy: page("portalLogin") },
       { path: "/studio/login", lazy: page("auth") },
       { path: "/setup", lazy: page("auth") },
       { path: "/q/:code", lazy: page("scan") },

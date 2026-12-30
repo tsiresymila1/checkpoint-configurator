@@ -50,17 +50,16 @@ export function ProtectedLayout() {
         to={
           auth.setupRequired
             ? "/setup"
-            : "/login?next=" + encodeURIComponent(location.pathname)
+            : `${/^\/my(\/|$)/.test(location.pathname) ? "/portal" : "/studio"}/login?next=${encodeURIComponent(location.pathname)}`
         }
         replace
       />
     );
-  if (!isStaff(auth.user) && auth.user.role === "lite_user") return <Navigate to="/wizard-lite" replace />;
-  // One application, two entrances: the team in CPG Studio, the clients and the partners in the client area.
+  if (auth.user.role === "lite_user") return <Navigate to="/wizard-lite" replace />;
+  // Three platforms, one server: the team here, the clients and the partners in the portal, Wizard Lite on its own.
   const inClientArea = /^\/my(\/|$)/.test(location.pathname);
-  if (!isStaff(auth.user) && inClientArea && !["client_admin", "client_user", "supplier", "subcontractor"].includes(auth.user.role)) return <Navigate to="/wizard-lite" replace />;
   if (isStaff(auth.user) === inClientArea)
-    return <Navigate to={inClientArea ? "/projects" : auth.user.lite_access ? "/wizard-lite" : "/my"} replace />;
+    return <Navigate to={inClientArea ? "/projects" : "/my"} replace />;
   if (inClientArea) return <Outlet />;
   const tool = location.pathname.endsWith("/configurator") || location.pathname.endsWith("/system-configurator")
     ? "configurator"
@@ -153,7 +152,7 @@ function AppLayout() {
     try {
       await flush();
       await signOut();
-      navigate("/login", { replace: true });
+      navigate("/studio/login", { replace: true });
     } catch (e) {
       setLogoutError((e as Error).message);
     } finally {

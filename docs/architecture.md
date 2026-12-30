@@ -1,10 +1,13 @@
 # Architecture
 
-CPG Studio is one application with one database and three entrances:
+CPG Studio is one application with one server and one database, shown as three platforms, each with its own sign-in:
 
-- **The team** uses the whole of CPG Studio.
-- **A client** (or a supplier) only reaches the client area (`/my`), and only sees what the team has opened.
+- **The team** uses the whole of CPG Studio (`/studio/login`).
+- **A client** (or a supplier) only reaches the client area (`/my`, sign-in at `/portal/login`), and only sees what the team has opened.
 - **A user of Wizard Lite** only reaches Warehouse Wizard Lite (`/wizard-lite`), and only sees their own projects.
+
+One account can have two of them: Checkpoint opens Wizard Lite to a client or a partner with `lite_access`, on the form of
+the account in Users. A client administrator cannot open or close it. Each platform then shows a link to the other.
 
 ## What each role sees
 

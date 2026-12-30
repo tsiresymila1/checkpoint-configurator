@@ -116,3 +116,34 @@ def test_the_administrator_of_a_client_never_chooses_a_password(admin, sign_in):
     assert boss.post("/api/my/team", json=person).status_code == 422
     assert boss.post("/api/my/team", json=person | {"password": None}).status_code == 422
     assert boss.post("/api/my/team", json={key: person[key] for key in ("name", "email", "role")}).status_code == 201
+
+
+def test_a_client_can_have_the_portal_and_lite(app, admin):
+    from fastapi.testclient import TestClient
+
+    client = admin.post("/api/clients", json={"name": "Example Foods"}).json()
+    person = {"name": "Ana", "email": "ana@example.com", "role": "client_admin", "client_id": client["id"]}
+    made = admin.post("/api/accounts", json=person | {"password": "A first password 1", "lite_access": True}).json()
+    ana = TestClient(app, headers={"X-Requested-With": "checkpoint"})
+    assert ana.post("/api/auth/login", json={"email": person["email"], "password": "A first password 1"}).json()["lite_access"]
+    assert ana.get("/api/my").status_code == ana.get("/api/lite/projects").status_code == 200
+    change = {"name": "Ana", "role": "client_admin", "lite_access": False}
+    assert admin.put(f"/api/accounts/{made['user_id']}", json=change).status_code == 200
+    assert ana.get("/api/lite/projects").status_code == 403 and ana.get("/api/my").status_code == 200
+
+
+def test_only_checkpoint_opens_or_closes_lite(app, admin):
+    from fastapi.testclient import TestClient
+
+    client = admin.post("/api/clients", json={"name": "Example Foods"}).json()
+    boss = {"name": "Boss", "email": "boss@example.com", "role": "client_admin", "client_id": client["id"]}
+    admin.post("/api/accounts", json=boss | {"password": "A first password 1"})
+    lea = {"name": "Lea", "email": "lea@example.com", "role": "client_user", "client_id": client["id"], "lite_access": True}
+    lea_id = admin.post("/api/accounts", json=lea).json()["user_id"]
+    team = TestClient(app, headers={"X-Requested-With": "checkpoint"})
+    team.post("/api/auth/login", json={"email": boss["email"], "password": "A first password 1"})
+    tom = {"name": "Tom", "email": "tom@example.com", "role": "client_user", "lite_access": True}
+    assert team.post("/api/my/team", json=tom).status_code == 201
+    assert team.put(f"/api/my/team/{lea_id}", json={"name": "Lea B", "role": "client_user"}).status_code == 200
+    rights = {one["name"]: one["lite_access"] for one in admin.get("/api/accounts").json()}
+    assert rights["Lea B"] is True and rights["Tom"] is False

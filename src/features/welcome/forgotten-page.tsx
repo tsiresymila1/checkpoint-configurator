@@ -34,7 +34,7 @@ function Forgotten() {
         )}
       </p>
       {sent ? (
-        <LinkButton to="/login">{t("Go to sign in")}</LinkButton>
+        <LinkButton to="/portal/login">{t("Go to sign in")}</LinkButton>
       ) : (
         <PageForm submit="Send the link" fields={[{ name: "email", label: "Email", type: "email", required: true }]} onSubmit={ask} />
       )}

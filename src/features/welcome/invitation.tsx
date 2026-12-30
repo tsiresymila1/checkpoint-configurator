@@ -55,7 +55,7 @@ function Message({ title, text }: { title: string; text: string }) {
     <>
       <h1 className="mb-2 text-2xl!">{t(title)}</h1>
       <p className="mb-6 text-muted-foreground">{t(text)}</p>
-      <LinkButton to="/login">{t("Go to sign in")}</LinkButton>
+      <LinkButton to="/portal/login">{t("Go to sign in")}</LinkButton>
     </>
   );
 }
