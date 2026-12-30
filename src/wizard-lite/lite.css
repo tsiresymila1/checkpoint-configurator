@@ -1,19 +1,24 @@
 /* Warehouse Wizard Lite: what the screens of the full wizard do not have. */
+/* Lite has a lighter text than the Studio: a thinner and narrower face, and nothing over 500 (350 for the text, 450 to stress). The windows open outside
+   the page, so the face is set on the whole document while Lite is on the screen. */
+@font-face { font-family: Figtree; src: url("/brand/figtree.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+:root:has(.wl-app, .wl-wizard, .wl-door) { --font-weight-medium: 450; --font-weight-semibold: 450; --font-weight-bold: 500; font-family: Figtree, Arial, sans-serif; font-weight: 350; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+:root:has(.wl-app, .wl-wizard, .wl-door) :is(h1, h2, h3, h4) { font-family: inherit; font-weight: 450; }
 .wl-wizard section.study-fields { margin-top: 20px; }
 .wl-wizard .wl-wide { grid-column: 1 / -1; }
 .wl-wizard .study-design-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .wl-wizard .study-note + button, .wl-elevation + button, .wl-wizard section + button { margin-top: 10px; }
 .wl-choice { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; border: 1px solid #258f89; border-radius: 6px; overflow: hidden; }
 .wl-choice button { padding: 9px 8px; font-size: 13px; }
-.wl-choice button[aria-pressed="true"] { background: #1f7a75; color: #fff; font-weight: 600; }
+.wl-choice button[aria-pressed="true"] { background: #1f7a75; color: #fff; font-weight: 450; }
 .wl-details { margin-top: 22px; border-top: 1px solid #dfe6e8; padding-top: 12px; }
-.wl-details summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.wl-details summary { cursor: pointer; font-size: 13px; font-weight: 450; }
 .wl-details h3 { margin-top: 16px; }
 .wl-areas { width: 100%; margin: 16px 0; }
 .wl-areas td:not(:first-child), .wl-areas th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .wl-areas i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 1px solid #51636b; border-radius: 2px; vertical-align: -1px; }
 .wl-areas button { text-decoration: underline; text-underline-offset: 3px; }
-.wl-areas tr[aria-selected="true"] td { font-weight: 600; }
+.wl-areas tr[aria-selected="true"] td { font-weight: 450; }
 .wl-describe { margin-top: 14px; }
 .wl-describe textarea { width: 100%; padding: 8px 10px; border: 1px solid #b9c6ca; border-radius: 6px; background: transparent; font: inherit; font-size: 13px; resize: vertical; }
 .wl-describe > button { margin-top: 10px; }
@@ -27,9 +32,9 @@
 .wl-elevation figcaption { margin-top: 6px; font-size: 12px; }
 .wl-options { display: grid; gap: 8px; margin-top: 14px; }
 .wl-options strong { display: block; font-size: 13px; }
-.wl-options strong span { font-weight: 400; }
+.wl-options strong span { font-weight: 350; }
 .wl-options small { display: block; margin-top: 3px; font-size: 12px; }
-.wl-options small [data-bad="true"] { color: #9a3f26; font-weight: 600; }
+.wl-options small [data-bad="true"] { color: #9a3f26; font-weight: 450; }
 .wl-alert { margin-top: 12px; padding: 10px 12px; border: 1px solid #c9702f; border-radius: 6px; }
 .wl-alert p { margin: 0 0 4px; }
 .wl-clash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 8px 0; padding: 6px 12px; border: 1px solid #d92d20; border-radius: 6px; background: color-mix(in srgb, #d92d20 8%, transparent); }
@@ -72,18 +77,18 @@
 .wl-bar [data-slot="button"]:hover { background: #ffffff1f; }
 .wl-bar .wl-send[data-slot="button"] { background: #1f7a75; }
 .wl-bar .wl-send[data-slot="button"]:hover { background: #258f89; }
-.wl-brand { display: inline-flex; align-items: center; gap: 10px; font: 500 16px Cabin, Lexend, sans-serif; color: #fff; white-space: nowrap; }
+.wl-brand { display: inline-flex; align-items: center; gap: 10px; font: 450 16px Figtree, Arial, sans-serif; color: #fff; white-space: nowrap; }
 .wl-brand img { width: 30px; height: 30px; object-fit: cover; transform: scale(2.1); }
-.wl-brand b { font-weight: 700; color: #6fd6cd; }
+.wl-brand b { font-weight: 500; color: #6fd6cd; }
 .wl-home { display: grid; grid-template-columns: 244px minmax(0, 1fr); }
 .wl-side { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 18px 12px 12px; overflow-y: auto; background: #003144; color: #fff; }
 .wl-side a { color: inherit; text-decoration: none; }
 .wl-side-home { padding: 0 8px 22px; }
 .wl-side nav { display: grid; gap: 2px; }
-.wl-side nav h2 { margin: 20px 12px 6px; font: 500 12px Lexend, sans-serif; color: #9fbac3; }
+.wl-side nav h2 { margin: 20px 12px 6px; font: 450 12px Figtree, Arial, sans-serif; color: #9fbac3; }
 .wl-side nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 6px; font-size: 14px; color: #d3e1e5; }
 .wl-side nav a:hover { background: #ffffff14; }
-.wl-side nav a[aria-current] { background: #1f7a75; color: #fff; font-weight: 500; }
+.wl-side nav a[aria-current] { background: #1f7a75; color: #fff; font-weight: 450; }
 .wl-side-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 12px; border-top: 1px solid #ffffff24; }
 .wl-side-end > [data-slot="button"] { color: #fff; background: transparent; }
 .wl-side-end > [data-slot="button"]:hover { background: #ffffff1f; }
@@ -91,13 +96,13 @@
 .wl-account-row:hover { background: #ffffff14; }
 .wl-account-name { min-width: 0; font-size: 13px; }
 .wl-account-name b, .wl-account-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wl-account-name b { font-weight: 500; }
+.wl-account-name b { font-weight: 450; }
 .wl-account-name small { font-size: 12px; color: #9fbac3; }
-.wl-account { display: inline-grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; background: #dcecee; color: #003144; font-size: 12px; font-weight: 600; }
+.wl-account { display: inline-grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; background: #dcecee; color: #003144; font-size: 12px; font-weight: 450; }
 .wl-back { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .wl-project { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 6px 10px; border-radius: 6px; text-align: left; }
 button.wl-project:hover { background: #ffffff1a; }
-.wl-project strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-project strong { font-size: 15px; font-weight: 450; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-project span { font-size: 13px; color: #c3d6dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-project svg { flex-shrink: 0; align-self: center; color: #c3d6dc; }
 .wl-saving { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #c3d6dc; white-space: nowrap; }
@@ -107,7 +112,7 @@ button.wl-project:hover { background: #ffffff1a; }
 @media (prefers-reduced-motion: reduce) { .wl-saving svg { animation: none !important; } }
 .wl-page { width: 100%; max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
 .wl-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 24px; }
-.wl-title h1 { font-size: 26px; font-weight: 600; }
+.wl-title h1 { font-size: 26px; font-weight: 450; }
 .wl-title p { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); max-width: 68ch; }
 .wl-search { max-width: 380px; margin-bottom: 20px; }
 .wl-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; padding: 10px 14px; border: 1px solid #258f89; border-radius: 6px; background: color-mix(in srgb, #258f89 10%, var(--background)); font-size: 14px; }
@@ -129,7 +134,7 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-guide section > p { margin: 10px 0; }
 .wl-guide table { width: 100%; border-collapse: collapse; }
 .wl-guide :is(td, th) { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.wl-guide th { font-weight: 500; color: var(--muted-foreground); }
+.wl-guide th { font-weight: 450; color: var(--muted-foreground); }
 .wl-guide ol { list-style: decimal; padding-left: 20px; }
 .wl-guide ul { list-style: disc; padding-left: 18px; }
 .wl-guide li { margin: 6px 0; }
@@ -149,7 +154,7 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-card:hover, .wl-card:focus-within { border-color: #258f89; }
 .wl-card > a { display: block; padding: 18px; background: var(--ui-muted); }
 .wl-card > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 14px 16px; }
-.wl-card h2 { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.wl-card h2 { font-size: 16px; font-weight: 450; overflow-wrap: anywhere; }
 .wl-card h2 a { color: inherit; text-decoration: none; }
 .wl-card p, .wl-card dl, .wl-card footer { grid-column: 1 / -1; }
 .wl-card p { font-size: 13px; color: var(--muted-foreground); }
@@ -166,25 +171,25 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-state[data-kind="small"] { background: #8f5310; }
 .wl-state[data-kind="incompatible"] { background: #96342a; }
 .wl-form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.wl-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
+.wl-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 450; }
 .wl-form .wl-wide { grid-column: 1 / -1; }
 .wl-form .wl-choice { margin: 0; }
 .wl-understood { margin: -6px 0 0; padding: 10px 14px 10px 30px; list-style: disc; border-radius: 6px; background: var(--ui-muted); font-size: 13px; line-height: 1.6; }
 .wl-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
 .wl-prices fieldset { display: grid; align-content: start; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 8px; background: var(--ui-card); }
-.wl-prices legend { float: left; font-weight: 600; }
+.wl-prices legend { float: left; font-weight: 450; }
 .wl-prices label { display: grid; gap: 5px; font-size: 13px; }
 
 /* The entrance. */
 .wl-door { display: grid; grid-template-columns: 6fr 5fr; min-height: 100dvh; background: var(--ui-card); color: var(--foreground); }
 .wl-door aside { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: 40px; background: #003144; color: #fff; }
 .wl-door aside svg { width: 100%; max-height: 58dvh; }
-.wl-door aside p { max-width: 30ch; font: 500 26px/1.3 Cabin, Lexend, sans-serif; }
+.wl-door aside p { max-width: 30ch; font: 450 26px/1.3 Figtree, Arial, sans-serif; }
 .wl-door main { display: grid; place-items: center; padding: 40px 24px; }
 .wl-door form, .wl-door-note { display: grid; gap: 16px; width: 100%; max-width: 360px; }
-.wl-door h1 { font-size: 28px; font-weight: 600; }
+.wl-door h1 { font-size: 28px; font-weight: 450; }
 .wl-door h1 + p { margin: -8px 0 8px; font-size: 14px; color: var(--muted-foreground); }
-.wl-door label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
+.wl-door label { display: grid; gap: 6px; font-size: 14px; font-weight: 450; }
 .wl-door [data-slot="input"], .wl-door [data-slot="button"] { height: 42px; }
 .wl-door small { font-size: 13px; line-height: 1.5; color: var(--muted-foreground); }
 
@@ -206,7 +211,7 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-wizard .study-statusbar { grid-area: status; margin: 0; padding: 8px 14px; background: var(--ui-card); border-top: 1px solid var(--border); }
 .wl-wizard .study-metrics { display: flex; flex-wrap: wrap; gap: 4px 26px; }
 .wl-wizard .study-metrics > div { display: flex; align-items: baseline; gap: 7px; }
-.wl-wizard .study-metrics strong { font-size: 14px; font-weight: 600; }
+.wl-wizard .study-metrics strong { font-size: 14px; font-weight: 450; }
 .wl-ask { grid-area: ask; position: relative; background: var(--ui-card); border-top: 1px solid var(--border); }
 .wl-ask form { display: flex; align-items: center; }
 .wl-ask input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 0; background: transparent; color: inherit; font-size: 13.5px; }
@@ -218,7 +223,7 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-ask ul { flex: 1; margin: 0; padding-left: 18px; list-style: disc; line-height: 1.6; }
 .wl-ask p { flex: 1; }
 .wl-ask .wl-ask-said { flex: 1; min-width: 0; }
-.wl-ask .wl-ask-lost { color: #96342a; font-weight: 500; }
+.wl-ask .wl-ask-lost { color: #96342a; font-weight: 450; }
 html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
 .wl-ask small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
 .wl-total { margin-top: 14px; padding: 16px; border-radius: 6px; background: #003144; color: #fff; }
@@ -228,7 +233,7 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
 .wl-budget td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .wl-budget small, .wl-compare small { display: block; font-size: 12px; opacity: .8; }
 .wl-compare :is(th, td):not(:first-child) { text-align: right; }
-.wl-compare tr[aria-selected="true"] td { font-weight: 600; }
+.wl-compare tr[aria-selected="true"] td { font-weight: 450; }
 .wl-compare small[data-bad="true"] { color: #9a3f26; opacity: 1; }
 [data-theme="dark"] .wl-compare small[data-bad="true"] { color: #f0a08a; }
 .wl-cost { display: grid; grid-template-columns: 1fr 120px auto; gap: 6px; margin-bottom: 8px; }
@@ -325,13 +330,13 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
   padding: 18px; gap: 10px; display: flex; flex-direction: column;
   color: var(--foreground); background: var(--ui-card, var(--background));
 }
-.wl-building-dialog [data-slot="dialog-title"] { font-size: 17px; font-weight: 500; padding-right: 24px; }
+.wl-building-dialog [data-slot="dialog-title"] { font-size: 17px; font-weight: 450; padding-right: 24px; }
 .wl-building-dialog .wl-panel-close { display: flex; position: absolute; top: 12px; right: 12px; }
-.wl-building-dialog .wl-panel-scroll { min-height: 0; overflow: auto; padding: 0 4px; font-size: 13px; font-weight: 400; }
-.wl-building-dialog :is(h3, h4, .study-field, .study-note, label, summary) { font-size: 12px; font-weight: 400; }
-.wl-building-dialog h3 { margin-top: 14px; font-weight: 500; }
+.wl-building-dialog .wl-panel-scroll { min-height: 0; overflow: auto; padding: 0 4px; font-size: 13px; font-weight: 350; }
+.wl-building-dialog :is(h3, h4, .study-field, .study-note, label, summary) { font-size: 12px; font-weight: 350; }
+.wl-building-dialog h3 { margin-top: 14px; font-weight: 450; }
 .wl-building-dialog .wl-choice { margin-top: 8px; }
-.wl-building-dialog .wl-choice button { font-size: 12px; padding: 7px; font-weight: 500; }
+.wl-building-dialog .wl-choice button { font-size: 12px; padding: 7px; font-weight: 450; }
 .wl-building-dialog .study-step-footer { flex-shrink: 0; display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 10px; }
 @media (min-width: 650px) {
   .wl-building-dialog .study-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -344,19 +349,19 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
   display: flex; flex-direction: column; background: var(--ui-card, var(--background));
 }
 .wl-drag-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: move; touch-action: none; user-select: none; }
-.wl-drag-header [data-slot="dialog-title"] { font-size: 16px; font-weight: 500; }
-.wl-floating-dialog .wl-panel-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; font-size: 13px; font-weight: 400; }
-.wl-floating-dialog :is(h3, h4, label, .study-note, summary) { font-size: 12px; font-weight: 400; }
+.wl-drag-header [data-slot="dialog-title"] { font-size: 16px; font-weight: 450; }
+.wl-floating-dialog .wl-panel-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; font-size: 13px; font-weight: 350; }
+.wl-floating-dialog :is(h3, h4, label, .study-note, summary) { font-size: 12px; font-weight: 350; }
 .wl-floating-dialog .study-step-footer { display: flex; justify-content: space-between; flex-shrink: 0; padding: 10px 16px; border-top: 1px solid var(--border); }
 
 /* Compact typography for Lite controls and floating settings. */
-.wl-wizard, .wl-floating-dialog, .wl-home { font-size: 12px; font-weight: 400; }
-.wl-floating-dialog :is(input, textarea, select, button, [data-slot="button"], [data-slot="select-trigger"]) { font-size: 12px; font-weight: 400; }
-.wl-floating-dialog :is(h2, h3, h4, strong, b, summary) { font-weight: 500; }
+.wl-wizard, .wl-floating-dialog, .wl-home { font-size: 12px; font-weight: 350; }
+.wl-floating-dialog :is(input, textarea, select, button, [data-slot="button"], [data-slot="select-trigger"]) { font-size: 12px; font-weight: 350; }
+.wl-floating-dialog :is(h2, h3, h4, strong, b, summary) { font-weight: 450; }
 .wl-floating-dialog .wl-panel-scroll { font-size: 12px; }
 .wl-floating-dialog .wl-elevations > button, .wl-floating-dialog .study-note { font-size: 11px; line-height: 1.45; }
-.wl-wizard .study-metrics strong, .wl-wizard .study-metrics span { font-size: 12px; font-weight: 500; }
-.wl-home :is(h1, h2) { font-weight: 500; }
+.wl-wizard .study-metrics strong, .wl-wizard .study-metrics span { font-size: 12px; font-weight: 450; }
+.wl-home :is(h1, h2) { font-weight: 450; }
 
 .wl-floating-dialog[data-slot="dialog-content"] {
   left: 50%; top: 50%; right: auto; translate: -50% -50%;
@@ -373,13 +378,13 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
   box-shadow: 0 2px 5px rgb(15 35 45 / 22%), 0 12px 28px rgb(15 35 45 / 28%), 0 28px 65px rgb(15 35 45 / 22%);
 }
 
-.wl-door h1 { font-size: 24px; font-weight: 400; letter-spacing: -0.02em; }
-.wl-door label { font-size: 13px; font-weight: 400; }
-.wl-door aside p { font-size: 23px; font-weight: 400; }
-.wl-door .wl-brand, .wl-door .wl-brand b { font-weight: 500; }
-.wl-door [data-slot="button"] { font-weight: 500; }
+.wl-door h1 { font-size: 24px; font-weight: 350; letter-spacing: -0.02em; }
+.wl-door label { font-size: 13px; font-weight: 350; }
+.wl-door aside p { font-size: 23px; font-weight: 350; }
+.wl-door .wl-brand, .wl-door .wl-brand b { font-weight: 450; }
+.wl-door [data-slot="button"] { font-weight: 450; }
 
-.wl-door aside p { font-size: 16px; line-height: 1.5; font-weight: 400; max-width: 40ch; }
+.wl-door aside p { font-size: 16px; line-height: 1.5; font-weight: 350; max-width: 40ch; }
 /* Its size is known to its place too: a window left near an edge comes back when the screen gets smaller. */
 .wl-floating-dialog[data-slot="dialog-content"] {
   --wl-window-width: min(680px, 100vw - 24px); --wl-window-height: min(680px, 100dvh - 32px);
@@ -431,7 +436,7 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
 /* The verdict keeps the corner: the zoom goes above it, and the views leave room for "Inputs". */
 .wl-wizard .study-zoom { bottom: 72px; }
 .wl-wizard .study-toolbar { padding-right: 100px; }
-.wl-live-verdict strong { font-weight: 500; font-size: 14px; }
+.wl-live-verdict strong { font-weight: 450; font-size: 14px; }
 .wl-live-verdict[data-kind="fit"] { background: #1c6b4a; }
 .wl-live-verdict[data-kind="small"] { background: #8f5310; }
 .wl-live-verdict[data-kind="incompatible"] { background: #96342a; }
@@ -440,7 +445,7 @@ html[data-theme="dark"] .wl-ask .wl-ask-lost { color: #ffb4a8; }
 .wl-account-page form, .wl-account-page label { display: grid; gap: 10px; }
 .wl-account-page form { padding: 18px; border: 1px solid var(--border); border-radius: 8px; background: var(--ui-card); gap: 16px; }
 .wl-account-page form button { justify-self: start; }
-.wl-account-page label, .wl-account-appearance { font-size: 13px; font-weight: 400; }
+.wl-account-page label, .wl-account-appearance { font-size: 13px; font-weight: 350; }
 .wl-account-appearance { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
 .wl-subtabs { display: flex; gap: 6px; margin: 0 0 14px; padding-bottom: 8px; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .wl-subtabs button { flex: 0 0 auto; padding: 7px 11px; border-radius: 5px; color: var(--muted-foreground); white-space: nowrap; }
