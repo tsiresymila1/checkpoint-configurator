@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { themePreference, applyTheme, setTheme } from "../src/lib/theme.ts";
 
-test("system is the default and explicit preferences override it", () => {
+test("light is the default, and the system is followed only when chosen", () => {
   let saved = null,
     systemDark = false;
   const root = {
@@ -21,10 +21,12 @@ test("system is the default and explicit preferences override it", () => {
   };
   globalThis.matchMedia = () => ({ matches: systemDark });
   globalThis.document = { documentElement: root };
-  assert.equal(themePreference(), "system");
+  assert.equal(themePreference(), "light");
+  systemDark = true;
   applyTheme();
   assert.equal(root.dataset.theme, "light");
-  systemDark = true;
+  saved = "system";
+  assert.equal(themePreference(), "system");
   applyTheme();
   assert.equal(root.dataset.theme, "dark");
   assert.equal(root.classDark, true);
@@ -39,7 +41,7 @@ test("system is the default and explicit preferences override it", () => {
   applyTheme();
   assert.equal(root.dataset.theme, "light");
   saved = "invalid";
-  assert.equal(themePreference(), "system");
+  assert.equal(themePreference(), "light");
 });
 test("theme choice still applies when storage is blocked", () => {
   globalThis.localStorage = {
@@ -50,7 +52,7 @@ test("theme choice still applies when storage is blocked", () => {
       throw Error("blocked");
     },
   };
-  assert.equal(themePreference(), "system");
+  assert.equal(themePreference(), "light");
   setTheme("dark");
   assert.equal(document.documentElement.dataset.theme, "dark");
 });
