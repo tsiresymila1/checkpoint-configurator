@@ -36,7 +36,7 @@ def test_the_model_answer_is_returned_without_storing_the_plan(workspace, monkey
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     seen = []
 
-    async def read_plan(config, picture):
+    async def read_plan(config, settings, engine, picture):
         seen.append((config["model"], picture[:3]))
         return PlanFindings(width_ft=200, length_ft=100)
 

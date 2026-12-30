@@ -49,7 +49,8 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
 - A project belongs to one account. The team reads the version that was sent, and nothing else.
 - The AI reads a plan (`plan_reading/`) or rewrites a typed request (`lite/ask_ai.py`) into the phrases of `lite/phrases.json`, which the
   rules of `domain/ask.ts` read. It changes nothing itself: the screen shows the change and waits for a yes. An outside account uses the
-  model connection an administrator shares, with an API key and never a command line login, and has a number of calls a day.
+  model connection an administrator shares (an API key, or Claude Code or Codex on the server), and has a number of calls a day.
+  `chat/one_shot.py` asks either kind one question, with no tool, and checks the answer.
 - "Open in WH Wizard" on a study received makes a design from it (`domain/to-wizard.ts`): the areas become floor kept free.
 - The unit prices never leave the server, except to administrators: the others receive ranges, and "Not priced" for the rest.
 

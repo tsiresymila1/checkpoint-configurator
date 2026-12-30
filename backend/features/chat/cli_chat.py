@@ -9,6 +9,7 @@ the same approval rules as an API model.
 """
 
 import asyncio
+import base64
 import json
 import os
 import shutil
@@ -148,6 +149,19 @@ def build(
         args=[],
     )
     return line, f"{system}\n\n# This conversation\n\n{prompt}"
+
+
+def with_picture(name: str, line: list[str], prompt: str, picture: bytes, workdir: Path) -> tuple[list[str], str]:
+    """The same command with a JPEG beside the text. Claude Code takes it in the message itself: it needs no
+    tool to read files. Codex takes a file of its own working folder."""
+    if name != "claude":
+        path = workdir / "picture.jpg"
+        path.write_bytes(picture)
+        return [*line[:-1], f"--image={path}", line[-1]], prompt
+    source = {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(picture).decode()}
+    content = [{"type": "image", "source": source}, {"type": "text", "text": prompt}]
+    message = {"type": "user", "message": {"role": "user", "content": content}}
+    return [*line, "--input-format", "stream-json"], json.dumps(message) + "\n"
 
 
 def problem(text) -> ServiceError:
@@ -307,7 +321,7 @@ async def events(name, line, prompt, env, cwd, limit):
         errors.cancel()
 
 
-async def run(config, settings, engine, system, prompt, tools):
+async def run(config, settings, engine, system, prompt, tools, picture=None):
     """The events of one CLI turn for a saved connection, one run at a time per connection."""
     with Session(engine) as lookup:
         connection = lookup.get(ChatProvider, config.get("connection_id", ""))
@@ -321,6 +335,8 @@ async def run(config, settings, engine, system, prompt, tools):
                 line, text = build(
                     name, workdir, config["model"], system, prompt, tools
                 )
+                if picture:
+                    line, text = with_picture(name, line, text, picture, workdir)
                 async for event in events(name, line, text, env, workdir, seconds()):
                     yield event
     finally:
