@@ -50,6 +50,7 @@ class Estimate(BaseModel):
     low: int
     high: int
     complete: bool
+    priced_at: float | None = None  # when the prices were last saved; none while there are none
 
 
 def step_of(amount: float) -> int:
@@ -63,7 +64,7 @@ def spread(amount: float, rates: Rates) -> tuple[int, int]:
     return low // step_of(low) * step_of(low), -(-high // step_of(high)) * step_of(high)
 
 
-def estimate(rates: Rates, asked: Quantities) -> Estimate:
+def estimate(rates: Rates, asked: Quantities, priced_at: float | None = None) -> Estimate:
     racking = asked.positions * rates.racking.get(asked.system, 0)
     amounts = {
         "racking": racking * (1 + (rates.installation + rates.freight) / 100),
@@ -83,4 +84,5 @@ def estimate(rates: Rates, asked: Quantities) -> Estimate:
         low=sum(section.low or 0 for section in sections),
         high=sum(section.high or 0 for section in sections),
         complete=all(section.low is not None for section in sections),
+        priced_at=priced_at,
     )

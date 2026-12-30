@@ -5,6 +5,8 @@ from backend.features.auth.dependencies import AdminDep, UserDep
 from backend.features.lite import prices, service
 from backend.features.lite.access import LiteDep
 from backend.features.lite.schemas import (
+    ProblemRead,
+    ProblemWrite,
     ProjectCard,
     ProjectRead,
     ProjectSave,
@@ -49,9 +51,20 @@ def send_project(project_id: str, person: LiteDep, session: SessionDep):
     return service.get_project(session, person, project_id)
 
 
+@router.post("/projects/{project_id}/problem", status_code=204)
+def report_problem(project_id: str, payload: ProblemWrite, person: LiteDep, session: SessionDep):
+    """Something wrong in the tool. The study itself is not given to the team."""
+    service.report_problem(session, person, project_id, payload.text)
+
+
+@router.get("/problems", response_model=list[ProblemRead])
+def list_problems(user: UserDep, session: SessionDep):
+    return service.list_problems(session)
+
+
 @router.post("/estimate", response_model=prices.Estimate)
 def estimate(quantities: prices.Quantities, person: LiteDep, session: SessionDep):
-    return prices.estimate(service.get_rates(session), quantities)
+    return prices.estimate(service.get_rates(session), quantities, service.rates_saved_at(session))
 
 
 @router.get("/received", response_model=list[ReceivedCard])

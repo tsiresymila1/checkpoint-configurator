@@ -6,13 +6,14 @@ from sqlmodel import Session, col, func, select
 
 from backend.core.errors import ServiceError
 from backend.core.transactions import transactional
-from backend.features.lite.models import LiteProject, LiteRates
+from backend.features.lite.models import LiteProblem, LiteProject, LiteRates
 from backend.features.lite.prices import Rates
 from backend.features.lite.schemas import ProjectSave, ProjectWrite, ReceivedCard, ReceivedRead, Sender
 from backend.features.users.models import User
 from backend.features.users.schemas import UserRead
 
 MOST_PROJECTS = 300
+MOST_PROBLEMS = 100  # shown to the team, the last first
 GONE = "Project not found."
 
 
@@ -63,6 +64,16 @@ def send_project(session: Session, owner: UserRead, project_id: str) -> None:
     session.add(project)
 
 
+@transactional
+def report_problem(session: Session, owner: UserRead, project_id: str, text: str) -> None:
+    project = get_project(session, owner, project_id)
+    session.add(LiteProblem(person=owner.name, email=owner.email, project_id=project.id, project=project.name, text=text))
+
+
+def list_problems(session: Session) -> list[LiteProblem]:
+    return list(session.exec(select(LiteProblem).order_by(col(LiteProblem.at).desc()).limit(MOST_PROBLEMS)).all())
+
+
 def list_received(session: Session) -> list[ReceivedCard]:
     query = select(LiteProject, User).join(User, col(User.id) == LiteProject.owner_id)
     query = query.where(col(LiteProject.sent_at).is_not(None)).order_by(col(LiteProject.sent_at).desc())
@@ -84,6 +95,11 @@ def _received(project: LiteProject, owner: User) -> dict:
 def get_rates(session: Session) -> Rates:
     row = session.get(LiteRates, 1)
     return Rates(**row.values) if row else Rates()
+
+
+def rates_saved_at(session: Session) -> float | None:
+    row = session.get(LiteRates, 1)
+    return row.updated_at if row else None
 
 
 @transactional

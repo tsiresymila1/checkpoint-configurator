@@ -14,8 +14,10 @@ export type ProjectCard = Titles & { id: string; summary: Summary; revision: num
 export type Project = ProjectCard & { state: unknown };
 export type ReceivedCard = Titles & { id: string; summary: Summary; sent_at: number; sender: { name: string; email: string; company: string } };
 export type Received = ReceivedCard & { state: unknown };
+/** `at` is in seconds. */
+export type Problem = { id: string; at: number; person: string; email: string; project_id: string; project: string; text: string };
 export type Section = { id: keyof typeof SECTIONS; low: number | null; high: number | null };
-export type Estimate = { sections: Section[]; low: number; high: number; complete: boolean };
+export type Estimate = { sections: Section[]; low: number; high: number; complete: boolean; /** Seconds: when Checkpoint last saved its prices. */ priced_at: number | null };
 export type Rates = { racking: Record<string, number>; trucks: Record<string, number>; building: number; slab: number; dock_door: number; installation: number; freight: number; contingency: number; below: number; above: number };
 
 /** The study as it is now, for a request such as "two more doors". No name goes with it. */
@@ -30,6 +32,8 @@ export const lite = {
   save: (id: string, project: ProjectWrite & { revision: number }) => api<ProjectCard>(at(id), json(project, "PUT")),
   remove: (id: string) => api<void>(at(id), { method: "DELETE" }),
   send: (id: string) => api<ProjectCard>(`${at(id)}/send`, json({})),
+  reportProblem: (id: string, text: string) => api<void>(`${at(id)}/problem`, json({ text })),
+  problems: () => api<Problem[]>("/lite/problems"),
   estimate: (asked: Quantities) => api<Estimate>("/lite/estimate", json(asked)),
   ask: (text: string, now: Figures) => api<Rewritten>("/lite/ask", json({ text, now })),
   received: () => api<ReceivedCard[]>("/lite/received"),

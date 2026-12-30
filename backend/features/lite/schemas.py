@@ -1,7 +1,7 @@
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from backend.core.schemas import Line, Name, Payload, Record
 
@@ -77,3 +77,17 @@ class ReceivedCard(BaseModel):
 
 class ReceivedRead(ReceivedCard):
     state: dict[str, Any]
+
+
+class ProblemWrite(Payload):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ProblemRead(Record):
+    id: str
+    at: float
+    person: str
+    email: str
+    project_id: str
+    project: str
+    text: str

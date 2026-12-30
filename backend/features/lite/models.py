@@ -33,3 +33,16 @@ class LiteRates(SQLModel, table=True):
     values: dict = Field(sa_column=Column(JSON, nullable=False))
     updated_at: float = Field(default_factory=time.time)
     updated_by: str = ""
+
+
+class LiteProblem(SQLModel, table=True):
+    """Something wrong in the tool, told from a project. It stays readable when the project or the account is gone."""
+
+    __tablename__ = "lite_problems"
+    id: str = Field(default_factory=new_id, primary_key=True)
+    at: float = Field(default_factory=time.time, index=True)
+    person: str
+    email: str
+    project_id: str
+    project: str
+    text: str
