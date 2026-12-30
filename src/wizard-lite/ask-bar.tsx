@@ -1,25 +1,53 @@
-import { useState } from "react";
-import { CornerDownLeft } from "lucide-react";
+import { useRef, useState } from "react";
+import { CornerDownLeft, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ask, type Asked } from "./domain/ask";
+import { readWithAi } from "./ask-ai";
+import { ask, askAll, type Asked } from "./domain/ask";
 import type { Saved } from "./domain/types";
 
-/** A line to type a change in plain words, at every step. It says what it understood, and waits for a yes. */
+type Answer = { made?: Asked; byAi?: boolean; missed?: string[]; error?: string };
+
+/** A line to type a change in plain words, at every step. It says what it understood, and waits for a yes. Plain rules read it first;
+ *  what they cannot read goes to the AI, whose answer is read by the same rules. */
 export default function AskBar({ saved, example, change }: { saved: Saved; example: string; change: (next: (s: Saved) => Saved) => void }) {
   const [text, setText] = useState(""),
-    [made, setMade] = useState<Asked | "nothing">();
-  const clear = () => { setMade(undefined); setText(""); };
+    [answer, setAnswer] = useState<Answer | "reading">(),
+    asked = useRef(0);
+  const show = (next?: Answer | "reading") => { asked.current++; setAnswer(next); };
+  const withAi = async () => {
+    show("reading");
+    const turn = asked.current;
+    let next: Answer;
+    try {
+      const { phrases, not_possible } = await readWithAi(text, saved), { made, missed } = askAll(phrases, saved);
+      next = { made, byAi: true, missed: [...missed, ...not_possible] };
+    } catch (e) { next = { error: (e as Error).message }; }
+    // The person may have typed something else, or closed, in the meantime.
+    if (asked.current === turn) setAnswer(next);
+  };
+  const read = () => { const made = ask(text, saved); if (made) show({ made }); else void withAi(); };
+  const got = answer === "reading" ? undefined : answer;
   return (
     <div className="wl-ask">
-      {made && (
+      {answer && (
         <div role="status">
-          {made === "nothing" ? <p>Nothing understood. Try for example: {example}</p> : <ul>{made.says.map((x) => <li key={x}>{x}</li>)}</ul>}
-          {made !== "nothing" && <Button size="sm" onClick={() => { change(made.apply); clear(); }}>Apply</Button>}
-          <Button size="sm" variant="ghost" onClick={() => setMade(undefined)}>Close</Button>
+          {answer === "reading" && <p>Reading with AI…</p>}
+          {got && (
+            <div className="wl-ask-said">
+              {got.made && <ul>{got.made.says.map((x) => <li key={x}>{x}</li>)}</ul>}
+              {got.byAi && got.made && <small>Read by AI: check it before you apply it.</small>}
+              {!!got.missed?.length && <small>Not possible here: {got.missed.join("; ")}.</small>}
+              {!got.made && <p>Nothing understood. Try for example: {example}</p>}
+              {got.error && <small>{got.error}</small>}
+            </div>
+          )}
+          {got?.made && <Button size="sm" onClick={() => { change(got.made!.apply); show(); setText(""); }}>Apply</Button>}
+          {got?.made && !got.byAi && <Button size="sm" variant="outline" onClick={() => void withAi()}><Sparkles size={14} /> Read with AI</Button>}
+          <Button size="sm" variant="ghost" onClick={() => show()}>Close</Button>
         </div>
       )}
-      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) setMade(ask(text, saved) ?? "nothing"); }}>
-        <input aria-label="Type a change" value={text} maxLength={500} placeholder={`Type a change: ${example}`} onChange={(e) => { setText(e.target.value); setMade(undefined); }} />
+      <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && answer !== "reading") read(); }}>
+        <input aria-label="Type a change" value={text} maxLength={500} placeholder={`Type a change: ${example}`} onChange={(e) => { setText(e.target.value); show(); }} />
         <button type="submit" aria-label="Read this change" disabled={!text.trim()}><CornerDownLeft size={16} /></button>
       </form>
     </div>

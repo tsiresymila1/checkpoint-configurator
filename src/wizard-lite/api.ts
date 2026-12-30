@@ -18,6 +18,10 @@ export type Section = { id: keyof typeof SECTIONS; low: number | null; high: num
 export type Estimate = { sections: Section[]; low: number; high: number; complete: boolean };
 export type Rates = { racking: Record<string, number>; trucks: Record<string, number>; building: number; slab: number; dock_door: number; installation: number; freight: number; contingency: number; below: number; above: number };
 
+/** The study as it is now, for a request such as "two more doors". No name goes with it. */
+export type Figures = { building: "new" | "existing"; positions: number } & Record<string, number | string | undefined>;
+export type Rewritten = { phrases: string[]; not_possible: string[] };
+
 const at = (id: string) => `/lite/projects/${id}`;
 export const lite = {
   list: () => api<ProjectCard[]>("/lite/projects"),
@@ -27,6 +31,7 @@ export const lite = {
   remove: (id: string) => api<void>(at(id), { method: "DELETE" }),
   send: (id: string) => api<ProjectCard>(`${at(id)}/send`, json({})),
   estimate: (asked: Quantities) => api<Estimate>("/lite/estimate", json(asked)),
+  ask: (text: string, now: Figures) => api<Rewritten>("/lite/ask", json({ text, now })),
   received: () => api<ReceivedCard[]>("/lite/received"),
   readReceived: (id: string) => api<Received>(`/lite/received/${id}`),
   rates: () => api<Rates>("/lite/rates"),

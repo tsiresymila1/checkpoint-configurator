@@ -95,3 +95,9 @@ export function ask(text: string, saved: Saved): Asked | undefined {
   }
   return changes.length ? { says: changes.map((c) => c.says), apply: (s) => changes.reduce((next, c) => c.apply(next), s) } : undefined;
 }
+
+/** Several phrases read together, and those the rules do not know. */
+export function askAll(phrases: string[], saved: Saved): { made?: Asked; missed: string[] } {
+  const known = phrases.filter((p) => ask(p, saved));
+  return { made: known.length ? ask(known.join("; "), saved) : undefined, missed: phrases.filter((p) => !known.includes(p)) };
+}

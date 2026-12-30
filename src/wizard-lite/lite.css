@@ -176,9 +176,11 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-ask input:focus-visible { outline: 2px solid #258f89; outline-offset: -2px; }
 .wl-ask form button { padding: 12px 14px; }
 .wl-ask form button:disabled { opacity: .4; }
-.wl-ask > div { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 8px); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--ui-card); box-shadow: 0 8px 24px #00314433; font-size: 13px; }
+.wl-ask > div { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 8px); z-index: 19; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--ui-card); box-shadow: 0 8px 24px #00314433; font-size: 13px; }
 .wl-ask ul { flex: 1; margin: 0; padding-left: 18px; list-style: disc; line-height: 1.6; }
 .wl-ask p { flex: 1; }
+.wl-ask .wl-ask-said { flex: 1; min-width: 0; }
+.wl-ask small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
 .wl-total { margin-top: 14px; padding: 16px; border-radius: 6px; background: #003144; color: #fff; }
 .wl-total strong { display: block; font-size: 18px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .wl-total span { display: block; font-size: 13px; }

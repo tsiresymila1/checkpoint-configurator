@@ -276,3 +276,15 @@ test("the slab is only OK or a problem against a limit somebody gave", async () 
   assert.equal(slabCheck(study, { postLimit: post + 1 }).state, "ok");
   assert.equal(slabCheck(study, { postLimit: post - 1 }).state, "problem");
 });
+
+test("every phrase the AI may write is read by the rules, alone and together", async () => {
+  const { ask, askAll } = await import("../src/wizard-lite/domain/ask.ts");
+  const { readFileSync } = await import("node:fs");
+  const start = fresh(), phrases = JSON.parse(readFileSync(new URL("../backend/features/lite/phrases.json", import.meta.url), "utf8"));
+  for (const phrase of phrases) assert.ok(ask(phrase, start), phrase);
+  const { made, missed } = askAll(["existing building", "300 x 200 ft", "32 ft clear", "10 dock doors", "400 pallets in a day", "office 3,000 sqft", "3,000 positions", "40 x 48 pallets, 60 in high, 2,000 lb", "paint it blue"], start), s = made.apply(start);
+  assert.deepEqual(missed, ["paint it blue"]);
+  assert.deepEqual([s.lite.kind, s.study.building.length, s.study.building.height, s.lite.operation.dockDoors, s.lite.operation.inbound], ["existing", 300, 32, 10, 400]);
+  assert.deepEqual([s.study.products[0].palletWidth, s.study.products[0].weight, s.study.products[0].demand], [40, 2000, 3000]);
+  assert.deepEqual(askAll(["paint it blue"], start), { made: undefined, missed: ["paint it blue"] });
+});

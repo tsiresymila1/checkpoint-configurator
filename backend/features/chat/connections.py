@@ -98,6 +98,18 @@ def enabled_models(session, user, include_cli=True):
     return preferred["value"], options
 
 
+def api_model(session, user, asked=""):
+    """The model to call directly with an API key: the one asked for, or else the default of this account."""
+    default, options = enabled_models(session, user, include_cli=False)
+    ready = [m["value"] for m in options if m["ready"]]
+    if not ready:
+        raise ServiceError(503, "No AI model connection is available to your account.")
+    model = asked or (default if default in ready else ready[0])
+    if model not in ready:
+        raise ServiceError(403, "This model connection is not available to your account.")
+    return model
+
+
 def resolve(session, settings, user, model):
     _, options = enabled_models(session, user)
     if model not in {v["value"] for v in options}:
