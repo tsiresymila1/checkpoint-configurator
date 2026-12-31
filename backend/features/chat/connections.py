@@ -115,7 +115,7 @@ def one_shot_model(session, settings, user, asked=""):
     """The model of a single question (a plan, a typed request) and how to reach it. On a developer's own machine
     (ANALYSIS_DEV_CLI, never on a shared server) the Claude Code signed in there answers when nothing else can."""
     if local_cli() and not any(m["ready"] for m in enabled_models(session, user)[1]):
-        return LOCAL_CLI, {"kind": "cli_claude", "model": "sonnet", "local": True}
+        return LOCAL_CLI, {"kind": "cli_claude", "model": "opus", "local": True}
     model = usable_model(session, user, asked)
     return model, resolve(session, settings, user, model)
 

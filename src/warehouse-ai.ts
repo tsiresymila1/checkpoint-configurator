@@ -23,9 +23,13 @@ export type PlanSpace = {
   dock_side?: Side | null;
   dock_doors?: number | null;
   drive_in_doors?: number | null;
+  /** Rows of doors, along their wall: y for a left or right wall, x for the others. */
+  docks?: { kind: "dock" | "drive_in"; side: Side; doors: number; start: number; end: number }[];
+  /** Corners of the box that are outside the walls. */
+  recesses?: Box[];
   zones: { kind: "office" | "dock" | "staging" | "obstacle"; label: string; box: Box }[];
 };
-export type PlanFindings = PlanSpace & { others?: PlanSpace[]; evidence: string[]; questions: string[] };
+export type PlanFindings = PlanSpace & { others?: PlanSpace[]; facts?: { label: string; value: string }[]; evidence: string[]; questions: string[] };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 /** Sizes to a hundredth of a foot: an inch counts for the columns. */
@@ -43,6 +47,14 @@ const turnBox = (b: Box, turns: number): Box => {
   return { x0: Math.min(ax, cx), y0: Math.min(ay, cy), x1: Math.max(ax, cx), y1: Math.max(ay, cy) };
 };
 
+const AROUND: Side[] = ["top", "right", "bottom", "left"];
+/** Doors go with their wall. A quarter turn clockwise puts the left wall on top, and its bottom end on the left. */
+function turnDocks(g: NonNullable<PlanSpace["docks"]>[number], turns: number) {
+  const upright = g.side === "left" || g.side === "right",
+    [a, b] = [g.start, g.end].map((at) => { const [x, y] = upright ? turnPoint(0, at, turns) : turnPoint(at, 0, turns); return upright === (turns % 2 === 1) ? x : y; });
+  return { ...g, side: AROUND[(AROUND.indexOf(g.side) + turns) % 4], start: Math.min(a, b), end: Math.max(a, b) };
+}
+
 /** The same space on the picture turned so that its docks are on the front wall. */
 export function turnSpace(s: PlanSpace, turns: number): PlanSpace {
   const across = turns % 2 === 1,
@@ -53,6 +65,8 @@ export function turnSpace(s: PlanSpace, turns: number): PlanSpace {
     bays_x_ft: turns === 1 || turns === 2 ? x && [...x].reverse() : x,
     bays_y_ft: turns === 2 || turns === 3 ? y && [...y].reverse() : y,
     building: s.building && turnBox(s.building, turns),
+    docks: s.docks?.map((g) => turnDocks(g, turns)),
+    recesses: s.recesses?.map((b) => turnBox(b, turns)),
     zones: s.zones.map((z) => ({ ...z, box: turnBox(z.box, turns) })),
     ...(across ? { width_ft: s.length_ft, length_ft: s.width_ft, column_spacing_x_ft: s.column_spacing_y_ft, column_spacing_y_ft: s.column_spacing_x_ft } : {}),
   };
@@ -99,7 +113,7 @@ export function applyFindings(study: Study, plan: Underlay, found: PlanSpace, wi
     scaleZ = l / (box.y1 - box.y0);
   // The plan keeps its proportions: one scale, taken from the width, with the building's corner at the origin.
   const planWidth = 1000 * scaleX,
-    placed: Underlay = { ...plan, placed: true, width: planWidth, x: 0, z: 0 };
+    placed: Underlay = { ...plan, width: planWidth, x: 0, z: 0 };
   placed.x = -(box.x0 / 1000) * planWidth;
   placed.z = -(box.y0 / 1000) * underlayLength(placed);
   const along = fitBays(found.bays_y_ft ?? [], l),

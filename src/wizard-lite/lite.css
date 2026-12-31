@@ -251,6 +251,20 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-plan-walls { fill: none; stroke: #2b4350; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .wl-plan-grid line { stroke: #9fb2ba; stroke-width: 1; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .wl-plan-grid rect { fill: #40606d; }
+.wl-plan-unit { fill: none; stroke: #2b4350; stroke-width: 2; stroke-dasharray: 10 5; vector-effect: non-scaling-stroke; }
+.wl-plan-name { paint-order: stroke; stroke: #eef1f2; stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.wl-plan-outside { fill: #dfe5e7; stroke: #2b4350; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.wl-plan-drive { fill: #c9812a; }
+.wl-sheet[data-reading="true"] svg { cursor: progress; }
+.wl-reading { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #258f89; border-radius: 8px; background: var(--wl-tint); }
+.wl-reading > svg { flex-shrink: 0; color: #258f89; animation: wl-turn 1s linear infinite; }
+.wl-reading > div { flex: 1; display: grid; gap: 2px; }
+.wl-reading strong { font-variant-numeric: tabular-nums; }
+.wl-reading span { font-size: 11px; line-height: 1.45; color: var(--muted-foreground); }
+.wl-facts { margin: 0; }
+.wl-facts > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.wl-facts dt { color: var(--muted-foreground); }
+.wl-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .wl-plan-door { fill: #1f7a75; }
 .wl-plan-marks text { fill: #40606d; font-weight: 500; }
 [data-theme="dark"] .wl-plan-marks text { fill: #b7ccd3; }

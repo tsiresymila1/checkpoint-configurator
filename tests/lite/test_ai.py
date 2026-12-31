@@ -27,7 +27,7 @@ def model(monkeypatch):
     monkeypatch.setattr(plans, "_read", {})
     seen = []
 
-    async def read_plan(config, settings, engine, picture, words):
+    async def read_plan(config, settings, engine, picture, words, details):
         seen.append(config["model"])
         return plans.PlanFindings(width_ft=200)
 

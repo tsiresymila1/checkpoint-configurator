@@ -1,8 +1,12 @@
 import base64
 
+import pytest
+
 from test_auth import setup
 from test_auth import workspace as workspace  # noqa: PLC0414 - register the shared pytest fixture
 
+from backend.core.errors import ServiceError
+from backend.features.chat.one_shot import read_json
 from backend.features.layout.study import Building
 from backend.features.plan_reading.router import INSTRUCTIONS, Box, PlanFindings, Space, Zone, clean
 
@@ -37,7 +41,7 @@ def test_the_model_answer_is_returned_without_storing_the_plan(workspace, monkey
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
     seen = []
 
-    async def read_plan(config, settings, engine, picture, words):
+    async def read_plan(config, settings, engine, picture, words, details):
         seen.append((config["model"], picture[:3], words))
         return PlanFindings(width_ft=200, length_ft=100)
 
@@ -87,7 +91,7 @@ def test_the_cli_of_a_developer_answers_only_when_asked_for_and_nothing_else_can
     monkeypatch.setattr("backend.features.chat.connections.shutil.which", lambda name: "/bin/claude")
     seen = []
 
-    async def read_plan(config, settings, engine, picture, words):
+    async def read_plan(config, settings, engine, picture, words, details):
         seen.append(config)
         return PlanFindings(width_ft=200)
 
@@ -98,4 +102,28 @@ def test_the_cli_of_a_developer_answers_only_when_asked_for_and_nothing_else_can
     monkeypatch.setenv("ANALYSIS_DEV_CLI", "true")
     assert client.get("/api/plan-reading/models").json()["default"] == "cli:claude"
     assert client.post("/api/plan-reading", json={"image": PICTURE, "words": "x"}, headers=HEADERS).status_code == 200
-    assert seen == [{"kind": "cli_claude", "model": "sonnet", "local": True}]
+    assert seen == [{"kind": "cli_claude", "model": "opus", "local": True}]
+
+
+def test_doors_recesses_and_facts_are_passed_on_and_bounded():
+    found = clean(
+        PlanFindings(
+            docks=[
+                {"side": "left", "doors": 22, "start": 320, "end": 180},
+                {"side": "left", "doors": 0, "start": 1, "end": 2},
+                {"kind": "drive_in", "side": "right", "doors": 1, "start": 400, "end": 1200},
+            ],
+            recesses=[Box(x0=1, y0=1, x1=40, y1=20), Box(x0=1, y0=1, x1=2, y1=2)],
+            facts=[{"label": "Lot", "value": "x" * 500}],
+        )
+    )
+    assert [(g.kind, g.doors, g.start, g.end) for g in found.docks] == [("dock", 22, 180, 320), ("drive_in", 1, 400, 1000)]
+    assert len(found.recesses) == 1 and len(found.facts[0].value) == 200
+
+
+def test_an_inch_mark_in_the_answer_of_a_command_line_does_not_lose_it():
+    said = """{"name": "A", "width_ft": 312.67, "evidence": ["312' - 8" -> width", "the 40'-6" bays"], "questions": []}"""
+    found = read_json(said, PlanFindings)
+    assert found.width_ft == 312.67 and found.evidence == ["312' - 8\" -> width", "the 40'-6\" bays"]
+    with pytest.raises(ServiceError):
+        read_json("no answer", PlanFindings)

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { PlanSpace } from "@/warehouse-ai";
-import type { PlanReadingState } from "@/WarehouseExtras";
-import type { Underlay } from "@/warehouse-underlay";
+import { spacesOf } from "./domain/plan";
+import type { PlanImportState } from "./use-plan-import";
 
 type Box = NonNullable<PlanSpace["building"]>;
 const size = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
 
 /** The page of a plan before the building is known: alone, to draw a rectangle around the building, or to pick one of those
  *  that were read. */
-export default function PlanSheet({ underlay: u, reading: r }: { underlay: Underlay; reading: PlanReadingState }) {
+export default function PlanSheet({ plan: p }: { plan: PlanImportState }) {
+  const u = p.page!, spaces = p.plan ? spacesOf(p.plan.found) : [], pick = p.plan?.chosen ?? -1, reading = p.busy === "ai";
   const svg = useRef<SVGSVGElement>(null),
     from = useRef<{ x: number; y: number } | null>(null);
   const [drawn, setDrawn] = useState<Box | null>(null),
@@ -39,25 +40,25 @@ export default function PlanSheet({ underlay: u, reading: r }: { underlay: Under
     setDrawn(null);
     if (!a || !b) return;
     const made = box(a, b);
-    if (made.x1 - made.x0 >= 10 && made.y1 - made.y0 >= 10) return r.outline(made);
+    if (made.x1 - made.x0 >= 10 && made.y1 - made.y0 >= 10) return void p.outline(made);
     // A click: the smallest space it is in.
-    const hit = r.spaces.map((s, i) => ({ s, i })).filter(({ s }) => s.building && b.x >= s.building.x0 && b.x <= s.building.x1 && b.y >= s.building.y0 && b.y <= s.building.y1).sort((x, y) => size(x.s.building!) - size(y.s.building!))[0];
-    if (hit) r.choose(hit.i);
+    const hit = spaces.map((s, i) => ({ s, i })).filter(({ s }) => s.building && b.x >= s.building.x0 && b.x <= s.building.x1 && b.y >= s.building.y0 && b.y <= s.building.y1).sort((x, y) => size(x.s.building!) - size(y.s.building!))[0];
+    if (hit) void p.draw(p.plan!.found, hit.i);
   };
   const rect = (b: Box) => ({ x: (b.x0 / 1000) * u.px, y: (b.y0 / 1000) * u.py, width: ((b.x1 - b.x0) / 1000) * u.px, height: ((b.y1 - b.y0) / 1000) * u.py });
-  const chosen = r.spaces[r.chosen]?.building;
+  const chosen = spaces[pick]?.building;
   return (
-    <div className="wl-sheet">
+    <div className="wl-sheet" data-reading={reading}>
       <svg ref={svg} viewBox={`${view.x} ${view.y} ${u.px / view.zoom} ${u.py / view.zoom}`} role="img" aria-label={`Plan ${u.name}: drag a rectangle around the building`}
-        onPointerDown={(e) => { if (e.button) return; from.current = at(e); e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerDown={(e) => { if (e.button || p.busy) return; from.current = at(e); e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { if (from.current) setDrawn(box(from.current, at(e))); }}
         onPointerUp={up} onPointerCancel={() => { from.current = null; setDrawn(null); }}>
         <image href={u.src} width={u.px} height={u.py} />
-        {!drawn && r.spaces.map((s, i) => s.building && i !== r.chosen && <rect key={i} className="wl-sheet-space" {...rect(s.building)} />)}
+        {!drawn && spaces.map((s, i) => s.building && i !== pick && <rect key={i} className="wl-sheet-space" {...rect(s.building)} />)}
         {!drawn && chosen && <rect className="wl-sheet-chosen" {...rect(chosen)} />}
         {drawn && <rect className="wl-sheet-chosen" {...rect(drawn)} />}
       </svg>
-      <p className="wl-hint">{r.spaces.length > 1 ? "Click a building or a unit, or drag a rectangle around another one. Scroll to zoom." : r.spaces.length ? "Not the right one? Drag another rectangle. Scroll to zoom." : "Drag a rectangle around the building. Scroll to zoom."}</p>
+      <p className="wl-hint">{reading ? "The AI is reading this page. The building is drawn when it is done." : spaces.length > 1 ? "Click a building or a unit to draw it, or drag a rectangle around another one. Scroll to zoom." : "Drag a rectangle around the building. Scroll to zoom."}</p>
     </div>
   );
 }

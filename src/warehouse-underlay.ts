@@ -4,7 +4,7 @@ import { drawingOf, type Drawing } from "./warehouse-dxf.ts";
 /** `words` are the texts of the page with their places, for the AI: exact, where the picture is only read.
  *  A plan of the client's building, drawn under the racking to trace over. It stays in this browser:
  *  it is not part of the study, so it never travels in a share link. */
-export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number; words?: string; /** false: the page is only imported, its place and its scale mean nothing yet. */ placed?: boolean; /** false: read, and no longer drawn under the plan made from it. */ shown?: boolean };
+export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number; words?: string; };
 export const underlayLength = (u: Underlay) => (u.width * u.py) / u.px;
 
 export const UNDERLAY_KEY = "warehouse-wizard-lite-plan";
@@ -153,8 +153,18 @@ function draw(d: Drawing) {
   return { ...picture(canvas), words, feet: d.feetPerUnit ? (canvas.width / k) * d.feetPerUnit : undefined, pages: 1 };
 }
 
+/** The four quarters of a page, larger than on its picture, for the AI to read small things. */
+function quarters(page: HTMLCanvasElement): string[] {
+  const w = Math.floor(page.width / 2), h = Math.floor(page.height / 2);
+  return [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => {
+    const { canvas, context } = canvasOf(w, h);
+    context.drawImage(page, x, y, w, h, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", 0.8);
+  });
+}
+
 /** A page of a PDF, an AutoCAD DXF, or an image, as a picture of at most MAX_SIDE pixels. Everything happens in the browser. */
-export async function readPlan(file: File, page = 1): Promise<{ src: string; px: number; py: number; pages: number; feet?: number; words?: string }> {
+export async function readPlan(file: File, page = 1): Promise<{ src: string; px: number; py: number; pages: number; feet?: number; words?: string; details?: string[] }> {
   if (/\.dwg$/i.test(file.name)) throw new Error("A DWG file cannot be read here. In AutoCAD, use Save As and choose DXF.");
   if (/\.dxf$/i.test(file.name)) {
     if (file.size > 40 * 1024 * 1024) throw new Error("This DXF is larger than 40 MB. Export only the floor plan.");
@@ -169,16 +179,19 @@ export async function readPlan(file: File, page = 1): Promise<{ src: string; px:
       const doc = await task.promise,
         sheet = await doc.getPage(Math.min(Math.max(1, page), doc.numPages)),
         base = sheet.getViewport({ scale: 1 }),
-        viewport = sheet.getViewport({ scale: MAX_SIDE / Math.max(base.width, base.height) }),
-        { canvas, context } = canvasOf(viewport.width, viewport.height);
-      await sheet.render({ canvas, canvasContext: context, viewport }).promise;
+        viewport = sheet.getViewport({ scale: (2 * MAX_SIDE) / Math.max(base.width, base.height) }),
+        large = canvasOf(viewport.width, viewport.height),
+        { canvas, context } = canvasOf(viewport.width / 2, viewport.height / 2);
+      await sheet.render({ canvas: large.canvas, canvasContext: large.context, viewport }).promise;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(large.canvas, 0, 0, canvas.width, canvas.height);
       const { items } = await sheet.getTextContent(),
         words = wordLines(items.flatMap((item) => {
           if (!("str" in item)) return [];
           const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, item.transform);
           return [{ x: (x / viewport.width) * 1000, y: (y / viewport.height) * 1000, angle: (Math.atan2(b, a) * 180) / Math.PI, value: item.str }];
         }));
-      return { ...picture(canvas), words, pages: doc.numPages };
+      return { ...picture(canvas), words, details: quarters(large.canvas), pages: doc.numPages };
     } finally {
       await task.destroy();
     }
@@ -187,8 +200,15 @@ export async function readPlan(file: File, page = 1): Promise<{ src: string; px:
     k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height)),
     { canvas, context } = canvasOf(bitmap.width * k, bitmap.height * k);
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  // A scan larger than its picture has more to show.
+  let details: string[] | undefined;
+  if (k < 0.8) {
+    const more = Math.min(1, (2 * MAX_SIDE) / Math.max(bitmap.width, bitmap.height)), large = canvasOf(bitmap.width * more, bitmap.height * more);
+    large.context.drawImage(bitmap, 0, 0, large.canvas.width, large.canvas.height);
+    details = quarters(large.canvas);
+  }
   bitmap.close();
-  return { ...picture(canvas), pages: 1 };
+  return { ...picture(canvas), details, pages: 1 };
 }
 
 export function useUnderlay(key = UNDERLAY_KEY) {

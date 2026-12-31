@@ -5,6 +5,7 @@ import FormDialog from "@/components/form-dialog";
 import ThemeSwitch from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import type { Project } from "../api";
+import { forShare } from "../domain/plan";
 import AccountMenu from "../shell/account-menu";
 import ProblemDialog from "./problem-dialog";
 import SendDialog from "./send-dialog";
@@ -46,7 +47,7 @@ export default function ProjectBar({ project, kept }: { project: Project; kept: 
           }} />
       )}
       {open === "problem" && <ProblemDialog id={project.id} onClose={() => setOpen(undefined)} />}
-      {open === "share" && <ShareDialog state={saved} onClose={() => setOpen(undefined)} />}
+      {open === "share" && <ShareDialog state={forShare(saved)} onClose={() => setOpen(undefined)} />}
       {open === "send" && <SendDialog id={project.id} saved={saved} sentAt={sentAt} save={kept.flush} onSent={setSentAt} onClose={() => setOpen(undefined)} />}
     </>
   );
