@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileUp, LoaderCircle, RefreshCw, SquareDashedMousePointer } from "lucide-react";
+import { CircleCheck, CircleHelp, FileUp, LoaderCircle, PencilLine, RefreshCw, SquareDashedMousePointer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import StudyNumber from "@/StudyNumber";
@@ -17,7 +17,7 @@ export default function PlanTab({ plan: p }: { plan: PlanImportState }) {
       <input ref={input} type="file" hidden accept="application/pdf,image/png,image/jpeg,image/webp,.dxf,.dwg" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void p.load(f); }} />
       <Button variant={p.plan || p.page ? "outline" : "default"} disabled={!!p.busy || !p.models} onClick={() => input.current?.click()}><FileUp size={14} /> {p.busy === "file" ? "Opening…" : p.plan || p.page ? "Import another plan" : "Import a plan"}</Button>
       {!p.page && !p.plan && <p className="study-note">PDF, AutoCAD DXF, PNG or JPEG. {ai ? "The AI reads the page and draws the building here: walls, columns, dock doors, rooms, units. The page is sent to the AI model through the CPG Studio server, which does not keep it." : "No AI model is available to your account: you will draw a rectangle around the building, and its texts are read."}</p>}
-      {p.busy === "ai" && <Reading since={p.started} onStop={p.stop} />}
+      {(p.busy === "ai" || p.busy === "check") && <Reading since={p.started} checking={p.busy === "check"} onStop={p.stop} />}
       {p.error && <p role="alert" className="study-note study-bad">{p.error}</p>}
       {p.pages.count > 1 && p.page && !p.busy && <StudyNumber label={`Page (of ${p.pages.count})`} value={p.pages.at} min={1} max={p.pages.count} step={1} onChange={p.turnTo} />}
       {p.page && !p.busy && p.sheet && (
@@ -29,20 +29,26 @@ export default function PlanTab({ plan: p }: { plan: PlanImportState }) {
         </section>
       )}
       {p.asked && <Sizes key={p.asked.ratio} plan={p} />}
-      {p.plan && !p.busy && !p.sheet && <Drawn plan={p} />}
+      {p.waiting && (
+        <div className="wl-reading" role="status">
+          <div><strong>The check has corrections</strong><span>You changed the building in the meantime. Applying them draws it again from the plan, without your changes.</span></div>
+          <Button size="sm" onClick={p.accept}>Apply</Button>
+        </div>
+      )}
+      {p.plan && (!p.busy || p.busy === "check") && !p.sheet && <Drawn plan={p} />}
     </>
   );
 }
 
-function Reading({ since, onStop }: { since: number; onStop: () => void }) {
+function Reading({ since, checking, onStop }: { since: number; checking: boolean; onStop: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const s = Math.max(0, Math.round((now - since) / 1000));
   return (
     <div className="wl-reading" role="status">
       <LoaderCircle size={16} aria-hidden="true" />
-      <div><strong>The AI is reading the plan · {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</strong><span>Usually one to three minutes for a plan with several buildings. The building is drawn when it is done.</span></div>
-      <Button size="sm" variant="outline" onClick={onStop}>Stop</Button>
+      <div><strong>{checking ? "2 of 2 · Checking the drawing against the plan" : "1 of 2 · The AI is reading the plan"} · {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</strong><span>{checking ? "The drawing is laid over the enlarged plan and compared, point by point. What is wrong is corrected." : "One to three minutes for a plan with several buildings. Then the building is drawn, and checked."}</span></div>
+      <Button size="sm" variant="outline" onClick={onStop}>{checking ? "Skip" : "Stop"}</Button>
     </div>
   );
 }
@@ -87,6 +93,7 @@ function Drawn({ plan: p }: { plan: PlanImportState }) {
         </label>
       )}
       {warnings.map((text) => <p key={text} role="alert" className="study-note study-bad">{text}</p>)}
+      <Checks plan={p} />
       <dl className="wl-facts">{rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {!!found.questions.length && <details className="wl-details" open><summary>To confirm ({found.questions.length})</summary><ul className="wl-next">{found.questions.map((q) => <li key={q}>{q}</li>)}</ul></details>}
       {!!found.facts?.length && <details className="wl-details"><summary>Everything else on the sheet ({found.facts.length})</summary><dl className="wl-facts">{found.facts.map((f) => <div key={f.label + f.value}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl></details>}
@@ -95,5 +102,25 @@ function Drawn({ plan: p }: { plan: PlanImportState }) {
       {p.page && <Button variant="outline" onClick={p.openSheet}>Open the page again</Button>}
       <p className="study-note">Read from a drawing: check the figures before you use them. Walls, columns, doors and areas can be changed.</p>
     </>
+  );
+}
+
+const ICONS = { ok: CircleCheck, corrected: PencilLine, doubt: CircleHelp }, WORDS = { ok: "Checked", corrected: "Corrected", doubt: "To confirm" };
+
+/** What the check said, what is left to confirm first. */
+function Checks({ plan: p }: { plan: PlanImportState }) {
+  const checks = p.plan!.checks, count = (r: "ok" | "corrected" | "doubt") => checks?.filter((c) => c.result === r).length ?? 0;
+  if (p.busy === "check") return null;
+  if (!checks) return p.page && p.models?.models.length ? <div className="wl-reading"><div><strong>Not checked against the plan</strong><span>A second look compares the drawing with the plan.</span></div><Button size="sm" variant="outline" onClick={p.check}>Check it</Button></div> : null;
+  const line = (c: (typeof checks)[number], i: number) => { const Icon = ICONS[c.result]; return <li key={i} data-state={c.result}><Icon size={14} aria-label={WORDS[c.result]} /><div><strong>{c.what}</strong><span>{c.detail}</span></div></li>; };
+  const open = checks.filter((c) => c.result !== "ok"), ok = checks.filter((c) => c.result === "ok");
+  return (
+    <section>
+      <h3>Checked against the plan</h3>
+      <p className="study-note">{count("ok")} points right, {count("corrected")} corrected, {count("doubt")} to confirm.</p>
+      {!!open.length && <ul className="wl-plan-checks">{open.map(line)}</ul>}
+      {!!ok.length && <details className="wl-details"><summary>The {ok.length} points that are right</summary><ul className="wl-plan-checks">{ok.map(line)}</ul></details>}
+      {p.page && <Button variant="outline" onClick={p.check}>Check again</Button>}
+    </section>
   );
 }

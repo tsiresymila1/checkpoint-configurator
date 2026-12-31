@@ -261,6 +261,13 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-reading > div { flex: 1; display: grid; gap: 2px; }
 .wl-reading strong { font-variant-numeric: tabular-nums; }
 .wl-reading span { font-size: 11px; line-height: 1.45; color: var(--muted-foreground); }
+.wl-plan-checks { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.wl-plan-checks li { display: flex; gap: 8px; }
+.wl-plan-checks svg { flex-shrink: 0; margin-top: 1px; color: var(--wl-good); }
+.wl-plan-checks [data-state="corrected"] svg { color: var(--wl-ink); }
+.wl-plan-checks [data-state="doubt"] svg { color: var(--wl-warn); }
+.wl-plan-checks strong, .wl-plan-checks span { display: block; }
+.wl-plan-checks span { font-size: 11px; line-height: 1.45; color: var(--muted-foreground); }
 .wl-facts { margin: 0; }
 .wl-facts > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--border); }
 .wl-facts dt { color: var(--muted-foreground); }

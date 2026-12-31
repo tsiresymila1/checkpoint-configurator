@@ -58,6 +58,9 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
   from the answer, with its doors, units, rooms and cut corners at their places. The answer stays in the project (`lite.plan`), to draw
   another building of the page without reading it again; a share link leaves out what else is written on the sheet. Without the AI, a
   rectangle drawn on the page (`plan-sheet.tsx`) is read from the texts of the file (`plan-outline.ts`).
+- The drawing is then checked (`/plan-reading/check`, method in `plan_reading/VERIFY.md`): `domain/plan-audit.ts` counts what does not agree and lists
+  the texts of the page the answer leaves out; `plan-overlay.ts` draws the answer over enlarged parts of the page, with rulers; the AI compares and
+  sends back corrections and a report. Corrections wait for a yes when the person has changed the building in the meantime.
 - A building has equal bays, or a list of them (`gridX`, `gridY`) that is used while it fills its side: `buildingResult` alone says where the
   column lines are.
 - `domain/conflicts.ts` compares the rows as drawn with the same rows without columns: the columns in the way are red, and the
