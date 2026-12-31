@@ -440,6 +440,13 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     expect(!(await bubble.count()), "Escape does not close the bubble.");
     await guest.getByRole("button", { name: "Show me around" }).click();
     await bubble.getByRole("heading", { name: "Seven steps, in any order" }).waitFor();
+    // One click puts away all of them, those of the steps not opened yet too.
+    await press("Skip all");
+    for (const name of ["Operation", "Zoning", "Result"]) { await guest.locator(".study-steps button", { hasText: name }).click(); await sleep(500); expect(!(await bubble.count()), `A bubble comes back at ${name}.`); }
+    await guest.reload();
+    await guest.locator(".study-steps button").first().waitFor();
+    await sleep(700);
+    expect(!(await bubble.count()), "The bubbles come back after a reload.");
     await guest.close();
   });
 

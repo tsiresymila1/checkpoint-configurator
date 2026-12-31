@@ -25,3 +25,6 @@ export const STEP: Record<string, Stop> = {
   budget: { target: ".wl-panel-scroll", title: "A first range, not a quote", text: "A line marked Not priced is not in the total. You can add your own costs under it." },
   result: { target: ".wl-pdf", title: "Take it to the customer", text: "The report has the verdict, the plan, the elevation and the budget. What is left to confirm is listed under it." },
 };
+
+/** Every bubble there is, by the name it is kept under. */
+export const ALL = ["home", "project", ...Object.keys(STEP)];

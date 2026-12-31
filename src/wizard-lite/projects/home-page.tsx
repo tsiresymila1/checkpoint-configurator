@@ -55,7 +55,7 @@ export default function HomePage() {
         <div><h1>My projects</h1><p>Welcome, {user!.name.split(" ")[0]}. Each project is saved in your account; Checkpoint sees it only when you send it.</p></div>
         <div className="flex flex-wrap gap-2"><Button data-tour="example" variant="outline" disabled={busy} onClick={() => void showExample()}>Open an example</Button><Button data-tour="new" onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
       </div>
-      {projects && !creating && !token && !seen.has("home") && <Tour stops={HOME} onEnd={() => seen.add("home")} />}
+      {projects && !creating && !token && !seen.has("home") && <Tour stops={HOME} onEnd={() => seen.add("home")} onSkipAll={seen.skipAll} />}
       {error && <p className="message error" role="alert">{error}</p>}
       {kept && (
         <div className="wl-notice" role="status">
