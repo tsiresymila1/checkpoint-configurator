@@ -1,5 +1,6 @@
 import { applyFindings, hundredth, turnSpace, turnsFor, type PlanFindings, type PlanSpace, type Side } from "../../warehouse-ai.ts";
 import type { Zone, ZoneKind } from "../../warehouse-study.ts";
+import type { PlanCheck } from "./plan-audit.ts";
 import type { Saved } from "./types.ts";
 
 type Box = NonNullable<PlanSpace["building"]>;
@@ -11,6 +12,8 @@ export type PlanDrawing = {
   width: number;
   doors: number[];
   driveIns: number[];
+  /** What the second look at the page said, point by point. Absent: the drawing was not checked. */
+  checks?: PlanCheck[];
   units: { name: string; sqft?: number; x: number; z: number; width: number; length: number }[];
 };
 /** The name of an area that is a corner cut out of the building. */
@@ -81,7 +84,7 @@ function tidy(zones: Zone[], w: number, l: number): Zone[] {
 
 /** The study drawn again from a building of the page. `box` is its outline on the walls, `size` what the person typed when
  *  the page does not say it. */
-export function drawPlan(s: Saved, found: PlanFindings, chosen: number, page: { px: number; py: number }, box: Box | null, size?: { width: number; length: number }): Saved {
+export function drawPlan(s: Saved, found: PlanFindings, chosen: number, page: { px: number; py: number }, box: Box | null, size?: { width: number; length: number }, checks?: PlanCheck[]): Saved {
   const all = spacesOf(found), space = { ...complete(all[chosen], all), building: box ?? all[chosen].building },
     turns = turnsFor(dockWall(space)), across = turns % 2 === 1, turned = turnSpace(space, turns),
     width = size?.width ?? space.width_ft ?? 0, length = size?.length ?? space.length_ft ?? 0,
@@ -109,10 +112,10 @@ export function drawPlan(s: Saved, found: PlanFindings, chosen: number, page: { 
       ...s.lite, kind: "existing",
       operation: { ...s.lite.operation, ...(count ? { dockDoors: Math.min(200, count) } : {}) },
       confirmed: { ...s.lite.confirmed, building: true, grid: true, zones: !!zones.length },
-      plan: { found, chosen, width: building.width, doors, driveIns, units },
+      plan: { found, chosen, width: building.width, doors, driveIns, units, ...(checks ? { checks } : {}) },
     },
   };
 }
 
 /** The study for a share link: the drawing goes with it, not the rest of the sheet. */
-export const forShare = (s: Saved): Saved => (s.lite.plan ? { ...s, lite: { ...s.lite, plan: { ...s.lite.plan, found: { ...s.lite.plan.found, facts: [], evidence: [], questions: [] } } } } : s);
+export const forShare = (s: Saved): Saved => (s.lite.plan ? { ...s, lite: { ...s.lite, plan: { ...s.lite.plan, found: { ...s.lite.plan.found, facts: [], evidence: [], questions: [] }, checks: undefined } } } : s);

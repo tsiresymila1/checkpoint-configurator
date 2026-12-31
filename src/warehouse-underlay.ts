@@ -211,6 +211,29 @@ export async function readPlan(file: File, page = 1): Promise<{ src: string; px:
   return { ...picture(canvas), details, pages: 1 };
 }
 
+/** Enlarged part of a page, from the file when it is a PDF (its lines stay sharp), or else from its picture. */
+export async function partOf(u: Underlay, file: File | undefined, page: number, box: { x0: number; y0: number; x1: number; y1: number }, most = 1900): Promise<HTMLCanvasElement> {
+  const w = ((box.x1 - box.x0) / 1000) * u.px, h = ((box.y1 - box.y0) / 1000) * u.py, k = most / Math.max(w, h),
+    { canvas, context } = canvasOf(w * k, h * k);
+  if (file && (file.type === "application/pdf" || /\.pdf$/i.test(file.name))) {
+    const pdfjs = await import("pdfjs-dist"), task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    pdfjs.GlobalWorkerOptions.workerSrc ||= (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+    try {
+      const sheet = await (await task.promise).getPage(page), base = sheet.getViewport({ scale: 1 }), scale = (u.px * k) / base.width,
+        viewport = sheet.getViewport({ scale, offsetX: (-box.x0 / 1000) * base.width * scale, offsetY: (-box.y0 / 1000) * base.height * scale });
+      await sheet.render({ canvas, canvasContext: context, viewport }).promise;
+      return canvas;
+    } finally {
+      await task.destroy();
+    }
+  }
+  const image = new Image();
+  image.src = u.src;
+  await image.decode();
+  context.drawImage(image, (box.x0 / 1000) * u.px, (box.y0 / 1000) * u.py, w, h, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 export function useUnderlay(key = UNDERLAY_KEY) {
   const [underlay, setUnderlay] = useState<Underlay | null>(() => {
     try {

@@ -8,7 +8,7 @@ from test_auth import workspace as workspace  # noqa: PLC0414 - register the sha
 from backend.core.errors import ServiceError
 from backend.features.chat.one_shot import read_json
 from backend.features.layout.study import Building
-from backend.features.plan_reading.router import INSTRUCTIONS, Box, PlanFindings, Space, Zone, clean
+from backend.features.plan_reading.router import INSTRUCTIONS, Box, PlanFindings, Space, SpaceFix, Verification, Zone, clean
 
 PICTURE = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0plan").decode()
 HEADERS = {"X-Requested-With": "checkpoint"}
@@ -127,3 +127,37 @@ def test_an_inch_mark_in_the_answer_of_a_command_line_does_not_lose_it():
     assert found.width_ft == 312.67 and found.evidence == ["312' - 8\" -> width", "the 40'-6\" bays"]
     with pytest.raises(ServiceError):
         read_json("no answer", PlanFindings)
+
+
+def test_the_check_corrects_only_what_it_names(workspace, monkeypatch):
+    _, client = workspace
+    setup(client)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+    seen = []
+
+    async def check_plan(config, settings, engine, asked, pictures):
+        seen.append((asked, len(pictures)))
+        return Verification(
+            fixes=[SpaceFix(index=1, dock_doors=18), SpaceFix(index=0, width_ft=9999), SpaceFix(index=7, width_ft=100)],
+            facts_added=[{"label": "Trailers", "value": "24"}, {"label": "Lot", "value": "5 AC"}],
+            checks=[{"what": "Unit 1: docks", "result": "corrected", "detail": "18, not 17"}],
+        )
+
+    monkeypatch.setattr("backend.features.plan_reading.router.check_plan", check_plan)
+    found = PlanFindings(
+        name="A", length_ft=400, facts=[{"label": "Lot", "value": "5 ac"}], others=[Space(name="Unit 1", dock_doors=17, width_ft=200)]
+    )
+    body = {
+        "image": PICTURE, "parts": [{"image": PICTURE, "box": {"x0": 10, "y0": 20, "x1": 300, "y1": 400}}],
+        "found": found.model_dump(), "disagreements": ["Unit 1: 17 placed, 18 written."], "unused": ["1,2,0 24 TRAILERS"],
+    }  # fmt: skip
+    assert client.post("/api/plan-reading/check", json=body | {"parts": []}, headers=HEADERS).status_code == 422
+    answer = client.post("/api/plan-reading/check", json=body, headers=HEADERS).json()
+    # An impossible size is refused, as at the first reading; what is not named stays.
+    assert answer["found"]["width_ft"] is None and answer["found"]["length_ft"] == 400
+    assert (answer["found"]["others"][0]["dock_doors"], answer["found"]["others"][0]["width_ft"]) == (18, 200)
+    assert [f["value"] for f in answer["found"]["facts"]] == ["5 ac", "24"]
+    assert answer["checks"][0]["result"] == "corrected"
+    asked, pictures = seen[0]
+    assert pictures == 2 and "x 10-300, y 20-400" in asked and "17 placed, 18 written" in asked and "24 TRAILERS" in asked

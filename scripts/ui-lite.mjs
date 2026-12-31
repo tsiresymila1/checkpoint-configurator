@@ -407,6 +407,8 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     const other = await page.context().newPage(), none = { clear_height_ft: null, column_spacing_x_ft: null, column_spacing_y_ft: null, zones: [] };
     let sent;
     await other.route("**/api/plan-reading/models", (route) => route.fulfill({ json: { default: "checkpoint", models: [{ value: "checkpoint", label: "Checkpoint" }] } }));
+    // The second look finds a wrong height.
+    await other.route("**/api/plan-reading/check", async (route) => { const asked = route.request().postDataJSON(); await sleep(2500); return route.fulfill({ json: { found: { ...asked.found, clear_height_ft: 30 }, checks: [{ what: "Hall: clear height", result: "corrected", detail: `30 ft, ${asked.parts.length} part` }] } }); });
     await other.route("**/api/plan-reading", (route) => {
       sent = route.request().postDataJSON();
       return route.fulfill({ json: {
@@ -424,9 +426,10 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await other.locator("input[type=file]").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: await other.locator(".study-steps").screenshot() });
     await again();
     await other.getByLabel("Building or unit").waitFor();
+    await other.getByRole("heading", { name: "Checked against the plan" }).waitFor();
     const s = await saved(other, id), b = s.study.building;
-    expect(sent.image.startsWith("data:image/jpeg") && b.width === 240 && b.length === 160 && b.height === 28 && s.lite.plan.doors.length === 6 && s.lite.plan.doors[0] > 120 && s.study.zones.length === 1, JSON.stringify([b, s.lite.plan?.doors]));
-    expect((await other.locator(".wl-plan-door").count()) === 6 && !(await other.locator(".wl-sheet").count()) && (await other.getByText("5 ac").count()), "The building is not drawn from the page.");
+    expect(sent.image.startsWith("data:image/jpeg") && b.width === 240 && b.length === 160 && b.height === 30 && s.lite.plan.doors.length === 6 && s.lite.plan.doors[0] > 120 && s.study.zones.length === 1, JSON.stringify([b, s.lite.plan?.doors]));
+    expect((await other.locator(".wl-plan-door").count()) === 6 && !(await other.locator(".wl-sheet").count()) && (await other.getByText("5 ac").count()) && (await other.getByText(/30 ft, \d part/).count()), "The building is not drawn from the page.");
     await other.screenshot({ path: `${OUT}/lite-7-plan-read.png` });
     await other.getByLabel("Building or unit").click();
     await other.getByRole("option", { name: /Unit 1/ }).click();
