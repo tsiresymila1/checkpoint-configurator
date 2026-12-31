@@ -22,7 +22,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
   const step = async (name) => { await page.locator(".study-steps button", { hasText: name }).click(); await sleep(500); };
   const fill = async (label, value) => { await page.getByLabel(label).fill(String(value)); await sleep(150); };
   /** Puts the window of the step away, to work on the plan behind it. */
-  const clear = async () => { const x = page.locator(".wl-drag-header button"); if (await x.count()) await x.click(); await sleep(250); };
+  const clear = async () => { const x = page.locator('.wl-drag-header [aria-label="Close study inputs"]'); if (await x.count()) await x.click(); await sleep(250); };
   const tab = async (name) => { await page.getByRole("tab", { name }).click(); await sleep(250); };
   const shot = (name) => page.screenshot({ path: `${OUT}/lite-${name}.png` });
   const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height * 0.4 }; };
@@ -186,15 +186,19 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     const box = page.locator(".wl-floating-dialog"), from = await box.boundingBox(), hand = { x: from.x + 200, y: from.y + 20 };
     await page.mouse.move(hand.x, hand.y);
     await page.mouse.down();
-    await page.mouse.move(hand.x + 250, hand.y + 60, { steps: 6 });
+    await page.mouse.move(hand.x - 250, hand.y + 60, { steps: 6 });
     await sleep(60);
     // Its place at every picture just after it is dropped: it must not go back, even for an instant.
     await page.evaluate(() => { window.places = []; const look = () => { const b = document.querySelector(".wl-floating-dialog").getBoundingClientRect(); window.places.push([b.x, b.y, Number(getComputedStyle(document.querySelector(".wl-floating-dialog")).opacity)]); if (window.places.length < 40) requestAnimationFrame(look); }; look(); });
     await page.mouse.up();
     await sleep(1200);
     const places = await page.evaluate(() => window.places);
-    expect(places.length > 10 && places.every(([x, y, seen]) => Math.abs(x - from.x - 250) < 3 && Math.abs(y - from.y - 60) < 3 && seen === 1), JSON.stringify([from, places.slice(0, 8)]));
+    expect(places.length > 10 && places.every(([x, y, seen]) => Math.abs(x - from.x + 250) < 3 && Math.abs(y - from.y - 60) < 3 && seen === 1), JSON.stringify([from, places.slice(0, 8)]));
     await shot("5-dropped");
+    await page.getByRole("button", { name: "Put the window back on the side" }).click();
+    await sleep(300);
+    const side = await box.boundingBox(), drawing = await page.locator(".study-canvas").boundingBox();
+    expect(Math.abs(side.x - from.x) < 3 && drawing.x + drawing.width <= side.x + 1, "On the side, the window covers the drawing.");
     await clear();
     const edge = (selector) => page.locator(selector).boundingBox(), zoom = await edge(".study-zoom"), said = await edge(".wl-live-verdict");
     expect(zoom.y + zoom.height <= said.y && said.x + said.width > 1750, "The zoom is over the verdict.");

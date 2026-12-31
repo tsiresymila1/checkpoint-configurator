@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package, PanelRightOpen, X } from "lucide-react";
+import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package, PanelRight, PanelRightOpen, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,6 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
   const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
     try { const p = JSON.parse(localStorage.getItem("wizard-lite.dialog-position") ?? "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: Math.max(0, Math.min(p.x, window.innerWidth - 100)), y: Math.max(0, Math.min(p.y, window.innerHeight - 80)) } : null; } catch { return null; }
   });
-  const [resultPosition, setResultPosition] = useState<{ x: number; y: number } | null>(null);
   const [step, setStep] = useState(0),
     [panelOpen, setPanelOpen] = useState(true),
     [plan, setPlan] = useState(false),
@@ -82,16 +81,20 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
   const props = { saved, change: lite.change, setStudy: lite.setStudy, setLite: lite.setLite };
   const go = (next: number) => { setPanelOpen(true); ruler.setMeasure(null); setZone(null); setStep(next); };
   const dragHandlers = useDialogDrag((next) => {
-    if (at === "result") { setResultPosition(next); return; }
     setPosition(next);
     try { localStorage.setItem("wizard-lite.dialog-position", JSON.stringify(next)); } catch { /* Storage unavailable. */ }
   });
-  const design = confirmed.products ? liteDesign(designer.view, () => setZone(null)) : undefined,
-    place = at === "result" ? resultPosition : position;
+  /** Back beside the warehouse, from wherever the window was dragged. */
+  const dock = (window: HTMLElement | null) => {
+    window?.removeAttribute("data-dragging");
+    setPosition(null);
+    try { localStorage.removeItem("wizard-lite.dialog-position"); } catch { /* Storage unavailable. */ }
+  };
+  const design = confirmed.products ? liteDesign(designer.view, () => setZone(null)) : undefined;
   const status = useMemo(() => verdict(study, saved.lite, options), [study, saved.lite, options]);
   const storage = areas(study.building, study.zones).at(-1)!.sqft;
   return (
-    <div className="warehouse-study wl-wizard" data-panel-open={panelOpen}>
+    <div className="warehouse-study wl-wizard" data-panel-open={panelOpen} data-docked={!position} data-step={at}>
       <nav className="study-steps" aria-label="WH Wizard Lite steps">
         {STEPS.map(([id, label, Icon], i) => (
           <button key={id} type="button" title={label} aria-label={label} aria-current={step === i ? "step" : undefined} onClick={() => go(i)}><Icon size={17} aria-hidden="true" /><span>{label}</span>{done[id] && <Check size={14} aria-label="Filled in" />}</button>
@@ -104,6 +107,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           {racks && <div><span>Positions asked</span><strong>{fmt(result.demand)}</strong></div>}
           {racks && <div data-warning={result.deficit > 0}><span>Positions placed</span><strong>{fmt(result.allocated)}</strong></div>}
         </div>
+        <button type="button" className="wl-live-verdict" title={`${fmt(status.possible)} positions possible, ${fmt(status.asked)} asked`} data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
       </div>
       <div className="study-workspace">
         <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay}
@@ -111,14 +115,14 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           planLayer={(svg) => <>{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
-        <button type="button" className="wl-live-verdict" data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>
-          <DialogContent className={at === "result" ? "wl-floating-dialog wl-result-dialog" : "wl-floating-dialog"} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()}
-            style={place ? { left: `clamp(0px, ${place.x}px, 100vw - var(--wl-window-width))`, top: `clamp(0px, ${place.y}px, 100dvh - var(--wl-window-height))`, right: "auto", bottom: "auto", translate: "none" } : undefined}>
+          <DialogContent className={["wl-floating-dialog", at === "result" && "wl-result-dialog", !position && "wl-docked"].filter(Boolean).join(" ")} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()}
+            style={position ? { left: `clamp(0px, ${position.x}px, 100vw - var(--wl-window-width))`, top: `clamp(0px, ${position.y}px, 100dvh - var(--wl-window-height))`, right: "auto", bottom: "auto", translate: "none" } : undefined}>
             <DialogDescription className="sr-only">Study settings</DialogDescription>
             <div className="wl-drag-header"
               {...dragHandlers}>
               <DialogTitle>{STEPS[step][1]}</DialogTitle>
+              {position && <button type="button" aria-label="Put the window back on the side" title="Put back on the side" onClick={(e) => dock(e.currentTarget.closest<HTMLElement>(".wl-floating-dialog"))}><PanelRight size={16} /></button>}
               <button type="button" aria-label="Close study inputs" onClick={() => setPanelOpen(false)}><X size={18} /></button>
             </div>
           <div className="wl-panel-scroll" key={at}>
