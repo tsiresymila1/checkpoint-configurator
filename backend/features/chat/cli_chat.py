@@ -151,16 +151,19 @@ def build(
     return line, f"{system}\n\n# This conversation\n\n{prompt}"
 
 
-def with_picture(name: str, line: list[str], prompt: str, picture: bytes, workdir: Path) -> tuple[list[str], str]:
-    """The same command with a JPEG beside the text. Claude Code takes it in the message itself: it needs no
-    tool to read files. Codex takes a file of its own working folder."""
+def with_pictures(name: str, line: list[str], prompt: str, pictures: list[bytes], workdir: Path) -> tuple[list[str], str]:
+    """The same command with JPEGs beside the text. Claude Code takes them in the message itself: it needs no
+    tool to read files. Codex takes files of its own working folder."""
     if name != "claude":
-        path = workdir / "picture.jpg"
-        path.write_bytes(picture)
-        return [*line[:-1], f"--image={path}", line[-1]], prompt
-    source = {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(picture).decode()}
-    content = [{"type": "image", "source": source}, {"type": "text", "text": prompt}]
-    message = {"type": "user", "message": {"role": "user", "content": content}}
+        paths = [workdir / f"picture{i}.jpg" for i in range(len(pictures))]
+        for path, picture in zip(paths, pictures, strict=True):
+            path.write_bytes(picture)
+        return [*line[:-1], *(f"--image={path}" for path in paths), line[-1]], prompt
+    images = [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(p).decode()}}
+        for p in pictures
+    ]
+    message = {"type": "user", "message": {"role": "user", "content": [*images, {"type": "text", "text": prompt}]}}
     return [*line, "--input-format", "stream-json"], json.dumps(message) + "\n"
 
 
@@ -321,15 +324,15 @@ async def events(name, line, prompt, env, cwd, limit):
         errors.cancel()
 
 
-async def run(config, settings, engine, system, prompt, tools, picture=None):
+async def run(config, settings, engine, system, prompt, tools, pictures=None):
     """The events of one CLI turn for a saved connection, one run at a time per connection."""
     if config.get("local"):
         # The developer's own login: the CLI keeps its usual home folder.
         workdir = Path(tempfile.mkdtemp(prefix="cpg-chat-"))
         try:
             line, text = build("claude", workdir, config["model"], system, prompt, tools)
-            if picture:
-                line, text = with_picture("claude", line, text, picture, workdir)
+            if pictures:
+                line, text = with_pictures("claude", line, text, pictures, workdir)
             env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
             async for event in events("claude", line, text, env, workdir, seconds()):
                 yield event
@@ -348,8 +351,8 @@ async def run(config, settings, engine, system, prompt, tools, picture=None):
                 line, text = build(
                     name, workdir, config["model"], system, prompt, tools
                 )
-                if picture:
-                    line, text = with_picture(name, line, text, picture, workdir)
+                if pictures:
+                    line, text = with_pictures(name, line, text, pictures, workdir)
                 async for event in events(name, line, text, env, workdir, seconds()):
                     yield event
     finally:

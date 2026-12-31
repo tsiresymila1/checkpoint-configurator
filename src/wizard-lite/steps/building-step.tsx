@@ -2,18 +2,18 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import StudyNumber from "@/StudyNumber";
-import { PlanImport, type PlanHost } from "@/WarehouseExtras";
 import type { Building } from "@/warehouse-study";
-import type { useUnderlay } from "@/warehouse-underlay";
 import { proposeGrid, sizeFromArea, SIZE } from "../domain/building";
 import type { BuildingKind } from "../domain/types";
 import OptionalNumber from "../optional-number";
 import BuildingDetails from "./building-details";
 import { fmt, type StepProps } from "./step";
+import PlanTab from "./plan-tab";
 import SubTabs from "./sub-tabs";
+import type { PlanImportState } from "../use-plan-import";
 
-export default function BuildingStep(props: StepProps & { plan: ReturnType<typeof useUnderlay>; host: PlanHost }) {
-  const { saved, change, setLite, setStudy, plan, host } = props,
+export default function BuildingStep(props: StepProps & { plan: PlanImportState }) {
+  const { saved, change, setLite, plan } = props,
     { study, lite } = saved,
     b = study.building;
   const [tab, setTab] = useState<"size" | "structure" | "plan">("size");
@@ -58,7 +58,7 @@ export default function BuildingStep(props: StepProps & { plan: ReturnType<typeo
       </section>
       </>}
       {tab === "structure" && <BuildingDetails {...props} />}
-      {tab === "plan" && <section className="study-design"><PlanImport plan={plan} host={host} study={study} setStudy={(next) => setStudy(typeof next === "function" ? next : () => next)} /></section>}
+      {tab === "plan" && <PlanTab plan={plan} />}
     </>
   );
 }

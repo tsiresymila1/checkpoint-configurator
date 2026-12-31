@@ -4,9 +4,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useRowDesign } from "@/WarehouseDesignPanel";
-import { usePlanMeasure, usePlanReading, type PlanHost } from "@/WarehouseExtras";
 import { layout } from "@/warehouse-study";
-import { useUnderlay } from "@/warehouse-underlay";
 import "@/warehouse-study.css";
 import "./lite.css";
 import { useDialogDrag } from "./use-dialog-drag";
@@ -18,6 +16,7 @@ import { compare } from "./domain/applications";
 import { conflicts } from "./domain/conflicts";
 import type { Saved } from "./domain/types";
 import { areas } from "./domain/zones";
+import { OUTSIDE } from "./domain/plan";
 import { liteDesign } from "./lite-design";
 import BudgetStep from "./steps/budget-step";
 import BuildingStep from "./steps/building-step";
@@ -29,6 +28,7 @@ import StorageStep from "./steps/storage-step";
 import ZoningStep from "./steps/zoning-step";
 import { useEstimate } from "./use-estimate";
 import { useLite } from "./use-lite";
+import { usePlanImport } from "./use-plan-import";
 import Viewer from "./viewer";
 import ZoneEditor from "./zone-editor";
 
@@ -60,9 +60,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     // Once the pallets are known the rows are on every step, to be moved from any of them.
     racks = step >= 3 || !!saved.lite.confirmed.products;
   const designer = useRowDesign(study, lite.design, !!saved.lite.confirmed.products, 0, true),
-    ruler = usePlanMeasure(),
-    underlay = useUnderlay(),
-    reading = usePlanReading(underlay);
+    source = usePlanImport(saved, lite.change, () => setPlan(true));
   const result = useMemo(() => layout(study), [study]),
     options = useMemo(() => (at === "storage" || at === "result" ? compare(study, saved.lite.operation) : []), [at, study, saved.lite.operation]);
   // Counted a moment after the rows: moving one stays smooth in a large building.
@@ -71,18 +69,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
   const { estimate, error } = useEstimate(saved, at === "budget" || at === "result"),
     { confirmed, operation } = saved.lite,
     done: Record<string, boolean> = { building: !!confirmed.building, operation: Object.values(operation).some((v) => v !== undefined), zoning: !!study.zones?.length, products: !!confirmed.products, storage: !!confirmed.products && !result.deficit };
-  const host: PlanHost = {
-    measure: ruler.measure,
-    setMeasure: (next) => { ruler.setMeasure(next); if (next) setPlan(true); },
-    askView: () => setPlan(true),
-    applyScale: ruler.applyScale,
-    docksInFront: true,
-    reading,
-    applyPlan: (building, _, zones, dockDoors) => lite.change((s) => ({ ...s, study: { ...s.study, building, zones }, lite: { ...s.lite, kind: "existing", operation: { ...s.lite.operation, ...(dockDoors ? { dockDoors } : {}) }, confirmed: { ...s.lite.confirmed, building: true, grid: true, zones: !!zones.length } } })),
-    keepsZones: true,
-  };
   const props = { saved, change: lite.change, setStudy: lite.setStudy, setLite: lite.setLite };
-  const go = (next: number) => { setPanelOpen(true); ruler.setMeasure(null); setZone(null); setStep(next); };
+  const go = (next: number) => { setPanelOpen(true); setZone(null); setStep(next); };
   const dragHandlers = useDialogDrag((next) => {
     setPosition(next);
     try { localStorage.setItem("wizard-lite.dialog-position", JSON.stringify(next)); } catch { /* Storage unavailable. */ }
@@ -113,9 +101,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
         <button type="button" className="wl-live-verdict" title={`${fmt(status.possible)} positions possible, ${fmt(status.asked)} asked`} data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay} reading={at === "building" ? reading : undefined}
-          measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
-          planLayer={(svg) => <><PlanMarks building={study.building} zones={study.zones} doors={operation.dockDoors ?? 0} racks={racks} />{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} drawing={saved.lite.plan} sheet={source}
+          planLayer={(svg) => <><PlanMarks building={study.building} zones={study.zones} doors={operation.dockDoors ?? 0} racks={racks} drawing={saved.lite.plan} />{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={(study.zones ?? []).filter((z) => z.name !== OUTSIDE)} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones: [...(s.study.zones ?? []).filter((z) => z.name === OUTSIDE), ...zones] }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>
@@ -130,7 +117,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
             </div>
           <div className="wl-panel-scroll" key={at}>
 
-          {at === "building" && <BuildingStep {...props} plan={underlay} host={host} />}
+          {at === "building" && <BuildingStep {...props} plan={source} />}
           {at === "operation" && <OperationStep {...props} />}
           {at === "zoning" && <ZoningStep {...props} selected={zone} onSelect={setZone} />}
           {at === "products" && <ProductStep {...props} />}

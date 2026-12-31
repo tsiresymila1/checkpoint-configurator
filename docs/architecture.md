@@ -54,9 +54,10 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
 - How to read a plan is written in `plan_reading/SKILL.md`: the server gives it to the model. The browser sends the picture of the page and,
   for a PDF or a DXF, its texts with their places (`warehouse-underlay.ts`): they are exact, the picture is only read. The answer lists
   every building and unit; `warehouse-ai.ts` checks its figures against each other and turns the plan to put the docks on the front wall.
-- An imported page is only a source. It is shown alone (`plan-sheet.tsx`) until a building is chosen: by a rectangle drawn around it, read from the
-  texts of the file without AI (`plan-outline.ts`: the walls are the lines whose proportions are the written sizes), or among those the AI
-  found. The 2D plan is then drawn from the study itself (`plan-marks.tsx`); the page can be shown under it to compare.
+- An imported page is only a source (`use-plan-import.ts`): the AI reads it as soon as it is opened, then `domain/plan.ts` draws the building
+  from the answer, with its doors, units, rooms and cut corners at their places. The answer stays in the project (`lite.plan`), to draw
+  another building of the page without reading it again; a share link leaves out what else is written on the sheet. Without the AI, a
+  rectangle drawn on the page (`plan-sheet.tsx`) is read from the texts of the file (`plan-outline.ts`).
 - A building has equal bays, or a list of them (`gridX`, `gridY`) that is used while it fills its side: `buildingResult` alone says where the
   column lines are.
 - `domain/conflicts.ts` compares the rows as drawn with the same rows without columns: the columns in the way are red, and the

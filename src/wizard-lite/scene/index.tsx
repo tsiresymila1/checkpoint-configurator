@@ -9,7 +9,8 @@ import { frameStudy } from "@/warehouse-camera";
 import type { Design } from "@/warehouse-drag";
 import { buildingResult, layout, type Study, type Zone } from "@/warehouse-study";
 import type { Underlay } from "@/warehouse-underlay";
-import { doorPlaces } from "../domain/doors";
+import { doorsOf } from "../domain/doors";
+import { OUTSIDE, type PlanDrawing } from "../domain/plan";
 import { atDocks, inAisle, obstacles } from "./place";
 import Racks from "./racks";
 import Shell from "./shell";
@@ -20,7 +21,7 @@ import Walk from "./walk";
 import Zones, { Board } from "./zones";
 
 export type SceneView = "Inside" | "Aisle" | "Overview" | "Top";
-export type SceneProps = { study: Study; doors: number; racks: boolean; clash?: { x: number; z: number }[]; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; onMoveZone?: (zone: Zone) => void; design?: Design; underlay?: Underlay | null };
+export type SceneProps = { study: Study; /** What was read on a plan, with the places of its doors. */ drawing?: PlanDrawing; doors: number; racks: boolean; clash?: { x: number; z: number }[]; view: SceneView; reset: number; zone?: string | null; onZone?: (id: string) => void; onMoveZone?: (zone: Zone) => void; design?: Design; underlay?: Underlay | null };
 
 /** Daylight from the ceiling: one light casts the shadows, the room itself gives the rest. */
 function Light({ study }: { study: Study }) {
@@ -85,13 +86,12 @@ function Orbit({ study, view, reset }: { study: Study; view: SceneView; reset: n
   return <OrbitControls ref={controls} makeDefault enableDamping={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={8} />;
 }
 
-function World({ study, doors, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay }: SceneProps) {
+function World({ study, doors, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay, drawing }: SceneProps) {
   const b = study.building, inside = view === "Inside" || view === "Aisle",
     grid = useMemo(() => buildingResult(b), [b]),
     result = useMemo(() => layout(study), [study]),
     zones = study.zones ?? [],
-    staging = zones.find((z) => z.kind === "staging" && z.z < 2),
-    places = useMemo(() => doorPlaces(b, doors, staging?.x, staging ? staging.x + staging.width : undefined), [b, doors, staging]),
+    places = useMemo(() => doorsOf(b, study.zones, doors, drawing), [b, doors, study.zones, drawing]),
     bays = racks ? result.bays : [],
     aisles = racks ? result.accessAisles : [],
     blocks = useMemo(() => obstacles(study, bays), [study, racks]),
@@ -105,7 +105,7 @@ function World({ study, doors, racks, clash, view, reset, zone, onZone, onMoveZo
       <fog attach="fog" args={["#dbe6ec", Math.max(b.width, b.length) * 2.5, Math.max(b.width, b.length) * 8]} />
       <Light study={study} />
       <Shell building={b} grid={grid} doors={places} clash={clash} />
-      <Zones zones={zones} building={b} selected={zone} inside={inside} onSelect={inside ? undefined : onZone} onMove={inside ? undefined : onMoveZone} />
+      <Zones zones={zones.filter((z) => z.name !== OUTSIDE)} building={b} selected={zone} inside={inside} onSelect={inside ? undefined : onZone} onMove={inside ? undefined : onMoveZone} />
       {racks ? <><Racks study={study} /><Signs study={study} aisles={aisles} /></> : <Board at={[b.width / 2, 10, (storage + b.length) / 2]} text="Storage" note="Racking comes next" ground="#1f6f6a" inside={inside} />}
       <Movers {...movers} />
       {underlay && !racks && <PlanFloor underlay={underlay} />}

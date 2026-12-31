@@ -403,26 +403,35 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await page.keyboard.press("Escape");
   });
 
-  await check("Lite: an agent has a plan read by the AI, checks the sizes and applies them", async () => {
-    const other = await page.context().newPage(), box = { x0: 100, y0: 100, x1: 900, y1: 900 };
+  await check("Lite: a plan is read by the AI and drawn at once, then a unit of it", async () => {
+    const other = await page.context().newPage(), none = { clear_height_ft: null, column_spacing_x_ft: null, column_spacing_y_ft: null, zones: [] };
+    let sent;
     await other.route("**/api/plan-reading/models", (route) => route.fulfill({ json: { default: "checkpoint", models: [{ value: "checkpoint", label: "Checkpoint" }] } }));
-    await other.route("**/api/plan-reading", (route) => route.fulfill({ json: { building: box, width_ft: 160, length_ft: 240, clear_height_ft: 28, column_spacing_x_ft: 40, column_spacing_y_ft: 30, zones: [{ kind: "office", label: "Office", box: { x0: 100, y0: 700, x1: 300, y1: 900 } }], evidence: [], questions: [] } }));
+    await other.route("**/api/plan-reading", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: {
+        ...none, name: "Hall", kind: "building", building: { x0: 100, y0: 100, x1: 900, y1: 900 }, width_ft: 240, length_ft: 160, clear_height_ft: 28, bays_x_ft: [60, 60, 60, 60], bays_y_ft: [40, 40, 40, 40], dock_side: "bottom", dock_doors: 6,
+        docks: [{ kind: "dock", side: "bottom", doors: 6, start: 100, end: 500 }], recesses: [], zones: [{ kind: "office", label: "Office", box: { x0: 100, y0: 700, x1: 300, y1: 900 } }],
+        others: [{ ...none, name: "Hall - Unit 1", kind: "unit", building: { x0: 100, y0: 100, x1: 500, y1: 900 }, width_ft: 120, length_ft: 160 }], facts: [{ label: "Lot", value: "5 ac" }], evidence: ["240 ft"], questions: ["Floor load?"],
+      } });
+    });
     await other.goto(`${BASE}/wizard-lite`);
     await other.locator(".wl-card", { hasText: "Old study" }).getByRole("link").first().click();
     await other.locator(".study-steps button").first().waitFor();
     const id = other.url().split("/").at(-1);
+    const again = async () => { await sleep(700); const yes = other.getByRole("alertdialog").getByRole("button", { name: "Draw them again" }); if (await yes.count()) await yes.click(); };
     await other.locator(".wl-subtabs [role=tab]", { hasText: /plan/i }).click();
     await other.locator("input[type=file]").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: await other.locator(".study-steps").screenshot() });
-    await other.getByRole("button", { name: "Read the plan", exact: true }).click();
-    await other.getByLabel("Width (read on the plan)").waitFor();
+    await again();
+    await other.getByLabel("Building or unit").waitFor();
+    const s = await saved(other, id), b = s.study.building;
+    expect(sent.image.startsWith("data:image/jpeg") && b.width === 240 && b.length === 160 && b.height === 28 && s.lite.plan.doors.length === 6 && s.lite.plan.doors[0] > 120 && s.study.zones.length === 1, JSON.stringify([b, s.lite.plan?.doors]));
+    expect((await other.locator(".wl-plan-door").count()) === 6 && !(await other.locator(".wl-sheet").count()) && (await other.getByText("5 ac").count()), "The building is not drawn from the page.");
     await other.screenshot({ path: `${OUT}/lite-7-plan-read.png` });
-    await other.getByRole("button", { name: /^(Apply|Use)/ }).last().click();
-    const again = other.getByRole("alertdialog").getByRole("button", { name: "Draw them again" });
-    await sleep(500);
-    if (await again.count()) await again.click();
-    const s = await saved(other, id);
-    expect(s.study.building.width === 160 && s.study.building.length === 240 && s.study.building.height === 28 && s.lite.kind === "existing" && s.study.zones.length === 1, JSON.stringify(s.study.building));
-    await other.screenshot({ path: `${OUT}/lite-7-plan-applied.png` });
+    await other.getByLabel("Building or unit").click();
+    await other.getByRole("option", { name: /Unit 1/ }).click();
+    await again();
+    expect((await saved(other, id)).study.building.width === 120, "The unit is not drawn.");
     await other.close();
   });
 

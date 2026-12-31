@@ -3,9 +3,9 @@ import { Camera, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import WarehouseStudyView from "@/WarehouseStudyView";
 import type { Study, Zone } from "@/warehouse-study";
-import type { Design, Measure } from "@/warehouse-drag";
-import type { Underlay } from "@/warehouse-underlay";
-import type { PlanReadingState } from "@/WarehouseExtras";
+import type { Design } from "@/warehouse-drag";
+import type { PlanDrawing } from "./domain/plan";
+import type { PlanImportState } from "./use-plan-import";
 import PlanSheet from "./plan-sheet";
 import type { SceneView } from "./scene";
 
@@ -15,7 +15,7 @@ const VIEWS: SceneView[] = ["Inside", "Aisle", "Overview", "Top"];
 const USUAL_DOORS = 4;
 
 /** The plan or the 3D view of the study, beside the questions. */
-export default function Viewer({ study, name, doors, racks, clash, plan, onPlan, zone, onZone, onMoveZone, design, underlay: page, reading, measure, planLayer }: {
+export default function Viewer({ study, name, doors, racks, clash, plan, onPlan, zone, onZone, onMoveZone, design, drawing, sheet, planLayer }: {
   study: Study;
   name: string;
   doors?: number;
@@ -30,16 +30,14 @@ export default function Viewer({ study, name, doors, racks, clash, plan, onPlan,
   onZone?: (id: string) => void;
   onMoveZone?: (zone: Zone) => void;
   design?: Design;
-  underlay?: Underlay | null;
-  /** Given on the step where the building is chosen on the page. */
-  reading?: PlanReadingState;
-  measure?: Measure;
+  drawing?: PlanDrawing;
+  /** The page of a plan being read, or on which a building is chosen: shown instead of the drawing. */
+  sheet?: PlanImportState;
   planLayer?: (svg: RefObject<SVGSVGElement | null>) => ReactNode;
 }) {
   const [view, setView] = useState<SceneView>("Overview"),
     [reset, setReset] = useState(0),
-    // A page without a place is shown alone, never under a building it has nothing to do with.
-    underlay = page?.placed === false || page?.shown === false ? undefined : page,
+    underlay = sheet?.under ?? undefined,
     walking = view === "Inside" || view === "Aisle";
   // The areas are placed from above: that is where they are seen together.
   useEffect(() => { if (onZone) setView("Overview"); }, [!!onZone]);
@@ -69,14 +67,14 @@ export default function Viewer({ study, name, doors, racks, clash, plan, onPlan,
           )}
         </div>
         <div className="study-canvas">
-          {plan && page?.placed === false && reading
-            ? <PlanSheet underlay={page} reading={reading} />
+          {plan && sheet?.sheet && sheet.page
+            ? <PlanSheet plan={sheet} />
             : plan
-            ? <WarehouseStudyView {...{ study, plan, reset, design, underlay, measure, planLayer }} view="Isometric" stage={racks ? "storage" : "building"} tracing motion={false} showPallets showClearances={false} margin={Math.max(study.building.width, study.building.length) / 20} />
+            ? <WarehouseStudyView {...{ study, plan, reset, design, underlay, planLayer }} view="Isometric" stage={racks ? "storage" : "building"} tracing motion={false} showPallets showClearances={false} margin={Math.max(study.building.width, study.building.length) / 20} />
             : (
               <div className="wl-scene">
                 <Suspense fallback={<p className="wl-loading">Building the 3D view…</p>}>
-                  <Scene {...{ study, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay }} doors={doors ?? USUAL_DOORS} />
+                  <Scene {...{ study, racks, clash, view, reset, zone, onZone, onMoveZone, design, underlay, drawing }} doors={doors ?? USUAL_DOORS} />
                 </Suspense>
                 <p className="wl-hint">{walking ? "Drag to look around. Walk with the arrow keys, or click the floor to go there." : racks && design ? "Drag a row or an area to move it. Drag the floor to turn the view." : study.zones?.length ? "Drag an area to move it. Drag beside it to turn the view." : "Drag to turn, scroll to zoom, right-drag to move."}</p>
               </div>
