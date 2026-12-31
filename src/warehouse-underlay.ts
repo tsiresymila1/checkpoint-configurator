@@ -4,7 +4,7 @@ import { drawingOf, type Drawing } from "./warehouse-dxf.ts";
 /** `words` are the texts of the page with their places, for the AI: exact, where the picture is only read.
  *  A plan of the client's building, drawn under the racking to trace over. It stays in this browser:
  *  it is not part of the study, so it never travels in a share link. */
-export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number; words?: string };
+export type Underlay = { src: string; name: string; px: number; py: number; width: number; x: number; z: number; opacity: number; words?: string; /** false: the page is only imported, its place and its scale mean nothing yet. */ placed?: boolean; /** false: read, and no longer drawn under the plan made from it. */ shown?: boolean };
 export const underlayLength = (u: Underlay) => (u.width * u.py) / u.px;
 
 export const UNDERLAY_KEY = "warehouse-wizard-lite-plan";
@@ -63,19 +63,46 @@ export function snapBox(box: Box, width: number, height: number, dark: (x: numbe
   };
 }
 
-/** The outline read by the AI, on the walls of the plan. */
-export async function onWalls(u: Underlay, box: Box): Promise<Box> {
+/** The lines that can be a wall on each side of a rectangle drawn around a building: a little outside it, or inside up to an
+ *  eighth of its size. A line is darker than what is on its two sides, which a dark photograph is not. */
+export function wallLines(box: Box, width: number, height: number, dark: (x: number, y: number) => number): Record<keyof Box, number[]> {
+  const side = (at: number, inward: 1 | -1, from: number, to: number, size: number, other: number, pixel: (over: number, along: number) => number) => {
+    const reach = Math.round(size * 0.015), px = Math.round((at / 1000) * size),
+      start = Math.round(((from + (to - from) * 0.2) / 1000) * other), end = Math.round(((to - (to - from) * 0.2) / 1000) * other), step = Math.max(1, Math.floor((end - start) / 300)),
+      deep = Math.round(((inward > 0 ? box[size === width ? "x1" : "y1"] - at : at - box[size === width ? "x0" : "y0"]) / 1000) * size * 0.125),
+      low = Math.max(6, inward > 0 ? px - reach : px - deep), high = Math.min(size - 7, inward > 0 ? px + deep : px + reach);
+    const share = (n: number) => { let sum = 0, count = 0; for (let i = start; i < end; i += step) { sum += pixel(n, i); count++; } return sum / Math.max(1, count); };
+    const values = Array.from({ length: Math.max(0, high - low + 11) }, (_, i) => share(low - 5 + i)),
+      lines: { at: number; sharp: number }[] = [];
+    for (let n = low; n <= high; n++) {
+      const i = n - low + 5, sharp = values[i] - (values[i - 5] + values[i + 5]) / 2;
+      if (sharp > 0.15 && values[i] >= values[i - 1] && values[i] >= values[i + 1]) lines.push({ at: ((n + 0.5) / size) * 1000, sharp });
+    }
+    return lines.sort((a, b) => b.sharp - a.sharp).slice(0, 6).map((l) => l.at);
+  };
+  const across = (n: number, i: number) => dark(n, i), down = (n: number, i: number) => dark(i, n);
+  return {
+    x0: side(box.x0, 1, box.y0, box.y1, width, height, across), x1: side(box.x1, -1, box.y0, box.y1, width, height, across),
+    y0: side(box.y0, 1, box.x0, box.x1, height, width, down), y1: side(box.y1, -1, box.x0, box.x1, height, width, down),
+  };
+}
+
+/** How dark each pixel of the page is, from 0 to 1. */
+export async function darkness(u: Underlay) {
   const image = new Image();
   image.src = u.src;
   await image.decode();
   const { context } = canvasOf(u.px, u.py);
   context.drawImage(image, 0, 0, u.px, u.py);
   const { data } = context.getImageData(0, 0, u.px, u.py);
-  return snapBox(box, u.px, u.py, (x, y) => {
+  return (x: number, y: number) => {
     const i = (y * u.px + x) * 4;
     return 1 - Math.max(data[i], data[i + 1], data[i + 2]) / 255;
-  });
+  };
 }
+
+/** The outline read by the AI, on the walls of the plan. */
+export const onWalls = async (u: Underlay, box: Box): Promise<Box> => snapBox(box, u.px, u.py, await darkness(u));
 
 /** The same plan after quarter turns clockwise. */
 export async function turnPlan(u: Underlay, turns: number): Promise<Underlay> {

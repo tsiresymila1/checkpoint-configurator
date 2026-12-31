@@ -1,4 +1,5 @@
 import os
+import shutil
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -108,6 +109,22 @@ def usable_model(session, user, asked=""):
     if model not in ready:
         raise ServiceError(403, "This model connection is not available to your account.")
     return model
+
+
+def one_shot_model(session, settings, user, asked=""):
+    """The model of a single question (a plan, a typed request) and how to reach it. On a developer's own machine
+    (ANALYSIS_DEV_CLI, never on a shared server) the Claude Code signed in there answers when nothing else can."""
+    if local_cli() and not any(m["ready"] for m in enabled_models(session, user)[1]):
+        return LOCAL_CLI, {"kind": "cli_claude", "model": "sonnet", "local": True}
+    model = usable_model(session, user, asked)
+    return model, resolve(session, settings, user, model)
+
+
+LOCAL_CLI = "cli:claude"
+
+
+def local_cli() -> bool:
+    return os.getenv("ANALYSIS_DEV_CLI", "").lower() == "true" and bool(shutil.which("claude"))
 
 
 def resolve(session, settings, user, model):

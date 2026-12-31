@@ -99,7 +99,7 @@ export function applyFindings(study: Study, plan: Underlay, found: PlanSpace, wi
     scaleZ = l / (box.y1 - box.y0);
   // The plan keeps its proportions: one scale, taken from the width, with the building's corner at the origin.
   const planWidth = 1000 * scaleX,
-    placed: Underlay = { ...plan, width: planWidth, x: 0, z: 0 };
+    placed: Underlay = { ...plan, placed: true, width: planWidth, x: 0, z: 0 };
   placed.x = -(box.x0 / 1000) * planWidth;
   placed.z = -(box.y0 / 1000) * underlayLength(placed);
   const along = fitBays(found.bays_y_ft ?? [], l),
