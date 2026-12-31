@@ -403,6 +403,46 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await page.keyboard.press("Escape");
   });
 
+  await check("Lite: the first use is guided, once, and again when asked", async () => {
+    const guest = await page.context().newPage(), bubble = guest.locator(".wl-tour-bubble"), press = (name) => bubble.getByRole("button", { name, exact: true }).click();
+    await guest.goto(`${BASE}/wizard-lite`);
+    await guest.evaluate(() => sessionStorage.setItem("ui-tour", "1"));
+    await guest.reload();
+    await bubble.getByRole("heading", { name: "Start here" }).waitFor();
+    await guest.screenshot({ path: `${OUT}/lite-8-tour-home.png` });
+    await press("Next");
+    await press("Close the tour");
+    await guest.reload();
+    await guest.getByRole("heading", { name: "My projects" }).waitFor();
+    await sleep(700);
+    expect(!(await bubble.count()), "The bubbles of the first page come back.");
+    await guest.locator(".wl-card", { hasText: "Old study" }).getByRole("link").first().click();
+    const titles = [];
+    for (let i = 0; i < 7; i++) {
+      await bubble.waitFor();
+      await sleep(350);
+      titles.push(await bubble.getByRole("heading").innerText());
+      const b = await bubble.boundingBox(), ring = await guest.locator(".wl-tour-ring").boundingBox();
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= 1800 && b.y + b.height <= 1000 && ring.width > 20, `Bubble ${i + 1} is out of the screen.`);
+      await guest.screenshot({ path: `${OUT}/lite-8-tour-${i + 1}.png` });
+      await bubble.locator('[data-slot="button"]').last().click();
+    }
+    expect(new Set(titles).size === 7, titles.join(", "));
+    await sleep(400);
+    expect(!(await bubble.count()), "The tour does not end.");
+    // The screen is usable under a bubble, and each step has one of its own, once.
+    await guest.locator(".study-steps button", { hasText: "Zoning" }).click();
+    await bubble.getByRole("heading", { name: "Let it propose the areas" }).waitFor();
+    await guest.locator(".study-steps button", { hasText: "Budget" }).click();
+    await bubble.getByRole("heading", { name: "A first range, not a quote" }).waitFor();
+    await guest.keyboard.press("Escape");
+    await sleep(300);
+    expect(!(await bubble.count()), "Escape does not close the bubble.");
+    await guest.getByRole("button", { name: "Show me around" }).click();
+    await bubble.getByRole("heading", { name: "Seven steps, in any order" }).waitFor();
+    await guest.close();
+  });
+
   await check("Lite: a plan is read by the AI and drawn at once, then a unit of it", async () => {
     const other = await page.context().newPage(), none = { clear_height_ft: null, column_spacing_x_ft: null, column_spacing_y_ft: null, zones: [] };
     let sent;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, Check, CloudOff, LoaderCircle, Send, Share2, SquarePen, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CircleHelp, CloudOff, LoaderCircle, Send, Share2, SquarePen, TriangleAlert } from "lucide-react";
 import FormDialog from "@/components/form-dialog";
 import ThemeSwitch from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import type { useAutosave } from "./use-autosave";
 
 const SAVING = { saved: ["Saved", Check], saving: ["Saving…", LoaderCircle], offline: ["Not saved", CloudOff], conflict: ["Not saved", CloudOff] } as const;
 
-export default function ProjectBar({ project, kept }: { project: Project; kept: ReturnType<typeof useAutosave> }) {
+export default function ProjectBar({ project, kept, onTour }: { project: Project; kept: ReturnType<typeof useAutosave>; onTour: () => void }) {
   const [open, setOpen] = useState<"send" | "share" | "details" | "problem">(),
     [sentAt, setSentAt] = useState(project.sent_at),
     { saved, titles, state } = kept,
@@ -28,6 +28,7 @@ export default function ProjectBar({ project, kept }: { project: Project; kept: 
         </button>
         <span className="wl-saving" data-state={state} role="status"><Icon size={14} aria-hidden="true" />{word}</span>
         <div className="wl-bar-end">
+          <Button variant="ghost" size="icon" aria-label="Show me around" title="Show me around" onClick={onTour}><CircleHelp size={16} /></Button>
           <ThemeSwitch />
           <Button variant="ghost" size="icon" aria-label="Report a problem" title="Report a problem" onClick={() => setOpen("problem")}><TriangleAlert size={16} /></Button>
           <Button variant="ghost" onClick={() => setOpen("share")}><Share2 size={15} /><span>Share</span></Button>

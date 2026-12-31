@@ -363,6 +363,22 @@ button.wl-project:hover { background: #ffffff1a; }
 @keyframes wl-dialog-exit { from { opacity: 1; } to { opacity: 0; } }
 @keyframes wl-step-enter { from { opacity: .4; } to { opacity: 1; } }
 
+/* The first use: a bubble beside what it speaks of. The screen under it stays usable. */
+.wl-tour { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.wl-tour-ring { position: fixed; border: 2px solid #2ab0a6; border-radius: 10px; box-shadow: 0 0 0 200vmax rgb(4 24 34 / 34%); transition: left 220ms cubic-bezier(.2,.75,.25,1), top 220ms cubic-bezier(.2,.75,.25,1), width 220ms cubic-bezier(.2,.75,.25,1), height 220ms cubic-bezier(.2,.75,.25,1); }
+.wl-tour-bubble { position: fixed; width: min(300px, 100vw - 20px); padding: 14px 16px 12px; border-radius: 10px; background: #003144; color: #fff; box-shadow: 0 2px 6px rgb(4 24 34 / 30%), 0 14px 36px rgb(4 24 34 / 40%); font-size: 12px; pointer-events: auto; animation: wl-dialog-enter 200ms cubic-bezier(.2,.75,.25,1) both; }
+.wl-tour-bubble h2 { margin: 0 22px 5px 0; font-size: 13px; color: #fff; }
+.wl-tour-bubble p { margin: 0; line-height: 1.55; color: #d3e1e5; }
+.wl-tour-bubble > div { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+.wl-tour-bubble > div > span { margin-right: auto; font-size: 11px; color: #9fbac3; font-variant-numeric: tabular-nums; }
+.wl-tour-bubble [data-slot="button"] { height: 28px; font-size: 12px; background: #1f7a75; color: #fff; box-shadow: none; }
+.wl-tour-bubble [data-slot="button"]:hover { background: #258f89; }
+.wl-tour-bubble [data-slot="button"][data-variant="ghost"] { background: transparent; color: #d3e1e5; }
+.wl-tour-bubble [data-slot="button"]:focus-visible { outline: 2px solid #6fd6cd; outline-offset: 2px; }
+.wl-tour-close { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: #9fbac3; }
+.wl-tour-close:hover { background: #ffffff1f; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .wl-tour-ring, .wl-tour-bubble { animation: none; transition: none; } }
+
 /* The budget and the result. */
 .wl-total { padding: 12px 14px; border-radius: 8px; background: #003144; color: #fff; }
 .wl-total strong { display: block; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }

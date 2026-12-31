@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
+from backend.core.patience import patiently
 from backend.features.chat.allowance import DAY, Allowance
 from backend.features.chat.connections import LOCAL_CLI, enabled_models, local_cli, one_shot_model
 from backend.features.chat.one_shot import answer
@@ -308,8 +309,13 @@ async def read(request: Request, payload: PlanPicture, person: LiteDep, session:
     if key in _read:
         return _read[key]
     (TEAM if staff else LITE).take(person.id)
+    work = _read_page(config, settings, request.app.state.engine, picture, payload.words, details, key, staff)
+    return await patiently(work)
+
+
+async def _read_page(config, settings, engine, picture, words, details, key: str, staff: bool) -> PlanFindings:
     try:
-        found = clean(await read_plan(config, settings, request.app.state.engine, picture, payload.words, details))
+        found = clean(await read_plan(config, settings, engine, picture, words, details))
     except ServiceError as problem:
         if problem.status_code == 504:
             raise
@@ -347,8 +353,12 @@ async def check(request: Request, payload: PlanCheck, person: LiteDep, session: 
         "The answer. Space 0 is the object itself, the next ones are its `others`, in order:",
         payload.found.model_dump_json(exclude_none=True),
     ]
+    return await patiently(_check_page(config, settings, request.app.state.engine, "\n".join(lines), pictures, payload.found))
+
+
+async def _check_page(config, settings, engine, asked: str, pictures: list[bytes], found: PlanFindings) -> Checked:
     try:
-        seen = await check_plan(config, settings, request.app.state.engine, "\n".join(lines), pictures)
+        seen = await check_plan(config, settings, engine, asked, pictures)
     except ServiceError as problem:
         if problem.status_code == 504:
             raise
@@ -356,7 +366,7 @@ async def check(request: Request, payload: PlanCheck, person: LiteDep, session: 
     except Exception:  # noqa: BLE001 -- Provider errors can repeat keys or request contents.
         raise ServiceError(502, "The drawing could not be checked against the plan. Try again.") from None
     checks = [Check(what=c.what[:160], result=c.result, detail=c.detail[:400]) for c in seen.checks[:80]]
-    return Checked(found=corrected(payload.found, seen), checks=checks)
+    return Checked(found=corrected(found, seen), checks=checks)
 
 
 def _unread(staff: bool) -> ServiceError:

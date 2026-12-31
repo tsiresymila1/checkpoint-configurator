@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Activity, Building2, Calculator, Check, ClipboardCheck, Layers, LayoutGrid, Package, PanelRight, PanelRightOpen, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import ConfirmDialog from "@/components/confirm-dialog";
@@ -26,6 +26,8 @@ import ResultStep from "./steps/result-step";
 import { fmt } from "./steps/step";
 import StorageStep from "./steps/storage-step";
 import ZoningStep from "./steps/zoning-step";
+import Tour, { useSeen } from "./tour";
+import { PROJECT, STEP } from "./tour-stops";
 import { useEstimate } from "./use-estimate";
 import { useLite } from "./use-lite";
 import { usePlanImport } from "./use-plan-import";
@@ -46,7 +48,8 @@ const STEPS = [
 const EXAMPLES = ["300 x 200 ft, 32 ft clear", "8 dock doors, 400 pallets in a day", "office 3,000 sqft, add packing", "40 x 48 pallets, 60 in high, 2,000 lb", "double deep", "3,000 positions", "reach truck, 36 ft clear"];
 
 /** The seven questions of Warehouse Wizard Lite, over the engine of the full wizard. */
-export default function Wizard({ saved, titles, onChange }: { saved: Saved; titles: { customer: string; location: string }; onChange: (next: Saved) => void }) {
+export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved; titles: { customer: string; location: string }; onChange: (next: Saved) => void; /** Goes up each time the tour is asked for again. */ tour?: number }) {
+  const seen = useSeen();
   const lite = useLite(saved, onChange),
     { study } = saved;
   const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
@@ -81,6 +84,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     setPosition(null);
     try { localStorage.removeItem("wizard-lite.dialog-position"); } catch { /* Storage unavailable. */ }
   };
+  // Asked again from the bar: from the first step, with its questions open.
+  useEffect(() => { if (tour) { seen.clear(); go(0); } }, [tour]);
   const design = confirmed.products ? liteDesign(designer.view, () => setZone(null)) : undefined;
   const status = useMemo(() => verdict(study, saved.lite, options), [study, saved.lite, options]);
   const storage = areas(study.building, study.zones).at(-1)!.sqft;
@@ -132,6 +137,9 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
           </DialogContent>
         </Dialog>
       </div>
+      {!lite.waiting && (!seen.has("project")
+        ? <Tour key={`project-${tour}`} stops={PROJECT} onEnd={() => seen.add("project")} />
+        : STEP[at] && panelOpen && !seen.has(at) && <Tour key={at} stops={[STEP[at]]} onEnd={() => seen.add(at)} />)}
       <ConfirmDialog open={lite.waiting} onOpenChange={(open) => { if (!open) lite.refuse(); }} title="Draw the rows again?" description="You have changed the rows by hand. This change draws them again and your own changes are lost." confirmLabel="Draw them again" destructive onConfirm={lite.accept} />
     </div>
   );

@@ -34,7 +34,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
     );
   }
-  return response.status === 204 ? (undefined as T) : response.json();
+  if (response.status === 204) return undefined as T;
+  const data = await response.json();
+  // A long answer that failed after its reply had started: see backend/core/patience.py.
+  if (typeof data?.failed?.detail === "string") throw new ApiError(data.failed.detail, data.failed.status);
+  return data;
 }
 export const json = (body: unknown, method = "POST"): RequestInit => ({
   method,

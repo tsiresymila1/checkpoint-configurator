@@ -9,6 +9,8 @@ import { lite, type ProjectCard as Card } from "../api";
 import { example, exampleTitles } from "../domain/example";
 import { readSaved } from "../domain/saved";
 import { written } from "../domain/summary";
+import Tour, { useSeen } from "../tour";
+import { HOME } from "../tour-stops";
 import { isShareToken } from "../share";
 import { browserStudy, forgetBrowserStudy } from "./browser-study";
 import LinkImport from "./link-import";
@@ -19,7 +21,7 @@ const hash = () => decodeURIComponent(location.hash.replace(/^#/, ""));
 
 /** The projects of the person signed in, the last changed first. */
 export default function HomePage() {
-  const { user } = useAuth(), navigate = useNavigate();
+  const { user } = useAuth(), navigate = useNavigate(), seen = useSeen();
   const [projects, setProjects] = useState<Card[]>(),
     [error, setError] = useState(""),
     [search, setSearch] = useState(""),
@@ -30,7 +32,8 @@ export default function HomePage() {
     [token, setToken] = useState(() => (isShareToken(hash()) ? hash() : ""));
   const load = () => lite.list().then(setProjects, (e: Error) => setError(e.message));
   useEffect(() => { void load(); }, []);
-  const open = (id: string) => navigate(`/wizard-lite/p/${id}`);
+  /** Who opens a project has found the way: the bubbles of this page are over. */
+  const open = (id: string) => { seen.add("home"); navigate(`/wizard-lite/p/${id}`); };
   /** One action at a time, with its failure said on the page. */
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -50,8 +53,9 @@ export default function HomePage() {
     <>
       <div className="wl-title">
         <div><h1>My projects</h1><p>Welcome, {user!.name.split(" ")[0]}. Each project is saved in your account; Checkpoint sees it only when you send it.</p></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => void showExample()}>Open an example</Button><Button onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
+        <div className="flex flex-wrap gap-2"><Button data-tour="example" variant="outline" disabled={busy} onClick={() => void showExample()}>Open an example</Button><Button data-tour="new" onClick={() => setCreating(true)}><Plus size={16} /> New project</Button></div>
       </div>
+      {projects && !creating && !token && !seen.has("home") && <Tour stops={HOME} onEnd={() => seen.add("home")} />}
       {error && <p className="message error" role="alert">{error}</p>}
       {kept && (
         <div className="wl-notice" role="status">

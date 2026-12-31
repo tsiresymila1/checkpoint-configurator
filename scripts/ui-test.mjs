@@ -66,6 +66,8 @@ function stopServer() {
 /** A page of its own, with the errors it logs. */
 async function openPage(browser) {
   const context = await browser.newContext({ locale: "en-CA", viewport: { width: 1800, height: 1000 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+  // The bubbles of the first use have their own check: elsewhere they are already seen.
+  await context.addInitScript(() => { if (sessionStorage.getItem("ui-tour")) return; const get = Storage.prototype.getItem; Storage.prototype.getItem = function (key) { return String(key).startsWith("wizard-lite.tour.") ? JSON.stringify(["home", "project", "operation", "zoning", "products", "storage", "budget", "result"]) : get.call(this, key); }; });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
