@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
+import { ALL } from "./tour-stops";
 
 /** One thing pointed at. `target` is a selector; a stop whose target is not on the screen is passed over. */
 export type Stop = { target: string; title: string; text: string };
@@ -16,7 +17,7 @@ export function useSeen() {
   const user = useAuth().user?.id ?? "";
   const [seen, setSeen] = useState(() => seenBy(user));
   const keep = (next: string[]) => { setSeen(next); try { localStorage.setItem(key(user), JSON.stringify(next)); } catch { /* Shown again next time. */ } };
-  return { has: (id: string) => seen.includes(id), add: (id: string) => { const now = seenBy(user); if (!now.includes(id)) keep([...now, id]); }, clear: () => keep([]) };
+  return { has: (id: string) => seen.includes(id), add: (id: string) => { const now = seenBy(user); if (!now.includes(id)) keep([...now, id]); }, clear: () => keep([]), /** No bubble any more, on any screen. */ skipAll: () => keep(ALL) };
 }
 
 const find = (target: string) => [...document.querySelectorAll<HTMLElement>(target)].find((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
@@ -35,7 +36,7 @@ function placeOf(t: Rect, w: number, h: number) {
 }
 
 /** Bubbles that show the screen, one after the other. Nothing is blocked: the screen can be used at any moment. */
-export default function Tour({ stops, onEnd }: { stops: Stop[]; onEnd: () => void }) {
+export default function Tour({ stops, onEnd, onSkipAll }: { stops: Stop[]; onEnd: () => void; onSkipAll: () => void }) {
   const [at, setAt] = useState(0), [rect, setRect] = useState<Rect>(), [place, setPlace] = useState<{ left: number; top: number }>();
   const bubble = useRef<HTMLDivElement>(null), next = useRef<HTMLButtonElement>(null), missing = useRef(0), way = useRef(1);
   const stop = stops[at], last = at === stops.length - 1;
@@ -86,6 +87,7 @@ export default function Tour({ stops, onEnd }: { stops: Stop[]; onEnd: () => voi
         <p id="wl-tour-text">{stop.text}</p>
         <div>
           {stops.length > 1 && <span>{at + 1} of {stops.length}</span>}
+          <Button size="sm" variant="ghost" onClick={onSkipAll}>Skip all</Button>
           {at > 0 && <Button size="sm" variant="ghost" onClick={() => go(-1)}>Back</Button>}
           <Button ref={next} size="sm" onClick={() => go(1)}>{last ? (stops.length > 1 ? "Start" : "Got it") : "Next"}</Button>
         </div>

@@ -138,8 +138,8 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
         </Dialog>
       </div>
       {!lite.waiting && (!seen.has("project")
-        ? <Tour key={`project-${tour}`} stops={PROJECT} onEnd={() => seen.add("project")} />
-        : STEP[at] && panelOpen && !seen.has(at) && <Tour key={at} stops={[STEP[at]]} onEnd={() => seen.add(at)} />)}
+        ? <Tour key={`project-${tour}`} stops={PROJECT} onEnd={() => seen.add("project")} onSkipAll={seen.skipAll} />
+        : STEP[at] && panelOpen && !seen.has(at) && <Tour key={at} stops={[STEP[at]]} onEnd={() => seen.add(at)} onSkipAll={seen.skipAll} />)}
       <ConfirmDialog open={lite.waiting} onOpenChange={(open) => { if (!open) lite.refuse(); }} title="Draw the rows again?" description="You have changed the rows by hand. This change draws them again and your own changes are lost." confirmLabel="Draw them again" destructive onConfirm={lite.accept} />
     </div>
   );
