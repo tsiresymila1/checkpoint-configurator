@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
 from backend.features.chat.allowance import DAY, Allowance
-from backend.features.chat.connections import enabled_models, resolve, usable_model
+from backend.features.chat.connections import LOCAL_CLI, enabled_models, local_cli, one_shot_model
 from backend.features.chat.one_shot import answer
 from backend.features.lite.access import LiteDep
 from backend.features.users.roles import is_staff
@@ -165,6 +165,8 @@ async def read_plan(config: dict, settings, engine, picture: bytes, words: str =
 def models(person: LiteDep, session: SessionDep):
     default, options = enabled_models(session, person)
     ready = [m for m in options if m["ready"]]
+    if not ready and local_cli():
+        default, ready = LOCAL_CLI, [{"value": LOCAL_CLI, "label": "Claude Code (this computer)"}]
     if not is_staff(person.role):
         shared = [{"value": "checkpoint", "label": "Checkpoint"}] if ready else []
         return {"default": "checkpoint" if ready else "", "models": shared}
@@ -177,8 +179,7 @@ def models(person: LiteDep, session: SessionDep):
 @router.post("")
 async def read(request: Request, payload: PlanPicture, person: LiteDep, session: SessionDep, settings: SettingsDep):
     picture, staff = _picture(payload.image), is_staff(person.role)
-    model = usable_model(session, person, payload.model if staff else "")
-    config = resolve(session, settings, person, model)
+    model, config = one_shot_model(session, settings, person, payload.model if staff else "")
     # The database is not held while the model works.
     session.rollback()
     # The same page read by the same model is not sent again.

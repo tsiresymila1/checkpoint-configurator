@@ -2,7 +2,8 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Building, buildingResult } from "@/warehouse-study";
 import Boxes, { box, Facing, FLAT, SHEET } from "./boxes";
-import { DockWall, DOOR, isOpen, Trailers } from "./docks";
+import { DOOR } from "../domain/doors";
+import { DockWall, isOpen, Trailers } from "./docks";
 import { asphalt, concrete, deck, joist, panel, tiled } from "./textures";
 
 /** The roof structure stands above the clear height (ft). */

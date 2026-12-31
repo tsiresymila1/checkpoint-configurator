@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import ConfirmDialog from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useRowDesign } from "@/WarehouseDesignPanel";
-import { usePlanMeasure, type PlanHost } from "@/WarehouseExtras";
+import { usePlanMeasure, usePlanReading, type PlanHost } from "@/WarehouseExtras";
 import { layout } from "@/warehouse-study";
 import { useUnderlay } from "@/warehouse-underlay";
 import "@/warehouse-study.css";
@@ -13,6 +13,7 @@ import { useDialogDrag } from "./use-dialog-drag";
 import { verdict } from "./domain/verdict";
 import AskBar from "./ask-bar";
 import ConflictMarks from "./conflict-marks";
+import PlanMarks from "./plan-marks";
 import { compare } from "./domain/applications";
 import { conflicts } from "./domain/conflicts";
 import type { Saved } from "./domain/types";
@@ -60,7 +61,8 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     racks = step >= 3 || !!saved.lite.confirmed.products;
   const designer = useRowDesign(study, lite.design, !!saved.lite.confirmed.products, 0, true),
     ruler = usePlanMeasure(),
-    underlay = useUnderlay();
+    underlay = useUnderlay(),
+    reading = usePlanReading(underlay);
   const result = useMemo(() => layout(study), [study]),
     options = useMemo(() => (at === "storage" || at === "result" ? compare(study, saved.lite.operation) : []), [at, study, saved.lite.operation]);
   // Counted a moment after the rows: moving one stays smooth in a large building.
@@ -75,6 +77,7 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
     askView: () => setPlan(true),
     applyScale: ruler.applyScale,
     docksInFront: true,
+    reading,
     applyPlan: (building, _, zones, dockDoors) => lite.change((s) => ({ ...s, study: { ...s.study, building, zones }, lite: { ...s.lite, kind: "existing", operation: { ...s.lite.operation, ...(dockDoors ? { dockDoors } : {}) }, confirmed: { ...s.lite.confirmed, building: true, grid: true, zones: !!zones.length } } })),
     keepsZones: true,
   };
@@ -110,9 +113,9 @@ export default function Wizard({ saved, titles, onChange }: { saved: Saved; titl
         <button type="button" className="wl-live-verdict" title={`${fmt(status.possible)} positions possible, ${fmt(status.asked)} asked`} data-kind={status.kind} onClick={() => go(STEPS.length - 1)}><strong>{status.title}</strong><span>{fmt(status.possible)} positions possible · {fmt(status.asked)} asked</span></button>
       </div>
       <div className="study-workspace">
-        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay}
+        <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} underlay={underlay.underlay} reading={at === "building" ? reading : undefined}
           measure={ruler.measure ? { points: ruler.measure.points, onPoint: ruler.onPoint } : undefined}
-          planLayer={(svg) => <>{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
+          planLayer={(svg) => <><PlanMarks building={study.building} zones={study.zones} doors={operation.dockDoors ?? 0} racks={racks} />{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={study.zones ?? []} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
         <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>

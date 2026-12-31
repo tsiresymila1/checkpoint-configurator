@@ -1,18 +1,11 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import type { Building } from "@/warehouse-study";
+import { DOOR } from "../domain/doors";
 import Boxes, { box, Painted, SHEET, type Item } from "./boxes";
 import { dockDoor, hazard, panel, plate, tiled } from "./textures";
 
-export const DOOR = { width: 9, height: 10, pitch: 13 };
 const TRAILER = { width: 8.5, height: 9.4, length: 48, floor: 0 };
 
-/** Where the doors stand on the front wall: evenly over the staging area, as many as fit. */
-export function doorPlaces(b: Building, asked: number, from = 0, to = b.width): number[] {
-  const room = to - from,
-    count = Math.min(asked, Math.max(0, Math.floor((room - 2) / DOOR.pitch)));
-  return Array.from({ length: count }, (_, i) => from + (room * (i + 0.5)) / count);
-}
 /** One door out of three is open, on a trailer being unloaded. */
 export const isOpen = (i: number) => i % 3 === 1;
 

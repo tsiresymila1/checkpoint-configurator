@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.core.database import SessionDep, SettingsDep
 from backend.core.errors import ServiceError
 from backend.features.chat.allowance import DAY, Allowance
-from backend.features.chat.connections import resolve, usable_model
+from backend.features.chat.connections import one_shot_model
 from backend.features.chat.one_shot import answer
 from backend.features.lite.access import LiteDep
 
@@ -75,7 +75,7 @@ async def rewrite(config: dict, settings, engine, text: str, now: Figures) -> Re
 
 @router.post("/ask", response_model=Rewritten)
 async def ask(incoming: Incoming, payload: Request, person: LiteDep, session: SessionDep, settings: SettingsDep):
-    config = resolve(session, settings, person, usable_model(session, person))
+    _, config = one_shot_model(session, settings, person)
     # The database is not held while the model works.
     session.rollback()
     allowance.take(person.id)

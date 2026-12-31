@@ -9,7 +9,7 @@ import { frameStudy } from "@/warehouse-camera";
 import type { Design } from "@/warehouse-drag";
 import { buildingResult, layout, type Study, type Zone } from "@/warehouse-study";
 import type { Underlay } from "@/warehouse-underlay";
-import { doorPlaces } from "./docks";
+import { doorPlaces } from "../domain/doors";
 import { atDocks, inAisle, obstacles } from "./place";
 import Racks from "./racks";
 import Shell from "./shell";
@@ -61,10 +61,19 @@ function Orbit({ study, view, reset }: { study: Study; view: SceneView; reset: n
       target = frameStudy(camera, width, length, height, aspect, view === "Top" ? "Top" : "Isometric");
     // Seen from the docks: the areas are in front, the racking behind them.
     if (view === "Overview") {
-      const far = camera.position.distanceTo(target) * 0.86;
+      let far = camera.position.distanceTo(target) * 0.86;
       target.z -= length * 0.04;
-      camera.position.copy(target).addScaledVector(new THREE.Vector3(width > length ? -0.55 : -0.95, 0.72, -1).normalize(), far);
-      camera.lookAt(target);
+      const from = new THREE.Vector3(width > length ? -0.55 : -0.95, 0.72, -1).normalize(), corner = new THREE.Vector3(),
+        corners = [0, width].flatMap((x) => [0, length].flatMap((z) => [[x, 0, z], [x, height, z]])) as [number, number, number][];
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      // Farther until the four corners are in the picture: a long building goes out of it on one side.
+      for (let i = 0; i < 30; i++, far *= 1.05) {
+        camera.position.copy(target).addScaledVector(from, far);
+        camera.lookAt(target);
+        camera.updateMatrixWorld();
+        if (corners.every((c) => { corner.set(...c).project(camera); return Math.abs(corner.x) < 0.96 && Math.abs(corner.y) < 0.96; })) break;
+      }
     }
     // A close near plane would make the floor and what is painted on it flicker from this far.
     camera.near = Math.max(1, camera.position.distanceTo(target) / 150);

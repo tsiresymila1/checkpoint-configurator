@@ -323,6 +323,19 @@ async def events(name, line, prompt, env, cwd, limit):
 
 async def run(config, settings, engine, system, prompt, tools, picture=None):
     """The events of one CLI turn for a saved connection, one run at a time per connection."""
+    if config.get("local"):
+        # The developer's own login: the CLI keeps its usual home folder.
+        workdir = Path(tempfile.mkdtemp(prefix="cpg-chat-"))
+        try:
+            line, text = build("claude", workdir, config["model"], system, prompt, tools)
+            if picture:
+                line, text = with_picture("claude", line, text, picture, workdir)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+            async for event in events("claude", line, text, env, workdir, seconds()):
+                yield event
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+        return
     with Session(engine) as lookup:
         connection = lookup.get(ChatProvider, config.get("connection_id", ""))
         if connection is None or not connection.enabled:

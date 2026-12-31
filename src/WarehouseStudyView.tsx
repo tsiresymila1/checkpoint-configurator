@@ -816,6 +816,7 @@ export default function WarehouseStudyView({
   showWalls = true,
   showInfo = false,
   design,
+  margin = 5,
   underlay,
   measure,
   tracing = false,
@@ -841,6 +842,8 @@ export default function WarehouseStudyView({
   showAisles?: boolean;
   showWalls?: boolean;
   showInfo?: boolean;
+  /** Room kept around the building on the 2D plan (ft). */
+  margin?: number;
 }) {
   const skuPreview = useMemo(
     () => skuLoadPreviews(study, skuProducts),
@@ -855,7 +858,7 @@ export default function WarehouseStudyView({
     ownBays = useMemo(() => layout(study, true).bays, [study]),
     preview = useMemo(() => stagePreview(study, stage), [study, stage]),
     planSvg = useRef<SVGSVGElement>(null),
-    zoom = usePlanZoom({ x: preview.minX - 5, y: preview.minZ - 5, width: preview.width + 10, height: preview.length + 10 }, planSvg, plan);
+    zoom = usePlanZoom({ x: preview.minX - margin, y: preview.minZ - margin, width: preview.width + 2 * margin, height: preview.length + 2 * margin }, planSvg, plan);
   if (!plan)
     return (
       <Canvas

@@ -26,6 +26,8 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
   const tab = async (name) => { await page.getByRole("tab", { name }).click(); await sleep(250); };
   const shot = (name) => page.screenshot({ path: `${OUT}/lite-${name}.png` });
   const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height * 0.4 }; };
+  /** On a row, under the areas of the front, which would be taken instead. */
+  const onRow = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height * 0.6 }; };
   if (!remote) await prepare(page, api);
 
   await check("Lite: nothing opens without an account", async () => {
@@ -163,7 +165,7 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
   await check("Lite: a row moves, and a change that would lose it asks first", async () => {
     await clear();
     const before = await study(), row = page.locator(".plan-editor > g > rect:first-child").nth(2);
-    await drag(page, await middle(row), -14, 0);
+    await drag(page, await onRow(row), -14, 0);
     await sleep(300);
     const moved = await study();
     expect(moved.rows[2].x < before.rows[2].x - 1, "The row did not move.");

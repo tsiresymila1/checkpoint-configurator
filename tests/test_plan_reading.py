@@ -78,3 +78,24 @@ def test_the_full_wizard_saves_a_building_with_unequal_bays():
     }  # fmt: skip
     assert Building(**building).gridX is None
     assert Building(**building, gridX=[60.0, 40.0, 40.0, 60.0]).gridX == [60, 40, 40, 60]
+
+
+def test_the_cli_of_a_developer_answers_only_when_asked_for_and_nothing_else_can(workspace, monkeypatch):
+    _, client = workspace
+    setup(client)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr("backend.features.chat.connections.shutil.which", lambda name: "/bin/claude")
+    seen = []
+
+    async def read_plan(config, settings, engine, picture, words):
+        seen.append(config)
+        return PlanFindings(width_ft=200)
+
+    monkeypatch.setattr("backend.features.plan_reading.router.read_plan", read_plan)
+    monkeypatch.delenv("ANALYSIS_DEV_CLI", raising=False)
+    assert client.get("/api/plan-reading/models").json()["models"] == []
+    assert client.post("/api/plan-reading", json={"image": PICTURE}, headers=HEADERS).status_code == 503
+    monkeypatch.setenv("ANALYSIS_DEV_CLI", "true")
+    assert client.get("/api/plan-reading/models").json()["default"] == "cli:claude"
+    assert client.post("/api/plan-reading", json={"image": PICTURE, "words": "x"}, headers=HEADERS).status_code == 200
+    assert seen == [{"kind": "cli_claude", "model": "sonnet", "local": True}]
