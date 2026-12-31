@@ -35,11 +35,11 @@ export default function ProjectPage() {
 }
 
 function Workspace({ project, saved }: Open) {
-  const kept = useAutosave(project, saved);
+  const kept = useAutosave(project, saved), [tour, setTour] = useState(0);
   return (
     <div className="wl-app wl-working">
-      <ProjectBar project={project} kept={kept} />
-      <Wizard saved={kept.saved} titles={kept.titles} onChange={kept.change} />
+      <ProjectBar project={project} kept={kept} onTour={() => setTour((n) => n + 1)} />
+      <Wizard saved={kept.saved} titles={kept.titles} onChange={kept.change} tour={tour} />
     </div>
   );
 }

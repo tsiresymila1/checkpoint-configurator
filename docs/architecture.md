@@ -66,6 +66,9 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
 - `domain/conflicts.ts` compares the rows as drawn with the same rows without columns: the columns in the way are red, and the
   positions they cost are said. `domain/rules.ts` holds every limit used by a proposal, with who gave it.
 - `domain/example.ts` is the made-up project of "Open an example"; `shell/guide-page.tsx` is the page of help to print.
+- The first use is guided by bubbles (`tour.tsx`, texts in `tour-stops.ts`): the page of projects, the project, then each step the first time it
+  is opened. What was seen is kept in the browser, by account; "Show me around" in the bar of a project starts again.
+- An answer of the AI can take minutes: `core/patience.py` keeps the request alive through the proxies that close a silent one.
 - "Report a problem" keeps a message with the number of the project. The team reads it under Received, never the study itself.
 - "Open in WH Wizard" on a study received makes a design from it (`domain/to-wizard.ts`): the areas become floor kept free.
 - The unit prices never leave the server, except to administrators: the others receive ranges, and "Not priced" for the rest.
