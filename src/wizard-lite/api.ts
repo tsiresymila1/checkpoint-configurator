@@ -17,8 +17,10 @@ export type Received = ReceivedCard & { state: unknown };
 /** `at` is in seconds. */
 export type Problem = { id: string; at: number; person: string; email: string; project_id: string; project: string; text: string };
 export type Section = { id: keyof typeof SECTIONS; low: number | null; high: number | null };
-export type Estimate = { sections: Section[]; low: number; high: number; complete: boolean; /** Seconds: when Checkpoint last saved its prices. */ priced_at: number | null };
-export type Rates = { racking: Record<string, number>; trucks: Record<string, number>; building: number; slab: number; dock_door: number; installation: number; freight: number; contingency: number; below: number; above: number };
+export type Estimate = { sections: Section[]; low: number; high: number; complete: boolean; /** The region whose prices were used, by the postal code. */ region?: { name: string; source: string; on: string } | null; /** Seconds: when Checkpoint last saved its prices. */ priced_at: number | null };
+export type Rates = { racking: Record<string, number>; trucks: Record<string, number>; building: number; slab: number; dock_door: number; installation: number; freight: number; contingency: number; below: number; above: number; regions: Region[] };
+/** `freight` null: the general one. A price of zero too. */
+export type Region = { name: string; postal: string[]; building: number; slab: number; dock_door: number; freight: number | null; source: string; on: string };
 
 /** The study as it is now, for a request such as "two more doors". No name goes with it. */
 export type Figures = { building: "new" | "existing"; positions: number } & Record<string, number | string | undefined>;

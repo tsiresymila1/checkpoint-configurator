@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { newBudget } from "@/warehouse-budget";
 import { trucks } from "@/warehouse-study";
 import { lite, type Rates } from "../api";
+import RegionPrices from "./region-prices";
 
 const SYSTEMS = ["Single Selective", "Double Deep"];
 const LINES = [["building", "Building, per sqft"], ["slab", "Floor slab, per sqft"], ["dock_door", "Dock door, each"]] as const;
@@ -46,10 +47,11 @@ export default function PricesPage() {
         <div className="wl-prices">
           <fieldset><legend>Racking, per pallet position</legend>{SYSTEMS.map((s) => field(s, rates.racking[s] ?? 0, (v) => change({ racking: { ...rates.racking, [s]: v } })))}</fieldset>
           <fieldset><legend>Lift trucks, each</legend>{trucks.filter((t) => ["counter", "single", "double", "vna"].includes(t.id)).map((t) => field(t.name, rates.trucks[t.id] ?? 0, (v) => change({ trucks: { ...rates.trucks, [t.id]: v } })))}</fieldset>
-          <fieldset><legend>New building</legend>{LINES.map(([key, label]) => field(label, rates[key], (v) => change({ [key]: v })))}</fieldset>
+          <fieldset><legend>New building, in general</legend>{LINES.map(([key, label]) => field(label, rates[key], (v) => change({ [key]: v })))}</fieldset>
           <fieldset><legend>Added to the prices</legend>{SHARES.map(([key, label]) => field(label, rates[key], (v) => change({ [key]: v }), key === "below" ? 90 : 300))}</fieldset>
         </div>
       )}
+      {rates && <RegionPrices regions={rates.regions} onChange={(regions) => change({ regions })} />}
     </form>
   );
 }

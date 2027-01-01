@@ -37,7 +37,7 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
           {!!clash.lost && tab !== "aisle" && <Button variant="outline" size="sm" onClick={() => setTab("aisle")}>Look for a better layout</Button>}
         </div>
       )}
-      {slab && <p role="alert" className="wl-clash">{slab}</p>}
+      {slab && (slab.startsWith("Preliminary") ? <p className="study-note">{slab}</p> : <p role="alert" className="wl-clash">{slab}</p>)}
       {tab === "systems" && <>
       <p className="study-note">Choose how the pallets are stored. The truck and the aisle come with it.</p>
       {proposal ? (

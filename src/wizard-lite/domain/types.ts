@@ -24,6 +24,12 @@ export type Operation = {
 export type Slab = {
   /** Inches. */
   thickness?: number;
+  /** Strength of the concrete (psi), ground under it, and side of the base plates (in). Absent: not known. */
+  strength?: number;
+  ground?: "clay" | "sand" | "gravel";
+  plate?: number;
+  /** Laid on the ground, or carried by piles or a floor below. */
+  support?: "ground" | "suspended";
   /** Pounds under one post, and pounds per square foot. */
   postLimit?: number;
   areaLimit?: number;
@@ -36,6 +42,8 @@ export type LiteInput = {
   postalCode: string;
   operation: Operation;
   slab: Slab;
+  /** The projects made from the other buildings of the same page. */
+  siblings?: { id: string; name: string; index: number }[];
   /** The page the building was drawn from, when there is one. */
   plan?: PlanDrawing;
   skuSettings?: Record<string, typeof import("../../PalletCalculator").palletDefaults>;

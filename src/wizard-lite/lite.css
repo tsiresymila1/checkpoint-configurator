@@ -180,6 +180,20 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-form :is(input, textarea) { font-size: 12.5px; }
 [data-slot="dialog-content"]:has(.wl-form) [data-slot="button"] { height: 32px; font-size: 12px; }
 .wl-form .wl-choice, .wl-form .wl-wide { grid-column: 1 / -1; }
+.wl-buildings { grid-template-columns: 1fr; gap: 10px; overflow-y: auto; }
+.wl-buildings > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 8px; }
+.wl-buildings > div[data-chosen="true"] { border-color: #258f89; background: var(--wl-tint); }
+.wl-form.wl-buildings label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.wl-buildings input:is([type="radio"], [type="checkbox"]) { flex-shrink: 0; width: 15px; height: 15px; accent-color: #1f7a75; }
+.wl-buildings strong, .wl-buildings small { display: block; }
+.wl-buildings strong { font-size: 13px; font-weight: 500; }
+.wl-buildings small { margin-top: 2px; font-size: 11px; color: var(--muted-foreground); }
+.wl-buildings em { font-size: 11px; font-style: normal; font-weight: 500; color: var(--wl-ink); }
+.wl-buildings [data-slot="input"] { grid-column: 1 / -1; height: 32px; }
+.wl-buildings > p { font-size: 11px; line-height: 1.5; color: var(--muted-foreground); }
+.wl-regions { margin-top: 28px; }
+.wl-regions h2 { font-size: 15px; }
+.wl-regions small[role="alert"] { font-size: 11px; color: var(--wl-bad); }
 .wl-understood { margin: -6px 0 0; padding: 9px 12px 9px 28px; list-style: disc; border-radius: 6px; background: var(--ui-muted); font-size: 12px; line-height: 1.6; }
 .wl-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .wl-prices fieldset { display: grid; align-content: start; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--ui-card); }

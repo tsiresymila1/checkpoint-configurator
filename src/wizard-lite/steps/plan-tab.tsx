@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleHelp, FileUp, LoaderCircle, PencilLine, RefreshCw, SquareDashedMousePointer } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import StudyNumber from "@/StudyNumber";
@@ -18,10 +19,12 @@ export default function PlanTab({ plan: p }: { plan: PlanImportState }) {
       <Button variant={p.plan || p.page ? "outline" : "default"} disabled={!!p.busy || !p.models} onClick={() => input.current?.click()}><FileUp size={14} /> {p.busy === "file" ? "Opening…" : p.plan || p.page ? "Import another plan" : "Import a plan"}</Button>
       {!p.page && !p.plan && <p className="study-note">PDF, AutoCAD DXF, PNG or JPEG. {ai ? "The AI reads the page and draws the building here: walls, columns, dock doors, rooms, units. The page is sent to the AI model through the CPG Studio server, which does not keep it." : "No AI model is available to your account: you will draw a rectangle around the building, and its texts are read."}</p>}
       {(p.busy === "ai" || p.busy === "check") && <Reading since={p.started} checking={p.busy === "check"} onStop={p.stop} />}
+      {p.note && <p role="status" className="study-note">{p.note}</p>}
       {p.error && <p role="alert" className="study-note study-bad">{p.error}</p>}
       {p.pages.count > 1 && p.page && !p.busy && <StudyNumber label={`Page (of ${p.pages.count})`} value={p.pages.at} min={1} max={p.pages.count} step={1} onChange={p.turnTo} />}
       {p.page && !p.busy && p.sheet && (
         <section>
+          {p.chooseAgain && <Button onClick={p.chooseAgain}>Choose among the buildings read</Button>}
           {ai && (p.models?.models.length ?? 0) > 1 && <Select aria-label="AI model" value={p.model} onValueChange={p.setModel} options={p.models!.models} />}
           {ai && <Button onClick={() => void p.read()}><RefreshCw size={14} /> Read this page with AI</Button>}
           <p className="study-note"><SquareDashedMousePointer size={13} className="inline" /> {ai ? "Or drag a rectangle around a building on the page: its texts are read without AI." : "Drag a rectangle around the building on the page."}</p>
@@ -92,6 +95,7 @@ function Drawn({ plan: p }: { plan: PlanImportState }) {
           <Select aria-label="Building or unit" value={String(chosen)} onValueChange={(i) => void p.draw(found, Number(i))} options={all.map((s, i) => ({ value: String(i), label: `${s.name || (s.kind === "unit" ? "Unit" : "Building")}${s.area_sqft ? ` · ${fmt(s.area_sqft)} sqft` : ""}` }))} />
         </label>
       )}
+      {!!p.siblings.length && <p className="study-note">Other buildings of this plan: {p.siblings.map((s, i) => <span key={s.id}>{i > 0 && ", "}<Link className="underline" to={`/wizard-lite/p/${s.id}`}>{s.name}</Link></span>)}.</p>}
       {warnings.map((text) => <p key={text} role="alert" className="study-note study-bad">{text}</p>)}
       <Checks plan={p} />
       <dl className="wl-facts">{rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

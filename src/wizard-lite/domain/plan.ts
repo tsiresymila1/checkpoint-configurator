@@ -20,6 +20,19 @@ export type PlanDrawing = {
 export const OUTSIDE = "Outside the building";
 export const spacesOf = (found: PlanFindings): PlanSpace[] => [found, ...(found.others ?? [])];
 
+/** The buildings of a page, with the number of their units. `index` is their place in the answer. */
+export function buildingsOf(found: PlanFindings) {
+  const all = spacesOf(found);
+  return all.map((space, index) => ({ space, index })).filter(({ space }) => space.kind !== "unit")
+    .map((b) => ({ ...b, units: b.space.building ? all.filter((u) => u.kind === "unit" && u.building && inside(u.building, b.space.building!)).length : 0 }));
+}
+
+/** What a project of another building starts from: the pallets and the operation of this one, without what belongs to its building. */
+export function forAnother(s: Saved, name: string): Saved {
+  const { rows: _r, rowsKey: _k, tunnels: _t, aisle: _a, ...study } = s.study, { plan: _p, siblings: _s, ...lite } = s.lite, { dockDoors: _d, ...operation } = lite.operation;
+  return { ...s, name, costs: [], study: { ...study, zones: [] }, lite: { ...lite, operation, slab: {}, confirmed: { products: lite.confirmed.products } } };
+}
+
 const inside = (a: Box, b: Box) => a.x0 >= b.x0 - 8 && a.x1 <= b.x1 + 8 && a.y0 >= b.y0 - 8 && a.y1 <= b.y1 + 8;
 const near = (a: number, b: number) => Math.abs(a - b) <= 8;
 
@@ -118,4 +131,4 @@ export function drawPlan(s: Saved, found: PlanFindings, chosen: number, page: { 
 }
 
 /** The study for a share link: the drawing goes with it, not the rest of the sheet. */
-export const forShare = (s: Saved): Saved => (s.lite.plan ? { ...s, lite: { ...s.lite, plan: { ...s.lite.plan, found: { ...s.lite.plan.found, facts: [], evidence: [], questions: [] }, checks: undefined } } } : s);
+export const forShare = (s: Saved): Saved => (s.lite.plan ? { ...s, lite: { ...s.lite, siblings: undefined, plan: { ...s.lite.plan, found: { ...s.lite.plan.found, facts: [], evidence: [], questions: [] }, checks: undefined } } } : s);

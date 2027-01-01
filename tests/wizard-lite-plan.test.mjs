@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { turnSpace } from "../src/warehouse-ai.ts";
 import { doorsOf } from "../src/wizard-lite/domain/doors.ts";
-import { complete, dockWall, drawPlan, forShare, OUTSIDE, spacesOf } from "../src/wizard-lite/domain/plan.ts";
+import { buildingsOf, complete, dockWall, drawPlan, forAnother, forShare, OUTSIDE, spacesOf } from "../src/wizard-lite/domain/plan.ts";
 import { fresh } from "../src/wizard-lite/domain/saved.ts";
 
 // A made-up building of 200 x 400 ft with its docks on the left, cut in two units of 240 and 160 ft.
@@ -69,4 +69,18 @@ test("rooms read by eye stand against the walls and beside each other", () => {
   // The office ends at the corner cut out, the stairs at the office.
   assert.deepEqual(at("Toilets"), [125, 0, 35, 60]);
   assert.deepEqual(at("Stairs"), [80, 0, 45, 50]);
+});
+
+test("the other building of a page becomes a project with the same pallets and its own floor", () => {
+  const two = { ...found, others: [...found.others, { ...none, name: "Building B", kind: "building", building: { x0: 500, y0: 100, x1: 700, y1: 400 }, width_ft: 200, length_ft: 300, dock_side: "top", dock_doors: 7 }] };
+  assert.deepEqual(buildingsOf(two).map((b) => [b.index, b.space.name, b.units]), [[0, "Building A", 2], [3, "Building B", 0]]);
+  const first = drawPlan(fresh(), two, 0, page, null);
+  first.study.products[0].demand = 1234;
+  first.lite = { ...first.lite, postalCode: "H7L 1A1", slab: { thickness: 8 }, siblings: [{ id: "x", name: "y", index: 3 }], operation: { ...first.lite.operation, skus: 50 } };
+  first.costs = [{ id: "1", label: "Office", amount: 5 }];
+  const other = drawPlan(forAnother(first, "Site - Building B"), two, 3, page, null);
+  assert.deepEqual([other.name, other.study.building.width, other.study.building.length], ["Site - Building B", 200, 300]);
+  // The docks, the slab, the rooms and the costs are those of a building; the pallets and the operation go with it.
+  assert.deepEqual([other.lite.operation.dockDoors, other.lite.operation.skus, other.lite.postalCode, other.study.products[0].demand], [7, 50, "H7L 1A1", 1234]);
+  assert.deepEqual([other.study.zones, other.costs, other.lite.slab, other.lite.siblings, other.study.rows], [[], [], {}, undefined, undefined]);
 });

@@ -61,6 +61,11 @@ Nothing of it is public. The server part is `backend/features/lite/`, the screen
 - The drawing is then checked (`/plan-reading/check`, method in `plan_reading/VERIFY.md`): `domain/plan-audit.ts` counts what does not agree and lists
   the texts of the page the answer leaves out; `plan-overlay.ts` draws the answer over enlarged parts of the page, with rulers; the AI compares and
   sends back corrections and a report. Corrections wait for a yes when the person has changed the building in the meantime.
+- Several buildings on a page: `workspace/choose-building.tsx` asks which one the project is for, and each of the others can become a project
+  (`forAnother` in `domain/plan.ts`). The check of the page then corrects those nobody has changed.
+- The slab is looked at by published methods (`domain/slab-method.ts`, tested on published examples). The answer is always preliminary: it never
+  makes a building compatible or not. Only limits given by a person do (`domain/slab.ts`).
+- Prices can differ by region, chosen by the longest start of the postal code (`lite/prices.py`). An administrator edits them in Prices.
 - A building has equal bays, or a list of them (`gridX`, `gridY`) that is used while it fills its side: `buildingResult` alone says where the
   column lines are.
 - `domain/conflicts.ts` compares the rows as drawn with the same rows without columns: the columns in the way are red, and the

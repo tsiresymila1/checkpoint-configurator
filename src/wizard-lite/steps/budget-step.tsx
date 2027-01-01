@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Estimate } from "../api";
-import { cad, ownCosts, priceDate, quantities, SECTIONS } from "../domain/estimate";
+import { cad, ownCosts, priceDate, quantities, regionWords, SECTIONS } from "../domain/estimate";
 import type { OwnCost } from "../domain/types";
 import { fmt, type StepProps } from "./step";
 
@@ -22,6 +22,7 @@ export default function BudgetStep({ saved, change, estimate, error }: StepProps
             {priced || own ? <><span>{estimate.complete ? "Likely range" : "Priced so far"}</span><strong>{cad(estimate.low + own)} to {cad(estimate.high + own)}</strong></> : <><span>No price yet</span><strong>Checkpoint has not set the prices</strong></>}
             {priced && <span>{priceDate(estimate)}.{!estimate.complete && " Some lines have no price, so the project costs more than this."}</span>}
           </div>
+          <p className="study-note">{regionWords(estimate) ? `${regionWords(estimate)}, from the postal code ${saved.lite.postalCode}.` : saved.lite.postalCode ? `General prices: no price of its own for ${saved.lite.postalCode}.` : "General prices. Give the postal code in Building to use those of the region."}</p>
           <table className="study-table wl-budget"><tbody>
             {estimate.sections.map((s) => <tr key={s.id}><td>{SECTIONS[s.id]}<small>{counted[s.id]}</small></td><td>{s.low === null ? "Not priced" : `${cad(s.low)} to ${cad(s.high!)}`}</td></tr>)}
           </tbody></table>

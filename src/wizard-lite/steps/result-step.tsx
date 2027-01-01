@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { Estimate } from "../api";
 import { applicationOf, proposeApplication, type Option } from "../domain/applications";
 import { cad, ownCosts, priceDate } from "../domain/estimate";
-import { ruleLines } from "../domain/rules";
+import { byWords, ruleLines } from "../domain/rules";
 import { rowsEdited } from "../domain/rows";
 import { verdict } from "../domain/verdict";
 import { areas } from "../domain/zones";
@@ -78,7 +78,7 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
       {tab === "verdict" && rowsEdited(study) && <p className="study-note">The rows of this layout were changed by hand.</p>}
       {tab === "rules" && <section>
         <h3>Rules behind the proposals</h3>
-        <ul className="wl-rules">{ruleLines().map((r) => <li key={r.says} data-by={r.by} title={`${r.source}, ${r.on}`}>{r.says}<span>{r.by === "assumption" ? "Assumption" : "Checkpoint"}</span></li>)}</ul>
+        <ul className="wl-rules">{ruleLines().map((r) => <li key={r.says} data-by={r.by} title={`${r.source}, ${r.on}`}>{r.says}<span>{byWords[r.by]}</span></li>)}</ul>
       </section>}
       {tab === "next" && <section className="wl-consult">
         <h3>What Checkpoint takes on from here</h3>

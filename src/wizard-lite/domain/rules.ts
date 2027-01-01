@@ -1,11 +1,13 @@
 /** The figures behind every proposal, in one place: change one here and every step follows. `by` says who gave it;
- *  "assumption" is still to be confirmed by Checkpoint and is shown as such on the screen and in the report. */
-export type Rule<T> = { value: T; by: "Checkpoint" | "assumption"; source: string; /** When it was given or chosen. */ on: string; /** The rule in words, with its value. */ says: (value: T) => string };
+ *  "published" comes from an engineering reference that Checkpoint has not confirmed for this use; "assumption" is still to be confirmed by Checkpoint and is shown as such on the screen and in the report. */
+export type Rule<T> = { value: T; by: "Checkpoint" | "assumption" | "published"; source: string; /** When it was given or chosen. */ on: string; /** The rule in words, with its value. */ says: (value: T) => string };
 
 const n = (v: number) => v.toLocaleString("en-CA");
 const rule = <T,>(value: T, by: Rule<T>["by"], source: string, on: string, says: Rule<T>["says"]): Rule<T> => ({ value, by, source, on, says });
 const checkpoint = <T,>(value: T, says: Rule<T>["says"]) => rule(value, "Checkpoint", "Given by Checkpoint at the project meeting", "2026-12", says);
 const assumed = <T,>(value: T, says: Rule<T>["says"], source = "Working value of the tool") => rule(value, "assumption", source, "2026-12", says);
+
+const published = <T,>(value: T, source: string, says: Rule<T>["says"]) => rule(value, "published", source, "2027-01", says);
 
 type Share = { share: number; least: number; most: number };
 const shareOf = (what: string) => (v: Share) => `${what}: ${v.share * 100} % of the building, from ${n(v.least)} to ${n(v.most)} sqft`;
@@ -40,13 +42,25 @@ export const rules = {
   busyShare: assumed(0.1, (v) => `Double deep left out when ${v * 100} % of the positions move each day`),
   /** Pallets in and out a day from which a shuttle or an automated system deserves a study. */
   intensive: assumed(1000, (v) => `Automated system worth a study from ${n(v)} pallets a day`),
+  /** The first look at the slab: see slab-method.ts. */
+  slabStrength: assumed(3000, (v) => `Concrete of the slab, when not known: ${n(v)} psi`),
+  /** Lower ends of the ranges given for each kind of ground (pci). */
+  groundStiffness: published({ clay: 75, sand: 130, gravel: 180 }, "DoD, Floor Slabs for DoD Facilities (UFC), 2025", (v) => `Ground under the slab: clay or silt ${v.clay}, silty sand ${v.sand}, clean sand and gravel ${v.gravel} pci`),
+  groundUnknown: assumed(50, (v) => `Ground under the slab, when not known: ${v} pci`),
+  basePlate: assumed(4, (v) => `Base plates of the racks, when not known: ${v} × ${v} in`),
+  postsApart: assumed(12, (v) => `Posts of two rows back to back: ${v} in apart`),
+  /** Strength in bending, as a multiple of the square root of the strength, and the factor it is divided by. */
+  slabSafety: published({ usual: { strength: 7.5, factor: 2 }, least: { strength: 9, factor: 1.4 } }, "DoD UFC Floor Slabs 2025, and ACI 360R-10 example A1.3", (v) => `Slab in bending: ${v.usual.strength} √f'c over ${v.usual.factor} looks favourable; beyond ${v.least.strength} √f'c over ${v.least.factor} it is unlikely to do`),
+  rackWeight: assumed(0.05, (v) => `Weight of the racks themselves: ${v * 100} % of the pallets on them`),
   /** Pallet weight used to size the beams when it is not known (lb). */
   palletWeight: assumed(2000, (v) => `Pallet weight used for the beams, when not given: ${n(v)} lb`),
 };
 
 export type RuleLine = { says: string; by: Rule<unknown>["by"]; source: string; on: string };
+const ORDER = ["assumption", "published", "Checkpoint"];
+export const byWords = { assumption: "Assumption", published: "Published", Checkpoint: "Checkpoint" } as const;
 /** Every rule in words, those to be confirmed first. */
 export const ruleLines = (): RuleLine[] =>
   Object.values(rules as unknown as Record<string, Rule<unknown>>)
     .map(({ value, says, by, source, on }) => ({ says: says(value), by, source, on }))
-    .sort((a, b) => Number(b.by === "assumption") - Number(a.by === "assumption"));
+    .sort((a, b) => ORDER.indexOf(a.by) - ORDER.indexOf(b.by));

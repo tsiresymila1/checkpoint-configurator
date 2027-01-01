@@ -30,6 +30,7 @@ import Tour, { useSeen } from "./tour";
 import { PROJECT, STEP } from "./tour-stops";
 import { useEstimate } from "./use-estimate";
 import { useLite } from "./use-lite";
+import ChooseBuilding from "./workspace/choose-building";
 import { usePlanImport } from "./use-plan-import";
 import Viewer from "./viewer";
 import ZoneEditor from "./zone-editor";
@@ -63,7 +64,7 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
     // Once the pallets are known the rows are on every step, to be moved from any of them.
     racks = step >= 3 || !!saved.lite.confirmed.products;
   const designer = useRowDesign(study, lite.design, !!saved.lite.confirmed.products, 0, true),
-    source = usePlanImport(saved, lite.change, () => setPlan(true));
+    source = usePlanImport(saved, lite.change, () => setPlan(true), titles);
   const result = useMemo(() => layout(study), [study]),
     options = useMemo(() => (at === "storage" || at === "result" ? compare(study, saved.lite.operation) : []), [at, study, saved.lite.operation]);
   // Counted a moment after the rows: moving one stays smooth in a large building.
@@ -137,9 +138,10 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
           </DialogContent>
         </Dialog>
       </div>
-      {!lite.waiting && (!seen.has("project")
+      {!lite.waiting && !source.choosing && (!seen.has("project")
         ? <Tour key={`project-${tour}`} stops={PROJECT} onEnd={() => seen.add("project")} onSkipAll={seen.skipAll} />
         : STEP[at] && panelOpen && !seen.has(at) && <Tour key={at} stops={[STEP[at]]} onEnd={() => seen.add(at)} onSkipAll={seen.skipAll} />)}
+      {source.choosing && <ChooseBuilding found={source.choosing} project={saved.name} made={source.siblings.map((s) => s.index)} onChoose={(c) => void source.choose(c)} onClose={source.later} />}
       <ConfirmDialog open={lite.waiting} onOpenChange={(open) => { if (!open) lite.refuse(); }} title="Draw the rows again?" description="You have changed the rows by hand. This change draws them again and your own changes are lost." confirmLabel="Draw them again" destructive onConfirm={lite.accept} />
     </div>
   );
