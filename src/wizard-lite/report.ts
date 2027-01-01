@@ -45,7 +45,7 @@ export function liteReport(saved: Saved, titles: { customer: string; location: s
   page("Warehouse study");
   line([titles.customer, titles.location, new Date().toLocaleDateString("en-CA")].filter(Boolean).join("  |  "));
   y += 3;
-  doc.setFillColor({ fit: "#1c6b4a", small: "#8f5310", incompatible: "#96342a", unknown: "#51636b" }[v.kind]).rect(M, y, W - 2 * M, 20, "F");
+  doc.setFillColor({ fit: "#1c6b4a", small: "#8f5310", large: "#8f5310", incompatible: "#96342a", unknown: "#51636b" }[v.kind]).rect(M, y, W - 2 * M, 20, "F");
   text(v.title, M + 6, y + 8.5, 15, { bold: true, color: "#ffffff" });
   text(`${n(v.possible)} positions possible, ${n(v.asked)} asked`, M + 6, y + 15.3, 10, { color: "#ffffff" });
   y += 31;

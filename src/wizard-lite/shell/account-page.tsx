@@ -3,6 +3,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ThemeSwitch from "@/components/theme-switch";
+import { KEEPING } from "../keeping";
 
 export default function AccountPage() {
   const { user, updateProfile } = useAuth();
@@ -27,5 +28,6 @@ export default function AccountPage() {
       {message && <p role="status">{message}</p>}
     </form>
     <div className="wl-account-appearance"><span>Appearance</span><ThemeSwitch /></div>
+    <section className="wl-kept"><h2>What is kept, and for how long</h2><ul>{KEEPING.lines.map((x) => <li key={x}>{x}</li>)}</ul></section>
   </div>;
 }

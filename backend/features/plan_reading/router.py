@@ -20,7 +20,7 @@ from backend.core.patience import patiently
 from backend.features.chat.allowance import DAY, Allowance
 from backend.features.chat.connections import LOCAL_CLI, enabled_models, local_cli, one_shot_model
 from backend.features.chat.one_shot import answer
-from backend.features.lite.access import LiteDep
+from backend.features.lite.access import LiteDep, may, needs
 from backend.features.users.roles import is_staff
 
 router = APIRouter(prefix="/plan-reading", tags=["plan reading"])
@@ -284,6 +284,8 @@ def corrected(found: PlanFindings, seen: Verification) -> PlanFindings:
 
 @router.get("/models")
 def models(person: LiteDep, session: SessionDep):
+    if not may(person, "plan_reading"):
+        return {"default": "", "models": []}
     default, options = enabled_models(session, person)
     ready = [m for m in options if m["ready"]]
     if not ready and local_cli():
@@ -297,7 +299,7 @@ def models(person: LiteDep, session: SessionDep):
     }
 
 
-@router.post("")
+@router.post("", dependencies=[needs("plan_reading")])
 async def read(request: Request, payload: PlanPicture, person: LiteDep, session: SessionDep, settings: SettingsDep):
     picture, staff = _picture(payload.image), is_staff(person.role)
     details = [_picture(d) for d in payload.details] if len(payload.details) == 4 else []
@@ -328,7 +330,7 @@ async def _read_page(config, settings, engine, picture, words, details, key: str
     return found
 
 
-@router.post("/check", response_model=Checked)
+@router.post("/check", response_model=Checked, dependencies=[needs("plan_reading")])
 async def check(request: Request, payload: PlanCheck, person: LiteDep, session: SessionDep, settings: SettingsDep):
     """A second look at what was read, drawn over the page itself."""
     pictures, staff = [_picture(payload.image), *(_picture(p.image) for p in payload.parts)], is_staff(person.role)

@@ -10,6 +10,7 @@ import { betterRows } from "../domain/better-rows";
 import { handling } from "../domain/operation";
 import { narrowAisles } from "../domain/rows";
 import { slabAdvice } from "../domain/slab";
+import { useMay } from "../features";
 import Propose from "../propose";
 import RowTools from "./row-tools";
 import { fmt, type StepProps } from "./step";
@@ -17,6 +18,7 @@ import SubTabs from "./sub-tabs";
 
 export default function StorageStep(props: StepProps & { options: Option[]; designer: RowDesigner; clash?: Conflicts }) {
   const [tab, setTab] = useState<"systems" | "aisle" | "rows">("systems");
+  const may = useMay();
   const { saved, change, setStudy, options, designer, clash } = props,
     { study, lite } = saved,
     chosen = applicationOf(study),
@@ -29,7 +31,7 @@ export default function StorageStep(props: StepProps & { options: Option[]; desi
   const use = (a: Application) => setStudy((s) => withApplication(s, a));
   return (
     <>
-      <SubTabs label="Storage layout details" value={tab} onChange={setTab} tabs={[["systems", "Systems"], ["aisle", "Columns & aisle"], ["rows", "Rows & tunnels"]]} />
+      <SubTabs label="Storage layout details" value={tab} onChange={setTab} tabs={[["systems", "Systems"], ["aisle", "Columns & aisle"], ...(may("move_rows") ? [["rows", "Rows & tunnels"] as const] : [])]} />
       {clash && (!!clash.columns.length || !!clash.rows.length) && (
         <div className="wl-clash" role="status">
           {!!clash.columns.length && <p>{conflictWords(clash)} In red on the plan and in 3D.</p>}

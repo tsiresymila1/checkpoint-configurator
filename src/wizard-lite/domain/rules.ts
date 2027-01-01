@@ -40,6 +40,8 @@ export const rules = {
   deepPallets: assumed(4, (v) => `Pallets of one product needed for double deep: ${v}`),
   /** Share of the positions moved in a day from which every pallet should be reached directly. */
   busyShare: assumed(0.1, (v) => `Double deep left out when ${v * 100} % of the positions move each day`),
+  /** Share of the possible positions under which a building is called too large. */
+  largeUnder: published(0.65, "Umbrex, Warehouse Utilization Rate: 75 to 90 % is usual, under 65 % is low", (v) => `Building too large when under ${v * 100} % of its positions are needed`),
   /** Pallets in and out a day from which a shuttle or an automated system deserves a study. */
   intensive: assumed(1000, (v) => `Automated system worth a study from ${n(v)} pallets a day`),
   /** The first look at the slab: see slab-method.ts. */

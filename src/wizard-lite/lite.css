@@ -172,7 +172,7 @@ button.wl-project:hover { background: #ffffff1a; }
 /* A verdict: its colour in the text and a light ground, the same on a card, in the bar and in the result. */
 .wl-state, .wl-verdict, .wl-live-verdict { --tone: var(--muted-foreground); color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, var(--ui-card)); }
 :is(.wl-state, .wl-verdict, .wl-live-verdict)[data-kind="fit"] { --tone: var(--wl-good); }
-:is(.wl-state, .wl-verdict, .wl-live-verdict)[data-kind="small"] { --tone: var(--wl-warn); }
+:is(.wl-state, .wl-verdict, .wl-live-verdict):is([data-kind="small"], [data-kind="large"]) { --tone: var(--wl-warn); }
 :is(.wl-state, .wl-verdict, .wl-live-verdict)[data-kind="incompatible"] { --tone: var(--wl-bad); }
 .wl-state { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 500; white-space: nowrap; }
 .wl-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -205,6 +205,9 @@ button.wl-project:hover { background: #ffffff1a; }
 .wl-account-page form button { justify-self: start; }
 .wl-account-page label, .wl-account-appearance { font-size: 12px; }
 .wl-account-appearance { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+.wl-kept { margin-top: 24px; }
+.wl-kept h2 { margin-bottom: 8px; font-size: 14px; }
+.wl-kept ul { display: grid; gap: 6px; padding-left: 18px; list-style: disc; font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
 
 /* The entrance. */
 .wl-door { display: grid; grid-template-columns: 6fr 5fr; min-height: 100dvh; background: var(--ui-card); color: var(--foreground); }

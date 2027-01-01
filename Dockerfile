@@ -6,6 +6,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY src ./src
 COPY public ./public
+# What the screens share with the server.
+COPY backend/features/lite/*.json ./backend/features/lite/
 COPY scripts/copy-decoders.mjs ./scripts/
 COPY index.html tsconfig.json vite.config.ts components.json ./
 RUN pnpm run build

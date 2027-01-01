@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { readNeed, type NeedResult } from "../domain/need";
 import { readWithAi } from "../ask-ai";
 import { withElevation } from "../domain/elevation";
+import { useMay } from "../features";
 import { fmt, type StepProps } from "./step";
 
 /** The need in the person's own words. What was understood is shown first, and applied only when accepted. */
@@ -11,6 +12,7 @@ export default function DescribeNeed({ saved, change }: StepProps) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [read, setRead] = useState<NeedResult | null>(null),
+    mayAsk = useMay()("ask_ai"),
     now = saved.study.building.height,
     other = read?.height && Math.abs(read.height - now) > 0.1 ? Math.min(80, Math.max(10, read.height)) : undefined;
   const use = (height = now) => {
@@ -42,7 +44,7 @@ export default function DescribeNeed({ saved, change }: StepProps) {
           <div className="study-design-actions">
             {(!!read.understood.length || other !== undefined) && <Button onClick={() => use()}>{other === undefined ? "Use" : `Keep ${fmt(now)} ft`}</Button>}
             {other !== undefined && <Button onClick={() => use(other)}>Use {fmt(other)} ft</Button>}
-            {(!read.understood.length || !!read.ignored.length) && <Button variant="outline" disabled={busy} onClick={() => void ai()}>{busy ? "Reading…" : "Read with AI"}</Button>}
+            {mayAsk && (!read.understood.length || !!read.ignored.length) && <Button variant="outline" disabled={busy} onClick={() => void ai()}>{busy ? "Reading…" : "Read with AI"}</Button>}
             <Button variant="outline" onClick={() => setRead(null)}>Cancel</Button>
           </div>
         </div>

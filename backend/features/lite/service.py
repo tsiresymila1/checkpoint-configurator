@@ -29,6 +29,14 @@ def get_project(session: Session, owner: UserRead, project_id: str) -> LiteProje
     return project
 
 
+@transactional
+def open_project(session: Session, owner: UserRead, project_id: str) -> None:
+    """Opening a project keeps it: see keeping.py."""
+    project = get_project(session, owner, project_id)
+    project.opened_at, project.warned_at = time.time(), None
+    session.add(project)
+
+
 @transactional(immediate=True)
 def create_project(session: Session, owner: UserRead, payload: ProjectWrite) -> str:
     count = session.exec(select(func.count()).where(LiteProject.owner_id == owner.id)).one()
@@ -47,7 +55,8 @@ def save_project(session: Session, owner: UserRead, project_id: str, payload: Pr
         raise ServiceError(409, "This project was changed in another window. Reload it to continue.")
     project.sqlmodel_update(payload.model_dump(mode="json", exclude={"revision"}))
     project.revision += 1
-    project.updated_at = time.time()
+    project.updated_at = project.opened_at = time.time()
+    project.warned_at = None
     session.add(project)
 
 

@@ -17,6 +17,7 @@ import { conflicts } from "./domain/conflicts";
 import type { Saved } from "./domain/types";
 import { areas } from "./domain/zones";
 import { OUTSIDE } from "./domain/plan";
+import { useMay } from "./features";
 import { liteDesign } from "./lite-design";
 import BudgetStep from "./steps/budget-step";
 import BuildingStep from "./steps/building-step";
@@ -35,7 +36,7 @@ import { usePlanImport } from "./use-plan-import";
 import Viewer from "./viewer";
 import ZoneEditor from "./zone-editor";
 
-const STEPS = [
+const ALL_STEPS = [
   ["building", "Building", Building2],
   ["operation", "Operation", Activity],
   ["zoning", "Zoning", LayoutGrid],
@@ -45,12 +46,13 @@ const STEPS = [
   ["result", "Result", ClipboardCheck],
 ] as const;
 
-/** What can be typed at each step. */
-const EXAMPLES = ["300 x 200 ft, 32 ft clear", "8 dock doors, 400 pallets in a day", "office 3,000 sqft, add packing", "40 x 48 pallets, 60 in high, 2,000 lb", "double deep", "3,000 positions", "reach truck, 36 ft clear"];
+const EXAMPLES = { building: "300 x 200 ft, 32 ft clear", operation: "8 dock doors, 400 pallets in a day", zoning: "office 3,000 sqft, add packing", products: "40 x 48 pallets, 60 in high, 2,000 lb", storage: "double deep", budget: "3,000 positions", result: "reach truck, 36 ft clear" };
 
 /** The seven questions of Warehouse Wizard Lite, over the engine of the full wizard. */
 export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved; titles: { customer: string; location: string }; onChange: (next: Saved) => void; /** Goes up each time the tour is asked for again. */ tour?: number }) {
-  const seen = useSeen();
+  const seen = useSeen(),
+    may = useMay(),
+    STEPS = ALL_STEPS.filter(([id]) => id !== "budget" || may("budget"));
   const lite = useLite(saved, onChange),
     { study } = saved;
   const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
@@ -70,7 +72,7 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
   // Counted a moment after the rows: moving one stays smooth in a large building.
   const settled = useDeferredValue(study),
     clash = useMemo(() => (at === "storage" ? conflicts(settled) : undefined), [at, settled]);
-  const { estimate, error } = useEstimate(saved, at === "budget" || at === "result"),
+  const { estimate, error } = useEstimate(saved, may("budget") && (at === "budget" || at === "result")),
     { confirmed, operation } = saved.lite,
     done: Record<string, boolean> = { building: !!confirmed.building, operation: Object.values(operation).some((v) => v !== undefined), zoning: !!study.zones?.length, products: !!confirmed.products, storage: !!confirmed.products && !result.deficit };
   const props = { saved, change: lite.change, setStudy: lite.setStudy, setLite: lite.setLite };
@@ -87,7 +89,7 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
   };
   // Asked again from the bar: from the first step, with its questions open.
   useEffect(() => { if (tour) { seen.clear(); go(0); } }, [tour]);
-  const design = confirmed.products ? liteDesign(designer.view, () => setZone(null)) : undefined;
+  const design = confirmed.products && may("move_rows") ? liteDesign(designer.view, () => setZone(null)) : undefined;
   const status = useMemo(() => verdict(study, saved.lite, options), [study, saved.lite, options]);
   const storage = areas(study.building, study.zones).at(-1)!.sqft;
   return (
@@ -109,7 +111,7 @@ export default function Wizard({ saved, titles, onChange, tour }: { saved: Saved
       <div className="study-workspace">
         <Viewer study={study} name={saved.name} doors={saved.lite.operation.dockDoors} zone={zone} onZone={setZone} onMoveZone={(next) => lite.change((s) => ({ ...s, study: { ...s.study, zones: s.study.zones?.map((z) => (z.id === next.id ? next : z)) }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} racks={racks} clash={clash?.columns} plan={plan} onPlan={setPlan} design={design} drawing={saved.lite.plan} sheet={source}
           planLayer={(svg) => <><PlanMarks building={study.building} zones={study.zones} doors={operation.dockDoors ?? 0} racks={racks} drawing={saved.lite.plan} />{clash && <ConflictMarks columns={clash.columns} building={study.building} />}<ZoneEditor zones={(study.zones ?? []).filter((z) => z.name !== OUTSIDE)} building={study.building} selected={zone} rows={!!design} svg={svg} onSelect={setZone} onChange={(zones) => lite.change((s) => ({ ...s, study: { ...s.study, zones: [...(s.study.zones ?? []).filter((z) => z.name === OUTSIDE), ...zones] }, lite: { ...s.lite, confirmed: { ...s.lite.confirmed, zones: true } } }))} /></>} />
-        <AskBar key={at} saved={saved} example={EXAMPLES[step]} change={lite.change} />
+        <AskBar key={at} saved={saved} example={EXAMPLES[at]} change={lite.change} />
         <button type="button" className="wl-panel-toggle" aria-label={panelOpen ? "Close study inputs" : "Open study inputs"} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}><PanelRightOpen size={18} /> Inputs</button>
         <Dialog open={panelOpen} onOpenChange={setPanelOpen} modal={false}>
           <DialogContent className={["wl-floating-dialog", at === "result" && "wl-result-dialog", !position && "wl-docked"].filter(Boolean).join(" ")} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()}

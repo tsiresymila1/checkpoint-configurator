@@ -5,6 +5,7 @@ import { figuresOf, readWithAi } from "./ask-ai";
 import { ask, askAll, type Asked } from "./domain/ask";
 import { lostNumbers } from "./domain/numbers";
 import type { Saved } from "./domain/types";
+import { useMay } from "./features";
 
 type Answer = { made?: Asked; byAi?: boolean; missed?: string[]; lost?: number[]; error?: string };
 
@@ -13,7 +14,8 @@ type Answer = { made?: Asked; byAi?: boolean; missed?: string[]; lost?: number[]
 export default function AskBar({ saved, example, change }: { saved: Saved; example: string; change: (next: (s: Saved) => Saved) => void }) {
   const [text, setText] = useState(""),
     [answer, setAnswer] = useState<Answer | "reading">(),
-    asked = useRef(0);
+    asked = useRef(0),
+    ai = useMay()("ask_ai");
   const show = (next?: Answer | "reading") => { asked.current++; setAnswer(next); };
   const withAi = async () => {
     show("reading");
@@ -26,7 +28,7 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
     // The person may have typed something else, or closed, in the meantime.
     if (asked.current === turn) setAnswer(next);
   };
-  const read = () => { const made = ask(text, saved); if (made) show({ made, lost: lostNumbers(text, made.says, figuresOf(saved)) }); else void withAi(); };
+  const read = () => { const made = ask(text, saved); if (made) show({ made, lost: lostNumbers(text, made.says, figuresOf(saved)) }); else if (ai) void withAi(); else show({}); };
   const got = answer === "reading" ? undefined : answer;
   return (
     <div className="wl-ask">
@@ -44,7 +46,7 @@ export default function AskBar({ saved, example, change }: { saved: Saved; examp
             </div>
           )}
           {got?.made && <Button size="sm" onClick={() => { change(got.made!.apply); show(); setText(""); }}>Apply</Button>}
-          {got?.made && !got.byAi && <Button size="sm" variant="outline" onClick={() => void withAi()}><Sparkles size={14} /> Read with AI</Button>}
+          {ai && got?.made && !got.byAi && <Button size="sm" variant="outline" onClick={() => void withAi()}><Sparkles size={14} /> Read with AI</Button>}
           <Button size="sm" variant="ghost" onClick={() => show()}>Close</Button>
         </div>
       )}

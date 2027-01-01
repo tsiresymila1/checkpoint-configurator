@@ -15,7 +15,7 @@ from backend.core.errors import ServiceError
 from backend.features.chat.allowance import DAY, Allowance
 from backend.features.chat.connections import one_shot_model
 from backend.features.chat.one_shot import answer
-from backend.features.lite.access import LiteDep
+from backend.features.lite.access import LiteDep, needs
 
 router = APIRouter(prefix="/lite", tags=["wizard lite"])
 allowance = Allowance(60, DAY, "You have used the AI for today. The plain phrases still work.")
@@ -73,7 +73,7 @@ async def rewrite(config: dict, settings, engine, text: str, now: Figures) -> Re
     return await answer(config, settings, engine, Rewritten, INSTRUCTIONS, request, seconds=60, max_tokens=1500)
 
 
-@router.post("/ask", response_model=Rewritten)
+@router.post("/ask", response_model=Rewritten, dependencies=[needs("ask_ai")])
 async def ask(incoming: Incoming, payload: Request, person: LiteDep, session: SessionDep, settings: SettingsDep):
     _, config = one_shot_model(session, settings, person)
     # The database is not held while the model works.

@@ -5,6 +5,7 @@ import { product } from "@/warehouse-study";
 import { withElevation } from "../domain/elevation";
 import { shareTarget } from "../domain/operation";
 import type { Saved } from "../domain/types";
+import { useMay } from "../features";
 import DescribeNeed from "./describe-need";
 import ImportSkus from './import-skus';
 import ProductCard from "./product-card";
@@ -14,6 +15,7 @@ import SubTabs from "./sub-tabs";
 export default function ProductStep(props: StepProps) {
   const [active, setActive] = useState<string | null>(null);
   const [tab, setTab] = useState<"describe" | "import" | "products" | "elevation">("describe");
+  const may = useMay();
   const { saved, change } = props,
     { study, lite } = saved,
     total = study.products.reduce((n, p) => n + p.demand, 0),
@@ -22,7 +24,7 @@ export default function ProductStep(props: StepProps) {
     change((s) => ({ ...s, study: { ...s.study, products: edit(s) }, lite: { ...s.lite, operation: { ...s.lite.operation, ...values }, confirmed: { ...s.lite.confirmed, products: true } } }));
   return (
     <>
-      <SubTabs label="Pallet details" value={tab} onChange={setTab} tabs={[["describe", "Describe"], ["import", "Import CSV"], ["products", `Products (${study.products.length})`], ["elevation", "Elevation"]]} />
+      <SubTabs label="Pallet details" value={tab} onChange={setTab} tabs={[["describe", "Describe"], ...(may("csv_import") ? [["import", "Import CSV"] as const] : []), ["products", `Products (${study.products.length})`], ["elevation", "Elevation"]]} />
       {target !== undefined && target !== total && (
         <div className="study-design-card" role="status">
           <p className="study-note">The products add up to {fmt(total)} positions; {fmt(target)} were asked in Operation.</p>

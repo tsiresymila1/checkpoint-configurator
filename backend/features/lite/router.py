@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from backend.core.database import SessionDep
 from backend.features.auth.dependencies import AdminDep, UserDep
 from backend.features.lite import prices, service
-from backend.features.lite.access import LiteDep
+from backend.features.lite.access import LiteDep, needs
 from backend.features.lite.schemas import (
     ProblemRead,
     ProblemWrite,
@@ -30,6 +30,7 @@ def create_project(payload: ProjectWrite, person: LiteDep, session: SessionDep):
 
 @router.get("/projects/{project_id}", response_model=ProjectRead)
 def read_project(project_id: str, person: LiteDep, session: SessionDep):
+    service.open_project(session, person, project_id)
     return service.get_project(session, person, project_id)
 
 
@@ -44,7 +45,7 @@ def delete_project(project_id: str, person: LiteDep, session: SessionDep):
     service.delete_project(session, person, project_id)
 
 
-@router.post("/projects/{project_id}/send", response_model=ProjectCard)
+@router.post("/projects/{project_id}/send", response_model=ProjectCard, dependencies=[needs("send")])
 def send_project(project_id: str, person: LiteDep, session: SessionDep):
     """The owner gives this study to the Checkpoint team, as it is now."""
     service.send_project(session, person, project_id)
@@ -62,7 +63,7 @@ def list_problems(user: UserDep, session: SessionDep):
     return service.list_problems(session)
 
 
-@router.post("/estimate", response_model=prices.Estimate)
+@router.post("/estimate", response_model=prices.Estimate, dependencies=[needs("budget")])
 def estimate(quantities: prices.Quantities, person: LiteDep, session: SessionDep):
     return prices.estimate(service.get_rates(session), quantities, service.rates_saved_at(session))
 

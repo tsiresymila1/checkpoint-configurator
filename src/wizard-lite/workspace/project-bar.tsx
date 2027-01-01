@@ -6,6 +6,7 @@ import ThemeSwitch from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import type { Project } from "../api";
 import { forShare } from "../domain/plan";
+import { useMay } from "../features";
 import AccountMenu from "../shell/account-menu";
 import ProblemDialog from "./problem-dialog";
 import SendDialog from "./send-dialog";
@@ -17,6 +18,7 @@ const SAVING = { saved: ["Saved", Check], saving: ["Saving…", LoaderCircle], o
 export default function ProjectBar({ project, kept, onTour }: { project: Project; kept: ReturnType<typeof useAutosave>; onTour: () => void }) {
   const [open, setOpen] = useState<"send" | "share" | "details" | "problem">(),
     [sentAt, setSentAt] = useState(project.sent_at),
+    may = useMay(),
     { saved, titles, state } = kept,
     [word, Icon] = SAVING[state];
   return (
@@ -31,8 +33,8 @@ export default function ProjectBar({ project, kept, onTour }: { project: Project
           <Button variant="ghost" size="icon" aria-label="Show me around" title="Show me around" onClick={onTour}><CircleHelp size={16} /></Button>
           <ThemeSwitch />
           <Button variant="ghost" size="icon" aria-label="Report a problem" title="Report a problem" onClick={() => setOpen("problem")}><TriangleAlert size={16} /></Button>
-          <Button variant="ghost" onClick={() => setOpen("share")}><Share2 size={15} /><span>Share</span></Button>
-          <Button className="wl-send" onClick={() => setOpen("send")}><Send size={15} /><span>Send to Checkpoint</span></Button>
+          {may("share") && <Button variant="ghost" onClick={() => setOpen("share")}><Share2 size={15} /><span>Share</span></Button>}
+          {may("send") && <Button className="wl-send" onClick={() => setOpen("send")}><Send size={15} /><span>Send to Checkpoint</span></Button>}
           <AccountMenu leaving={kept.flush} />
         </div>
       </header>
