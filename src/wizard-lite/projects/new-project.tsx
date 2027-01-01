@@ -8,6 +8,7 @@ import { ask } from "../domain/ask";
 import { fresh } from "../domain/saved";
 import { written } from "../domain/summary";
 import type { BuildingKind } from "../domain/types";
+import { KEEPING } from "../keeping";
 
 /** Who the project is for, and what is already known. Every line but the name can wait. */
 export default function NewProject({ onClose, onMade }: { onClose: () => void; onMade: (id: string) => void }) {
@@ -45,6 +46,7 @@ export default function NewProject({ onClose, onMade }: { onClose: () => void; o
             <label className="wl-wide">What you already know<Textarea rows={3} maxLength={1000} value={need} onChange={(e) => setNeed(e.target.value)} placeholder="300 x 200 ft, 32 ft clear, 8 dock doors, 3,000 positions, 40 x 48 pallets 60 in high" /></label>
             {read && <ul className="wl-understood wl-wide" aria-label="Understood">{read.says.map((x) => <li key={x}>{x}</li>)}</ul>}
             {need.trim() && !read && <p className="wl-wide text-sm text-muted-foreground">Nothing understood yet. Try an area, a height or a number of positions.</p>}
+            <p className="wl-wide text-xs text-muted-foreground">{KEEPING.short}</p>
             {error && <p className="form-error wl-wide" role="alert">{error}</p>}
           </DialogBody>
           <DialogFooter className="mt-6">

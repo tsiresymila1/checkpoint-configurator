@@ -1,0 +1,11 @@
+{
+  "plan_reading": "lite",
+  "ask_ai": "lite",
+  "budget": "lite",
+  "send": "lite",
+  "share": "lite",
+  "pdf_report": "lite",
+  "systems_compared": "lite",
+  "move_rows": "lite",
+  "csv_import": "lite"
+}

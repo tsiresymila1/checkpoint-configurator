@@ -7,7 +7,7 @@ import type { LiteInput } from "./types.ts";
 
 export type Check = { label: string; state: "ok" | "problem" | "unchecked"; detail: string };
 export type Verdict = {
-  kind: "fit" | "small" | "incompatible" | "unknown";
+  kind: "fit" | "small" | "large" | "incompatible" | "unknown";
   title: string;
   asked: number;
   /** The most positions with this way of storing, or those of the rows as a person drew them. */
@@ -72,6 +72,9 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
     return { ...base, kind: "small", title: `Too small: ${n(short)} positions missing` };
   }
   if (possible > asked) next.push(`Room for ${n(possible - asked)} more positions.`);
+  const used = asked / possible, large = used < rules.largeUnder.value;
+  if (large) next.push(lite.kind === "new" ? "A smaller building would hold what is asked. Keep this size only for a growth you can name." : "Look for a smaller building, or plan what the rest is for: growth, another activity, a sublease.");
   next.push("Send the study to Checkpoint to confirm the slab, the fire protection and the engineering.");
+  if (large) return { ...base, kind: "large", title: `Too large: ${Math.round(used * 100)} % of its positions needed` };
   return { ...base, kind: "fit", title: "Good fit for the positions asked" };
 }

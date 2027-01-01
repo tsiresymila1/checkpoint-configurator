@@ -158,8 +158,12 @@ test("the verdict", () => {
   const known = { ...fresh().lite, confirmed: { building: true, products: true } };
   const judge = (s, lite = known) => verdict(s, lite, compare(s, lite.operation));
   assert.equal(judge(zoned(), fresh().lite).kind, "unknown");
-  const good = judge(demand(zoned(), 1000));
+  const { possible } = judge(demand(zoned(), 1000)), good = judge(demand(zoned(), Math.ceil(possible * 0.7)));
   assert.equal(good.kind, "fit");
+  const large = judge(demand(zoned(), Math.floor(possible * 0.6)));
+  assert.deepEqual([large.kind, large.title], ["large", "Too large: 60 % of its positions needed"]);
+  assert.match(large.next[1], /A smaller building/);
+  assert.match(judge(demand(zoned(), Math.floor(possible * 0.6)), { ...known, kind: "existing" }).next[1], /Look for a smaller building/);
   assert.equal(good.checks.find((c) => c.label === "Floor slab").state, "unchecked");
   const small = judge(demand(zoned(), 30000));
   assert.equal(small.kind, "small");

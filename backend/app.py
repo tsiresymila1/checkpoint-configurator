@@ -31,6 +31,7 @@ from backend.features.client_area.scans import router as scans
 from backend.features.jobs.router import router as jobs
 from backend.features.layout.router import router as layout
 from backend.features.lite.ask_ai import router as lite_ask
+from backend.features.lite.keeping import every_day
 from backend.features.lite.router import router as lite
 from backend.features.need_reading.router import router as need_reading
 from backend.features.plan_reading.router import router as plan_reading
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         initialize(engine)
         if seeding:
             seed_examples(engine, settings)
+            app.state.mcp_oauth_tasks.add(asyncio.create_task(every_day(engine, settings)))
         try:
             yield
         finally:

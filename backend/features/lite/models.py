@@ -21,6 +21,9 @@ class LiteProject(SQLModel, table=True):
     revision: int = 1
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time)
+    # What keeping.py goes by: the last time its owner opened it, and when they were told it will be deleted.
+    opened_at: float = Field(default_factory=time.time)
+    warned_at: float | None = None
     sent_at: float | None = Field(default=None, index=True)
     sent: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 

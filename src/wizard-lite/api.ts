@@ -10,7 +10,7 @@ export type Summary = {
 };
 type Titles = { name: string; customer: string; location: string };
 export type ProjectWrite = Titles & { state: Saved; summary: Summary };
-export type ProjectCard = Titles & { id: string; summary: Summary; revision: number; created_at: number; updated_at: number; sent_at: number | null };
+export type ProjectCard = Titles & { id: string; summary: Summary; revision: number; created_at: number; updated_at: number; sent_at: number | null; /** When its owner was told that it will be deleted. */ warned_at?: number | null };
 export type Project = ProjectCard & { state: unknown };
 export type ReceivedCard = Titles & { id: string; summary: Summary; sent_at: number; sender: { name: string; email: string; company: string } };
 export type Received = ReceivedCard & { state: unknown };

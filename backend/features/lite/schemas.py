@@ -23,7 +23,7 @@ class Summary(Payload):
     sqft: float = Field(default=0, ge=0, le=1e9)
     positions: int = Field(default=0, ge=0, le=100_000_000)
     asked: int = Field(default=0, ge=0, le=100_000_000)
-    verdict: Literal["fit", "small", "incompatible", "unknown"] = "unknown"
+    verdict: Literal["fit", "small", "large", "incompatible", "unknown"] = "unknown"
     width: float = Field(default=0, ge=0, le=100_000)
     length: float = Field(default=0, ge=0, le=100_000)
     zones: list[tuple[Line, float, float, float, float]] = Field(default=[], max_length=60)
@@ -51,6 +51,7 @@ class ProjectCard(Record):
     created_at: float
     updated_at: float
     sent_at: float | None
+    warned_at: float | None = None
 
 
 class ProjectRead(ProjectCard):

@@ -8,6 +8,7 @@ import { byWords, ruleLines } from "../domain/rules";
 import { rowsEdited } from "../domain/rows";
 import { verdict } from "../domain/verdict";
 import { areas } from "../domain/zones";
+import { useMay } from "../features";
 import ElevationView from "../elevation-view";
 import { liteReport } from "../report";
 import { fmt, type StepProps } from "./step";
@@ -19,20 +20,21 @@ const words = { ok: "OK", problem: "Problem", unchecked: "Not checked" };
 /** Does the building suit the need, why, how the other ways of storing compare, and what to try next. */
 export default function ResultStep({ saved, options, estimate, titles }: StepProps & { options: Option[]; estimate?: Estimate; titles: { customer: string; location: string } }) {
   const [tab, setTab] = useState<"verdict" | "systems" | "areas" | "elevation" | "rules" | "next">("verdict");
+  const may = useMay();
   const { study, lite } = saved,
     v = verdict(study, lite, options),
     advised = proposeApplication(options)?.option.application.id,
     chosen = applicationOf(study)?.id;
   return (
     <>
-      <SubTabs label="Result details" value={tab} onChange={setTab} tabs={[["verdict", "Verdict"], ["systems", "Systems compared"], ["areas", "Areas"], ["elevation", "Elevation"], ["rules", "Rules"], ["next", "With Checkpoint"]]} />
+      <SubTabs label="Result details" value={tab} onChange={setTab} tabs={[["verdict", "Verdict"], ...(may("systems_compared") ? [["systems", "Systems compared"] as const] : []), ["areas", "Areas"], ["elevation", "Elevation"], ["rules", "Rules"], ["next", "With Checkpoint"]]} />
       {tab === "verdict" && <>
       <div className="wl-verdict" data-kind={v.kind} role="status">
         <strong>{v.title}</strong>
         <span>{fmt(v.possible)} positions possible, {fmt(v.asked)} asked</span>
         {!!estimate?.low && <span>{cad(estimate.low + ownCosts(saved))} to {cad(estimate.high + ownCosts(saved))}{estimate.complete ? "" : ", some lines not priced"}{priceDate(estimate) && `. ${priceDate(estimate)}`}</span>}
       </div>
-      <Button className="wl-pdf" onClick={() => liteReport(saved, titles, options, estimate).save(`${saved.name || "Warehouse"} - study.pdf`)}><Download size={15} /> PDF report</Button>
+      {may("pdf_report") && <Button className="wl-pdf" onClick={() => liteReport(saved, titles, options, estimate).save(`${saved.name || "Warehouse"} - study.pdf`)}><Download size={15} /> PDF report</Button>}
       <ul className="wl-checks">
         {v.checks.map((c) => {
           const Icon = icons[c.state];
@@ -88,7 +90,7 @@ export default function ResultStep({ saved, options, estimate, titles }: StepPro
           <li>Fire protection, power and the local code.</li>
           <li>The trucks, the delivery and the installation.</li>
         </ul>
-        <p className="study-note">Choose Send to Checkpoint at the top of the page to start.</p>
+        {may("send") && <p className="study-note">Choose Send to Checkpoint at the top of the page to start.</p>}
       </section>}
       <p className="study-note">Concept study, not an engineered design.</p>
     </>
