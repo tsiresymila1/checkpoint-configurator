@@ -54,7 +54,8 @@ export function verdict(study: Study, lite: LiteInput, options: Option[]): Verdi
   const chosen = applicationOf(study), caution = options.find((o) => o.application.id === chosen?.id)?.caution;
   if (caution) next.push(`${chosen!.name}: ${caution}`);
   if (movements(lite.operation) >= rules.intensive.value) next.push(`${n(movements(lite.operation))} pallets move each day: a shuttle or an automated system deserves a study with Checkpoint.`);
-  const floor = checks[5].state === "problem";
+  const floor = checks[5].state === "problem", hint = floor ? undefined : slabAdvice(study, lite.slab);
+  if (hint) next.push(hint);
   if (low.length || stopped.length || narrow.length || floor || !possible) {
     if (narrow.length) next.push(`Widen the aisles in Storage layout: a ${truck.name.toLowerCase()} truck needs ${trucks.find((t) => t.id === study.truck)!.aisle} ft.`);
     if (low.length) next.push("Lower the pallets, or look for a higher building.");

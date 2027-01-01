@@ -19,7 +19,7 @@ const ASK = [
   ["Dock doors", "12", "Sizes the staging area"],
   ["Clear height, under the lowest pipe or beam", "32 ft", "Sets the number of levels"],
   ["Column spacing, for an existing building", "40 x 40 ft", "Columns can take the place of racks"],
-  ["Floor slab: thickness, and its load limit", "8 in, limit from the engineer", "Without a limit the slab stays Not checked"],
+  ["Floor slab: thickness, concrete, and its load limit", "8 in, 4,000 psi, limit from the engineer", "Gives a first look at the load of the racks; an engineer confirms"],
 ];
 const DOES = ["Draws the building, its areas and the racking, on a plan and in 3D", "Counts the positions and compares four ways of storing", "Counts the trucks for the volumes given", "Gives a first budget range and a PDF report"];
 const DOES_NOT = ["Give a quote or a final price", "Produce drawings for a permit or an installation", "Check the fire code, the seismic rules or the local by-laws", "Design an automated system"];

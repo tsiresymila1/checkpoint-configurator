@@ -367,6 +367,16 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     if (remote) return;
     const team = await openPage(browser);
     await api(team, "POST", "/api/auth/login", { email: ADMIN.email, password: ADMIN.password });
+    await team.goto(`${BASE}/wizard-lite/prices`);
+    await team.getByRole("button", { name: "Start with the provinces" }).click();
+    const quebec = team.locator(".wl-regions fieldset").first();
+    await quebec.getByLabel("Building, per sqft").fill("150");
+    await quebec.getByLabel("Source").fill("Builder A");
+    await team.getByRole("button", { name: "Save prices" }).click();
+    await team.getByText("The next estimates use these prices").waitFor();
+    await team.screenshot({ path: `${OUT}/lite-7-regions.png`, fullPage: true });
+    const regions = (await (await team.request.get(`${BASE}/api/lite/rates`)).json()).regions;
+    expect(regions.length === 7 && regions[0].building === 150 && regions[0].postal.join() === "G,H,J", JSON.stringify(regions[0]));
     await team.goto(`${BASE}/wizard-lite/received`);
     await team.getByRole("link", { name: "North building" }).waitFor();
     await team.getByText("The picking area is too small.").waitFor();
@@ -401,6 +411,36 @@ export async function lite(browser, { BASE, OUT, check, expect, sleep, openPage,
     await team.context().close();
     use(page);
     await page.keyboard.press("Escape");
+  });
+
+  await check("Lite: two buildings on a plan: one is chosen, the other becomes a project, both checked", async () => {
+    const other = await page.context().newPage(), none = { clear_height_ft: null, column_spacing_x_ft: null, column_spacing_y_ft: null, zones: [] };
+    await other.route("**/api/plan-reading/models", (route) => route.fulfill({ json: { default: "checkpoint", models: [{ value: "checkpoint", label: "Checkpoint" }] } }));
+    await other.route("**/api/plan-reading/check", async (route) => { const { found } = route.request().postDataJSON(); await sleep(1500); return route.fulfill({ json: { found: { ...found, others: found.others.map((b) => ({ ...b, clear_height_ft: 34 })) }, checks: [{ what: "B: clear height", result: "corrected", detail: "34 ft" }] } }); });
+    await other.route("**/api/plan-reading", (route) => route.fulfill({ json: { ...none, name: "Hall A", kind: "building", building: { x0: 100, y0: 100, x1: 400, y1: 900 }, width_ft: 200, length_ft: 300, area_sqft: 60000, dock_side: "top", dock_doors: 5, evidence: [], questions: [],
+      others: [{ ...none, name: "Hall B", kind: "building", building: { x0: 500, y0: 100, x1: 900, y1: 900 }, width_ft: 250, length_ft: 320, area_sqft: 80000, dock_side: "top", dock_doors: 9 }] } }));
+    await other.goto(`${BASE}/wizard-lite`);
+    await other.getByRole("button", { name: "New project" }).first().click();
+    const form = other.getByRole("dialog");
+    await form.getByLabel("Project name").fill("Twin site");
+    await form.getByRole("button", { name: "Create project" }).click();
+    await other.locator(".study-steps button").first().waitFor();
+    const id = other.url().split("/").at(-1);
+    await other.locator(".wl-subtabs [role=tab]", { hasText: /plan/i }).click();
+    await other.locator("input[type=file]").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: await other.locator(".study-steps").screenshot() });
+    const popup = other.getByRole("dialog").filter({ hasText: "2 buildings on this plan" });
+    await popup.waitFor();
+    await popup.getByRole("radio").nth(1).check();
+    await other.screenshot({ path: `${OUT}/lite-7-two-buildings.png` });
+    await popup.getByRole("button", { name: "Draw it and create 1 project" }).click();
+    await other.getByRole("heading", { name: "Checked against the plan" }).waitFor();
+    const mine = await saved(other, id), sibling = mine.lite.siblings[0], theirs = (await (await other.request.get(`${BASE}/api/lite/projects/${sibling.id}`)).json()).state;
+    expect(mine.name === "Twin site - Hall B" && mine.study.building.width === 250 && mine.study.building.height === 34 && mine.lite.operation.dockDoors === 9, JSON.stringify([mine.name, mine.study.building]));
+    expect(theirs.name === "Twin site - Hall A" && theirs.study.building.width === 200 && theirs.lite.operation.dockDoors === 5 && theirs.lite.plan.checks.length > 0, JSON.stringify([theirs.name, theirs.study.building]));
+    await other.screenshot({ path: `${OUT}/lite-7-two-drawn.png` });
+    await other.getByRole("link", { name: "Twin site - Hall A" }).click();
+    await other.locator(".wl-project strong", { hasText: "Twin site - Hall A" }).waitFor();
+    await other.close();
   });
 
   await check("Lite: the first use is guided, once, and again when asked", async () => {

@@ -52,7 +52,7 @@ test("20 phrases in English and French give the right figures, or say what was n
 
 test("every rule says who gave it, where it comes from and since when", () => {
   for (const [name, r] of Object.entries(rules)) {
-    assert.ok(["Checkpoint", "assumption"].includes(r.by) && r.source.length > 5 && /^\d{4}-\d{2}/.test(r.on), name);
+    assert.ok(["Checkpoint", "assumption", "published"].includes(r.by) && r.source.length > 5 && /^\d{4}-\d{2}/.test(r.on), name);
     assert.ok(!/undefined|NaN|Infinity|\[object/.test(r.says(r.value)) && /\d/.test(r.says(r.value)), r.says(r.value));
   }
   assert.equal(ruleLines()[0].by, "assumption");
